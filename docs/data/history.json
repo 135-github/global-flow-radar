@@ -132,13 +132,13 @@
     },
     {
       "date": "2026-12-11",
-      "cn_etf_net_flow_yi": 61.9,
-      "cn_10y_yield": 1.52,
-      "us_10y_yield": 4.52,
-      "spy_close": 614.2,
-      "qqq_close": 518.6,
-      "hs300_close": 3962.5,
-      "gold_close": 264.8
+      "cn_etf_net_flow_yi": 0.0,
+      "cn_10y_yield": null,
+      "us_10y_yield": 4.869,
+      "spy_close": 705.46,
+      "qqq_close": 637.19,
+      "hs300_close": null,
+      "gold_close": 338.75
     }
   ]
 }
