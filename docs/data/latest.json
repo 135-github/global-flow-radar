@@ -1,0 +1,417 @@
+{
+  "meta": {
+    "generated_at": "2026-12-11T21:10:00+08:00",
+    "trade_date": "2026-12-11",
+    "is_demo_seed": true,
+    "status_summary": "初始基准快照（推送到 GitHub 后将由 GitHub Actions 每日自动同步交易所实时数据）",
+    "sources": {
+      "cn_etf": {
+        "name": "初始基准快照（上线后接入 AKShare 交易所份额）",
+        "status": "demo",
+        "updated_at": "2026-12-11T21:10:00+08:00"
+      },
+      "bonds": {
+        "name": "初始基准快照（上线后接入中美国债曲线）",
+        "status": "demo",
+        "updated_at": "2026-12-11T21:10:00+08:00"
+      },
+      "global": {
+        "name": "初始基准快照（上线后接入 Yahoo Finance）",
+        "status": "demo",
+        "updated_at": "2026-12-11T21:10:00+08:00"
+      }
+    }
+  },
+  "overview": {
+    "cn_etf_total_net_flow_yi": 61.9,
+    "cn_etf_anomaly_count": 8,
+    "cn_10y_yield": 1.52,
+    "us_10y_yield": 4.52,
+    "us_cn_spread_bp": 300,
+    "market_signals": [
+      {
+        "id": "cn_flow",
+        "title": "A 股宽基资金雷达",
+        "badge": "强力净流入",
+        "level": "bullish",
+        "metric": "+61.9 亿元",
+        "sub": "监控 9 只核心宽基 ETF · 异动 8 只",
+        "advice": "核心宽基 ETF 出现明显资金净申购，大资金承接力度强，继续稳步定投。"
+      },
+      {
+        "id": "bond_pulse",
+        "title": "中债利率晴雨表",
+        "badge": "低利率慢震荡",
+        "level": "caution",
+        "metric": "1.52%",
+        "sub": "中国 10Y 国债 · 中美利差 300 bp",
+        "advice": "10Y 国债收益率处历史低位：中短债与主动纯债为主力，7–10年长债严控 ≤20%。"
+      },
+      {
+        "id": "us_pulse",
+        "title": "美股加息周期温度",
+        "badge": "加息回调定投窗",
+        "level": "bullish",
+        "metric": "-8.9%",
+        "sub": "纳指 QQQ 距 52 周高点回撤 · 美债 10Y 4.52%",
+        "advice": "高利率压制科技估值回撤明显，正是定投分批攒便宜份额的黄金阶段。"
+      },
+      {
+        "id": "gold_pulse",
+        "title": "黄金避险对冲雷达",
+        "badge": "回调可慢配",
+        "level": "bullish",
+        "metric": "-0.85%",
+        "sub": "GLD 距年内高点 -4.6%",
+        "advice": "金价阶段回调，适合用低费率 A 类（008701/009504）分批配齐防御仓位。"
+      }
+    ]
+  },
+  "cn_etfs": [
+    {
+      "code": "510300",
+      "name": "华泰柏瑞沪深300ETF",
+      "category": "大盘核心",
+      "exchange": "SSE",
+      "price": 4.028,
+      "change_pct": -0.67,
+      "turnover_yi": 56.4,
+      "avg20_turnover_yi": 32.8,
+      "volume_ratio": 1.72,
+      "shares_yi": 912.5,
+      "share_diff_yi": 4.65,
+      "net_flow_yi": 18.73,
+      "three_factor_score": 85,
+      "signal": "强力逆势托底",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "510310",
+      "name": "易方达沪深300ETF",
+      "category": "大盘核心",
+      "exchange": "SSE",
+      "price": 1.964,
+      "change_pct": -0.66,
+      "turnover_yi": 21.85,
+      "avg20_turnover_yi": 13.4,
+      "volume_ratio": 1.63,
+      "shares_yi": 1245.2,
+      "share_diff_yi": 6.2,
+      "net_flow_yi": 12.18,
+      "three_factor_score": 79,
+      "signal": "强力逆势托底",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "159919",
+      "name": "嘉实沪深300ETF",
+      "category": "大盘核心",
+      "exchange": "SZSE",
+      "price": 4.115,
+      "change_pct": -0.68,
+      "turnover_yi": 16.3,
+      "avg20_turnover_yi": 11.1,
+      "volume_ratio": 1.47,
+      "shares_yi": 386.4,
+      "share_diff_yi": 2.15,
+      "net_flow_yi": 8.85,
+      "three_factor_score": 71,
+      "signal": "放量净流入",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "510050",
+      "name": "华夏上证50ETF",
+      "category": "超大盘蓝筹",
+      "exchange": "SSE",
+      "price": 2.712,
+      "change_pct": -0.44,
+      "turnover_yi": 24.9,
+      "avg20_turnover_yi": 17.5,
+      "volume_ratio": 1.42,
+      "shares_yi": 568.1,
+      "share_diff_yi": 3.1,
+      "net_flow_yi": 8.41,
+      "three_factor_score": 69,
+      "signal": "放量净流入",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "512050",
+      "name": "华夏中证A500ETF",
+      "category": "均衡宽基",
+      "exchange": "SSE",
+      "price": 1.018,
+      "change_pct": -0.79,
+      "turnover_yi": 31.2,
+      "avg20_turnover_yi": 23.6,
+      "volume_ratio": 1.32,
+      "shares_yi": 265.4,
+      "share_diff_yi": 5.8,
+      "net_flow_yi": 5.9,
+      "three_factor_score": 64,
+      "signal": "放量净流入",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "159338",
+      "name": "国泰中证A500ETF",
+      "category": "均衡宽基",
+      "exchange": "SZSE",
+      "price": 1.014,
+      "change_pct": -0.78,
+      "turnover_yi": 22.4,
+      "avg20_turnover_yi": 18.2,
+      "volume_ratio": 1.23,
+      "shares_yi": 294.8,
+      "share_diff_yi": 3.4,
+      "net_flow_yi": 3.45,
+      "three_factor_score": 59,
+      "signal": "温和流入",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "510500",
+      "name": "南方中证500ETF",
+      "category": "中盘成长",
+      "exchange": "SSE",
+      "price": 5.842,
+      "change_pct": -0.92,
+      "turnover_yi": 18.7,
+      "avg20_turnover_yi": 15.9,
+      "volume_ratio": 1.18,
+      "shares_yi": 182.3,
+      "share_diff_yi": 0.72,
+      "net_flow_yi": 4.21,
+      "three_factor_score": 59,
+      "signal": "温和流入",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "512100",
+      "name": "南方中证1000ETF",
+      "category": "小盘弹性",
+      "exchange": "SSE",
+      "price": 2.486,
+      "change_pct": -1.12,
+      "turnover_yi": 15.6,
+      "avg20_turnover_yi": 16.8,
+      "volume_ratio": 0.93,
+      "shares_yi": 215.6,
+      "share_diff_yi": -0.85,
+      "net_flow_yi": -2.11,
+      "three_factor_score": 29,
+      "signal": "小幅流出",
+      "signal_level": "caution"
+    },
+    {
+      "code": "512890",
+      "name": "华泰柏瑞红利低波ETF",
+      "category": "高息红利",
+      "exchange": "SSE",
+      "price": 1.168,
+      "change_pct": 0.65,
+      "turnover_yi": 6.85,
+      "avg20_turnover_yi": 4.3,
+      "volume_ratio": 1.59,
+      "shares_yi": 118.4,
+      "share_diff_yi": 1.95,
+      "net_flow_yi": 2.28,
+      "three_factor_score": 60,
+      "signal": "温和流入",
+      "signal_level": "bullish"
+    },
+    {
+      "code": "511010",
+      "name": "国泰上证5年期国债ETF",
+      "category": "利率债风向",
+      "exchange": "SSE",
+      "price": 118.42,
+      "change_pct": 0.14,
+      "turnover_yi": 4.6,
+      "avg20_turnover_yi": 3.2,
+      "volume_ratio": 1.44,
+      "shares_yi": 0.42,
+      "share_diff_yi": 0.02,
+      "net_flow_yi": 2.37,
+      "three_factor_score": 57,
+      "signal": "温和流入",
+      "signal_level": "bullish"
+    }
+  ],
+  "bonds": {
+    "cn_curve": [
+      {
+        "tenor": "2Y",
+        "label": "2年期",
+        "yield": 1.22,
+        "change_bp": -1.4
+      },
+      {
+        "tenor": "5Y",
+        "label": "5年期",
+        "yield": 1.36,
+        "change_bp": -1.8
+      },
+      {
+        "tenor": "10Y",
+        "label": "10年期",
+        "yield": 1.52,
+        "change_bp": -2.2
+      },
+      {
+        "tenor": "30Y",
+        "label": "30年期",
+        "yield": 1.79,
+        "change_bp": -2.6
+      }
+    ],
+    "us_curve": [
+      {
+        "tenor": "2Y",
+        "label": "美债2Y",
+        "yield": 4.34,
+        "change_bp": 5.1
+      },
+      {
+        "tenor": "5Y",
+        "label": "美债5Y",
+        "yield": 4.4,
+        "change_bp": 4.2
+      },
+      {
+        "tenor": "10Y",
+        "label": "美债10Y",
+        "yield": 4.52,
+        "change_bp": 3.8
+      },
+      {
+        "tenor": "30Y",
+        "label": "美债30Y",
+        "yield": 4.71,
+        "change_bp": 3.2
+      }
+    ],
+    "duration_guidance": [
+      {
+        "bucket": "1–3 年国开 / 政金债",
+        "funds": "006484 / 007165",
+        "status": "安全缓冲垫",
+        "level": "bullish",
+        "note": "久期短、利率敏感度低，遇到债市急跌通常仅轻微波动，适合做流动性缓冲与股市补仓弹药。"
+      },
+      {
+        "bucket": "3–5 年国开 & 主动纯债",
+        "funds": "007171 / 270048 / 519782",
+        "status": "稳健主力",
+        "level": "bullish",
+        "note": "票息与波动平衡最舒服，建议作为 60%+ 债券底仓的核心配置。（当前美债10Y约 4.52%，高利率环境对全球资产估值形成一定压制。）"
+      },
+      {
+        "bucket": "7–10 年国开债",
+        "funds": "003376 / 003358",
+        "status": "低利率控仓",
+        "level": "caution",
+        "note": "当前10年期国债收益率约 1.52%，处于历史低位区间。若后续经济回暖或政策刺激引发利率反弹，长债易回撤 2%–4%，建议总仓位严控 ≤15%–20%。"
+      }
+    ]
+  },
+  "global_markets": [
+    {
+      "symbol": "SPY",
+      "name": "标普 500 ETF (SPY)",
+      "region": "美股",
+      "mapped_fund": "标普500指数 A",
+      "price": 614.2,
+      "change_pct": -2.91,
+      "drawdown_from_52w_high_pct": -6.4,
+      "volume_ratio": 1.48,
+      "dca_tip": "温和震荡回调，按纪律坚持常规分批定投",
+      "tip_level": "bullish"
+    },
+    {
+      "symbol": "QQQ",
+      "name": "纳斯达克 100 ETF (QQQ)",
+      "region": "美股",
+      "mapped_fund": "纳斯达克100指数 A",
+      "price": 518.6,
+      "change_pct": -3.25,
+      "drawdown_from_52w_high_pct": -8.9,
+      "volume_ratio": 1.62,
+      "dca_tip": "温和震荡回调，按纪律坚持常规分批定投",
+      "tip_level": "bullish"
+    },
+    {
+      "symbol": "000300.SS",
+      "name": "沪深 300 指数",
+      "region": "A股",
+      "mapped_fund": "沪深300 / 中证A500 A",
+      "price": 3962.5,
+      "change_pct": -0.67,
+      "drawdown_from_52w_high_pct": -7.8,
+      "volume_ratio": 1.15,
+      "dca_tip": "化债与高息修复期，保持中证A500/红利低波均衡定投",
+      "tip_level": "neutral"
+    },
+    {
+      "symbol": "512890.SS",
+      "name": "中证红利低波 ETF",
+      "region": "A股",
+      "mapped_fund": "博时中证红利低波 A",
+      "price": 1.168,
+      "change_pct": 0.65,
+      "drawdown_from_52w_high_pct": -2.9,
+      "volume_ratio": 1.59,
+      "dca_tip": "化债与高息修复期，保持中证A500/红利低波均衡定投",
+      "tip_level": "neutral"
+    },
+    {
+      "symbol": "GLD",
+      "name": "黄金现货 ETF (GLD)",
+      "region": "避险商品",
+      "mapped_fund": "黄金ETF联接 A (008701/009504)",
+      "price": 264.8,
+      "change_pct": -0.85,
+      "drawdown_from_52w_high_pct": -4.6,
+      "volume_ratio": 1.24,
+      "dca_tip": "作为通胀与黑天鹅对冲，维持 5%–10% 仓位即可",
+      "tip_level": "neutral"
+    },
+    {
+      "symbol": "TLT",
+      "name": "美债 20年+ ETF (TLT)",
+      "region": "美债晴雨表",
+      "mapped_fund": "反映美国加息/长端利率压力",
+      "price": 86.4,
+      "change_pct": -1.35,
+      "drawdown_from_52w_high_pct": -14.2,
+      "volume_ratio": 1.38,
+      "dca_tip": "美债长端承压走弱，反映美国加息/通胀预期升温",
+      "tip_level": "caution"
+    },
+    {
+      "symbol": "DX-Y.NYB",
+      "name": "美元指数 (DXY)",
+      "region": "外汇",
+      "mapped_fund": "观察美元强弱与QDII汇率",
+      "price": 106.85,
+      "change_pct": 0.58,
+      "drawdown_from_52w_high_pct": -1.2,
+      "volume_ratio": 1.0,
+      "dca_tip": "汇率双向波动会影响美股QDII与黄金的人民币折算收益",
+      "tip_level": "neutral"
+    },
+    {
+      "symbol": "CNY=X",
+      "name": "美元兑人民币 (USD/CNY)",
+      "region": "外汇",
+      "mapped_fund": "影响美股QDII折算人民币净值",
+      "price": 7.265,
+      "change_pct": 0.18,
+      "drawdown_from_52w_high_pct": -0.9,
+      "volume_ratio": 1.0,
+      "dca_tip": "汇率双向波动会影响美股QDII与黄金的人民币折算收益",
+      "tip_level": "neutral"
+    }
+  ]
+}

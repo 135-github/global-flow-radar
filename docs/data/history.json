@@ -1,0 +1,144 @@
+{
+  "records": [
+    {
+      "date": "2026-11-24",
+      "cn_etf_net_flow_yi": 12.4,
+      "cn_10y_yield": 1.66,
+      "us_10y_yield": 4.24,
+      "spy_close": 634.2,
+      "qqq_close": 548.5,
+      "hs300_close": 4018.0,
+      "gold_close": 272.1
+    },
+    {
+      "date": "2026-11-25",
+      "cn_etf_net_flow_yi": -6.8,
+      "cn_10y_yield": 1.65,
+      "us_10y_yield": 4.26,
+      "spy_close": 636.8,
+      "qqq_close": 552.1,
+      "hs300_close": 3995.0,
+      "gold_close": 273.4
+    },
+    {
+      "date": "2026-11-26",
+      "cn_etf_net_flow_yi": 19.2,
+      "cn_10y_yield": 1.64,
+      "us_10y_yield": 4.28,
+      "spy_close": 639.0,
+      "qqq_close": 555.4,
+      "hs300_close": 4012.0,
+      "gold_close": 274.8
+    },
+    {
+      "date": "2026-11-27",
+      "cn_etf_net_flow_yi": 34.5,
+      "cn_10y_yield": 1.61,
+      "us_10y_yield": 4.3,
+      "spy_close": 641.5,
+      "qqq_close": 558.0,
+      "hs300_close": 4035.0,
+      "gold_close": 275.2
+    },
+    {
+      "date": "2026-11-30",
+      "cn_etf_net_flow_yi": 22.1,
+      "cn_10y_yield": 1.6,
+      "us_10y_yield": 4.32,
+      "spy_close": 645.2,
+      "qqq_close": 562.4,
+      "hs300_close": 4028.0,
+      "gold_close": 273.9
+    },
+    {
+      "date": "2026-12-01",
+      "cn_etf_net_flow_yi": -11.4,
+      "cn_10y_yield": 1.61,
+      "us_10y_yield": 4.34,
+      "spy_close": 648.0,
+      "qqq_close": 565.1,
+      "hs300_close": 4042.0,
+      "gold_close": 271.5
+    },
+    {
+      "date": "2026-12-02",
+      "cn_etf_net_flow_yi": 8.6,
+      "cn_10y_yield": 1.59,
+      "us_10y_yield": 4.35,
+      "spy_close": 651.4,
+      "qqq_close": 567.8,
+      "hs300_close": 4015.0,
+      "gold_close": 270.8
+    },
+    {
+      "date": "2026-12-03",
+      "cn_etf_net_flow_yi": 15.8,
+      "cn_10y_yield": 1.58,
+      "us_10y_yield": 4.38,
+      "spy_close": 647.1,
+      "qqq_close": 561.2,
+      "hs300_close": 4002.0,
+      "gold_close": 272.4
+    },
+    {
+      "date": "2026-12-04",
+      "cn_etf_net_flow_yi": 28.4,
+      "cn_10y_yield": 1.57,
+      "us_10y_yield": 4.4,
+      "spy_close": 643.5,
+      "qqq_close": 555.9,
+      "hs300_close": 3990.0,
+      "gold_close": 271.0
+    },
+    {
+      "date": "2026-12-07",
+      "cn_etf_net_flow_yi": -4.2,
+      "cn_10y_yield": 1.56,
+      "us_10y_yield": 4.41,
+      "spy_close": 640.8,
+      "qqq_close": 551.3,
+      "hs300_close": 3988.0,
+      "gold_close": 269.6
+    },
+    {
+      "date": "2026-12-08",
+      "cn_etf_net_flow_yi": 16.5,
+      "cn_10y_yield": 1.55,
+      "us_10y_yield": 4.44,
+      "spy_close": 636.2,
+      "qqq_close": 543.8,
+      "hs300_close": 3979.0,
+      "gold_close": 268.2
+    },
+    {
+      "date": "2026-12-09",
+      "cn_etf_net_flow_yi": 41.2,
+      "cn_10y_yield": 1.54,
+      "us_10y_yield": 4.47,
+      "spy_close": 633.0,
+      "qqq_close": 536.4,
+      "hs300_close": 3974.0,
+      "gold_close": 267.5
+    },
+    {
+      "date": "2026-12-10",
+      "cn_etf_net_flow_yi": 38.9,
+      "cn_10y_yield": 1.53,
+      "us_10y_yield": 4.49,
+      "spy_close": 632.6,
+      "qqq_close": 536.0,
+      "hs300_close": 3989.2,
+      "gold_close": 267.1
+    },
+    {
+      "date": "2026-12-11",
+      "cn_etf_net_flow_yi": 61.9,
+      "cn_10y_yield": 1.52,
+      "us_10y_yield": 4.52,
+      "spy_close": 614.2,
+      "qqq_close": 518.6,
+      "hs300_close": 3962.5,
+      "gold_close": 264.8
+    }
+  ]
+}
