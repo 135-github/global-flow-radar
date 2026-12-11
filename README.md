@@ -1,77 +1,116 @@
-# 全球资金雷达 · Global Flow Radar
+# 全球资金雷达 · Global Flow Radar (v2)
 
-一个专为长期稳健定投者打造的 **零服务器成本、手机与电脑随时打开** 的资金动向与全天候配置监控网页（托管于 GitHub Pages，由 GitHub Actions 每个交易日自动同步公开交易所数据）。
-
----
-
-## 为什么做这个综合版？（吸收各大开源方案优点、补齐短板）
-
-| 参考方案 | 优点 | 不足 | 本项目融合升级 |
-| :--- | :--- | :--- | :--- |
-| `national-team-etf-flow` | GitHub Pages 零成本托管、官方 ETF 份额净申赎算法扎实 | 只看 A 股宽基，缺美股/债市/黄金视角 | 延续零成本架构，扩展为 **A股 + 美股 + 中美债 + 黄金** 全景看板 |
-| `FtShare_fincase` | 20 日量能异动雷达直观、UI 专业 | 需自备服务器常驻运维，外网访问不便 | 零外部依赖原生 SVG 图表，纯静态托管、手机秒开 |
-| `etf-three-factor` | 量能 + 方向 + 份额三因子评分，支持历史持久化 | 偏命令行/邮件，新手不易落到调仓动作 | 可视化三因子雷达 + 内置**本地隐私全天候再平衡计算器** |
-| `OpenBB + AKShare` | 跨市场全球数据覆盖全面 | 部署重、学习成本高 | 后台轻量集成 AKShare + Yahoo Finance 双源容错回退 |
+零服务器、纯静态托管于 GitHub Pages 的跨市场金融数据与资金流终端。覆盖 **A 股核心宽基 ETF 份额与量能**、**中美主权国债收益率曲线与利差**、**全球跨市场 52 周回撤**，以及 **本地浏览器隐私运行的资产配置比例计算器**。
 
 ---
 
-## 四大核心模块
+## 核心特性与工程设计
 
-1. **总览 & A 股资金雷达**
-   - 追踪沪深 300、中证 A500、上证 50、中证 500/1000、红利低波等核心 ETF 每日净申赎资金流与 20 日量能异动倍数；
-   - 三因子评分辅助侦测疑似大资金 / 类国家队逆势托底信号。
-2. **中美债市 & 全球行情**
-   - 对比中美国债收益率曲线与 10 年期走势，自动给出 1–3 年 / 3–5 年 / 7–10 年债券久期控仓建议；
-   - 同步标普 500、纳指 100、沪深 300、红利低波、黄金、美元指数与人民币汇率距 52 周高点回撤深度。
-3. **我的全天候组合 & 再平衡计算器**
-   - 纯前端运行，所有金额仅保存在你当前设备的浏览器 `localStorage`，**绝不上传任何服务器**；
-   - 输入各板块金额和本次新投入预算，自动按“新资金优先补低配”算法分配（避免频繁卖限购 QDII 或触发 1.5% 短期赎回费）；
-   - 内置「红利再投资 / A类低费 / 长债控仓」复利自查清单。
-4. **开源优缺点对比 & 透明度说明**
-   - 透明展示各数据源实时同步 / 回退状态与交易所匿名撮合边界。
+- **数据真实性优先（Zero Fabrication）**
+  - 禁止任何编造或演示种子数据进入线上分支；CI 中启用 `--strict` 守卫，检测到种子标记或全部上游数据源失败时自动中断，绝不覆盖有效数据。
+  - 所有缺失字段统一为 `null`（前端渲染为 `—`），杜绝硬编码默认值（如中债缺失绝不伪造利率、份额缺失绝不输出 `0.00` 净流入、外汇不伪造量能比）。
+  - 单日异常跳变校验：价格变动 `> 15%`、国债收益率跳变 `> 50bp`、ETF 份额变动 `> 20%` 自动标记异常并阻断误导性评分。
+  - 全局状态遵循“木桶原则”（取全部模块中最差状态：`全部正常` / `部分降级` / `离线快照` / `数据暂缺`），每个图表和表格页脚明确标注数据来源与截止时间。
+- **交易所级交互与移动端体验**
+  - 深色默认（`#0B0E11` / `#161A1E` / `#F0B90B`）与浅色双主题，支持「红涨绿跌 / 绿涨红跌」实时切换并同步重绘全部图表。
+  - 零外部 CDN 依赖的原生交互式 SVG 图表（支持鼠标/触屏十字光标、悬浮提示、`1M / 3M / 6M / 1Y` 区间切换、中美 10Y 同轴与利差双视图、缺失日期自动留白）。
+  - 顶部行情滚动条、全列可点击排序、关键字搜索过滤、每行 20 日迷你走势线、首列冻结适配 375px 移动端。
+  - 原生 ES Modules 分层架构（`docs/js/data.js`、`format.js`、`charts.js`、`components.js`、`main.js`），无需构建工具；支持 PWA `manifest.json` 添加到手机主屏幕。
+- **合规与克制表达**
+  - 全站采用客观数值与对称状态区间描述，不含具体基金代码推荐或买卖指令；页脚常驻免责声明，首次访问展示使用须知确认弹窗。
 
 ---
 
-## 3 分钟部署到你的 GitHub（免费、手机随时看）
+## `docs/data/latest.json` Schema 示例（占位符，不含编造行情）
 
-### 第 1 步：新建 GitHub 仓库并上传代码
-1. 登录 GitHub，点击右上角 `+` → `New repository`，新建一个公开仓库（例如命名为 `global-flow-radar`）。
-2. 在本机项目目录下打开终端执行：
+```json
+{
+  "meta": {
+    "generated_at": "YYYY-MM-DDTHH:MM:SS+08:00",
+    "trade_date": "YYYY-MM-DD",
+    "is_demo_seed": false,
+    "global_status": "ok | degraded | missing",
+    "status_summary": "状态说明",
+    "degraded_modules": [],
+    "sources": {
+      "cn_etf": { "name": "数据源", "status": "ok|fallback|stale|missing", "as_of": "YYYY-MM-DD", "fetched_at": "..." },
+      "bonds":  { "name": "数据源", "status": "ok|fallback|stale|missing", "as_of": "YYYY-MM-DD", "fetched_at": "..." },
+      "global": { "name": "数据源", "status": "ok|fallback|stale|missing", "as_of": "YYYY-MM-DD", "fetched_at": "..." }
+    }
+  },
+  "overview": {
+    "cn_etf_total_net_flow_yi": null,
+    "cn_etf_anomaly_count": 0,
+    "cn_10y_yield": null,
+    "us_10y_yield": null,
+    "us_cn_spread_bp": null,
+    "us_10y_2y_bp": null,
+    "market_signals": []
+  },
+  "cn_etfs": [
+    {
+      "code": "510300",
+      "name": "示例ETF",
+      "index_tracked": "沪深300",
+      "category": "大盘宽基",
+      "exchange": "SSE",
+      "as_of": "YYYY-MM-DD",
+      "price": null,
+      "change_pct": null,
+      "turnover_yi": null,
+      "avg20_turnover_yi": null,
+      "volume_ratio": null,
+      "shares_yi": null,
+      "shares_as_of": null,
+      "share_diff_yi": null,
+      "net_flow_yi": null,
+      "three_factor_score": null,
+      "signal": "数据不足",
+      "signal_level": "missing",
+      "anomaly": null,
+      "sparkline": []
+    }
+  ],
+  "bonds": {
+    "cn_curve": [],
+    "us_curve": [],
+    "spreads": { "us_cn_10y_bp": null, "us_10y_2y_bp": null, "cn_10y_2y_bp": null },
+    "regime_notes": []
+  },
+  "global_markets": []
+}
+```
+
+---
+
+## 本地运行与测试
+
+1. **运行单元测试**：
    ```bash
-   git init
-   git add .
-   git commit -m "init: global flow radar dashboard"
-   git branch -M main
-   git remote add origin https://github.com/<你的GitHub用户名>/global-flow-radar.git
-   git push -u origin main
+   python -m unittest discover -s tests -v
+   # 或安装 pytest 后运行
+   pytest tests/ -v
+   ```
+2. **拉取实时公开数据**：
+   ```bash
+   pip install -r requirements.txt
+   python scripts/fetch_data.py
+   ```
+3. **本地预览网页**（因采用原生 ES Modules，请通过本地 HTTP 服务打开）：
+   ```bash
+   python -m http.server 8000 --directory docs
+   # 浏览器访问 http://127.0.0.1:8000
    ```
 
-### 第 2 步：开启 GitHub Pages（生成随时随地可打开的网址）
-1. 进入你的仓库页面 → 点击顶部 **Settings** → 左侧菜单 **Pages**；
-2. 在 **Build and deployment → Source** 选 `Deploy from a branch`；
-3. **Branch** 选择 `main`，文件夹选择 **`/docs`**，点击 **Save**；
-4. 等待约 1～2 分钟，页面顶部就会出现你的专属网址：  
-   `https://<你的GitHub用户名>.github.io/global-flow-radar/`  
-   直接发到微信收藏或添加到手机桌面主屏幕，就能随时随地像 App 一样打开！
-
-### 第 3 步：确认自动更新（GitHub Actions）
-1. 进入仓库顶部 **Actions** 标签页，确保工作流已启用；
-2. 点击左侧 **Update Market & Fund Flow Data** → 右侧 **Run workflow** 可立即手动拉取一次最新真实行情；
-3. 之后每个工作日会在 **北京时间 16:15（A股收盘）、21:30（交易所 ETF 份额公布后）、次日 06:00（美股收盘后）** 自动更新并推送最新数据。
-
 ---
 
-## 本地调试
+## 开源致谢与参考设计
 
-- 直接双击打开 `docs/index.html` 即可离线预览（内置 `docs/data/bundle.js` 兼容 `file://` 打开）；
-- 如需在本机拉取实时数据：
-  ```bash
-  pip install -r requirements.txt
-  python scripts/fetch_data.py
-  ```
-- 如需重新生成离线演示基准数据：
-  ```bash
-  python scripts/fetch_data.py --demo
-  ```
+本项目在思路设计上吸收了以下优秀开源社区实践，并针对零服务器静态部署与多市场融合做了重构：
+- `akfamily/akshare`：中文金融公开数据接口生态
+- `OpenBB-finance/OpenBB`：跨市场研究终端视野
+- `national-team-etf-flow`：GitHub Actions + Pages 零成本静态定时托管思路
+- `FtShare_fincase` & `etf-three-factor`：20 日量能异动比与多因子综合观测框架
+- 美债官方曲线来源：FRED (Federal Reserve Bank of St. Louis) 公开 CSV；全球行情来源：Yahoo Finance
 
-> **免责声明**：本项目仅用于个人数据整理与投资纪律辅助，所有公开数据与量化提示均不构成投资建议。交易所盘口匿名撮合，宽基 ETF 份额变化仅作为资金动向侧面参考，不代表对特定买入主体的实时确认。
+> **免责声明**：本项目仅用于公开金融数据的聚合学习与研究，不构成任何证券投资咨询、收益承诺或买卖建议。
