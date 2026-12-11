@@ -1,116 +1,53 @@
-# 全球资金雷达 · Global Flow Radar (v2)
+# 全球资金雷达 · Global Flow Radar (v3)
 
-零服务器、纯静态托管于 GitHub Pages 的跨市场金融数据与资金流终端。覆盖 **A 股核心宽基 ETF 份额与量能**、**中美主权国债收益率曲线与利差**、**全球跨市场 52 周回撤**，以及 **本地浏览器隐私运行的资产配置比例计算器**。
-
----
-
-## 核心特性与工程设计
-
-- **数据真实性优先（Zero Fabrication）**
-  - 禁止任何编造或演示种子数据进入线上分支；CI 中启用 `--strict` 守卫，检测到种子标记或全部上游数据源失败时自动中断，绝不覆盖有效数据。
-  - 所有缺失字段统一为 `null`（前端渲染为 `—`），杜绝硬编码默认值（如中债缺失绝不伪造利率、份额缺失绝不输出 `0.00` 净流入、外汇不伪造量能比）。
-  - 单日异常跳变校验：价格变动 `> 15%`、国债收益率跳变 `> 50bp`、ETF 份额变动 `> 20%` 自动标记异常并阻断误导性评分。
-  - 全局状态遵循“木桶原则”（取全部模块中最差状态：`全部正常` / `部分降级` / `离线快照` / `数据暂缺`），每个图表和表格页脚明确标注数据来源与截止时间。
-- **交易所级交互与移动端体验**
-  - 深色默认（`#0B0E11` / `#161A1E` / `#F0B90B`）与浅色双主题，支持「红涨绿跌 / 绿涨红跌」实时切换并同步重绘全部图表。
-  - 零外部 CDN 依赖的原生交互式 SVG 图表（支持鼠标/触屏十字光标、悬浮提示、`1M / 3M / 6M / 1Y` 区间切换、中美 10Y 同轴与利差双视图、缺失日期自动留白）。
-  - 顶部行情滚动条、全列可点击排序、关键字搜索过滤、每行 20 日迷你走势线、首列冻结适配 375px 移动端。
-  - 原生 ES Modules 分层架构（`docs/js/data.js`、`format.js`、`charts.js`、`components.js`、`main.js`），无需构建工具；支持 PWA `manifest.json` 添加到手机主屏幕。
-- **合规与克制表达**
-  - 全站采用客观数值与对称状态区间描述，不含具体基金代码推荐或买卖指令；页脚常驻免责声明，首次访问展示使用须知确认弹窗。
+零服务器成本、纯静态托管于 GitHub Pages 的 **双层架构跨市场金融数据终端**：
+- **官方日频快照层（GitHub Actions）**：上交所/深交所官方 ETF 份额与净申赎、美国财政部官方全期限收益率曲线 CSV（1M–30Y）、中债估值 1 年+连续曲线、港股通南向资金与 5 年按标的分片 OHLCV 日线。
+- **前端盘中准实时层（零配置 JSONP）**：在对应市场交易时段通过腾讯公开行情（`qt.gtimg.cn`）每 10 秒自动更新 A 股/港股/美股价格，页面切后台或休市时自动停止轮询，无需 Cloudflare 或额外服务器。
 
 ---
 
-## `docs/data/latest.json` Schema 示例（占位符，不含编造行情）
+## 核心升级亮点 (v3)
 
-```json
-{
-  "meta": {
-    "generated_at": "YYYY-MM-DDTHH:MM:SS+08:00",
-    "trade_date": "YYYY-MM-DD",
-    "is_demo_seed": false,
-    "global_status": "ok | degraded | missing",
-    "status_summary": "状态说明",
-    "degraded_modules": [],
-    "sources": {
-      "cn_etf": { "name": "数据源", "status": "ok|fallback|stale|missing", "as_of": "YYYY-MM-DD", "fetched_at": "..." },
-      "bonds":  { "name": "数据源", "status": "ok|fallback|stale|missing", "as_of": "YYYY-MM-DD", "fetched_at": "..." },
-      "global": { "name": "数据源", "status": "ok|fallback|stale|missing", "as_of": "YYYY-MM-DD", "fetched_at": "..." }
-    }
-  },
-  "overview": {
-    "cn_etf_total_net_flow_yi": null,
-    "cn_etf_anomaly_count": 0,
-    "cn_10y_yield": null,
-    "us_10y_yield": null,
-    "us_cn_spread_bp": null,
-    "us_10y_2y_bp": null,
-    "market_signals": []
-  },
-  "cn_etfs": [
-    {
-      "code": "510300",
-      "name": "示例ETF",
-      "index_tracked": "沪深300",
-      "category": "大盘宽基",
-      "exchange": "SSE",
-      "as_of": "YYYY-MM-DD",
-      "price": null,
-      "change_pct": null,
-      "turnover_yi": null,
-      "avg20_turnover_yi": null,
-      "volume_ratio": null,
-      "shares_yi": null,
-      "shares_as_of": null,
-      "share_diff_yi": null,
-      "net_flow_yi": null,
-      "three_factor_score": null,
-      "signal": "数据不足",
-      "signal_level": "missing",
-      "anomaly": null,
-      "sparkline": []
-    }
-  ],
-  "bonds": {
-    "cn_curve": [],
-    "us_curve": [],
-    "spreads": { "us_cn_10y_bp": null, "us_10y_2y_bp": null, "cn_10y_2y_bp": null },
-    "regime_notes": []
-  },
-  "global_markets": []
-}
-```
+1. **数据真实性与口径严格校验**
+   - ETF 份额显式按数据源单位换算为 **亿份**（`份 / 1e8`），配合 `[0.01, 5000]` 亿份硬边界拦截与每日份额缓存（`docs/data/etf_shares_cache.json`），同时完整支持上交所与深交所 ETF。
+   - 美债改用 **美国财政部官方 Daily Par Yield Curve CSV**（完整覆盖 `1M/3M/6M/1Y/2Y/5Y/10Y/30Y`，补齐 `10Y−2Y` 期限利差）；中债估值采用 **440 天分段拉取**，消除历史曲线断层。
+   - 字段级模块健康状态（`ok / partial / degraded / stale / missing`），任一关键字段缺失即如实降级并列明缺失项。
+   - 扩充至 **17 只 A 股 ETF**（含科创50、创业板、恒生科技、纳指、标普、黄金、5年/30年国债）、**3 只港股 ETF（2800/2828/3033）**、主要中美港指数、VIX、布伦特原油、离岸人民币与港股通南向资金（不编造北向实时净流入）。
+2. **可点击下钻 & 可自由缩放拖动时间轴**
+   - 顶部实时显示 **A 股 / 港股 / 美股市场时钟** 与 **可点击行情条**；按 `Ctrl+K`（Mac `⌘+K`）唤起全局标的搜索面板。
+   - 任意行情条或表格行均可点击进入 `#/symbol/{id}` **可分享标的详情页**，内置官方交易所/东方财富/Yahoo Finance 外链与 **5 年历史 K 线交互图**（支持滚轮缩放、拖动平移、底部导航滑块、`1M–5Y/全部` 快捷键、自定义日期选择、`日/周/月` OHLC 重采样、对数坐标与键盘 `←/→` 逐根移动）。
+   - Nice Ticks 坐标轴算法保证至少 5 个整齐刻度 + 8% 上下留白 + SVG 裁剪防越界，X 轴按自然月边界均匀排布。
+3. **自选、异动雷达、每日客观摘要与隐私保护**
+   - 自选列表、本地价格提醒（支持浏览器桌面通知）与资产配置比例计算器全部仅存于本地 `localStorage`，绝不上传服务器。
+   - 严格合规：仅展示客观数据与数学计算，不含具体场外基金代码推荐或买卖建议；明确标注各数据源延迟（港股免费源通常延迟 15 分钟）。
+
+---
+
+## 数据源清单与延迟说明
+
+| 模块 | 主数据源 | 备用源 | 更新频率与延迟说明 |
+| :--- | :--- | :--- | :--- |
+| A股 ETF 官方份额 | 上交所 `fund_etf_scale_sse` / 深交所 `fund_scale_daily_szse` | 本地 verified cache 增量合并 | 交易所晚间披露，工作日 21:30 同步 |
+| 美国国债收益率 | 美国财政部官方 Daily Par Yield Curve CSV | FRED CSV / Yahoo Finance | 交易日收盘后更新（北京时间次日 06:15） |
+| 中国国债收益率 | 中债估值中心 (`bond_china_yield` 分段拉取) | 东方财富中债 2Y 补充 | 交易日日终估值（16:00 / 21:30 同步） |
+| 5年 OHLCV 日线 | Yahoo Finance (`docs/data/history/{id}.json`) | — | 收盘后日频同步（按需懒加载） |
+| 盘中准实时价格 | 腾讯公开行情 JSONP (`qt.gtimg.cn`) | 自动退回最近收盘快照 | 交易时段 10 秒轮询；港股免费源延迟约 15 分钟，仅供个人学习，以交易所官方为准 |
+| 港股通南向资金 | 东方财富 / 港交所官方口径 | 缺失时标为 `missing` | 收盘后披露（不估算已停更的北向实时明细） |
 
 ---
 
 ## 本地运行与测试
 
-1. **运行单元测试**：
-   ```bash
-   python -m unittest discover -s tests -v
-   # 或安装 pytest 后运行
-   pytest tests/ -v
-   ```
-2. **拉取实时公开数据**：
-   ```bash
-   pip install -r requirements.txt
-   python scripts/fetch_data.py
-   ```
-3. **本地预览网页**（因采用原生 ES Modules，请通过本地 HTTP 服务打开）：
-   ```bash
-   python -m http.server 8000 --directory docs
-   # 浏览器访问 http://127.0.0.1:8000
-   ```
+```bash
+# 1. 运行 Python 单元测试
+python -m unittest discover -s tests -v
 
----
+# 2. 手动执行一次完整实时抓取
+pip install -r requirements.txt
+python scripts/fetch_data.py
 
-## 开源致谢与参考设计
+# 3. 本地 HTTP 预览（因采用 ES Modules，请通过 HTTP 打开）
+python -m http.server 8000 --directory docs
+```
 
-本项目在思路设计上吸收了以下优秀开源社区实践，并针对零服务器静态部署与多市场融合做了重构：
-- `akfamily/akshare`：中文金融公开数据接口生态
-- `OpenBB-finance/OpenBB`：跨市场研究终端视野
-- `national-team-etf-flow`：GitHub Actions + Pages 零成本静态定时托管思路
-- `FtShare_fincase` & `etf-three-factor`：20 日量能异动比与多因子综合观测框架
-- 美债官方曲线来源：FRED (Federal Reserve Bank of St. Louis) 公开 CSV；全球行情来源：Yahoo Finance
-
-> **免责声明**：本项目仅用于公开金融数据的聚合学习与研究，不构成任何证券投资咨询、收益承诺或买卖建议。
+> **免责声明**：本站数据来自第三方公开接口，可能存在延迟、缺失或误差；所有内容仅供个人研究学习，不构成任何证券投资咨询、收益承诺或交易建议。

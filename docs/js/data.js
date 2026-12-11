@@ -1,9 +1,8 @@
 /**
- * Strict market data loader.
- * Fetches docs/data/latest.json and docs/data/history.json with cache busting.
- * Falls back to window.__GLOBAL_FLOW_DATA__ ONLY on network/file:// failure,
- * and explicitly flags isOfflineBundle = true so the UI warns the user.
+ * Market data loader with lazy per-symbol 5-year OHLCV support.
  */
+
+const symbolCache = new Map();
 
 export async function loadMarketData() {
   const cacheKey = Date.now();
@@ -12,21 +11,15 @@ export async function loadMarketData() {
       fetch(`./data/latest.json?t=${cacheKey}`, { cache: "no-store" }),
       fetch(`./data/history.json?t=${cacheKey}`, { cache: "no-store" }),
     ]);
-
     if (!latestRes.ok || !historyRes.ok) {
       throw new Error(`HTTP ${latestRes.status}/${historyRes.status}`);
     }
-
     const latest = await latestRes.json();
     const history = await historyRes.json();
-    validatePayload(latest, history);
-
-    return {
-      latest,
-      history,
-      isOfflineBundle: false,
-      error: null,
-    };
+    if (!latest?.meta || !Array.isArray(history?.records)) {
+      throw new Error("数据结构校验失败");
+    }
+    return { latest, history, isOfflineBundle: false, error: null };
   } catch (err) {
     if (window.__GLOBAL_FLOW_DATA__?.latest && window.__GLOBAL_FLOW_DATA__?.history) {
       return {
@@ -40,16 +33,24 @@ export async function loadMarketData() {
       latest: null,
       history: null,
       isOfflineBundle: false,
-      error: err instanceof Error ? err.message : "数据文件加载失败",
+      error: err instanceof Error ? err.message : "无法读取数据文件",
     };
   }
 }
 
-function validatePayload(latest, history) {
-  if (!latest || typeof latest !== "object" || !latest.meta) {
-    throw new Error("latest.json 结构无效");
-  }
-  if (!history || typeof history !== "object" || !Array.isArray(history.records)) {
-    throw new Error("history.json 结构无效");
-  }
+export async function loadSymbolHistory(symbolId) {
+  const safeId = String(symbolId || "").replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeId) return null;
+  if (symbolCache.has(safeId)) return symbolCache.get(safeId);
+
+  try {
+    const res = await fetch(`./data/history/${safeId}.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && Array.isArray(data.bars)) {
+      symbolCache.set(safeId, data);
+      return data;
+    }
+  } catch (_) {}
+  return null;
 }

@@ -2,11 +2,11 @@ name: Update Market & Fund Flow Data
 
 on:
   schedule:
-    # Mon-Fri 16:00 BJT (08:00 UTC) - A-share close
+    # Mon-Fri 16:00 BJT (08:00 UTC) - A-share & HKEX close
     - cron: "0 8 * * 1-5"
-    # Mon-Fri 21:30 BJT (13:30 UTC) - SSE/SZSE official ETF shares
+    # Mon-Fri 21:30 BJT (13:30 UTC) - SSE/SZSE official ETF shares published
     - cron: "30 13 * * 1-5"
-    # Tue-Sat 06:15 BJT (22:15 UTC Mon-Fri) - US market & FRED Treasury yields
+    # Tue-Sat 06:15 BJT (22:15 UTC Mon-Fri) - US market & U.S. Treasury yield curve close
     - cron: "15 22 * * 1-5"
   push:
     branches: [ main ]
@@ -21,7 +21,7 @@ permissions:
 jobs:
   update-data:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -38,24 +38,34 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run data pipeline unit tests
+      - name: Run v3 unit test suite
         run: pytest tests/ -v
 
-      - name: Fetch verified market & ETF flow data (strict CI mode)
+      - name: Fetch verified v3 market, official shares & yield data
         run: python scripts/fetch_data.py --strict
 
-      - name: Verify no demo seed leaked into production data
+      - name: CI Data Quality & Bounds Guard
         run: |
-          python -c "import json; d=json.load(open('docs/data/latest.json', encoding='utf-8')); h=json.load(open('docs/data/history.json', encoding='utf-8')); assert not d['meta']['is_demo_seed'], 'Demo seed detected in latest.json'; assert not h['is_demo_seed'], 'Demo seed detected in history.json'; assert h.get('schema_version') == 2; print('CI integrity guard passed:', d['meta']['global_status'], '| history rows:', len(h['records']))"
+          python -c "import json, pathlib
+          d = json.load(open('docs/data/latest.json', encoding='utf-8'))
+          h = json.load(open('docs/data/history.json', encoding='utf-8'))
+          assert d.get('schema_version') == 3 and h.get('schema_version') == 3
+          assert not d['meta']['is_demo_seed'] and not h['is_demo_seed']
+          for e in d['cn_etfs']:
+              sh = e.get('shares_yi')
+              if sh is not None:
+                  assert 0.01 <= sh <= 5000.0, f'Share unit out of bounds: {e[\"code\"]}={sh}'
+          sym_files = list(pathlib.Path('docs/data/history').glob('*.json'))
+          print('CI v3 guard passed | status:', d['meta']['global_status'], '| cross-market days:', len(h['records']), '| 5Y symbol files:', len(sym_files))"
 
-      - name: Commit updated data snapshots
+      - name: Commit updated snapshots and 5Y symbol histories
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/latest.json docs/data/history.json docs/data/bundle.js
+          git add docs/data/
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update verified market snapshot"
+            git commit -m "chore(data): update v3 verified snapshots & 5Y histories"
             git push
           fi

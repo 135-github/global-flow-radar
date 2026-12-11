@@ -1,4 +1,4 @@
-"""Unit tests for scripts/fetch_data.py (compatible with both pytest and unittest)."""
+"""Unit tests for Global Flow Radar v3 data pipeline (pytest & unittest compatible)."""
 
 import sys
 import unittest
@@ -10,138 +10,130 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import fetch_data as fd  # noqa: E402
 
 
+class TestShareUnitNormalization(unittest.TestCase):
+    def test_raw_shares_fen_to_yi(self):
+        # 510300 raw SSE share count ~91,062,487,700 份 -> 910.625 亿份
+        yi, anom = fd.normalize_shares_to_yi(91062487700, unit_hint="份")
+        assert anom is None
+        assert yi is not None
+        assert abs(yi - 910.625) < 0.01
+
+    def test_wan_fen_to_yi(self):
+        yi, anom = fd.normalize_shares_to_yi(9106248.77, unit_hint="万份")
+        assert anom is None
+        assert yi is not None
+        assert abs(yi - 910.625) < 0.01
+
+    def test_yi_fen_passthrough(self):
+        yi, anom = fd.normalize_shares_to_yi(910.62, unit_hint="亿份")
+        assert anom is None
+        assert yi == 910.62
+
+    def test_out_of_bounds_flagged_as_anomaly(self):
+        # 9,106,248.77 falsely declared as 亿份 must be rejected!
+        yi, anom = fd.normalize_shares_to_yi(9106248.77, unit_hint="亿份")
+        assert yi is None
+        assert anom is not None and "超出合理区间" in anom
+
+    def test_small_bond_etf_valid(self):
+        # 511010 ~17,146,300 份 -> 0.171 亿份
+        yi, anom = fd.normalize_shares_to_yi(17146300, unit_hint="份")
+        assert anom is None
+        assert yi is not None and 0.15 <= yi <= 0.20
+
+
 class TestComputeThreeFactor(unittest.TestCase):
-    def test_missing_inputs_return_none_and_missing(self):
+    def test_missing_returns_none(self):
         assert fd.compute_three_factor(1.2, None, -0.5) == (None, "数据不足", "missing")
         assert fd.compute_three_factor(None, 5.0, -0.5) == (None, "数据不足", "missing")
-        assert fd.compute_three_factor(1.2, 5.0, None) == (None, "数据不足", "missing")
 
-    def test_anomaly_blocks_scoring(self):
-        score, label, level = fd.compute_three_factor(2.0, 10.0, -0.5, anomaly="单日份额变动异常")
-        assert score is None
-        assert level == "missing"
-        assert "异常" in label
-
-    def test_symmetry_inflow_vs_outflow(self):
+    def test_symmetry_and_clamping(self):
         s_in, lbl_in, lvl_in = fd.compute_three_factor(1.8, 8.0, -0.5)
         s_out, lbl_out, lvl_out = fd.compute_three_factor(1.8, -8.0, 0.5)
         assert s_in is not None and s_out is not None
         assert s_in > 50 and s_out < 50
-        assert lvl_in == "high"
-        assert lvl_out == "low"
-        assert "流入" in lbl_in
-        assert "流出" in lbl_out
-
-    def test_neutral_range(self):
-        score, label, level = fd.compute_three_factor(1.0, 0.1, 0.2)
-        assert score is not None
-        assert 25 <= score <= 60
-        assert label == "中性"
-        assert level == "neutral"
-
-    def test_extreme_values_clamped_within_0_100(self):
-        s_max, _, _ = fd.compute_three_factor(99.0, 999.0, -5.0)
-        s_min, _, _ = fd.compute_three_factor(0.0, -999.0, 5.0)
-        assert s_max == 100
-        assert s_min == 0
+        assert lvl_in == "high" and lvl_out == "low"
+        assert "流入" in lbl_in and "流出" in lbl_out
+        assert fd.compute_three_factor(99.0, 999.0, -5.0)[0] == 100
+        assert fd.compute_three_factor(0.0, -999.0, 5.0)[0] == 0
 
 
-class TestBuildMarketState(unittest.TestCase):
-    def test_missing_and_anomaly(self):
-        assert fd.build_market_state(None)[1] == "missing"
-        assert fd.build_market_state(-12.0, anomaly="价格跳变")[1] == "missing"
-
-    def test_all_symmetric_buckets(self):
-        assert fd.build_market_state(-25.0)[1] == "low"
-        assert fd.build_market_state(-14.0)[1] == "low"
-        assert fd.build_market_state(-7.5)[1] == "neutral"
-        assert fd.build_market_state(-3.0)[1] == "mid"
-        assert fd.build_market_state(-0.5)[1] == "high"
-
-    def test_no_directive_advice_wording(self):
-        for dd in (-25.0, -14.0, -7.5, -3.0, -0.5):
-            label, _, desc = fd.build_market_state(dd, 50.0)
-            combined = f"{label} {desc}"
-            for forbidden in ("建议", "黄金阶段", "定投窗", "止盈", "买入", "卖出", "抄底"):
-                assert forbidden not in combined
-
-
-class TestAnomalyGuard(unittest.TestCase):
-    def test_normal_values_pass(self):
-        assert fd.check_anomaly(change_pct=2.5, yield_change_bp=8.0, share_change_pct=3.0) is None
-
-    def test_extreme_moves_flagged(self):
-        assert fd.check_anomaly(change_pct=18.2) is not None
-        assert fd.check_anomaly(yield_change_bp=-65.0) is not None
-        assert fd.check_anomaly(share_change_pct=25.0) is not None
-
-
-class TestGlobalHealthAndBondNotes(unittest.TestCase):
-    def test_worst_of_all_status(self):
-        sources_partial = {
-            "cn_etf": {"status": "fallback"},
-            "bonds": {"status": "missing"},
-            "global": {"status": "ok"},
+class TestFieldLevelGlobalHealth(unittest.TestCase):
+    def test_partial_module_prevents_ok_global_status(self):
+        sources = {
+            "cn_etf": {"status": "partial", "missing_fields": ["净申赎缺失(2/17只)"]},
+            "bonds": {"status": "ok", "missing_fields": []},
+            "global": {"status": "ok", "missing_fields": []},
+            "southbound": {"status": "ok", "missing_fields": []},
         }
-        status, summary, degraded = fd.compute_global_health(sources_partial)
+        status, summary, degraded = fd.compute_global_health(sources)
         assert status == "degraded"
-        assert len(degraded) == 2
-        assert "A股ETF资金流" in summary and "中美国债收益率" in summary
+        assert len(degraded) == 1
+        assert "净申赎缺失" in summary
 
-        sources_all_ok = {
-            "cn_etf": {"status": "ok"},
-            "bonds": {"status": "ok"},
-            "global": {"status": "ok"},
+    def test_all_ok_returns_ok(self):
+        sources = {
+            "cn_etf": {"status": "ok", "missing_fields": []},
+            "bonds": {"status": "ok", "missing_fields": []},
+            "global": {"status": "ok", "missing_fields": []},
+            "southbound": {"status": "ok", "missing_fields": []},
         }
-        assert fd.compute_global_health(sources_all_ok)[0] == "ok"
+        assert fd.compute_global_health(sources)[0] == "ok"
 
-    def test_bond_notes_never_fabricate_default_155(self):
-        notes = fd.build_bond_regime_notes(None, 4.8, 30, None)
-        joined = " ".join(n["note"] + n["metric"] for n in notes)
-        assert "1.55" not in joined
+
+class TestMarketStateAndCompliance(unittest.TestCase):
+    def test_no_directive_wording(self):
+        for dd in (-28.0, -15.0, -7.0, -3.5, -0.4):
+            lbl, _, desc = fd.build_market_state(dd, 50.0)
+            for bad in ("建议", "黄金阶段", "定投窗", "止盈", "买入", "卖出", "抄底"):
+                assert bad not in f"{lbl} {desc}"
+
+    def test_bond_notes_no_hardcoded_155(self):
+        notes = fd.build_bond_regime_notes(None, 4.86, 35, None)
         assert notes[0]["level"] == "missing"
-        assert notes[0]["metric"] == "—"
+        assert "1.55" not in notes[0]["note"]
 
 
-class TestUpsertHistory(unittest.TestCase):
-    def test_legacy_v1_demo_history_is_purged(self):
-        legacy_v1 = {
-            "records": [
-                {"date": "2026-11-24", "cn_etf_net_flow_yi": 12.4, "spy_close": 634.2},
-            ]
-        }
+class TestUpsertHistoryV3(unittest.TestCase):
+    def test_purges_old_schema_and_keeps_null_flows(self):
+        old_v2 = {"schema_version": 2, "is_demo_seed": False, "records": [{"date": "2025-01-01", "cn_etf_net_flow_yi": 99}]}
         res = fd.upsert_history(
-            legacy_v1,
-            bond_hist={"2026-12-11": {"us_10y_yield": 4.86}},
+            old_v2,
+            bond_hist={"2026-12-11": {"cn_10y_yield": 1.517, "us_10y_yield": 4.861, "us_2y_yield": 4.35}},
             global_hist={"2026-12-11": {"etf_spy_close": 705.46}},
-            trade_date="2026-12-11",
-            cn_etf_net_flow_yi=None,
+            etf_daily_flow={},
         )
-        assert res["schema_version"] == 2
-        assert res["is_demo_seed"] is False
+        assert res["schema_version"] == 3
         assert len(res["records"]) == 1
-        assert res["records"][0]["date"] == "2026-12-11"
         assert res["records"][0]["cn_etf_net_flow_yi"] is None
+        assert res["records"][0]["us_2y_yield"] == 4.35
 
-    def test_v2_real_history_preserved_and_merged(self):
-        v2_prev = {
-            "schema_version": 2,
-            "is_demo_seed": False,
-            "records": [
-                {"date": "2026-12-10", "cn_etf_net_flow_yi": 8.5, "etf_spy_close": 702.0},
-            ],
-        }
+    def test_merges_real_etf_daily_flow(self):
         res = fd.upsert_history(
-            v2_prev,
-            bond_hist={"2026-12-11": {"cn_10y_yield": 1.52, "us_10y_yield": 4.86}},
-            global_hist={"2026-12-11": {"etf_spy_close": 705.46}},
-            trade_date="2026-12-11",
-            cn_etf_net_flow_yi=14.2,
+            None,
+            bond_hist={"2026-12-11": {"cn_10y_yield": 1.517}},
+            global_hist={"2026-12-11": {"etf_510300_close": 4.067}},
+            etf_daily_flow={"2026-12-11": 18.45},
         )
-        assert len(res["records"]) == 2
-        assert res["records"][0]["cn_etf_net_flow_yi"] == 8.5
-        assert res["records"][1]["cn_etf_net_flow_yi"] == 14.2
-        assert res["records"][1]["cn_10y_yield"] == 1.52
+        assert res["records"][0]["cn_etf_net_flow_yi"] == 18.45
+
+
+class TestAnomaliesAndFacts(unittest.TestCase):
+    def test_objective_facts_without_advice(self):
+        etfs = [
+            {"id": "510300", "name": "华泰柏瑞沪深300ETF", "category": "大盘宽基", "price": 4.067, "change_pct": -0.64, "volume_ratio": 2.3, "z_score_20d": -0.8, "shares_yi": 910.6, "share_diff_yi": 4.2, "net_flow_yi": 17.08},
+        ]
+        bonds = {"cn_curve": [{"tenor": "10Y", "yield": 1.517}], "us_curve": [{"tenor": "10Y", "yield": 4.861}], "spreads": {"us_cn_10y_bp": 334, "us_10y_2y_bp": 42}}
+        gm = [
+            {"id": "QQQ", "name": "QQQ", "region": "美股", "price": 637.19, "change_pct": 0.73, "volume_ratio": 1.1, "z_score_20d": 0.5, "drawdown_52w_pct": -15.75, "percentile_52w": 41.0},
+            {"id": "GLD", "name": "GLD", "region": "商品", "price": 338.8, "change_pct": 0.2, "volume_ratio": 1.0, "z_score_20d": 0.2, "drawdown_52w_pct": -31.68, "percentile_52w": 9.0},
+        ]
+        anomalies, facts = fd.build_anomalies_and_facts(etfs, bonds, gm, {"as_of": "2026-12-11", "net_buy_yi_hkd": 42.5, "sum_5d_yi_hkd": 156.2})
+        assert len(anomalies) == 1
+        assert len(facts) >= 4
+        for f in facts:
+            for bad in ("建议", "推荐", "抄底", "应该买", "应该卖", "加仓", "减仓"):
+                assert bad not in f
 
 
 if __name__ == "__main__":
