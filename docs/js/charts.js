@@ -1,5 +1,5 @@
 /**
- * Global Flow Radar v3 — Interactive Zero-CDN Financial Charting Engine
+ * Global Flow Radar v4 — Interactive Zero-CDN Financial Charting Engine
  *
  * Features:
  *  - Nice rounded Y-axis ticks (always >= 5 ticks) + 8% padding + SVG clipPath (lines never clip out!)
@@ -9,6 +9,7 @@
  *  - Keyboard navigation (Left/Right cursor step, Shift+Left/Right pan)
  *  - OHLCV resampling: Daily (1D) -> Weekly (1W) -> Monthly (1M)
  *  - Dynamic viewport re-normalization to 100 + Log scale toggle + Series visibility toggles
+ *  - Dual-axis 5-Factor Temperature History Chart & Equity-vs-Bond Relative Strength Chart (v4)
  *  - Gap-aware line & bar rendering (nulls stay blank, never padded with 0)
  */
 
@@ -887,6 +888,207 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
     <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
 
   attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${rows[i].date}</div><div class="tt-row"><span>单日净申赎</span><span>${rows[i].cn_etf_net_flow_yi != null ? fmtSigned(rows[i].cn_etf_net_flow_yi, 2, " 亿") : "数据暂缺"}</span></div><div class="tt-row"><span style="color:${accentColor}">区间累计</span><span>${cums[i] != null ? fmtSigned(cums[i], 2, " 亿") : "—"}</span></div>`);
+}
+
+// ==================== v4 SPECIALIZED CHARTS (TEMPERATURE & EQUITY-BOND) ====================
+
+export function renderTemperatureHistoryChart(container, tempObj) {
+  if (!container) return;
+  const rows = tempObj?.history || [];
+  if (rows.length < 2) {
+    container.innerHTML = `<div class="chart-empty">暂无足够历史温度序列</div>`;
+    return;
+  }
+
+  const W = 860;
+  const H = 230;
+  const pad = { top: 24, right: 56, bottom: 28, left: 46 };
+  const cw = W - pad.left - pad.right;
+  const ch = H - pad.top - pad.bottom;
+
+  const dates = rows.map((r) => r[0]);
+  const scores = rows.map((r) => Number(r[1]));
+  const closes = rows.map((r) => Number(r[2]));
+
+  const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
+  const yTemp = (v) => pad.top + ch - (Math.max(0, Math.min(100, v)) / 100) * ch;
+
+  const pxInfo = computeNiceTicks(Math.min(...closes), Math.max(...closes), 5);
+  const yPx = (v) => pad.top + ch - ((v - pxInfo.min) / Math.max(1e-6, pxInfo.max - pxInfo.min)) * ch;
+
+  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
+  const textColor = getCssVar("--text-sec") || "#848E9C";
+  const tempColor = getCssVar("--s-1") || "#F0B90B";
+  const pxColor = getCssVar("--s-2") || "#38BDF8";
+  const uid = `tg-${Math.random().toString(36).slice(2, 7)}`;
+
+  const tempTicks = [0, 20, 40, 65, 80, 100];
+  const leftGrid = tempTicks
+    .map((tv) => {
+      const y = yTemp(tv);
+      const dash = tv === 20 || tv === 80 ? 'stroke-dasharray="4,3"' : "";
+      return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" ${dash} />
+              <text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${tv}</text>`;
+    })
+    .join("");
+
+  const dec = closes[closes.length - 1] < 20 ? 3 : closes[closes.length - 1] < 1000 ? 2 : 0;
+  const rightLabels = pxInfo.ticks
+    .map((pv) => {
+      const y = yPx(pv);
+      if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
+      return `<text x="${W - pad.right + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="${pxColor}" font-size="10">${pv.toFixed(dec)}</text>`;
+    })
+    .join("");
+
+  const tempPath = buildGapPath(scores.map((v, i) => [xPos[i], yTemp(v)]));
+  const areaPath = `${tempPath} L ${xPos[xPos.length - 1].toFixed(1)} ${(pad.top + ch).toFixed(1)} L ${xPos[0].toFixed(1)} ${(pad.top + ch).toFixed(1)} Z`;
+  const pxPath = buildGapPath(closes.map((v, i) => [xPos[i], yPx(v)]));
+
+  const xLbls = selectNaturalDateLabels(dates, 7)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+    .join("");
+
+  container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="近1年5因子市场温度与标的走势对照">
+    <defs>
+      <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${tempColor}" stop-opacity="0.22" />
+        <stop offset="100%" stop-color="${tempColor}" stop-opacity="0.01" />
+      </linearGradient>
+    </defs>
+    <g transform="translate(${pad.left}, 12)">
+      <rect width="12" height="3" y="-4" fill="${tempColor}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">5因子温度分 (左轴 0–100)</text>
+      <rect x="162" width="12" height="3" y="-4" fill="${pxColor}" /><text x="178" y="0" fill="${textColor}" font-size="10.5">${escHtml(tempObj.id)} 收盘价 (右轴)</text>
+    </g>
+    ${leftGrid}
+    ${rightLabels}
+    <path d="${areaPath}" fill="url(#${uid})" />
+    <path d="${pxPath}" fill="none" stroke="${pxColor}" stroke-width="1.5" opacity="0.82" />
+    <path d="${tempPath}" fill="none" stroke="${tempColor}" stroke-width="2.1" />
+    <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
+    ${xLbls}
+  </svg>`;
+
+  attachSimpleHover(container, xPos, (i) => {
+    const sc = scores[i];
+    const zone = sc < 20 ? "极低温度区" : sc < 40 ? "偏低温度区" : sc < 65 ? "中性温度区" : sc < 80 ? "偏高温度区" : "高温区";
+    return `<div class="tt-date">${escHtml(dates[i])}</div>
+            <div class="tt-row"><span style="color:${tempColor}">5因子温度</span><span><strong>${sc.toFixed(1)} 分</strong> (${zone})</span></div>
+            <div class="tt-row"><span style="color:${pxColor}">${escHtml(tempObj.id)} 收盘</span><span>${fmtNum(closes[i], dec)}</span></div>`;
+  });
+}
+
+export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode = "norm") {
+  if (!container) return;
+  const full = ratioObj?.series_1y || [];
+  const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 252 }[rangeKey] || 252;
+  const rows = full.slice(-nDays);
+  if (rows.length < 2) {
+    container.innerHTML = `<div class="chart-empty">暂无足够股债历史对照序列</div>`;
+    return;
+  }
+
+  const W = 860;
+  const H = 245;
+  const pad = { top: 24, right: 24, bottom: 28, left: 54 };
+  const cw = W - pad.left - pad.right;
+  const ch = H - pad.top - pad.bottom;
+
+  const dates = rows.map((r) => r[0]);
+  const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
+  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
+  const textColor = getCssVar("--text-sec") || "#848E9C";
+  const eqColor = getCssVar("--s-3") || "#F6465D";
+  const bdColor = getCssVar("--s-2") || "#38BDF8";
+  const ratioColor = getCssVar("--s-1") || "#F0B90B";
+
+  if (mode === "ratio") {
+    const vals = rows.map((r) => Number(r[3]));
+    const yInfo = computeNiceTicks(Math.min(...vals), Math.max(...vals), 6);
+    const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(1e-6, yInfo.max - yInfo.min)) * ch;
+    const dec = vals[vals.length - 1] < 1 ? 4 : 2;
+
+    const yGrid = yInfo.ticks
+      .map((v) => {
+        const y = yOf(v);
+        if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
+        return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
+                <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(dec)}</text>`;
+      })
+      .join("");
+    const path = buildGapPath(vals.map((v, i) => [xPos[i], yOf(v)]));
+    const xLbls = selectNaturalDateLabels(dates, 7)
+      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+      .join("");
+
+    container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="股债相对比值走势">
+      <g transform="translate(${pad.left}, 12)">
+        <rect width="12" height="3" y="-4" fill="${ratioColor}" />
+        <text x="16" y="0" fill="${textColor}" font-size="10.5">价格比值 ${escHtml(ratioObj.formula)}（当前 3 年分位 ${fmtNum(ratioObj.percentile_3y, 1, "%")}）</text>
+      </g>
+      ${yGrid}
+      <path d="${path}" fill="none" stroke="${ratioColor}" stroke-width="2.1" />
+      <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
+      ${xLbls}
+    </svg>`;
+
+    attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${escHtml(dates[i])}</div>
+      <div class="tt-row"><span style="color:${ratioColor}">${escHtml(ratioObj.formula)}</span><span><strong>${vals[i].toFixed(dec)}</strong></span></div>
+      <div class="tt-row"><span>区间起点比值</span><span>${vals[0].toFixed(dec)} (${fmtSigned(((vals[i] - vals[0]) / vals[0]) * 100, 2, "%")})</span></div>`);
+    return;
+  }
+
+  // Re-normalize both curves to 100 at start of visible window
+  const eqBase = Number(rows[0][1]) || 100;
+  const bdBase = Number(rows[0][2]) || 100;
+  const eqNorm = rows.map((r) => (Number(r[1]) / eqBase) * 100);
+  const bdNorm = rows.map((r) => (Number(r[2]) / bdBase) * 100);
+  const all = [...eqNorm, ...bdNorm];
+  const yInfo = computeNiceTicks(Math.min(...all), Math.max(...all), 6);
+  const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(0.1, yInfo.max - yInfo.min)) * ch;
+
+  const yGrid = yInfo.ticks
+    .map((v) => {
+      const y = yOf(v);
+      if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
+      return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
+              <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(1)}</text>`;
+    })
+    .join("");
+
+  const y100 = yOf(100);
+  const baseLine = y100 >= pad.top && y100 <= pad.top + ch
+    ? `<line x1="${pad.left}" y1="${y100.toFixed(1)}" x2="${W - pad.right}" y2="${y100.toFixed(1)}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0.45" />`
+    : "";
+
+  const eqPath = buildGapPath(eqNorm.map((v, i) => [xPos[i], yOf(v)]));
+  const bdPath = buildGapPath(bdNorm.map((v, i) => [xPos[i], yOf(v)]));
+  const xLbls = selectNaturalDateLabels(dates, 7)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+    .join("");
+
+  container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="股债归一化收益对照">
+    <g transform="translate(${pad.left}, 12)">
+      <rect width="12" height="3" y="-4" fill="${eqColor}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">权益 ${escHtml(ratioObj.eq_id)}</text>
+      <rect x="115" width="12" height="3" y="-4" fill="${bdColor}" /><text x="131" y="0" fill="${textColor}" font-size="10.5">国债 ${escHtml(ratioObj.bd_id)}</text>
+      <text x="${cw}" y="0" text-anchor="end" fill="${textColor}" font-size="10">视口首日=100</text>
+    </g>
+    ${yGrid}
+    ${baseLine}
+    <path d="${eqPath}" fill="none" stroke="${eqColor}" stroke-width="2" />
+    <path d="${bdPath}" fill="none" stroke="${bdColor}" stroke-width="2" />
+    <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
+    ${xLbls}
+  </svg>`;
+
+  attachSimpleHover(container, xPos, (i) => {
+    const er = eqNorm[i] - 100;
+    const br = bdNorm[i] - 100;
+    return `<div class="tt-date">${escHtml(dates[i])}</div>
+            <div class="tt-row"><span style="color:${eqColor}">权益 ${escHtml(ratioObj.eq_id)}</span><span>${eqNorm[i].toFixed(1)} (${fmtSigned(er, 2, "%")})</span></div>
+            <div class="tt-row"><span style="color:${bdColor}">国债 ${escHtml(ratioObj.bd_id)}</span><span>${bdNorm[i].toFixed(1)} (${fmtSigned(br, 2, "%")})</span></div>
+            <div class="tt-row"><span>相对差 (股−债)</span><span>${fmtSigned(er - br, 2, "%")}</span></div>`;
+  });
 }
 
 function attachSimpleHover(container, xPos, htmlBuilder) {

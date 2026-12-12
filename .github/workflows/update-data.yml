@@ -38,10 +38,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v3 unit test suite
+      - name: Run v4 unit test suite
         run: pytest tests/ -v
 
-      - name: Fetch verified v3 market, official shares & yield data
+      - name: Fetch verified v4 market, official shares & yield data
         run: python scripts/fetch_data.py --strict
 
       - name: CI Data Quality & Bounds Guard
@@ -49,14 +49,16 @@ jobs:
           python -c "import json, pathlib
           d = json.load(open('docs/data/latest.json', encoding='utf-8'))
           h = json.load(open('docs/data/history.json', encoding='utf-8'))
-          assert d.get('schema_version') == 3 and h.get('schema_version') == 3
+          assert d.get('schema_version') == 4 and h.get('schema_version') == 4
           assert not d['meta']['is_demo_seed'] and not h['is_demo_seed']
+          assert len(d.get('temperatures', {})) >= 2, 'Missing 5-factor temperature gauges'
+          assert len(d.get('equity_bond_ratios', [])) >= 2, 'Missing equity-bond ratios'
           for e in d['cn_etfs']:
               sh = e.get('shares_yi')
               if sh is not None:
                   assert 0.01 <= sh <= 5000.0, f'Share unit out of bounds: {e[\"code\"]}={sh}'
           sym_files = list(pathlib.Path('docs/data/history').glob('*.json'))
-          print('CI v3 guard passed | status:', d['meta']['global_status'], '| cross-market days:', len(h['records']), '| 5Y symbol files:', len(sym_files))"
+          print('CI v4 guard passed | status:', d['meta']['global_status'], '| temps:', list(d['temperatures'].keys()), '| ratios:', len(d['equity_bond_ratios']), '| cross-market days:', len(h['records']), '| 5Y symbol files:', len(sym_files))"
 
       - name: Commit updated snapshots and 5Y symbol histories
         run: |
@@ -66,6 +68,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v3 verified snapshots & 5Y histories"
+            git commit -m "chore(data): update v4 verified snapshots & 5Y histories"
             git push
           fi

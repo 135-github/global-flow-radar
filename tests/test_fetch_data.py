@@ -1,7 +1,8 @@
-"""Unit tests for Global Flow Radar v3 data pipeline (pytest & unittest compatible)."""
+"""Unit tests for Global Flow Radar v4 data pipeline (pytest & unittest compatible)."""
 
 import sys
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -10,9 +11,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import fetch_data as fd  # noqa: E402
 
 
+def _make_bars(n: int = 300, start_px: float = 100.0, step: float = 0.1, vol: int = 1000000):
+    base = date(2025, 1, 2)
+    bars = []
+    for i in range(n):
+        d = (base + timedelta(days=i)).isoformat()
+        c = round(start_px + i * step, 3)
+        bars.append([d, c, round(c * 1.01, 3), round(c * 0.99, 3), c, vol])
+    return bars
+
+
 class TestShareUnitNormalization(unittest.TestCase):
     def test_raw_shares_fen_to_yi(self):
-        # 510300 raw SSE share count ~91,062,487,700 份 -> 910.625 亿份
         yi, anom = fd.normalize_shares_to_yi(91062487700, unit_hint="份")
         assert anom is None
         assert yi is not None
@@ -30,13 +40,11 @@ class TestShareUnitNormalization(unittest.TestCase):
         assert yi == 910.62
 
     def test_out_of_bounds_flagged_as_anomaly(self):
-        # 9,106,248.77 falsely declared as 亿份 must be rejected!
         yi, anom = fd.normalize_shares_to_yi(9106248.77, unit_hint="亿份")
         assert yi is None
         assert anom is not None and "超出合理区间" in anom
 
     def test_small_bond_etf_valid(self):
-        # 511010 ~17,146,300 份 -> 0.171 亿份
         yi, anom = fd.normalize_shares_to_yi(17146300, unit_hint="份")
         assert anom is None
         assert yi is not None and 0.15 <= yi <= 0.20
@@ -56,6 +64,75 @@ class TestComputeThreeFactor(unittest.TestCase):
         assert "流入" in lbl_in and "流出" in lbl_out
         assert fd.compute_three_factor(99.0, 999.0, -5.0)[0] == 100
         assert fd.compute_three_factor(0.0, -999.0, 5.0)[0] == 0
+
+
+class TestFiveFactorTemperatureV4(unittest.TestCase):
+    def test_short_series_returns_none(self):
+        assert fd.compute_5factor_temperature_from_bars("510300", "沪深300", _make_bars(40)) is None
+
+    def test_rising_trend_high_temperature_with_volume(self):
+        bars = _make_bars(300, start_px=100.0, step=0.25, vol=1000000)
+        bars[-1][5] = 2000000  # 2x volume spike
+        res = fd.compute_5factor_temperature_from_bars("510300", "A 股核心", bars, has_volume=True)
+        assert res is not None
+        assert 75.0 <= res["score"] <= 100.0
+        assert len(res["factors"]) == 5
+        assert abs(sum(f["weight_pct"] for f in res["factors"]) - 100.0) <= 0.2
+        assert len(res["history"]) == 240  # 300 - 60 warmup
+        for bad in ("建议", "买入", "卖出", "抄底", "婴儿底", "钻石底", "地球顶"):
+            assert bad not in res["zone_label"]
+
+    def test_no_volume_redistributes_weights_to_100(self):
+        bars = _make_bars(300, start_px=200.0, step=-0.25, vol=0)
+        res = fd.compute_5factor_temperature_from_bars("HSI", "港股大盘", bars, has_volume=False)
+        assert res is not None
+        assert 0.0 <= res["score"] <= 25.0
+        assert len(res["factors"]) == 4
+        assert abs(sum(f["weight_pct"] for f in res["factors"]) - 100.0) <= 0.2
+
+    def test_zone_labels_strictly_neutral(self):
+        for sc in (None, 5.0, 30.0, 52.0, 72.0, 91.0):
+            lbl, _ = fd.classify_temperature_zone(sc)
+            for bad in ("建议", "买入", "卖出", "抄底", "婴儿底", "钻石底", "地球顶", "推荐"):
+                assert bad not in lbl
+
+
+class TestMultiWindowETFFlowsV4(unittest.TestCase):
+    def test_empty_flows(self):
+        w = fd.compute_etf_multi_window_flows([])
+        assert w == {"d1": None, "d5": None, "d10": None, "d20": None, "d60": None, "streak": 0}
+
+    def test_sums_and_streaks(self):
+        flows = [(f"2026-01-{i+1:02d}", -1.0 if i < 15 else 2.5) for i in range(22)]
+        w = fd.compute_etf_multi_window_flows(flows)
+        assert w["d1"] == 2.5
+        assert w["d5"] == 12.5
+        assert w["d10"] == round(7 * 2.5 + 3 * (-1.0), 2)
+        assert w["d20"] == round(7 * 2.5 + 13 * (-1.0), 2)
+        assert w["d60"] is None  # only 22 days available
+        assert w["streak"] == 7  # 7 consecutive positive days
+
+    def test_negative_streak(self):
+        flows = [("2026-01-01", 5.0), ("2026-01-02", -2.0), ("2026-01-03", -3.0), ("2026-01-04", -1.5)]
+        w = fd.compute_etf_multi_window_flows(flows)
+        assert w["streak"] == -3
+        assert w["d5"] is None
+
+
+class TestEquityBondRatiosV4(unittest.TestCase):
+    def test_ratio_percentile_and_normalized_series(self):
+        eq_bars = _make_bars(280, start_px=4.0, step=0.01, vol=500000)
+        bd_bars = _make_bars(280, start_px=100.0, step=0.0, vol=100000)
+        res = fd.compute_equity_bond_ratios({"510300": {"bars": eq_bars}, "511010": {"bars": bd_bars}})
+        assert len(res) == 1
+        item = res[0]
+        assert item["id"] == "CN_BROAD"
+        assert item["percentile_3y"] == 100.0
+        assert len(item["series_1y"]) == 252
+        assert item["series_1y"][0][1] == 100.0
+        assert item["series_1y"][0][2] == 100.0
+        assert item["eq_1y_ret_pct"] > 0
+        assert item["bd_1y_ret_pct"] == 0.0
 
 
 class TestFieldLevelGlobalHealth(unittest.TestCase):
@@ -94,8 +171,8 @@ class TestMarketStateAndCompliance(unittest.TestCase):
         assert "1.55" not in notes[0]["note"]
 
 
-class TestUpsertHistoryV3(unittest.TestCase):
-    def test_purges_old_schema_and_keeps_null_flows(self):
+class TestUpsertHistoryV4(unittest.TestCase):
+    def test_purges_old_v2_schema_and_keeps_null_flows(self):
         old_v2 = {"schema_version": 2, "is_demo_seed": False, "records": [{"date": "2025-01-01", "cn_etf_net_flow_yi": 99}]}
         res = fd.upsert_history(
             old_v2,
@@ -103,19 +180,27 @@ class TestUpsertHistoryV3(unittest.TestCase):
             global_hist={"2026-12-11": {"etf_spy_close": 705.46}},
             etf_daily_flow={},
         )
-        assert res["schema_version"] == 3
+        assert res["schema_version"] == 4
         assert len(res["records"]) == 1
         assert res["records"][0]["cn_etf_net_flow_yi"] is None
         assert res["records"][0]["us_2y_yield"] == 4.35
 
-    def test_merges_real_etf_daily_flow(self):
+    def test_preserves_v3_history_and_upgrades_to_v4(self):
+        prev_v3 = {
+            "schema_version": 3,
+            "is_demo_seed": False,
+            "records": [{"date": "2026-12-10", "cn_10y_yield": 1.52, "cn_etf_net_flow_yi": -12.3}],
+        }
         res = fd.upsert_history(
-            None,
+            prev_v3,
             bond_hist={"2026-12-11": {"cn_10y_yield": 1.517}},
             global_hist={"2026-12-11": {"etf_510300_close": 4.067}},
             etf_daily_flow={"2026-12-11": 18.45},
         )
-        assert res["records"][0]["cn_etf_net_flow_yi"] == 18.45
+        assert res["schema_version"] == 4
+        assert len(res["records"]) == 2
+        assert res["records"][0]["cn_etf_net_flow_yi"] == -12.3
+        assert res["records"][1]["cn_etf_net_flow_yi"] == 18.45
 
 
 class TestAnomaliesAndFacts(unittest.TestCase):
@@ -128,11 +213,15 @@ class TestAnomaliesAndFacts(unittest.TestCase):
             {"id": "QQQ", "name": "QQQ", "region": "美股", "price": 637.19, "change_pct": 0.73, "volume_ratio": 1.1, "z_score_20d": 0.5, "drawdown_52w_pct": -15.75, "percentile_52w": 41.0},
             {"id": "GLD", "name": "GLD", "region": "商品", "price": 338.8, "change_pct": 0.2, "volume_ratio": 1.0, "z_score_20d": 0.2, "drawdown_52w_pct": -31.68, "percentile_52w": 9.0},
         ]
-        anomalies, facts = fd.build_anomalies_and_facts(etfs, bonds, gm, {"as_of": "2026-12-11", "net_buy_yi_hkd": 42.5, "sum_5d_yi_hkd": 156.2})
+        temps = {
+            "CN": {"score": 48.2, "zone_label": "中性温度区 (40–65)"},
+            "US": {"score": 71.5, "zone_label": "偏高温度区 (65–80)"},
+        }
+        anomalies, facts = fd.build_anomalies_and_facts(etfs, bonds, gm, {"as_of": "2026-12-11", "net_buy_yi_hkd": 42.5, "sum_5d_yi_hkd": 156.2}, temps)
         assert len(anomalies) == 1
         assert len(facts) >= 4
         for f in facts:
-            for bad in ("建议", "推荐", "抄底", "应该买", "应该卖", "加仓", "减仓"):
+            for bad in ("建议", "推荐", "抄底", "应该买", "应该卖", "加仓", "减仓", "婴儿底", "钻石底", "地球顶"):
                 assert bad not in f
 
 

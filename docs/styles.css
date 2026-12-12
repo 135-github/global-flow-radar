@@ -233,12 +233,23 @@ kbd { font-family: ui-monospace, monospace; font-size: 10.5px; padding: 1px 5px;
 .ticker-sym { font-weight: 700; color: var(--text); }
 .ticker-val { font-weight: 600; color: var(--text); }
 
-/* ==================== TABS ==================== */
-.tab-bar { max-width: 1600px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+/* ==================== TABS & COLLAPSIBLE SUBNAV ==================== */
+.tab-bar-wrap { max-width: 1600px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tab-bar { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
 .tab-bar::-webkit-scrollbar { display: none; }
 .tab-btn { appearance: none; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--text-sec); font-size: 13px; font-weight: 600; padding: 9px 14px; cursor: pointer; white-space: nowrap; }
 .tab-btn:hover { color: var(--text); }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.subnav-toggle { flex-shrink: 0; }
+
+.subnav-bar { border-top: 1px solid var(--border); background: var(--bg); transition: max-height 0.18s ease; overflow: hidden; }
+.subnav-bar.collapsed { display: none; }
+.subnav-inner { max-width: 1600px; margin: 0 auto; padding: 5px 16px; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.subnav-inner::-webkit-scrollbar { display: none; }
+.subnav-label { font-size: 11px; color: var(--text-dim); margin-right: 2px; white-space: nowrap; }
+.subnav-pill { appearance: none; background: var(--panel); color: var(--text-sec); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px 9px; font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.subnav-pill:hover { border-color: var(--accent); color: var(--accent); }
+.anchor-sec { scroll-margin-top: 185px; }
 
 /* ==================== ALERT BANNER ==================== */
 .alert-bar { max-width: 1568px; width: calc(100% - 32px); margin: 10px auto 0; padding: 7px 12px; border-radius: var(--radius-sm); background: var(--st-warn-bg); border: 1px solid rgba(240, 185, 11, 0.35); display: flex; align-items: center; gap: 10px; font-size: 12px; }
@@ -472,6 +483,109 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
 .study-item h4 { margin: 0 0 4px; font-size: 12.5px; }
 .study-item p { margin: 0; font-size: 12px; color: var(--text-sec); }
 
+/* ==================== v4: 5-FACTOR TEMPERATURE GAUGE ==================== */
+.temp-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.temp-score-wrap { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.temp-score-num { font-size: 32px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); }
+.temp-score-denom { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.temp-meta-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.temp-chip { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 9px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-sec); }
+.temp-chip strong { color: var(--text); margin-left: 4px; }
+
+.spectrum-wrap { margin: 6px 0 12px; }
+.spectrum-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #0ECB81 0%, #38BDF8 30%, #F0B90B 56%, #F97316 80%, #F6465D 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+}
+.spectrum-pin {
+  position: absolute;
+  top: -5px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transition: left 0.28s ease;
+}
+.spectrum-pin-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 3px solid var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.spectrum-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.temp-drawer { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+.temp-drawer-summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent); list-style: none; user-select: none; }
+.temp-drawer-summary::-webkit-details-marker { display: none; }
+.temp-drawer-body { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.temp-factors-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.temp-factor-item { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; font-variant-numeric: tabular-nums; }
+.factor-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 11.5px; }
+.factor-head strong { color: var(--text); }
+.factor-raw { font-size: 15px; font-weight: 700; color: var(--text); }
+.factor-bar-track { height: 5px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.factor-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.factor-sub { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-sec); }
+.temp-chart-stage { min-height: 215px; }
+
+/* ==================== v4: ETF CARD VIEW & MULTI-WINDOW FLOW ==================== */
+.etf-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.etf-card { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 13px; display: flex; flex-direction: column; gap: 9px; cursor: pointer; transition: border-color 0.15s ease; }
+.etf-card:hover { border-color: var(--accent); }
+.etf-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.etf-card-price { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.etf-card-price strong { font-size: 20px; font-weight: 800; }
+.etf-flow-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 7px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); text-align: center; font-variant-numeric: tabular-nums; }
+.etf-flow-cell { display: flex; flex-direction: column; gap: 1px; font-size: 11px; }
+.etf-flow-cell span:first-child { color: var(--text-dim); font-size: 10px; }
+.etf-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-sec); }
+.streak-pill { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.streak-in { background: var(--up-bg); color: var(--up); }
+.streak-out { background: var(--down-bg); color: var(--down); }
+.streak-flat { background: var(--st-muted-bg); color: var(--text-sec); }
+
+/* ==================== v4: EQUITY VS BOND RELATIVE STRENGTH ==================== */
+.eqbond-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.eqbond-card { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; cursor: pointer; display: flex; flex-direction: column; gap: 7px; transition: border-color 0.15s ease; }
+.eqbond-card:hover { border-color: var(--border-strong); }
+.eqbond-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.eqbond-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.eqbond-stats { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; }
+.eqbond-pct { font-size: 22px; font-weight: 800; color: var(--text); }
+.mini-spectrum { position: relative; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #0ECB81 0%, #38BDF8 32%, #F0B90B 60%, #F6465D 100%); }
+.mini-spectrum-pin { position: absolute; top: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--panel); border: 2px solid var(--text); transform: translateX(-50%); }
+
+/* ==================== v4: WHAT-IF STRESS TEST SANDBOX ==================== */
+.sandbox-card { border-style: dashed; border-color: var(--border-strong); }
+.sandbox-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; align-items: start; }
+.sandbox-sliders { display: flex; flex-direction: column; gap: 12px; }
+.slider-row { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 12px; }
+.slider-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.slider-row input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.sandbox-output { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 14px; display: flex; flex-direction: column; gap: 12px; }
+.sim-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sim-kpi { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; font-variant-numeric: tabular-nums; }
+.sim-kpi-lbl { font-size: 11px; color: var(--text-sec); }
+.sim-kpi-val { font-size: 17px; font-weight: 800; margin-top: 2px; }
+.sim-bars { display: flex; flex-direction: column; gap: 8px; }
+.sim-bar-row { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sim-bar-head { display: flex; justify-content: space-between; gap: 8px; }
+.sim-bar-track { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.sim-bar-fill { height: 100%; border-radius: 3px; transition: width 0.15s ease; }
+
 .source-list { display: flex; flex-direction: column; gap: 8px; }
 .source-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
 .method-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; color: var(--text-sec); }
@@ -506,13 +620,15 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
 
 @media (max-width: 1120px) {
   .col-8, .col-4 { grid-column: span 12; }
-  .grid-3, .grid-2, .grid-calc, .spread-strip, .regime-grid { grid-template-columns: 1fr; }
+  .grid-3, .grid-2, .grid-calc, .spread-strip, .regime-grid, .eqbond-grid, .sandbox-grid { grid-template-columns: 1fr; }
+  .etf-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .temp-factors-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .detail-hero { grid-template-columns: 1fr; }
   .detail-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 768px) {
-  .tab-bar { display: none; }
+  .tab-bar-wrap, .subnav-bar { display: none; }
   .mobile-nav {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -529,6 +645,8 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
   .mnav-btn.active { color: var(--accent); border-top: 2px solid var(--accent); }
   .site-footer { padding-bottom: 62px; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .etf-card-grid, .temp-factors-grid { grid-template-columns: 1fr; }
+  .sim-summary-grid { grid-template-columns: 1fr; }
   .brand-code, .cmd-trigger kbd { display: none; }
   .search-input { width: 100%; }
   .calc-row { grid-template-columns: 1fr 1fr; }

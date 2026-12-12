@@ -1,10 +1,12 @@
 /**
- * Global Flow Radar v3 — Main Terminal Controller
- * - Hash routing (#/tab/:name & #/symbol/:id) with Back/Forward & shareable URLs
+ * Global Flow Radar v4 — Main Terminal Controller
+ * - Hash routing (#/tab/:name?params & #/symbol/:id) with Back/Forward & shareable URLs
+ * - Collapsible 2-tier contextual sub-navigation
+ * - Transparent 5-Factor Market Temperature Gauge (CN/US/HK) + Dual-Axis 1Y Chart
+ * - Multi-Window ETF Flows (1D/5D/10D/20D/60D) + List/Card View Switcher
+ * - Equity-vs-Bond Relative Strength Dashboard (3Y Percentile & Comparison Chart)
  * - Live Market Clock + Smart Realtime JSONP Poller (trading hours only)
- * - Ctrl/Cmd+K Global Command Search Palette
- * - Watchlist & Browser Notification Price Alerts (localStorage)
- * - Interactive Zoom/Pan/Slider/OHLC Resampling Charts
+ * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
 import { loadMarketData, loadSymbolHistory } from "./data.js";
@@ -13,7 +15,9 @@ import { getMarketSessions } from "./marketClock.js";
 import { RealtimePoller } from "./providers/realtime.js";
 import {
   InteractiveTimeSeriesChart,
+  renderEquityBondChart,
   renderEtfFlowChart,
+  renderTemperatureHistoryChart,
   renderYieldCurveChart,
   renderYieldHistoryChart,
 } from "./charts.js";
@@ -21,6 +25,7 @@ import {
   initCalculator,
   renderBondSection,
   renderDetailHeader,
+  renderEquityBondCards,
   renderEtfTable,
   renderGlobalTable,
   renderMarketClockBar,
@@ -28,6 +33,8 @@ import {
   renderOverviewBottomCards,
   renderOverviewKpis,
   renderSidePanel,
+  renderSubNav,
+  renderTemperatureGauge,
   renderTickerStrip,
 } from "./components.js";
 
@@ -35,6 +42,7 @@ const KEYS = {
   theme: "gfr_v3_theme",
   scheme: "gfr_v3_scheme",
   density: "gfr_v3_density",
+  subnav: "gfr_v4_subnav_collapsed",
   disclaimer: "gfr_v3_disclaimer_ok",
   watchlist: "gfr_v3_watchlist",
   alerts: "gfr_v3_alerts",
@@ -50,11 +58,13 @@ const state = {
   activeTab: "overview",
   activeSymbol: null,
   sideTab: "watch",
+  tempMarket: "CN",
   watchlist: loadList(KEYS.watchlist, ["510300", "512890", "SPY", "QQQ", "GLD", "2800"]),
   alerts: loadList(KEYS.alerts, []),
-  etf: { filter: "all", query: "", sort: { key: "turnover_yi", dir: "desc" } },
+  etf: { filter: "all", query: "", sort: { key: "turnover_yi", dir: "desc" }, view: "list", winKey: "flow_5d_yi", winLabel: "5日累计(亿)" },
   global: { filter: "all", query: "", sort: { key: "drawdown_52w_pct", dir: "asc" } },
-  ranges: { "etf-flow": "3M", "bond-history": "3M" },
+  eqBond: { pairId: "CN_BROAD", mode: "norm" },
+  ranges: { "etf-flow": "3M", "bond-history": "3M", "eq-bond": "1Y" },
   bondSpreadMode: false,
   overviewChart: null,
   detailChart: null,
@@ -90,6 +100,14 @@ function initPreferences() {
   applyTheme(localStorage.getItem(KEYS.theme) || "dark");
   applyScheme(localStorage.getItem(KEYS.scheme) || "cn");
   applyDensity(localStorage.getItem(KEYS.density) || "comfortable");
+  applySubnavCollapsed(localStorage.getItem(KEYS.subnav) === "1");
+
+  document.getElementById("btn-toggle-subnav")?.addEventListener("click", () => {
+    const bar = document.getElementById("subnav-bar");
+    const next = !bar?.classList.contains("collapsed");
+    applySubnavCollapsed(next);
+    try { localStorage.setItem(KEYS.subnav, next ? "1" : "0"); } catch (_) {}
+  });
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -131,17 +149,26 @@ function applyDensity(d) {
   if (btn) btn.textContent = d === "compact" ? "舒适视图" : "紧凑视图";
 }
 
+function applySubnavCollapsed(flag) {
+  const bar = document.getElementById("subnav-bar");
+  const btn = document.getElementById("btn-toggle-subnav");
+  if (bar) bar.classList.toggle("collapsed", flag);
+  if (btn) btn.textContent = flag ? "展开子导航" : "收起子导航";
+}
+
 function startMarketClocks() {
   const tick = () => renderMarketClockBar(getMarketSessions(new Date()));
   tick();
   setInterval(tick, 1000);
 }
 
-// ==================== ROUTING (#/tab/:name & #/symbol/:id) ====================
+// ==================== ROUTING (#/tab/:name?params & #/symbol/:id) ====================
 function handleRoute() {
   const hash = window.location.hash || "#/tab/overview";
-  const symMatch = hash.match(/^#\/symbol\/([^?]+)/);
-  const tabMatch = hash.match(/^#\/tab\/([a-z]+)/);
+  const [pathPart, queryPart] = hash.split("?");
+  const params = new URLSearchParams(queryPart || "");
+  const symMatch = pathPart.match(/^#\/symbol\/([^?]+)/);
+  const tabMatch = pathPart.match(/^#\/tab\/([a-z]+)/);
 
   const detailView = document.getElementById("symbol-detail-view");
   const panels = document.querySelectorAll(".tab-panel");
@@ -156,10 +183,39 @@ function handleRoute() {
     return;
   }
 
+  // Deep-link optional params
+  const pTemp = params.get("temp");
+  if (pTemp && ["CN", "US", "HK"].includes(pTemp.toUpperCase())) {
+    state.tempMarket = pTemp.toUpperCase();
+    document.querySelectorAll("#temp-market-switch .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.market === state.tempMarket));
+  }
+  const pPair = params.get("pair");
+  if (pPair) state.eqBond.pairId = pPair;
+  const pView = params.get("view");
+  if (pView === "cards" || pView === "list") {
+    state.etf.view = pView;
+    document.querySelectorAll("#etf-view-switch .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === pView));
+  }
+
   state.activeSymbol = null;
   detailView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
   switchTabUI(tab);
+}
+
+function handleSubNavAction(action) {
+  if (action === "etf-list" || action === "etf-cards") {
+    const view = action === "etf-cards" ? "cards" : "list";
+    state.etf.view = view;
+    document.querySelectorAll("#etf-view-switch .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+    redrawTables();
+    document.getElementById("sec-etf-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (action.startsWith("global-")) {
+    const f = action.slice(7);
+    state.global.filter = f;
+    document.querySelectorAll("#global-filters .chip").forEach((c) => c.classList.toggle("active", c.dataset.filter === f));
+    redrawTables();
+  }
 }
 
 function switchTabUI(tabName) {
@@ -175,6 +231,8 @@ function switchTabUI(tabName) {
   });
   document.querySelectorAll(".mnav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${target}`));
+  renderSubNav(target, handleSubNavAction);
+  redrawTables();
   redrawChartsOnly();
 }
 
@@ -491,7 +549,67 @@ function initControls() {
     refreshSidePanel();
   });
 
-  // Other range groups (etf-flow, bond-history)
+  // v4: 5-Factor Temperature Gauge switcher & share button
+  document.getElementById("temp-market-switch")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".range-btn");
+    if (!btn) return;
+    state.tempMarket = btn.dataset.market;
+    e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    redrawTemperature();
+  });
+
+  document.getElementById("temp-drawer")?.addEventListener("toggle", (e) => {
+    if (e.currentTarget.open) redrawTemperature();
+  });
+
+  document.getElementById("btn-share-temp")?.addEventListener("click", async (e) => {
+    const url = `${window.location.origin}${window.location.pathname}#/tab/overview?temp=${state.tempMarket}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      const btn = e.currentTarget;
+      btn.textContent = "已复制";
+      setTimeout(() => (btn.textContent = "分享链接"), 1500);
+    } catch (_) {}
+  });
+
+  // v4: ETF multi-window selector & List/Card view switcher
+  document.getElementById("etf-window-switch")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".range-btn");
+    if (!btn) return;
+    state.etf.winKey = btn.dataset.win;
+    state.etf.winLabel = btn.dataset.label;
+    e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    redrawTables();
+  });
+
+  document.getElementById("etf-view-switch")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".range-btn");
+    if (!btn) return;
+    state.etf.view = btn.dataset.view;
+    e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    redrawTables();
+  });
+
+  // v4: Equity vs Bond mode switch & share button
+  document.getElementById("eqbond-mode-switch")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".range-btn");
+    if (!btn) return;
+    state.eqBond.mode = btn.dataset.mode;
+    e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    redrawEquityBond();
+  });
+
+  document.getElementById("btn-share-eqbond")?.addEventListener("click", async (e) => {
+    const url = `${window.location.origin}${window.location.pathname}#/tab/bonds?pair=${encodeURIComponent(state.eqBond.pairId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      const btn = e.currentTarget;
+      btn.textContent = "已复制";
+      setTimeout(() => (btn.textContent = "分享链接"), 1500);
+    } catch (_) {}
+  });
+
+  // Other range groups (etf-flow, bond-history, eq-bond)
   document.querySelectorAll(".range-group[data-chart]").forEach((grp) => {
     grp.addEventListener("click", (e) => {
       const btn = e.target.closest(".range-btn");
@@ -678,6 +796,30 @@ function getOverviewSeriesConfig() {
   ];
 }
 
+function redrawTemperature() {
+  if (!state.latest) return;
+  const activeTemp = renderTemperatureGauge(state.latest, state.tempMarket);
+  if (activeTemp) {
+    renderTemperatureHistoryChart(document.getElementById("chart-temp-history"), activeTemp);
+  }
+}
+
+function redrawEquityBond() {
+  if (!state.latest) return;
+  const activeRatio = renderEquityBondCards(state.latest, state.eqBond.pairId, (pid) => {
+    state.eqBond.pairId = pid;
+    redrawEquityBond();
+  });
+  if (activeRatio) {
+    renderEquityBondChart(
+      document.getElementById("chart-eqbond"),
+      activeRatio,
+      state.ranges["eq-bond"] || "1Y",
+      state.eqBond.mode
+    );
+  }
+}
+
 function redrawChartsOnly() {
   if (!state.latest || !state.history) return;
   const recs = state.history.records || [];
@@ -700,6 +842,8 @@ function redrawChartsOnly() {
     state.overviewChart.render();
   }
 
+  redrawTemperature();
+  redrawEquityBond();
   renderYieldCurveChart(document.getElementById("chart-mini-curve"), state.latest.bonds);
   renderEtfFlowChart(document.getElementById("chart-etf-flow"), recs, state.ranges["etf-flow"]);
   renderYieldCurveChart(document.getElementById("chart-bond-curve"), state.latest.bonds);

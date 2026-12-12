@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>全球资金雷达 · 跨市场准实时数据与资金流终端</title>
-  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、官方交易所份额净申赎、美国财政部与中债收益率曲线、交互式可缩放时间轴与本地资产配置计算器的零服务器数据终端。" />
+  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、5因子市场位置温度计、官方交易所多窗口份额净申赎、中美主权国债曲线与股债比值、交互式K线与本地资产配置压力测试沙盒的零服务器数据终端。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v3" />
-  <meta property="og:description" content="跨市场准实时行情、官方ETF份额资金流与主权国债收益率曲线终端。" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v4" />
+  <meta property="og:description" content="跨市场准实时行情、5因子位置温度计、官方ETF多窗口资金流、股债相对强弱与主权国债收益率曲线终端。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.json" />
@@ -69,15 +69,23 @@
         <button class="ticker-nav ticker-nav-r" id="ticker-next" type="button" aria-label="向右滚动行情条">&#8250;</button>
       </div>
 
-      <!-- Row 4: Desktop Tab Navigation -->
-      <nav class="tab-bar" role="tablist" aria-label="终端主视图">
-        <button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">市场总览</button>
-        <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1">A股ETF资金流</button>
-        <button class="tab-btn" id="tab-bonds" data-tab="bonds" role="tab" aria-selected="false" aria-controls="panel-bonds" tabindex="-1">利率与债券</button>
-        <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1">全球与港股</button>
-        <button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1">配置计算器</button>
-        <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1">方法论与数据源</button>
-      </nav>
+      <!-- Row 4: Desktop Tab Navigation + Collapsible Sub-Nav Toggle -->
+      <div class="tab-bar-wrap">
+        <nav class="tab-bar" role="tablist" aria-label="终端主视图">
+          <button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">市场总览</button>
+          <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1">A股ETF资金流</button>
+          <button class="tab-btn" id="tab-bonds" data-tab="bonds" role="tab" aria-selected="false" aria-controls="panel-bonds" tabindex="-1">利率与股债</button>
+          <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1">全球与港股</button>
+          <button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1">配置与沙盒</button>
+          <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1">方法论与数据源</button>
+        </nav>
+        <button class="ctrl-btn btn-xs subnav-toggle" id="btn-toggle-subnav" type="button" title="展开或收起当前视图的快捷子导航">收起子导航</button>
+      </div>
+
+      <!-- Row 5: Collapsible Contextual Secondary Navigation -->
+      <div class="subnav-bar" id="subnav-bar" aria-label="视图内快捷锚点导航">
+        <div class="subnav-inner" id="subnav-inner"></div>
+      </div>
     </header>
 
     <!-- Degraded / Offline Banner -->
@@ -165,18 +173,49 @@
 
       <!-- ==================== TAB 1: MARKET OVERVIEW (12-COL GRID) ==================== -->
       <section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
-        <div class="kpi-grid" id="overview-kpis">
+        <div class="kpi-grid anchor-sec" id="overview-kpis">
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
         </div>
 
+        <!-- NEW v4: Transparent 5-Factor Market Temperature Gauge -->
+        <div class="panel-card temp-card anchor-sec" id="sec-temp-gauge">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>市场位置温度计（真实行情 5 因子驱动） <span class="info-icon" title="纯公开行情客观计算：1年价格分位(30%) + 年线MA250偏离(20%) + 60日动量(15%) + 3年长周期分位(25%) + 20日成交热度(10%)；无成交量指数自动重归一至100%，不构成买卖指令">ⓘ</span></h3>
+              <p class="card-sub">0–100 客观历史相对位置标尺，展示全部因子权重与近 1 年温度曲线，绝不编造底部或顶部标签</p>
+            </div>
+            <div class="card-head-right">
+              <div class="range-group" id="temp-market-switch">
+                <button class="range-btn active" data-market="CN" type="button">A股 510300</button>
+                <button class="range-btn" data-market="US" type="button">美股 SPY</button>
+                <button class="range-btn" data-market="HK" type="button">港股 HSI</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-share-temp" type="button" title="复制当前温度计视图链接">分享链接</button>
+            </div>
+          </div>
+
+          <div id="temp-gauge-stage"></div>
+
+          <details class="temp-drawer" id="temp-drawer">
+            <summary class="temp-drawer-summary">
+              <span>展开 5 大因子归因明细 &amp; 近 1 年温度曲线（可核验权重与原始指标）</span>
+              <span class="muted">展开 / 收起</span>
+            </summary>
+            <div class="temp-drawer-body">
+              <div class="temp-factors-grid" id="temp-factors-grid"></div>
+              <div class="chart-stage temp-chart-stage" id="chart-temp-history"></div>
+            </div>
+          </details>
+        </div>
+
         <!-- Objective Daily Facts Digest -->
         <div class="facts-bar" id="daily-facts-bar"></div>
 
         <!-- 12-Col Main Split: Left 8 Cols Interactive Chart + Right 4 Cols Side Panel -->
-        <div class="grid-12">
+        <div class="grid-12 anchor-sec" id="sec-ov-norm">
           <div class="col-8 panel-card">
             <div class="card-head wrap-head">
               <div>
@@ -218,7 +257,7 @@
         </div>
 
         <!-- Bottom Row: 3 Equal-Height Cards -->
-        <div class="grid-3">
+        <div class="grid-3 anchor-sec" id="sec-ov-bottom">
           <div class="panel-card">
             <div class="card-head">
               <div>
@@ -256,7 +295,7 @@
 
       <!-- ==================== TAB 2: A-SHARE ETF FLOW ==================== -->
       <section class="tab-panel" id="panel-etf" role="tabpanel" aria-labelledby="tab-etf">
-        <div class="panel-card">
+        <div class="panel-card anchor-sec" id="sec-etf-chart">
           <div class="card-head wrap-head">
             <div>
               <h3>核心宽基 ETF 每日净申赎 &amp; 累计资金流 <span class="info-icon" title="基于上交所/深交所官方每日份额变动测算，份额缺失日期留白不补 0">ⓘ</span></h3>
@@ -276,11 +315,11 @@
           <div class="chart-foot" id="foot-etf-flow"></div>
         </div>
 
-        <div class="panel-card">
+        <div class="panel-card anchor-sec" id="sec-etf-table">
           <div class="card-head wrap-head">
             <div>
-              <h3>A 股 ETF 份额、量能与三因子监测表</h3>
-              <p class="card-sub">点击任意行进入 5 年 K 线详情页；表头点击排序</p>
+              <h3>A 股 ETF 多窗口资金流与三因子监测</h3>
+              <p class="card-sub">支持 列表 / 卡片 切换与 1D / 5D / 10D / 20D / 60D 累计净申赎查看；点击标的进入 5 年 K 线详情页</p>
             </div>
             <div class="toolbar">
               <input class="search-input" id="etf-search" type="search" placeholder="搜索代码 / 名称 / 指数..." aria-label="搜索A股ETF" />
@@ -291,12 +330,22 @@
                 <button class="chip" data-filter="volume" type="button">放量 (≥1.5x)</button>
                 <button class="chip" data-filter="inflow" type="button">净流入</button>
               </div>
+              <div class="range-group" id="etf-window-switch" title="切换累计净申赎观察窗口">
+                <button class="range-btn active" data-win="flow_5d_yi" data-label="5日累计(亿)" type="button">5日</button>
+                <button class="range-btn" data-win="flow_10d_yi" data-label="10日累计(亿)" type="button">10日</button>
+                <button class="range-btn" data-win="flow_20d_yi" data-label="20日累计(亿)" type="button">20日</button>
+                <button class="range-btn" data-win="flow_60d_yi" data-label="60日累计(亿)" type="button">60日</button>
+              </div>
+              <div class="range-group" id="etf-view-switch" title="切换列表或卡片视图">
+                <button class="range-btn active" data-view="list" type="button">列表</button>
+                <button class="range-btn" data-view="cards" type="button">卡片</button>
+              </div>
               <button class="ctrl-btn btn-xs" id="btn-density-etf" type="button">紧凑视图</button>
               <span class="src-dot" id="dot-etf-table"></span>
             </div>
           </div>
 
-          <div class="table-scroll">
+          <div class="table-scroll" id="etf-table-wrap">
             <table class="market-table" id="etf-table">
               <thead>
                 <tr>
@@ -308,7 +357,9 @@
                   <th class="num sortable" data-sort="turnover_yi">成交额(亿)</th>
                   <th class="num sortable" data-sort="volume_ratio">20日量能比</th>
                   <th class="num sortable" data-sort="shares_yi">总份额(亿份)</th>
-                  <th class="num sortable" data-sort="net_flow_yi">净申赎(亿)</th>
+                  <th class="num sortable" data-sort="net_flow_yi">当日申赎(亿)</th>
+                  <th class="num sortable" id="th-etf-win" data-sort="flow_5d_yi">5日累计(亿)</th>
+                  <th class="num sortable" data-sort="flow_streak">连流</th>
                   <th class="num sortable" data-sort="three_factor_score">三因子分</th>
                   <th class="sortable" data-sort="signal">指标状态</th>
                 </tr>
@@ -316,15 +367,16 @@
               <tbody id="etf-tbody"></tbody>
             </table>
           </div>
+          <div class="etf-card-grid hidden" id="etf-card-grid"></div>
           <div class="chart-foot" id="foot-etf-table"></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 3: BONDS & RATES ==================== -->
+      <!-- ==================== TAB 3: BONDS & EQUITY-BOND ==================== -->
       <section class="tab-panel" id="panel-bonds" role="tabpanel" aria-labelledby="tab-bonds">
-        <div class="spread-strip" id="bond-spread-strip"></div>
+        <div class="spread-strip anchor-sec" id="bond-spread-strip"></div>
 
-        <div class="grid-2">
+        <div class="grid-2 anchor-sec" id="sec-bond-curves">
           <div class="panel-card">
             <div class="card-head wrap-head">
               <div>
@@ -359,7 +411,33 @@
           </div>
         </div>
 
-        <div class="panel-card">
+        <!-- NEW v4: Equity vs Bond Relative Strength Dashboard -->
+        <div class="panel-card anchor-sec" id="sec-eq-bond">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>股债相对强弱对照（3 年真实历史分位） <span class="info-icon" title="以权益ETF收盘价除以国债ETF收盘价计算比值，并统计在近3年(756个交易日)中的相对分位；分位越高代表权益相对国债表现越强，反之亦然">ⓘ</span></h3>
+              <p class="card-sub">点击任一配对卡片切换下方对照曲线；零外链纯原生交互图表</p>
+            </div>
+            <div class="card-head-right">
+              <div class="range-group" id="eqbond-mode-switch">
+                <button class="range-btn active" data-mode="norm" type="button">收益对照(基准=100)</button>
+                <button class="range-btn" data-mode="ratio" type="button">股债比值走势</button>
+              </div>
+              <div class="range-group" data-chart="eq-bond">
+                <button class="range-btn" data-range="1M" type="button">1M</button>
+                <button class="range-btn" data-range="3M" type="button">3M</button>
+                <button class="range-btn" data-range="6M" type="button">6M</button>
+                <button class="range-btn active" data-range="1Y" type="button">1Y</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-share-eqbond" type="button">分享链接</button>
+            </div>
+          </div>
+          <div class="eqbond-grid" id="eqbond-cards"></div>
+          <div class="chart-stage" id="chart-eqbond"></div>
+          <div class="chart-foot" id="foot-eqbond"></div>
+        </div>
+
+        <div class="panel-card anchor-sec" id="sec-bond-regime">
           <div class="card-head">
             <div>
               <h3>利率区间客观状态说明</h3>
@@ -414,9 +492,9 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 5: LOCAL ALLOCATION CALCULATOR ==================== -->
+      <!-- ==================== TAB 5: LOCAL ALLOCATION CALCULATOR & STRESS SANDBOX ==================== -->
       <section class="tab-panel" id="panel-calc" role="tabpanel" aria-labelledby="tab-calc">
-        <div class="panel-header">
+        <div class="panel-header anchor-sec" id="sec-calc-main">
           <div>
             <h2>资产配置比例计算器（本地工具）</h2>
             <p class="panel-sub">纯数学比例与偏离度试算，不构成配置建议；数据仅保存在当前浏览器 localStorage，不上传服务器。</p>
@@ -469,7 +547,47 @@
           </div>
         </div>
 
-        <details class="panel-card fold-card">
+        <!-- NEW v4: Interactive What-If Stress Test Sandbox (Strictly Isolated from Live Data) -->
+        <div class="panel-card sandbox-card anchor-sec" id="sec-stress-sandbox">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>组合情景压力测试沙盒（What-If Simulator） <span class="badge badge-warn">模拟沙盒 · 与真实行情严格隔离</span></h3>
+              <p class="card-sub" id="sandbox-basis-note">基于上方输入的组合市值或目标权重，按久期近似与线性比例实时推演极端波动下的数学变动</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" data-scenario="eq_crash" type="button">权益回撤 25%</button>
+              <button class="ctrl-btn btn-xs" data-scenario="rate_up" type="button">利率上行 +80bp</button>
+              <button class="ctrl-btn btn-xs" data-scenario="rate_down" type="button">利率下行 -50bp</button>
+              <button class="ctrl-btn btn-xs" data-scenario="reset" type="button">重置为 0</button>
+            </div>
+          </div>
+
+          <div class="sandbox-grid">
+            <div class="sandbox-sliders" id="sandbox-sliders">
+              <div class="slider-row">
+                <div class="slider-top"><span>海外大盘股票涨跌</span><strong id="val-sim-us">0%</strong></div>
+                <input type="range" id="sim-us" min="-35" max="35" step="1" value="0" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-top"><span>境内大盘 / 红利涨跌</span><strong id="val-sim-cn">0%</strong></div>
+                <input type="range" id="sim-cn" min="-35" max="35" step="1" value="0" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-top"><span>中债收益率变动（短债约2Y / 中长债约5.5Y久期反向估算）</span><strong id="val-sim-rate">0 bp</strong></div>
+                <input type="range" id="sim-rate" min="-100" max="150" step="5" value="0" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-top"><span>黄金 / 避险商品涨跌</span><strong id="val-sim-gold">0%</strong></div>
+                <input type="range" id="sim-gold" min="-25" max="35" step="1" value="0" />
+              </div>
+            </div>
+
+            <div class="sandbox-output" id="sandbox-output"></div>
+          </div>
+          <div class="chart-foot">注：本沙盒使用 ΔP% ≈ −修正久期 × Δy 近似估算债券价格变动，纯数学演练工具，不代表实际市场相关性，不构成预测或投资建议。</div>
+        </div>
+
+        <details class="panel-card fold-card anchor-sec" id="sec-calc-memo">
           <summary class="fold-summary">
             <span>通用金融基础知识备忘（点击展开，非投资建议）</span>
             <span class="muted">展开 / 收起</span>
@@ -519,6 +637,8 @@
               <li><strong>【官方日频快照层】</strong>：由 GitHub Actions 在交易日 16:00 / 21:30 / 次日 06:15 自动拉取上交所/深交所官方 ETF 份额、美国财政部每日收益率 CSV、中债估值曲线与 5 年 OHLCV 日线。</li>
               <li><strong>【前端盘中准实时层】</strong>：仅在对应市场交易时段通过公开 JSONP（腾讯行情）每 10 秒刷新一次，页面切后台或收盘后自动停止轮询，失败自动退回快照。</li>
               <li><strong>【延迟与授权合规】</strong>：交易所官方 Level-1 实时转发需商业授权，港股免费公开行情普遍延迟约 15 分钟。本站所有实时数据均如实标注来源与延迟，仅供个人学习，行情以各交易所官方为准。</li>
+              <li><strong>【5 因子市场位置温度计（v4）】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
+              <li><strong>【股债相对强弱与多窗口申赎（v4）】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【港股通与北向口径】</strong>：仅展示港交所/沪深交易所官方公布的南向资金净买额；北向资金已停止盘中实时净流入披露，本站绝不编造或估算。</li>
             </ul>
           </div>
@@ -541,7 +661,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar v3</span>
+        <span>Global Flow Radar v4</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -563,9 +683,9 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v3）</strong>。本站为开源静态跨市场数据研究终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v4）</strong>。本站为开源静态跨市场数据研究终端。</p>
       <ul>
-        <li><strong>非投资建议</strong>：本站展示的所有指标、异动雷达、每日摘要与本地比例计算器均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
+        <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>
         <li><strong>本地隐私</strong>：自选列表、提醒规则与配置计算器仅保存在您当前设备的浏览器本地，绝不上传服务器。</li>
       </ul>
