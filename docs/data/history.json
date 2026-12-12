@@ -1,7 +1,7 @@
 {
   "schema_version": 4,
   "is_demo_seed": false,
-  "updated_at": "2026-12-12T15:15:22+08:00",
+  "updated_at": "2026-12-12T15:54:54+08:00",
   "records": [
     {
       "date": "2025-07-10",
@@ -1703,7 +1703,7 @@
       "cn_1y_yield": 1.406,
       "us_10y_yield": 4.13,
       "us_2y_yield": 3.6,
-      "etf_spy_close": 658.57,
+      "etf_spy_close": 658.56,
       "etf_qqq_close": 600.84,
       "etf_510300_close": 4.591,
       "etf_512890_close": 1.224,
