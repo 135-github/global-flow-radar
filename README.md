@@ -28,11 +28,11 @@
 
 | 模块 | 主数据源 | 备用源 | 更新频率与延迟说明 |
 | :--- | :--- | :--- | :--- |
-| A股 ETF 官方份额 | 上交所 `fund_etf_scale_sse` / 深交所 `fund_scale_daily_szse` | 本地 verified cache 增量合并 | 交易所晚间披露，工作日 21:30 同步 |
-| 美国国债收益率 | 美国财政部官方 Daily Par Yield Curve CSV | FRED CSV / Yahoo Finance | 交易日收盘后更新（北京时间次日 06:15） |
-| 中国国债收益率 | 中债估值中心 (`bond_china_yield` 分段拉取) | 东方财富中债 2Y 补充 | 交易日日终估值（16:00 / 21:30 同步） |
+| A股 ETF 官方份额 | 上交所 `fund_etf_scale_sse` / 深交所 `fund_scale_daily_szse` | 本地 verified cache 增量合并 | 交易所晚间披露，工作日 21:37 同步 |
+| 美国国债收益率 | 美国财政部官方 Daily Par Yield Curve CSV | FRED CSV / Yahoo Finance | 交易日收盘后更新（北京时间次日 06:23，09:17 盘前补漏） |
+| 中国国债收益率 | 中债估值中心 (`bond_china_yield` 分段拉取) | 东方财富中债 2Y 补充 | 交易日日终估值（16:27 / 21:37 同步） |
 | 5年 OHLCV 日线 | Yahoo Finance (`docs/data/history/{id}.json`) | — | 收盘后日频同步（按需懒加载） |
-| 盘中准实时价格 | 腾讯公开行情 JSONP (`qt.gtimg.cn`) | 自动退回最近收盘快照 | 交易时段 10 秒轮询；港股免费源延迟约 15 分钟，仅供个人学习，以交易所官方为准 |
+| 盘中准实时价格 | 腾讯公开行情 JSONP (`qt.gtimg.cn`) | 自动退回最近收盘快照 | 交易时段支持 5s/10s/30s/手动 轮询，休市 30s 本地时钟监听开盘自动唤醒；港股免费源延迟约 15 分钟 |
 | 港股通南向资金 | 东方财富 / 港交所官方口径 | 缺失时标为 `missing` | 收盘后披露（不估算已停更的北向实时明细） |
 
 ---

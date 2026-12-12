@@ -3,11 +3,26 @@
  * - Zero CORS issues, zero external server/Cloudflare account needed.
  * - Supports A-share (sh/sz), HK (hk), and US (us) quotes via <script> JSONP.
  * - Strictly labels source latency; never claims official Level-1 exchange feed.
- * - Includes timeout, exponential backoff, market-hours gating, and visibility pause.
+ * - v4.1: Auto-wakeup market-open watcher (30s zero-network clock check while closed),
+ *   user-selectable cadence (5s / 10s / 30s / manual), exchange timestamp parsing,
+ *   exponential backoff, and Page Visibility pause/resume.
  */
 
-const BASE_POLL_MS = 10000;
+const DEFAULT_POLL_MS = 10000;
+const WAKE_CHECK_MS = 30000;
 const MAX_BACKOFF_MS = 120000;
+
+function formatRawQuoteTime(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (/^\d{14}$/.test(s)) {
+    return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}:${s.slice(12, 14)}`;
+  }
+  if (/^\d{4}[/-]\d{2}[/-]\d{2}/.test(s)) {
+    return s.replace(/\//g, "-").slice(0, 19);
+  }
+  return null;
+}
 
 export function parseTencentQuoteString(qtCode, rawStr) {
   if (!rawStr || typeof rawStr !== "string") return null;
@@ -17,6 +32,7 @@ export function parseTencentQuoteString(qtCode, rawStr) {
   const price = Number(p[3]);
   const prevClose = Number(p[4]);
   const open = Number(p[5]);
+  const quoteTime = formatRawQuoteTime(p[30]);
   const changePct = Number(p[32]);
   const high = Number(p[33]);
   const low = Number(p[34]);
@@ -39,6 +55,7 @@ export function parseTencentQuoteString(qtCode, rawStr) {
     changePct: Number.isFinite(changePct) ? changePct : prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : null,
     volume: Number.isFinite(volume) ? volume : null,
     turnover: Number.isFinite(turnover) ? turnover : null,
+    quoteTime,
     ts: new Date().toISOString(),
     delayLabel: isHk ? "延迟15分钟(公开源)" : isUs ? "美股公开准实时" : "A股盘中准实时",
     source: "腾讯公开行情(JSONP)",
@@ -95,54 +112,134 @@ export function fetchTencentBatch(qtCodes, timeoutMs = 6000) {
 }
 
 export class RealtimePoller {
-  constructor({ getTargets, isTradingNow, onQuotes, onStatus }) {
+  constructor({ getTargets, isTradingNow, onQuotes, onStatus, intervalMs = DEFAULT_POLL_MS }) {
     this.getTargets = getTargets;
     this.isTradingNow = isTradingNow;
     this.onQuotes = onQuotes;
     this.onStatus = onStatus;
-    this.backoffMs = BASE_POLL_MS;
+    this.basePollMs = Number.isFinite(Number(intervalMs)) ? Math.max(0, Number(intervalMs)) : DEFAULT_POLL_MS;
+    this.backoffMs = Math.max(5000, this.basePollMs || DEFAULT_POLL_MS);
     this.nextAt = 0;
     this.timerId = null;
+    this.wakeTimerId = null;
     this.tickId = null;
     this.active = false;
+    this.inFlight = false;
+    this.lastSuccessTs = null;
+    this.lastQuoteTime = null;
+    this.lastCount = 0;
 
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         this.pause();
       } else if (this.active) {
-        this.schedule(1000);
+        if (this.basePollMs === 0) {
+          this.emitManualStatus();
+        } else if (this.isTradingNow()) {
+          this.schedule(800);
+        } else {
+          this.startWakeWatcher(true);
+        }
       }
     });
+  }
+
+  clearTimers() {
+    if (this.timerId) clearTimeout(this.timerId);
+    if (this.wakeTimerId) clearTimeout(this.wakeTimerId);
+    this.timerId = null;
+    this.wakeTimerId = null;
+    this.nextAt = 0;
+  }
+
+  emitManualStatus() {
+    this.onStatus?.({
+      mode: "manual",
+      lastTs: this.lastSuccessTs,
+      quoteTime: this.lastQuoteTime,
+      count: this.lastCount,
+    });
+  }
+
+  setIntervalMs(ms) {
+    const val = Number(ms);
+    this.basePollMs = Number.isFinite(val) && val >= 0 ? val : DEFAULT_POLL_MS;
+    this.backoffMs = Math.max(5000, this.basePollMs || DEFAULT_POLL_MS);
+    this.clearTimers();
+
+    if (!this.active) return;
+    if (this.basePollMs === 0) {
+      this.emitManualStatus();
+      return;
+    }
+    if (document.hidden) return;
+    if (this.isTradingNow()) {
+      this.triggerNow(false);
+    } else {
+      this.startWakeWatcher(true);
+    }
   }
 
   start() {
     this.active = true;
     this.startCountdownTicker();
+    if (this.basePollMs === 0) {
+      this.emitManualStatus();
+      return;
+    }
     this.triggerNow(false);
   }
 
   pause() {
-    if (this.timerId) clearTimeout(this.timerId);
-    this.timerId = null;
-    this.nextAt = 0;
-    this.onStatus?.({ mode: "paused", text: "后台暂停轮询" });
+    this.clearTimers();
+    this.onStatus?.({ mode: "paused", text: "后台暂停轮询", lastTs: this.lastSuccessTs });
   }
 
   startCountdownTicker() {
     if (this.tickId) clearInterval(this.tickId);
     this.tickId = setInterval(() => {
-      if (!this.nextAt) return;
+      if (!this.nextAt || this.basePollMs === 0 || !this.isTradingNow()) return;
       const sec = Math.max(0, Math.ceil((this.nextAt - Date.now()) / 1000));
-      this.onStatus?.({ mode: "countdown", sec });
+      this.onStatus?.({
+        mode: "countdown",
+        sec,
+        lastTs: this.lastSuccessTs,
+        quoteTime: this.lastQuoteTime,
+        count: this.lastCount,
+      });
     }, 1000);
   }
 
+  startWakeWatcher(emitStatus = true) {
+    this.clearTimers();
+    if (!this.active || document.hidden || this.basePollMs === 0) return;
+    if (emitStatus) {
+      this.onStatus?.({
+        mode: "closed",
+        intervalSec: Math.round(this.basePollMs / 1000),
+        lastTs: this.lastSuccessTs,
+        quoteTime: this.lastQuoteTime,
+      });
+    }
+    this.wakeTimerId = setTimeout(() => {
+      if (!this.active || document.hidden || this.basePollMs === 0) return;
+      if (this.isTradingNow()) {
+        this.triggerNow(false);
+      } else {
+        this.startWakeWatcher(false);
+      }
+    }, WAKE_CHECK_MS);
+  }
+
   schedule(delayMs) {
-    if (this.timerId) clearTimeout(this.timerId);
+    this.clearTimers();
     if (!this.active || document.hidden) return;
+    if (this.basePollMs === 0) {
+      this.emitManualStatus();
+      return;
+    }
     if (!this.isTradingNow()) {
-      this.nextAt = 0;
-      this.onStatus?.({ mode: "closed", text: "非交易时段（已停止轮询）" });
+      this.startWakeWatcher(true);
       return;
     }
     this.nextAt = Date.now() + delayMs;
@@ -150,31 +247,69 @@ export class RealtimePoller {
   }
 
   async triggerNow(force = false) {
+    if (this.inFlight) return;
     const targets = this.getTargets();
     if (!targets.length) return;
-    if (!force && !this.isTradingNow()) {
-      this.onStatus?.({ mode: "closed", text: "当前市场休市 · 显示最近收盘快照" });
+
+    this.clearTimers();
+
+    if (!force && this.basePollMs === 0) {
+      this.emitManualStatus();
       return;
     }
+    if (!force && !this.isTradingNow()) {
+      this.startWakeWatcher(true);
+      return;
+    }
+
+    this.inFlight = true;
     try {
-      this.onStatus?.({ mode: "fetching", text: "正在同步盘中行情..." });
+      this.onStatus?.({ mode: "fetching", text: "正在同步行情..." });
       const quotes = await fetchTencentBatch(targets);
-      const count = Object.keys(quotes).length;
+      const list = Object.values(quotes);
+      const count = list.length;
       if (count > 0) {
-        this.backoffMs = BASE_POLL_MS;
+        this.backoffMs = Math.max(5000, this.basePollMs || DEFAULT_POLL_MS);
+        this.lastSuccessTs = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        this.lastCount = count;
+        const times = list.map((q) => q.quoteTime).filter(Boolean).sort();
+        if (times.length) this.lastQuoteTime = times[times.length - 1];
+
         this.onQuotes?.(quotes);
-        this.onStatus?.({
-          mode: "live",
-          text: `准实时行情已更新 (${count} 项)`,
-          ts: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
-        });
+
+        const trading = this.isTradingNow();
+        if (trading) {
+          this.onStatus?.({
+            mode: "live",
+            ts: this.lastSuccessTs,
+            count,
+            quoteTime: this.lastQuoteTime,
+          });
+        } else {
+          this.onStatus?.({
+            mode: "checked_closed",
+            ts: this.lastSuccessTs,
+            count,
+            quoteTime: this.lastQuoteTime,
+            intervalSec: Math.round(this.basePollMs / 1000),
+          });
+        }
       } else {
         throw new Error("返回为空");
       }
     } catch (err) {
       this.backoffMs = Math.min(MAX_BACKOFF_MS, this.backoffMs * 2);
-      this.onStatus?.({ mode: "fallback", text: `实时层降级回退快照 (${err.message})` });
+      this.onStatus?.({ mode: "fallback", text: `实时层回退快照 (${err.message})` });
+    } finally {
+      this.inFlight = false;
     }
-    this.schedule(this.backoffMs);
+
+    if (this.basePollMs === 0) return;
+    if (this.isTradingNow()) {
+      this.schedule(this.backoffMs);
+    } else {
+      // Silently watch market clock so page auto-resumes live polling as soon as market opens
+      this.startWakeWatcher(false);
+    }
   }
 }

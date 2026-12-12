@@ -43,6 +43,7 @@ const KEYS = {
   scheme: "gfr_v3_scheme",
   density: "gfr_v3_density",
   subnav: "gfr_v4_subnav_collapsed",
+  pollMs: "gfr_v4_poll_ms",
   disclaimer: "gfr_v3_disclaimer_ok",
   watchlist: "gfr_v3_watchlist",
   alerts: "gfr_v3_alerts",
@@ -647,11 +648,34 @@ function initControls() {
   });
   bindTableSort("global-table", state.global.sort, redrawTables);
 
-  document.getElementById("btn-refresh")?.addEventListener("click", async () => {
-    await refreshSnapshot();
-    state.poller?.triggerNow(true);
+  document.getElementById("btn-refresh")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "同步中...";
+    try {
+      await refreshSnapshot();
+      await state.poller?.triggerNow(true);
+      btn.textContent = "已同步";
+      setTimeout(() => { btn.textContent = "刷新"; }, 1200);
+    } finally {
+      btn.disabled = false;
+    }
   });
   document.getElementById("btn-alert-retry")?.addEventListener("click", refreshSnapshot);
+
+  // v4.1: Poll cadence selector (5s / 10s / 30s / manual)
+  const pollSel = document.getElementById("poll-interval-select");
+  if (pollSel) {
+    const saved = localStorage.getItem(KEYS.pollMs);
+    if (saved !== null && ["0", "5000", "10000", "30000"].includes(saved)) {
+      pollSel.value = saved;
+    }
+    pollSel.addEventListener("change", () => {
+      const ms = Number(pollSel.value);
+      try { localStorage.setItem(KEYS.pollMs, String(ms)); } catch (_) {}
+      state.poller?.setIntervalMs(ms);
+    });
+  }
 }
 
 function bindTableSort(tableId, sortObj, cb) {
@@ -679,11 +703,15 @@ function initDisclaimerModal() {
 
 function initRealtimePoller() {
   const pill = document.getElementById("rt-status-pill");
+  const savedPoll = localStorage.getItem(KEYS.pollMs);
+  const initialIntervalMs = savedPoll !== null && ["0", "5000", "10000", "30000"].includes(savedPoll) ? Number(savedPoll) : 10000;
+
   state.poller = new RealtimePoller({
+    intervalMs: initialIntervalMs,
     getTargets: () => Array.from(state.catalog.values()).map((x) => x.qt).filter(Boolean),
     isTradingNow: () => getMarketSessions(new Date()).some((s) => s.isTrading),
     onQuotes: (quotes) => {
-      // Snapshot previous prices for 300ms tick flash
+      // Snapshot previous prices for 350ms tick flash
       state.prevPrices.clear();
       for (const [id, item] of state.catalog.entries()) {
         const cur = (item.qt && state.rtQuotes[item.qt]?.price) ?? item.price;
@@ -701,17 +729,30 @@ function initRealtimePoller() {
     },
     onStatus: (st) => {
       if (!pill) return;
+      const qtHint = st.quoteTime ? ` · 行情时间 ${st.quoteTime}` : "";
       if (st.mode === "countdown") {
-        pill.textContent = `准实时 · ${st.sec}s后刷新`;
+        pill.textContent = st.lastTs ? `准实时 ${st.lastTs} · ${st.sec}s` : `准实时 · ${st.sec}s后刷新`;
+        pill.title = `开盘自动轮询中（已同步 ${st.count || 0} 只标的${qtHint}）`;
         pill.className = "rt-pill live";
       } else if (st.mode === "live") {
         pill.textContent = `准实时 ${st.ts}`;
+        pill.title = `刚刚同步 ${st.count || 0} 只盘中行情${qtHint}`;
         pill.className = "rt-pill live";
+      } else if (st.mode === "checked_closed") {
+        pill.textContent = `休市已核对 ${st.ts}`;
+        pill.title = `当前全球休市，已核对最新收盘报价（${st.count || 0} 只${qtHint}）；开盘后将自动恢复每 ${st.intervalSec || 10} 秒轮询`;
+        pill.className = "rt-pill";
       } else if (st.mode === "closed") {
-        pill.textContent = "休市 · 快照模式";
+        pill.textContent = "休市 · 自动监听开盘";
+        pill.title = `三大市场当前休市，已停止网络轮询节省流量；页面每30秒本地检测时钟，开盘瞬间自动启动每 ${st.intervalSec || 10} 秒准实时同步`;
+        pill.className = "rt-pill";
+      } else if (st.mode === "manual") {
+        pill.textContent = st.lastTs ? `手动模式 · ${st.lastTs}` : "手动模式";
+        pill.title = `已设为手动刷新模式，点击右侧“刷新”随时拉取最新行情${qtHint}`;
         pill.className = "rt-pill";
       } else {
         pill.textContent = st.text || "快照模式";
+        pill.title = st.text || "盘中准实时轮询状态";
         pill.className = "rt-pill";
       }
     },
