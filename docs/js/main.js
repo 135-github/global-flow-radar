@@ -10,7 +10,8 @@
  */
 
 import { loadMarketData, loadSymbolHistory } from "./data.js";
-import { fmtAbsTime, fmtRelTime, formatChartFooter, getCssVar, isValidNum, sourceDotClass } from "./format.js";
+import { fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
+import { computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions } from "./marketClock.js";
 import { RealtimePoller } from "./providers/realtime.js";
 import {
@@ -53,10 +54,31 @@ const KEYS = {
   density: "gfr_v3_density",
   subnav: "gfr_v4_subnav_collapsed",
   pollMs: "gfr_v4_poll_ms",
+  klineInd: "gfr_v4_kline_indicators",
   disclaimer: "gfr_v3_disclaimer_ok",
   watchlist: "gfr_v3_watchlist",
   alerts: "gfr_v3_alerts",
 };
+
+const VALID_POLL_OPTIONS = ["0", "5000", "10000", "30000", "60000", "300000"];
+
+function loadKlinePrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEYS.klineInd) || "null");
+    if (raw && Array.isArray(raw.overlays)) {
+      return {
+        overlays: raw.overlays,
+        showVol: raw.showVol !== false,
+        subOsc: raw.subOsc || "NONE",
+      };
+    }
+  } catch (_) {}
+  return { overlays: ["MA"], showVol: true, subOsc: "NONE" };
+}
+
+function saveKlinePrefs(prefs) {
+  try { localStorage.setItem(KEYS.klineInd, JSON.stringify(prefs)); } catch (_) {}
+}
 
 const state = {
   latest: null,
@@ -80,6 +102,8 @@ const state = {
   detailChart: null,
   detailDailyBars: null,
   detailGran: "1D",
+  klinePrefs: loadKlinePrefs(),
+  lastLiveSyncIso: null,
   lastIntradaySyncAt: 0,
   poller: null,
 };
@@ -173,6 +197,10 @@ function startMarketClocks() {
   const tick = () => renderMarketClockBar(getMarketSessions(new Date()));
   tick();
   setInterval(tick, 1000);
+  // Keep top-left relative sync text ("X秒前 / X分钟前") fresh every 15s
+  setInterval(() => {
+    if (state.latest) updateMetaLine();
+  }, 15000);
 }
 
 // ==================== ROUTING (#/tab/:name?params & #/symbol/:id) ====================
@@ -296,6 +324,36 @@ function toggleDetailRangeControls(isIntraday) {
   document.getElementById("btn-detail-intraday-refresh")?.classList.toggle("hidden", !isIntraday);
 }
 
+function renderDetailPeriodReturns(dailyBars, item, rt) {
+  const box = document.getElementById("detail-period-returns");
+  if (!box) return;
+  const rows = computePeriodReturns(dailyBars, rt?.price ?? item?.price, rt?.changePct ?? item?.change_pct);
+  if (!rows.length) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = rows
+    .map(
+      (r) => `<div class="period-cell">
+        <div class="period-lbl">${r.label}</div>
+        <div class="period-val ${valClass(r.pct)}">${r.pct != null ? fmtSigned(r.pct, 2, "%") : "—"}</div>
+      </div>`
+    )
+    .join("");
+}
+
+function syncIndicatorButtons() {
+  const bar = document.getElementById("detail-indicator-bar");
+  if (!bar) return;
+  bar.querySelectorAll("[data-overlay]").forEach((btn) => {
+    btn.classList.toggle("active", state.klinePrefs.overlays.includes(btn.dataset.overlay));
+  });
+  bar.querySelector("[data-sub-vol]")?.classList.toggle("active", state.klinePrefs.showVol);
+  bar.querySelectorAll("[data-osc]").forEach((btn) => {
+    btn.classList.toggle("active", state.klinePrefs.subOsc === btn.dataset.osc);
+  });
+}
+
 async function loadDetailIntraday(item, gran) {
   const chartBox = document.getElementById("chart-detail-kline");
   const subEl = document.getElementById("detail-chart-sub");
@@ -310,22 +368,30 @@ async function loadDetailIntraday(item, gran) {
 
   chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${yfSym} (${gran}) 盘中分时 K 线...</div>`;
   try {
-    const data = await fetchWorkerIntraday(yfSym, gran);
+    const reqInterval = gran === "4H" ? "60m" : gran;
+    const reqRange = gran === "4H" || gran === "60m" ? "1mo" : gran === "1m" ? "1d" : "5d";
+    const data = await fetchWorkerIntraday(yfSym, reqInterval, reqRange);
     if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
-    if (!data.bars?.length) {
-      chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${gran} 分时 K 线，可尝试切换 5分/15分/60分 或日线。</div>`;
+    const bars = gran === "4H" ? resampleTo4H(data.bars) : data.bars;
+    if (!bars?.length) {
+      chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${gran} 分时 K 线，可尝试切换 5分/15分/1时/4时 或日线。</div>`;
       return;
     }
     state.lastIntradaySyncAt = Date.now();
     if (!state.detailChart) {
-      state.detailChart = new InteractiveTimeSeriesChart(chartBox, { mode: "ohlcv" });
+      state.detailChart = new InteractiveTimeSeriesChart(chartBox, {
+        mode: "ohlcv",
+        overlays: state.klinePrefs.overlays,
+        showVol: state.klinePrefs.showVol,
+        subOsc: state.klinePrefs.subOsc,
+      });
     } else {
       state.detailChart.container = chartBox;
     }
     state.detailChart.granularity = gran;
-    state.detailChart.setData(data.bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose });
-    if (subEl) subEl.textContent = `盘中 ${gran} 分时 K 线（共 ${data.bars.length} 根 · 含昨收参考线 · 支持滚轮缩放与拖动）`;
-    if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || data.bars[data.bars.length - 1][0]}`;
+    state.detailChart.setData(bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose });
+    if (subEl) subEl.textContent = `盘中 ${gran} K 线（共 ${bars.length} 根 · 右侧价格轴 · 含昨收参考线与全套技术指标）`;
+    if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || bars[bars.length - 1][0]}`;
   } catch (err) {
     if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
     chartBox.innerHTML = `<div class="chart-empty">分时拉取失败（${err?.message || "网络异常"}），请点击“刷新分时”或切回日线视图。</div>`;
@@ -362,9 +428,13 @@ async function openSymbolDetail(symId) {
   }
 
   state.detailDailyBars = histData.bars;
+  renderDetailPeriodReturns(histData.bars, item, rt);
   if (!state.detailChart) {
     state.detailChart = new InteractiveTimeSeriesChart(chartBox, {
       mode: "ohlcv",
+      overlays: state.klinePrefs.overlays,
+      showVol: state.klinePrefs.showVol,
+      subOsc: state.klinePrefs.subOsc,
       onRangeChanged: (s, e) => {
         const sIn = document.getElementById("detail-date-start");
         const eIn = document.getElementById("detail-date-end");
@@ -376,6 +446,7 @@ async function openSymbolDetail(symId) {
     state.detailChart.container = chartBox;
   }
 
+  syncIndicatorButtons();
   state.detailChart.granularity = "1D";
   document.querySelectorAll("#detail-gran-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.gran === "1D"));
   document.querySelectorAll("#detail-range-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.range === "1Y"));
@@ -426,13 +497,13 @@ function initDetailControls() {
     e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
     state.detailGran = gran;
 
-    if (gran.endsWith("m")) {
+    if (gran.endsWith("m") || gran === "4H") {
       loadDetailIntraday(item, gran);
     } else {
       toggleDetailRangeControls(false);
       const subEl = document.getElementById("detail-chart-sub");
       const foot = document.getElementById("foot-detail-kline");
-      if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/60分 盘中分时 K 线";
+      if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/1时/4时 盘中分时 K 线";
       if (foot) foot.textContent = `数据来源：Yahoo Finance 5年历史日线 · 截至 ${item.as_of || "—"}`;
       if (state.detailChart && state.detailDailyBars?.length) {
         state.detailChart.granularity = gran;
@@ -442,10 +513,46 @@ function initDetailControls() {
   });
 
   document.getElementById("btn-detail-intraday-refresh")?.addEventListener("click", () => {
-    if (!state.activeSymbol || !state.detailGran.endsWith("m")) return;
+    if (!state.activeSymbol || !(state.detailGran.endsWith("m") || state.detailGran === "4H")) return;
     const item = state.catalog.get(state.activeSymbol);
     if (item) loadDetailIntraday(item, state.detailGran);
   });
+
+  // Pro Indicator Toolbar bindings (MA, EMA, VEGAS, BOLL, SAR, VWAP + VOL, MACD, RSI, KDJ)
+  document.getElementById("detail-indicator-bar")?.addEventListener("click", (e) => {
+    const ovBtn = e.target.closest("[data-overlay]");
+    if (ovBtn) {
+      const key = ovBtn.dataset.overlay;
+      if (state.klinePrefs.overlays.includes(key)) {
+        state.klinePrefs.overlays = state.klinePrefs.overlays.filter((x) => x !== key);
+      } else {
+        state.klinePrefs.overlays = [...state.klinePrefs.overlays, key];
+      }
+      saveKlinePrefs(state.klinePrefs);
+      syncIndicatorButtons();
+      if (state.detailChart) state.detailChart.toggleOverlay(key);
+      return;
+    }
+
+    const volBtn = e.target.closest("[data-sub-vol]");
+    if (volBtn) {
+      state.klinePrefs.showVol = !state.klinePrefs.showVol;
+      saveKlinePrefs(state.klinePrefs);
+      syncIndicatorButtons();
+      if (state.detailChart) state.detailChart.setShowVol(state.klinePrefs.showVol);
+      return;
+    }
+
+    const oscBtn = e.target.closest("[data-osc]");
+    if (oscBtn) {
+      const name = oscBtn.dataset.osc;
+      state.klinePrefs.subOsc = state.klinePrefs.subOsc === name ? "NONE" : name;
+      saveKlinePrefs(state.klinePrefs);
+      syncIndicatorButtons();
+      if (state.detailChart) state.detailChart.setSubOsc(name);
+    }
+  });
+  syncIndicatorButtons();
 
   document.getElementById("detail-range-group")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".range-btn");
@@ -747,11 +854,11 @@ function initControls() {
   });
   document.getElementById("btn-alert-retry")?.addEventListener("click", refreshSnapshot);
 
-  // v4.1: Poll cadence selector (5s / 10s / 30s / manual)
+  // v4.1+: Poll cadence selector (5s / 10s / 30s / 1m / 5m / manual)
   const pollSel = document.getElementById("poll-interval-select");
   if (pollSel) {
     const saved = localStorage.getItem(KEYS.pollMs);
-    if (saved !== null && ["0", "5000", "10000", "30000"].includes(saved)) {
+    if (saved !== null && VALID_POLL_OPTIONS.includes(saved)) {
       pollSel.value = saved;
     }
     pollSel.addEventListener("change", () => {
@@ -785,10 +892,19 @@ function initDisclaimerModal() {
   document.getElementById("btn-show-disclaimer")?.addEventListener("click", open);
 }
 
+function fmtCountdown(sec) {
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s > 0 ? `${m}分${s}秒` : `${m}分钟`;
+  }
+  return `${sec}s`;
+}
+
 function initRealtimePoller() {
   const pill = document.getElementById("rt-status-pill");
   const savedPoll = localStorage.getItem(KEYS.pollMs);
-  const initialIntervalMs = savedPoll !== null && ["0", "5000", "10000", "30000"].includes(savedPoll) ? Number(savedPoll) : 10000;
+  const initialIntervalMs = savedPoll !== null && VALID_POLL_OPTIONS.includes(savedPoll) ? Number(savedPoll) : 10000;
 
   state.poller = new RealtimePoller({
     intervalMs: initialIntervalMs,
@@ -802,14 +918,18 @@ function initRealtimePoller() {
         if (isValidNum(cur)) state.prevPrices.set(id, cur);
       }
       state.rtQuotes = { ...state.rtQuotes, ...quotes };
+      state.lastLiveSyncIso = new Date().toISOString();
+      updateMetaLine();
       renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
       refreshSidePanel();
       redrawTables();
       if (state.activeSymbol) {
         const item = state.catalog.get(state.activeSymbol);
         if (item) {
-          renderDetailHeader(item, lookupRtQuote(item, state.rtQuotes), state.watchlist.includes(item.id));
-          if (state.detailGran.endsWith("m") && Date.now() - state.lastIntradaySyncAt >= 18000 && getMarketSessions(new Date()).some((s) => s.isTrading)) {
+          const rt = lookupRtQuote(item, state.rtQuotes);
+          renderDetailHeader(item, rt, state.watchlist.includes(item.id));
+          if (state.detailDailyBars) renderDetailPeriodReturns(state.detailDailyBars, item, rt);
+          if ((state.detailGran.endsWith("m") || state.detailGran === "4H") && Date.now() - state.lastIntradaySyncAt >= 18000 && getMarketSessions(new Date()).some((s) => s.isTrading)) {
             loadDetailIntraday(item, state.detailGran);
           }
         }
@@ -820,7 +940,7 @@ function initRealtimePoller() {
       if (!pill) return;
       const qtHint = st.quoteTime ? ` · 行情时间 ${st.quoteTime}` : "";
       if (st.mode === "countdown") {
-        pill.textContent = st.lastTs ? `准实时 ${st.lastTs} · ${st.sec}s` : `准实时 · ${st.sec}s后刷新`;
+        pill.textContent = st.lastTs ? `准实时 ${st.lastTs} · ${fmtCountdown(st.sec)}` : `准实时 · ${fmtCountdown(st.sec)}后`;
         pill.title = `开盘自动轮询中（已同步 ${st.count || 0} 只标的${qtHint}）`;
         pill.className = "rt-pill live";
       } else if (st.mode === "live") {
@@ -829,11 +949,11 @@ function initRealtimePoller() {
         pill.className = "rt-pill live";
       } else if (st.mode === "checked_closed") {
         pill.textContent = `休市已核对 ${st.ts}`;
-        pill.title = `当前全球休市，已核对最新收盘报价（${st.count || 0} 只${qtHint}）；开盘后将自动恢复每 ${st.intervalSec || 10} 秒轮询`;
+        pill.title = `当前全球休市，已核对最新收盘报价（${st.count || 0} 只${qtHint}）；开盘后将自动恢复每 ${fmtCountdown(st.intervalSec || 10)} 轮询`;
         pill.className = "rt-pill";
       } else if (st.mode === "closed") {
         pill.textContent = "休市 · 自动监听开盘";
-        pill.title = `三大市场当前休市，已停止网络轮询节省流量；页面每30秒本地检测时钟，开盘瞬间自动启动每 ${st.intervalSec || 10} 秒准实时同步`;
+        pill.title = `三大市场当前休市，已停止网络轮询节省流量；页面每30秒本地检测时钟，开盘瞬间自动启动每 ${fmtCountdown(st.intervalSec || 10)} 准实时同步`;
         pill.className = "rt-pill";
       } else if (st.mode === "manual") {
         pill.textContent = st.lastTs ? `手动模式 · ${st.lastTs}` : "手动模式";
@@ -849,18 +969,27 @@ function initRealtimePoller() {
   state.poller.start();
 }
 
+function updateMetaLine() {
+  const meta = state.latest?.meta || {};
+  const md = meta.market_dates || {};
+  const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, md.US && `美股 ${md.US}`].filter(Boolean).join(" · ");
+  const metaLine = document.getElementById("meta-line");
+  if (!metaLine) return;
+
+  if (state.lastLiveSyncIso) {
+    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 行情核对于 ${fmtRelTime(state.lastLiveSyncIso)}（官方快照 ${fmtRelTime(meta.generated_at)}）`;
+    metaLine.title = `盘中/核对行情同步：${fmtAbsTime(state.lastLiveSyncIso)} ｜ 官方份额/国债快照：${fmtAbsTime(meta.generated_at)}`;
+  } else {
+    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 官方快照同步于 ${fmtRelTime(meta.generated_at)}`;
+    metaLine.title = `官方份额/国债快照同步时间：${fmtAbsTime(meta.generated_at)}（盘中行情按右侧频率实时轮询）`;
+  }
+}
+
 // ==================== RENDER ORCHESTRATION ====================
 function renderHeaderStatus(errorMsg = null) {
   const meta = state.latest?.meta || {};
   const sources = meta.sources || {};
-  const md = meta.market_dates || {};
-
-  const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, md.US && `美股 ${md.US}`].filter(Boolean).join(" · ");
-  const metaLine = document.getElementById("meta-line");
-  if (metaLine) {
-    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 同步于 ${fmtRelTime(meta.generated_at)}`;
-    metaLine.title = `绝对同步时间：${fmtAbsTime(meta.generated_at)}`;
-  }
+  updateMetaLine();
 
   const pill = document.getElementById("global-status-pill");
   if (pill) {

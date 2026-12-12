@@ -14,6 +14,54 @@
  */
 
 import { escHtml, fmtNum, fmtSigned, getCssVar, isValidNum } from "./format.js";
+import {
+  calcBOLL,
+  calcEMA,
+  calcKDJ,
+  calcMACD,
+  calcRSI,
+  calcSAR,
+  calcSMA,
+  calcVWAP,
+  calcVegas,
+} from "./indicators.js";
+
+function fmtCompactVol(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n >= 1e8) return `${(n / 1e8).toFixed(2)}亿`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e4) return `${(n / 1e4).toFixed(2)}万`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(Math.round(n));
+}
+
+function buildRibbonPath(upperPts, lowerPts) {
+  // Build closed polygons across contiguous non-null segments
+  let d = "";
+  let segUp = [];
+  let segDn = [];
+  const flush = () => {
+    if (segUp.length >= 2) {
+      d += `M ${segUp[0][0].toFixed(1)} ${segUp[0][1].toFixed(1)}`;
+      for (let k = 1; k < segUp.length; k++) d += ` L ${segUp[k][0].toFixed(1)} ${segUp[k][1].toFixed(1)}`;
+      for (let k = segDn.length - 1; k >= 0; k--) d += ` L ${segDn[k][0].toFixed(1)} ${segDn[k][1].toFixed(1)}`;
+      d += " Z ";
+    }
+    segUp = [];
+    segDn = [];
+  };
+  for (let i = 0; i < upperPts.length; i++) {
+    if (upperPts[i] && lowerPts[i]) {
+      segUp.push(upperPts[i]);
+      segDn.push(lowerPts[i]);
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return d.trim();
+}
 
 // ==================== MATH & AXIS HELPERS ====================
 
@@ -204,6 +252,10 @@ export class InteractiveTimeSeriesChart {
     this.granularity = "1D";
     this.logScale = false;
     this.prevClose = opts.prevClose || null;
+    this.overlays = new Set(opts.overlays || ["MA"]); // MA, EMA, VEGAS, BOLL, SAR, VWAP
+    this.showVol = opts.showVol !== false;
+    this.subOsc = opts.subOsc || "NONE"; // NONE | MACD | RSI | KDJ
+    this.indCache = null;
     this.startIdx = 0;
     this.endIdx = 0;
     this.cursorIdx = null;
@@ -211,6 +263,52 @@ export class InteractiveTimeSeriesChart {
     this.hiddenKeys = new Set();
     this.onRangeChanged = opts.onRangeChanged || null;
     this.uid = `clip-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  toggleOverlay(key) {
+    if (this.overlays.has(key)) this.overlays.delete(key);
+    else this.overlays.add(key);
+    this.render();
+  }
+
+  setShowVol(flag) {
+    this.showVol = Boolean(flag);
+    this.render();
+  }
+
+  setSubOsc(name) {
+    this.subOsc = this.subOsc === name ? "NONE" : name;
+    this.render();
+  }
+
+  computeIndicatorsCache() {
+    if (this.mode !== "ohlcv" || !this.displayRows.length) {
+      this.indCache = null;
+      return;
+    }
+    const bars = this.displayRows;
+    const closes = bars.map((b) => Number(b[4]));
+    const vols = bars.map((b) => Number(b[5]) || 0);
+    const isIntraday = this.granularity.endsWith("m") || this.granularity === "4H";
+    this.indCache = {
+      ma7: calcSMA(closes, 7),
+      ma25: calcSMA(closes, 25),
+      ma99: calcSMA(closes, 99),
+      ema12: calcEMA(closes, 12),
+      ema26: calcEMA(closes, 26),
+      ema50: calcEMA(closes, 50),
+      vegas: calcVegas(closes),
+      boll: calcBOLL(closes, 20, 2),
+      sar: calcSAR(bars, 0.02, 0.2),
+      vwap: calcVWAP(bars, isIntraday),
+      volMa5: calcSMA(vols, 5),
+      volMa10: calcSMA(vols, 10),
+      macd: calcMACD(closes, 12, 26, 9),
+      rsi6: calcRSI(closes, 6),
+      rsi12: calcRSI(closes, 12),
+      rsi24: calcRSI(closes, 24),
+      kdj: calcKDJ(bars, 9),
+    };
   }
 
   setData(rows, { resetRange = true, defaultRange = "3M", seriesConfig = null, prevClose = undefined } = {}) {
@@ -223,9 +321,11 @@ export class InteractiveTimeSeriesChart {
   applyGranularity(gran, presetRange = null) {
     this.granularity = gran;
     if (this.mode === "ohlcv") {
-      this.displayRows = resampleOHLCV(this.rawRows, gran);
+      this.displayRows = gran === "4H" || gran.endsWith("m") ? this.rawRows : resampleOHLCV(this.rawRows, gran);
+      this.computeIndicatorsCache();
     } else {
       this.displayRows = this.rawRows;
+      this.indCache = null;
     }
     const n = this.displayRows.length;
     if (n === 0) {
@@ -252,7 +352,7 @@ export class InteractiveTimeSeriesChart {
       return;
     }
     const getDate = (r) => (Array.isArray(r) ? r[0] : r.date);
-    const lastDateStr = getDate(this.displayRows[n - 1]);
+    const lastDateStr = String(getDate(this.displayRows[n - 1])).slice(0, 10);
     const lastDt = new Date(`${lastDateStr}T00:00:00Z`);
     let cutoff = new Date(lastDt);
 
@@ -347,40 +447,108 @@ export class InteractiveTimeSeriesChart {
       this.onRangeChanged(dates[0], dates[dates.length - 1]);
     }
 
-    const W = 760;
-    const H = this.mode === "ohlcv" ? 295 : 265;
-    const pad = { top: 20, right: 20, bottom: 30, left: 54 };
-    const volH = this.mode === "ohlcv" ? 42 : 0;
+    const isOhlc = this.mode === "ohlcv";
+    const W = 820;
+    const volH = isOhlc && this.showVol ? 78 : 0;
+    const oscH = isOhlc && this.subOsc !== "NONE" ? 96 : 0;
+    const mainH = isOhlc ? 268 : 215;
+    const pad = isOhlc
+      ? { top: 20, right: 68, bottom: 26, left: 10 }
+      : { top: 20, right: 20, bottom: 30, left: 54 };
+    const H = pad.top + mainH + (volH ? volH + 8 : 0) + (oscH ? oscH + 8 : 0) + pad.bottom;
     const cw = W - pad.left - pad.right;
-    const ch = H - pad.top - pad.bottom - volH;
+    const ch = mainH;
     const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
     const textColor = getCssVar("--text-sec") || "#848E9C";
     const upColor = getCssVar("--up") || "#F6465D";
     const downColor = getCssVar("--down") || "#0ECB81";
     const accentColor = getCssVar("--s-1") || "#F0B90B";
+    const panelBg = getCssVar("--panel") || "#161A1E";
+    const textPrimary = getCssVar("--text") || "#EAECEF";
 
     const xPositions = slice.map((_, i) => pad.left + (slice.length === 1 ? cw / 2 : (i / (slice.length - 1)) * cw));
     const transformVal = (v) => (this.logScale && v > 0 ? Math.log10(v) : v);
 
     let plotMarkup = "";
+    let extraPanesMarkup = "";
     let yTicksInfo = null;
     let tooltipFn = null;
     let legendHtml = "";
+    let updateLegendFn = null;
 
-    if (this.mode === "ohlcv") {
+    if (isOhlc) {
+      if (!this.indCache) this.computeIndicatorsCache();
+      const ic = this.indCache;
+      const s0 = this.startIdx;
+      const s1 = this.endIdx + 1;
+
       const lows = slice.map((b) => b[3]).filter(isValidNum);
       const highs = slice.map((b) => b[2]).filter(isValidNum);
-      const tMin = Math.min(...lows.map(transformVal));
-      const tMax = Math.max(...highs.map(transformVal));
-      yTicksInfo = computeNiceTicks(tMin, tMax, 6);
+      const cMin = Math.min(...lows);
+      const cMax = Math.max(...highs);
+      const dec = slice[slice.length - 1][4] < 20 ? 3 : 2;
+
+      // Include active overlay points within a sensible band around candles so candles never flatten
+      const boundLo = cMin * 0.72;
+      const boundHi = cMax * 1.38;
+      const extraVals = [];
+      const collectSeries = (arr) => {
+        if (!arr) return;
+        for (let i = s0; i < s1; i++) {
+          const v = arr[i];
+          if (v != null && Number.isFinite(v) && v >= boundLo && v <= boundHi) extraVals.push(v);
+        }
+      };
+      if (this.overlays.has("MA")) { collectSeries(ic.ma7); collectSeries(ic.ma25); collectSeries(ic.ma99); }
+      if (this.overlays.has("EMA")) { collectSeries(ic.ema12); collectSeries(ic.ema26); collectSeries(ic.ema50); }
+      if (this.overlays.has("VEGAS")) {
+        collectSeries(ic.vegas.ema12);
+        collectSeries(ic.vegas.ema144);
+        collectSeries(ic.vegas.ema169);
+        collectSeries(ic.vegas.ema576);
+        collectSeries(ic.vegas.ema676);
+      }
+      if (this.overlays.has("BOLL")) { collectSeries(ic.boll.upper); collectSeries(ic.boll.lower); }
+      if (this.overlays.has("VWAP")) { collectSeries(ic.vwap); }
+      if (this.overlays.has("SAR")) {
+        for (let i = s0; i < s1; i++) {
+          const sv = ic.sar[i]?.val;
+          if (sv != null && sv >= boundLo && sv <= boundHi) extraVals.push(sv);
+        }
+      }
+
+      const rawMin = Math.min(cMin, ...extraVals);
+      const rawMax = Math.max(cMax, ...extraVals);
+      yTicksInfo = computeNiceTicks(transformVal(rawMin), transformVal(rawMax), 6);
       const yOf = (v) => pad.top + ch - ((transformVal(v) - yTicksInfo.min) / Math.max(1e-9, yTicksInfo.max - yTicksInfo.min)) * ch;
 
-      const candleW = Math.min(12, Math.max(2, (cw / slice.length) * 0.62));
-      const maxVol = Math.max(1, ...slice.map((b) => b[5] || 0));
+      const candleW = Math.min(11, Math.max(2, (cw / slice.length) * 0.64));
 
+      // Helper to render an indicator line over visible slice
+      const lineSvg = (arr, color, width = 1.25, dash = "") => {
+        const pts = slice.map((_, i) => {
+          const v = arr?.[s0 + i];
+          return v != null && Number.isFinite(v) ? [xPositions[i], yOf(v)] : null;
+        });
+        const d = buildGapPath(pts);
+        return d ? `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${dash ? `stroke-dasharray="${dash}"` : ""} />` : "";
+      };
+
+      const ribbonSvg = (arrA, arrB, fill, opacity = 0.13) => {
+        const ptsA = slice.map((_, i) => (arrA?.[s0 + i] != null ? [xPositions[i], yOf(arrA[s0 + i])] : null));
+        const ptsB = slice.map((_, i) => (arrB?.[s0 + i] != null ? [xPositions[i], yOf(arrB[s0 + i])] : null));
+        const d = buildRibbonPath(ptsA, ptsB);
+        return d ? `<path d="${d}" fill="${fill}" opacity="${opacity}" />` : "";
+      };
+
+      // 1. Candles
+      let hiIdx = 0;
+      let loIdx = 0;
       const candles = slice
         .map((b, i) => {
-          const [, o, h, l, c, vol] = b;
+          const [, o, h, l, c] = b;
+          if (h > slice[hiIdx][2]) hiIdx = i;
+          if (l < slice[loIdx][3]) loIdx = i;
           const x = xPositions[i];
           const isUp = c >= o;
           const col = isUp ? upColor : downColor;
@@ -389,37 +557,259 @@ export class InteractiveTimeSeriesChart {
           const yO = yOf(o);
           const yC = yOf(c);
           const topY = Math.min(yO, yC);
-          const bodyH = Math.max(1.5, Math.abs(yC - yO));
-          const vh = ((vol || 0) / maxVol) * (volH - 6);
-          const vy = pad.top + ch + volH - vh;
+          const bodyH = Math.max(1.4, Math.abs(yC - yO));
           return `<line x1="${x.toFixed(1)}" y1="${yH.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yL.toFixed(1)}" stroke="${col}" stroke-width="1" />
-                  <rect x="${(x - candleW / 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${candleW.toFixed(1)}" height="${bodyH.toFixed(1)}" fill="${col}" />
-                  <rect x="${(x - candleW / 2).toFixed(1)}" y="${vy.toFixed(1)}" width="${candleW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="0.32" />`;
+                  <rect x="${(x - candleW / 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${candleW.toFixed(1)}" height="${bodyH.toFixed(1)}" fill="${col}" />`;
         })
         .join("");
 
+      // 2. Active Overlays
+      let overlaySvg = "";
+      if (this.overlays.has("VEGAS")) {
+        overlaySvg += ribbonSvg(ic.vegas.ema576, ic.vegas.ema676, "#A855F7", 0.14);
+        overlaySvg += ribbonSvg(ic.vegas.ema144, ic.vegas.ema169, "#22D3EE", 0.16);
+        overlaySvg += lineSvg(ic.vegas.ema676, "#7C3AED", 1.25);
+        overlaySvg += lineSvg(ic.vegas.ema576, "#C084FC", 1.25);
+        overlaySvg += lineSvg(ic.vegas.ema169, "#0284C7", 1.35);
+        overlaySvg += lineSvg(ic.vegas.ema144, "#22D3EE", 1.35);
+        overlaySvg += lineSvg(ic.vegas.ema12, "#F0B90B", 1.2, "3,2");
+      }
+      if (this.overlays.has("BOLL")) {
+        overlaySvg += ribbonSvg(ic.boll.upper, ic.boll.lower, "#38BDF8", 0.08);
+        overlaySvg += lineSvg(ic.boll.upper, "#F59E0B", 1.2);
+        overlaySvg += lineSvg(ic.boll.mid, "#94A3B8", 1.15);
+        overlaySvg += lineSvg(ic.boll.lower, "#38BDF8", 1.2);
+      }
+      if (this.overlays.has("MA")) {
+        overlaySvg += lineSvg(ic.ma99, "#A78BFA", 1.25);
+        overlaySvg += lineSvg(ic.ma25, "#EC4899", 1.25);
+        overlaySvg += lineSvg(ic.ma7, "#F0B90B", 1.25);
+      }
+      if (this.overlays.has("EMA")) {
+        overlaySvg += lineSvg(ic.ema50, "#2DD4BF", 1.2);
+        overlaySvg += lineSvg(ic.ema26, "#FB923C", 1.2);
+        overlaySvg += lineSvg(ic.ema12, "#38BDF8", 1.2);
+      }
+      if (this.overlays.has("VWAP")) {
+        overlaySvg += lineSvg(ic.vwap, "#F472B6", 1.5);
+      }
+      if (this.overlays.has("SAR")) {
+        overlaySvg += slice
+          .map((_, i) => {
+            const pt = ic.sar[s0 + i];
+            if (!pt) return "";
+            return `<circle cx="${xPositions[i].toFixed(1)}" cy="${yOf(pt.val).toFixed(1)}" r="2" fill="${pt.bull ? upColor : downColor}" />`;
+          })
+          .join("");
+      }
+
+      // 3. Binance-style Viewport High & Low callout ticks
+      const mkCallout = (idx, priceVal, isHigh) => {
+        const x = xPositions[idx];
+        const y = yOf(priceVal);
+        const goLeft = x > pad.left + cw * 0.72;
+        const x2 = goLeft ? x - 18 : x + 18;
+        const tx = goLeft ? x2 - 3 : x2 + 3;
+        const anchor = goLeft ? "end" : "start";
+        const ty = isHigh ? Math.max(pad.top + 10, y + 3) : Math.min(pad.top + ch - 4, y + 3);
+        return `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${textColor}" stroke-width="0.9" opacity="0.85" />
+                <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}" fill="${textPrimary}" font-size="10" font-weight="600">${fmtNum(priceVal, dec)}</text>`;
+      };
+      const calloutsSvg = mkCallout(hiIdx, slice[hiIdx][2], true) + mkCallout(loIdx, slice[loIdx][3], false);
+
+      // 4. Intraday PrevClose dashed reference line
       const prevLine =
-        isValidNum(this.prevClose) && this.granularity.endsWith("m")
+        isValidNum(this.prevClose) && (this.granularity.endsWith("m") || this.granularity === "4H")
           ? (() => {
               const py = yOf(Number(this.prevClose));
               if (py < pad.top || py > pad.top + ch) return "";
-              const dec = Number(this.prevClose) < 20 ? 3 : 2;
-              return `<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="${accentColor}" stroke-dasharray="4,3" opacity="0.72" />
-                      <text x="${W - pad.right - 4}" y="${(py - 4).toFixed(1)}" text-anchor="end" fill="${accentColor}" font-size="9.5">昨收 ${Number(this.prevClose).toFixed(dec)}</text>`;
+              return `<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0.55" />
+                      <text x="${pad.left + 4}" y="${(py - 4).toFixed(1)}" text-anchor="start" fill="${textColor}" font-size="9.5">昨收 ${Number(this.prevClose).toFixed(dec)}</text>`;
             })()
           : "";
 
-      plotMarkup = `<g clip-path="url(#${this.uid})">${prevLine}${candles}</g>`;
+      // 5. Latest Price dashed line + Binance right-axis price pill
+      const lastBar = slice[slice.length - 1];
+      const lastC = lastBar[4];
+      const lastY = Math.max(pad.top + 8, Math.min(pad.top + ch - 8, yOf(lastC)));
+      const lastCol = lastC >= lastBar[1] ? upColor : downColor;
+      const lastPriceTag = `<line x1="${pad.left}" y1="${lastY.toFixed(1)}" x2="${W - pad.right}" y2="${lastY.toFixed(1)}" stroke="${lastCol}" stroke-dasharray="3,3" opacity="0.7" />
+        <rect x="${W - pad.right + 2}" y="${(lastY - 9).toFixed(1)}" width="${pad.right - 4}" height="18" rx="3" fill="${panelBg}" stroke="${lastCol}" stroke-width="1" />
+        <text x="${W - pad.right + 7}" y="${(lastY + 3.5).toFixed(1)}" fill="${textPrimary}" font-size="10" font-weight="700">${fmtNum(lastC, dec)}</text>`;
+
+      plotMarkup = `<g clip-path="url(#${this.uid})">${prevLine}${overlaySvg}${candles}${calloutsSvg}</g>${lastPriceTag}`;
+
+      // 6. Sub-Pane 1: Volume + MA(5) + MA(10)
+      let curTop = pad.top + ch + 8;
+      if (volH > 0) {
+        const vTop = curTop + 16;
+        const vH = volH - 18;
+        const sliceVols = slice.map((b) => Number(b[5]) || 0);
+        const maxVol = Math.max(1, ...sliceVols, ...slice.map((_, i) => ic.volMa5[s0 + i] || 0), ...slice.map((_, i) => ic.volMa10[s0 + i] || 0));
+        const yV = (v) => vTop + vH - ((v || 0) / maxVol) * vH;
+        const vBars = slice
+          .map((b, i) => {
+            const x = xPositions[i];
+            const col = b[4] >= b[1] ? upColor : downColor;
+            const vh = Math.max(1, ((b[5] || 0) / maxVol) * vH);
+            return `<rect x="${(x - candleW / 2).toFixed(1)}" y="${(vTop + vH - vh).toFixed(1)}" width="${candleW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="0.78" />`;
+          })
+          .join("");
+        const vMa5Path = buildGapPath(slice.map((_, i) => (ic.volMa5[s0 + i] != null ? [xPositions[i], yV(ic.volMa5[s0 + i])] : null)));
+        const vMa10Path = buildGapPath(slice.map((_, i) => (ic.volMa10[s0 + i] != null ? [xPositions[i], yV(ic.volMa10[s0 + i])] : null)));
+        extraPanesMarkup += `
+          <line x1="${pad.left}" y1="${curTop}" x2="${W - pad.right}" y2="${curTop}" stroke="${gridColor}" />
+          <text class="sub-vol-readout" x="${pad.left + 2}" y="${curTop + 12}" fill="${textColor}" font-size="10"></text>
+          <text x="${W - pad.right + 6}" y="${vTop + 8}" fill="${textColor}" font-size="9.5">${fmtCompactVol(maxVol)}</text>
+          <text x="${W - pad.right + 6}" y="${vTop + vH}" fill="${textColor}" font-size="9.5">0</text>
+          ${vBars}
+          ${vMa5Path ? `<path d="${vMa5Path}" fill="none" stroke="#F0B90B" stroke-width="1.1" />` : ""}
+          ${vMa10Path ? `<path d="${vMa10Path}" fill="none" stroke="#A78BFA" stroke-width="1.1" />` : ""}`;
+        curTop += volH + 8;
+      }
+
+      // 7. Sub-Pane 2: Oscillator (MACD / RSI / KDJ)
+      if (oscH > 0) {
+        const oTop = curTop + 16;
+        const oH = oscH - 20;
+        let oscBody = "";
+        let oscAxis = "";
+
+        if (this.subOsc === "MACD") {
+          const vals = [];
+          for (let i = s0; i < s1; i++) {
+            if (ic.macd.dif[i] != null) vals.push(ic.macd.dif[i]);
+            if (ic.macd.dea[i] != null) vals.push(ic.macd.dea[i]);
+            if (ic.macd.hist[i] != null) vals.push(ic.macd.hist[i]);
+          }
+          const absMax = Math.max(1e-4, ...vals.map(Math.abs)) * 1.15;
+          const zeroY = oTop + oH / 2;
+          const yO = (v) => zeroY - (v / absMax) * (oH / 2);
+          oscBody += `<line x1="${pad.left}" y1="${zeroY.toFixed(1)}" x2="${W - pad.right}" y2="${zeroY.toFixed(1)}" stroke="${gridColor}" stroke-dasharray="2,2" />`;
+          oscBody += slice
+            .map((_, i) => {
+              const hv = ic.macd.hist[s0 + i];
+              if (hv == null) return "";
+              const y = hv >= 0 ? yO(hv) : zeroY;
+              const bh = Math.max(1, Math.abs(yO(hv) - zeroY));
+              return `<rect x="${(xPositions[i] - candleW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${candleW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${hv >= 0 ? upColor : downColor}" opacity="0.72" />`;
+            })
+            .join("");
+          const difP = buildGapPath(slice.map((_, i) => (ic.macd.dif[s0 + i] != null ? [xPositions[i], yO(ic.macd.dif[s0 + i])] : null)));
+          const deaP = buildGapPath(slice.map((_, i) => (ic.macd.dea[s0 + i] != null ? [xPositions[i], yO(ic.macd.dea[s0 + i])] : null)));
+          if (difP) oscBody += `<path d="${difP}" fill="none" stroke="#F0B90B" stroke-width="1.25" />`;
+          if (deaP) oscBody += `<path d="${deaP}" fill="none" stroke="#38BDF8" stroke-width="1.25" />`;
+          oscAxis = `<text x="${W - pad.right + 6}" y="${oTop + 8}" fill="${textColor}" font-size="9.5">${absMax.toFixed(dec)}</text>
+                     <text x="${W - pad.right + 6}" y="${zeroY + 3}" fill="${textColor}" font-size="9.5">0</text>
+                     <text x="${W - pad.right + 6}" y="${oTop + oH}" fill="${textColor}" font-size="9.5">${(-absMax).toFixed(dec)}</text>`;
+        } else if (this.subOsc === "RSI") {
+          const yO = (v) => oTop + oH - (Math.max(0, Math.min(100, v)) / 100) * oH;
+          [30, 50, 70].forEach((lv) => {
+            const y = yO(lv);
+            oscBody += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
+          });
+          const p6 = buildGapPath(slice.map((_, i) => (ic.rsi6[s0 + i] != null ? [xPositions[i], yO(ic.rsi6[s0 + i])] : null)));
+          const p12 = buildGapPath(slice.map((_, i) => (ic.rsi12[s0 + i] != null ? [xPositions[i], yO(ic.rsi12[s0 + i])] : null)));
+          const p24 = buildGapPath(slice.map((_, i) => (ic.rsi24[s0 + i] != null ? [xPositions[i], yO(ic.rsi24[s0 + i])] : null)));
+          if (p6) oscBody += `<path d="${p6}" fill="none" stroke="#F0B90B" stroke-width="1.2" />`;
+          if (p12) oscBody += `<path d="${p12}" fill="none" stroke="#EC4899" stroke-width="1.2" />`;
+          if (p24) oscBody += `<path d="${p24}" fill="none" stroke="#A78BFA" stroke-width="1.2" />`;
+          oscAxis = `<text x="${W - pad.right + 6}" y="${yO(70) + 3}" fill="${textColor}" font-size="9.5">70</text>
+                     <text x="${W - pad.right + 6}" y="${yO(50) + 3}" fill="${textColor}" font-size="9.5">50</text>
+                     <text x="${W - pad.right + 6}" y="${yO(30) + 3}" fill="${textColor}" font-size="9.5">30</text>`;
+        } else if (this.subOsc === "KDJ") {
+          const yO = (v) => oTop + oH - (Math.max(-15, Math.min(115, v)) + 15) / 130 * oH;
+          [20, 50, 80].forEach((lv) => {
+            const y = yO(lv);
+            oscBody += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
+          });
+          const pk = buildGapPath(slice.map((_, i) => (ic.kdj.K[s0 + i] != null ? [xPositions[i], yO(ic.kdj.K[s0 + i])] : null)));
+          const pd = buildGapPath(slice.map((_, i) => (ic.kdj.D[s0 + i] != null ? [xPositions[i], yO(ic.kdj.D[s0 + i])] : null)));
+          const pj = buildGapPath(slice.map((_, i) => (ic.kdj.J[s0 + i] != null ? [xPositions[i], yO(ic.kdj.J[s0 + i])] : null)));
+          if (pk) oscBody += `<path d="${pk}" fill="none" stroke="#F0B90B" stroke-width="1.2" />`;
+          if (pd) oscBody += `<path d="${pd}" fill="none" stroke="#38BDF8" stroke-width="1.2" />`;
+          if (pj) oscBody += `<path d="${pj}" fill="none" stroke="#EC4899" stroke-width="1.2" />`;
+          oscAxis = `<text x="${W - pad.right + 6}" y="${yO(80) + 3}" fill="${textColor}" font-size="9.5">80</text>
+                     <text x="${W - pad.right + 6}" y="${yO(50) + 3}" fill="${textColor}" font-size="9.5">50</text>
+                     <text x="${W - pad.right + 6}" y="${yO(20) + 3}" fill="${textColor}" font-size="9.5">20</text>`;
+        }
+
+        extraPanesMarkup += `
+          <line x1="${pad.left}" y1="${curTop}" x2="${W - pad.right}" y2="${curTop}" stroke="${gridColor}" />
+          <text class="sub-osc-readout" x="${pad.left + 2}" y="${curTop + 12}" fill="${textColor}" font-size="10"></text>
+          ${oscAxis}
+          ${oscBody}`;
+      }
+
+      // 8. Top Live Indicator Readout Bar (updates dynamically on hover!)
+      legendHtml = `<div class="kline-legend-bar" id="${this.uid}-legend"></div>`;
+      const fmtInd = (v, d = dec) => (v != null && Number.isFinite(v) ? v.toFixed(d) : "—");
+      updateLegendFn = (localIdx) => {
+        const gi = s0 + localIdx;
+        const barEl = this.container.querySelector(`#${this.uid}-legend`);
+        if (barEl) {
+          const chips = [];
+          if (this.overlays.has("MA")) {
+            chips.push(`<span style="color:#F0B90B">MA(7): ${fmtInd(ic.ma7[gi])}</span>`);
+            chips.push(`<span style="color:#EC4899">MA(25): ${fmtInd(ic.ma25[gi])}</span>`);
+            chips.push(`<span style="color:#A78BFA">MA(99): ${fmtInd(ic.ma99[gi])}</span>`);
+          }
+          if (this.overlays.has("EMA")) {
+            chips.push(`<span style="color:#38BDF8">EMA(12): ${fmtInd(ic.ema12[gi])}</span>`);
+            chips.push(`<span style="color:#FB923C">EMA(26): ${fmtInd(ic.ema26[gi])}</span>`);
+            chips.push(`<span style="color:#2DD4BF">EMA(50): ${fmtInd(ic.ema50[gi])}</span>`);
+          }
+          if (this.overlays.has("VEGAS")) {
+            chips.push(`<span style="color:#F0B90B">V-EMA12: ${fmtInd(ic.vegas.ema12[gi])}</span>`);
+            chips.push(`<span style="color:#22D3EE">EMA144: ${fmtInd(ic.vegas.ema144[gi])}</span>`);
+            chips.push(`<span style="color:#0284C7">EMA169: ${fmtInd(ic.vegas.ema169[gi])}</span>`);
+            if (ic.vegas.ema576[gi] != null) {
+              chips.push(`<span style="color:#C084FC">EMA576: ${fmtInd(ic.vegas.ema576[gi])}</span>`);
+              chips.push(`<span style="color:#7C3AED">EMA676: ${fmtInd(ic.vegas.ema676[gi])}</span>`);
+            }
+          }
+          if (this.overlays.has("BOLL")) {
+            chips.push(`<span style="color:#F59E0B">UP: ${fmtInd(ic.boll.upper[gi])}</span>`);
+            chips.push(`<span style="color:#94A3B8">MB: ${fmtInd(ic.boll.mid[gi])}</span>`);
+            chips.push(`<span style="color:#38BDF8">DN: ${fmtInd(ic.boll.lower[gi])}</span>`);
+          }
+          if (this.overlays.has("SAR")) {
+            const sv = ic.sar[gi];
+            chips.push(`<span style="color:${sv?.bull ? upColor : downColor}">SAR: ${fmtInd(sv?.val)}</span>`);
+          }
+          if (this.overlays.has("VWAP")) {
+            chips.push(`<span style="color:#F472B6">VWAP: ${fmtInd(ic.vwap[gi])}</span>`);
+          }
+          barEl.innerHTML = chips.length ? chips.join("") : `<span class="muted">未叠加主图指标（可在下方指标栏点选 MA / 维加斯通道 / BOLL / SAR / VWAP）</span>`;
+        }
+
+        const volTxt = this.container.querySelector(".sub-vol-readout");
+        if (volTxt) {
+          volTxt.textContent = `Vol: ${fmtCompactVol(slice[localIdx][5])}   MA(5): ${fmtCompactVol(ic.volMa5[gi])}   MA(10): ${fmtCompactVol(ic.volMa10[gi])}`;
+        }
+        const oscTxt = this.container.querySelector(".sub-osc-readout");
+        if (oscTxt) {
+          if (this.subOsc === "MACD") {
+            oscTxt.textContent = `MACD(12,26,9)   DIF: ${fmtInd(ic.macd.dif[gi], dec)}   DEA: ${fmtInd(ic.macd.dea[gi], dec)}   MACD: ${fmtInd(ic.macd.hist[gi], dec)}`;
+          } else if (this.subOsc === "RSI") {
+            oscTxt.textContent = `RSI(6/12/24)   RSI6: ${fmtInd(ic.rsi6[gi], 1)}   RSI12: ${fmtInd(ic.rsi12[gi], 1)}   RSI24: ${fmtInd(ic.rsi24[gi], 1)}`;
+          } else if (this.subOsc === "KDJ") {
+            oscTxt.textContent = `KDJ(9,3,3)   K: ${fmtInd(ic.kdj.K[gi], 1)}   D: ${fmtInd(ic.kdj.D[gi], 1)}   J: ${fmtInd(ic.kdj.J[gi], 1)}`;
+          }
+        }
+      };
+
       tooltipFn = (idx) => {
+        updateLegendFn(idx);
         const [d, o, h, l, c, v] = slice[idx];
-        const prevC = idx > 0 ? slice[idx - 1][4] : o;
+        const prevC = idx > 0 ? slice[idx - 1][4] : (isValidNum(this.prevClose) ? Number(this.prevClose) : o);
         const pct = prevC > 0 ? ((c - prevC) / prevC) * 100 : 0;
-        const dec = c < 20 ? 3 : 2;
+        const amp = prevC > 0 ? ((h - l) / prevC) * 100 : 0;
         return `<div class="tt-date">${escHtml(d)}</div>
                 <div class="tt-row"><span>开 / 收</span><span>${fmtNum(o, dec)} / <strong>${fmtNum(c, dec)}</strong></span></div>
                 <div class="tt-row"><span>高 / 低</span><span>${fmtNum(h, dec)} / ${fmtNum(l, dec)}</span></div>
-                <div class="tt-row"><span>区间涨跌</span><span class="${pct >= 0 ? "val-up" : "val-down"}">${fmtSigned(pct, 2, "%")}</span></div>
-                <div class="tt-row"><span>成交量</span><span>${v > 0 ? fmtNum(v, 0) : "—"}</span></div>`;
+                <div class="tt-row"><span>涨跌 / 振幅</span><span class="${pct >= 0 ? "val-up" : "val-down"}">${fmtSigned(pct, 2, "%")} (${amp.toFixed(2)}%)</span></div>
+                <div class="tt-row"><span>成交量</span><span>${v > 0 ? fmtCompactVol(v) : "—"}</span></div>`;
       };
     } else {
       // Normalized multi-series (re-normalized dynamically to 100 at first visible point!)
@@ -482,13 +872,22 @@ export class InteractiveTimeSeriesChart {
         const y = pad.top + ch - ((tv - yTicksInfo.min) / Math.max(1e-9, yTicksInfo.max - yTicksInfo.min)) * ch;
         if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
         const disp = this.logScale ? Math.pow(10, tv) : tv;
-        const lbl = Math.abs(disp) < 20 ? disp.toFixed(2) : disp.toFixed(1);
-        return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-                <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${lbl}</text>`;
+        const lbl = Math.abs(disp) < 20 ? disp.toFixed(3) : disp.toFixed(2);
+        const textNode = isOhlc
+          ? `<text x="${W - pad.right + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="${textColor}" font-size="10">${lbl}</text>`
+          : `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${Math.abs(disp) < 20 ? disp.toFixed(2) : disp.toFixed(1)}</text>`;
+        return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />${textNode}`;
       })
       .join("");
 
-    const xLabelNodes = selectNaturalDateLabels(dates, 6)
+    const xTicks = selectNaturalDateLabels(dates, 6);
+    const vGrid = isOhlc
+      ? xTicks
+          .map(({ idx }) => `<line x1="${xPositions[idx].toFixed(1)}" y1="${pad.top}" x2="${xPositions[idx].toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridColor}" opacity="0.55" />`)
+          .join("")
+      : "";
+
+    const xLabelNodes = xTicks
       .map(
         ({ idx, text }) =>
           `<text x="${xPositions[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`
@@ -519,10 +918,12 @@ export class InteractiveTimeSeriesChart {
       ${legendHtml}
       <div class="chart-canvas-wrap" tabindex="0" aria-label="交互式金融图表（支持滚轮缩放、拖动平移与左右键移动）">
         <svg class="interactive-svg" viewBox="0 0 ${W} ${H}">
-          <defs><clipPath id="${this.uid}"><rect x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch + volH}" /></clipPath></defs>
+          <defs><clipPath id="${this.uid}"><rect x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" /></clipPath></defs>
+          ${vGrid}
           ${yGrid}
           ${plotMarkup}
-          <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
+          ${extraPanesMarkup}
+          <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
           ${xLabelNodes}
         </svg>
       </div>
@@ -534,10 +935,11 @@ export class InteractiveTimeSeriesChart {
         </div>
       </div>`;
 
-    this.bindInteractions(slice.length, xPositions, tooltipFn);
+    if (updateLegendFn) updateLegendFn(slice.length - 1);
+    this.bindInteractions(slice.length, xPositions, tooltipFn, updateLegendFn);
   }
 
-  bindInteractions(count, xPositions, tooltipFn) {
+  bindInteractions(count, xPositions, tooltipFn, updateLegendFn = null) {
     const wrap = this.container.querySelector(".chart-canvas-wrap");
     const svg = this.container.querySelector(".interactive-svg");
     const vline = this.container.querySelector(".crosshair-v");
@@ -578,6 +980,7 @@ export class InteractiveTimeSeriesChart {
         if (!dragging) {
           vline.setAttribute("opacity", "0");
           hideTooltip();
+          if (updateLegendFn) updateLegendFn(count - 1);
         }
       });
 

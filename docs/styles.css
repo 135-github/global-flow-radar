@@ -372,6 +372,67 @@ kbd { font-family: ui-monospace, monospace; font-size: 10.5px; padding: 1px 5px;
 .series-pill.off { opacity: 0.4; text-decoration: line-through; }
 .swatch-line { display: inline-block; width: 10px; height: 3px; border-radius: 1px; }
 
+/* Pro K-Line Indicator Legend, Bottom Indicator Bar & Period Return Strip */
+.kline-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-height: 22px;
+}
+.ind-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ind-group { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.ind-group-lbl { font-size: 11px; color: var(--text-dim); margin-right: 2px; font-weight: 600; }
+.ind-sep { width: 1px; height: 16px; background: var(--border-strong); }
+.ind-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-sec);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.ind-btn:hover { color: var(--text); background: var(--panel-alt); }
+.ind-btn.active { color: var(--accent); background: var(--accent-soft); border-color: rgba(240, 185, 11, 0.35); }
+
+.period-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.period-cell {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.period-lbl { font-size: 11px; color: var(--text-sec); }
+.period-val { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+@media (max-width: 768px) {
+  .period-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ind-sep { display: none; }
+}
+
 .date-inputs { display: inline-flex; align-items: center; gap: 4px; }
 .date-inputs input[type="date"] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px 5px; font-size: 11px; color-scheme: dark; }
 html[data-theme="light"] .date-inputs input[type="date"] { color-scheme: light; }

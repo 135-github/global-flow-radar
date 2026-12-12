@@ -47,6 +47,8 @@
             <option value="5000">5秒</option>
             <option value="10000" selected>10秒</option>
             <option value="30000">30秒</option>
+            <option value="60000">1分钟</option>
+            <option value="300000">5分钟</option>
             <option value="0">手动</option>
           </select>
           <span class="status-pill status-missing" id="global-status-pill" title="按全部模块字段完整度最差状态判定">检测中</span>
@@ -138,11 +140,12 @@
               <p class="card-sub" id="detail-chart-sub">5 年历史日线支持前端动态重采样为周线 / 月线</p>
             </div>
             <div class="chart-toolbar">
-              <div class="range-group" id="detail-gran-group" title="1分/5分/15分/60分通过 Cloudflare Workers 实时拉取；日/周/月基于5年历史日线重采样">
+              <div class="range-group" id="detail-gran-group" title="1分/5分/15分/1时/4时通过 Cloudflare Workers 实时拉取；日/周/月基于5年历史日线重采样">
                 <button class="range-btn" data-gran="1m" type="button">1分</button>
                 <button class="range-btn" data-gran="5m" type="button">5分</button>
                 <button class="range-btn" data-gran="15m" type="button">15分</button>
-                <button class="range-btn" data-gran="60m" type="button">60分</button>
+                <button class="range-btn" data-gran="60m" type="button">1时</button>
+                <button class="range-btn" data-gran="4H" type="button">4时</button>
                 <button class="range-btn active" data-gran="1D" type="button">日线</button>
                 <button class="range-btn" data-gran="1W" type="button">周线</button>
                 <button class="range-btn" data-gran="1M" type="button">月线</button>
@@ -167,6 +170,31 @@
             </div>
           </div>
           <div class="chart-stage" id="chart-detail-kline"></div>
+
+          <!-- Pro Technical Indicator Toolbar (Main Overlays + Sub-Pane Oscillators) -->
+          <div class="ind-toolbar" id="detail-indicator-bar" aria-label="技术指标切换栏">
+            <div class="ind-group">
+              <span class="ind-group-lbl">主图</span>
+              <button class="ind-btn active" data-overlay="MA" type="button" title="均线 MA(7/25/99)">MA</button>
+              <button class="ind-btn" data-overlay="EMA" type="button" title="指数均线 EMA(12/26/50)">EMA</button>
+              <button class="ind-btn" data-overlay="VEGAS" type="button" title="维加斯通道：EMA(12)过滤线 + EMA(144/169)主隧道 + EMA(576/676)长周期隧道">维加斯通道</button>
+              <button class="ind-btn" data-overlay="BOLL" type="button" title="布林带 BOLL(20, 2)">BOLL</button>
+              <button class="ind-btn" data-overlay="SAR" type="button" title="抛物线转向 Parabolic SAR(0.02, 0.20)">SAR</button>
+              <button class="ind-btn" data-overlay="VWAP" type="button" title="成交量加权均价 VWAP">VWAP</button>
+            </div>
+            <div class="ind-sep" aria-hidden="true"></div>
+            <div class="ind-group">
+              <span class="ind-group-lbl">副图</span>
+              <button class="ind-btn active" data-sub-vol="1" type="button" title="成交量柱 + MA(5/10)均量线">VOL</button>
+              <button class="ind-btn" data-osc="MACD" type="button" title="指数平滑异同移动平均线 MACD(12,26,9)">MACD</button>
+              <button class="ind-btn" data-osc="RSI" type="button" title="相对强弱指标 RSI(6/12/24)">RSI</button>
+              <button class="ind-btn" data-osc="KDJ" type="button" title="随机指标 KDJ(9,3,3)">KDJ</button>
+            </div>
+          </div>
+
+          <!-- Multi-Horizon Period Return Strip (Today / 7D / 30D / 90D / 180D / 1Y) -->
+          <div class="period-strip" id="detail-period-returns"></div>
+
           <div class="chart-foot" id="foot-detail-kline"></div>
         </div>
 
