@@ -8,6 +8,8 @@
  *   exponential backoff, and Page Visibility pause/resume.
  */
 
+import { CROSS_ASSET_WORKER_SYMBOLS, fetchWorkerQuotes, getWorkerBaseUrl } from "./worker.js";
+
 const DEFAULT_POLL_MS = 10000;
 const WAKE_CHECK_MS = 30000;
 const MAX_BACKOFF_MS = 120000;
@@ -265,9 +267,17 @@ export class RealtimePoller {
     this.inFlight = true;
     try {
       this.onStatus?.({ mode: "fetching", text: "正在同步行情..." });
-      const quotes = await fetchTencentBatch(targets);
+      const workerEnabled = Boolean(getWorkerBaseUrl());
+      const [qtRes, cfRes] = await Promise.allSettled([
+        fetchTencentBatch(targets),
+        workerEnabled ? fetchWorkerQuotes(CROSS_ASSET_WORKER_SYMBOLS) : Promise.resolve({}),
+      ]);
+      const qtQuotes = qtRes.status === "fulfilled" ? qtRes.value : {};
+      const cfQuotes = cfRes.status === "fulfilled" ? cfRes.value : {};
+      const quotes = { ...cfQuotes, ...qtQuotes };
       const list = Object.values(quotes);
       const count = list.length;
+      const cfCount = Object.keys(cfQuotes).length;
       if (count > 0) {
         this.backoffMs = Math.max(5000, this.basePollMs || DEFAULT_POLL_MS);
         this.lastSuccessTs = new Date().toLocaleTimeString("zh-CN", { hour12: false });
@@ -283,6 +293,7 @@ export class RealtimePoller {
             mode: "live",
             ts: this.lastSuccessTs,
             count,
+            cfCount,
             quoteTime: this.lastQuoteTime,
           });
         } else {
@@ -290,6 +301,7 @@ export class RealtimePoller {
             mode: "checked_closed",
             ts: this.lastSuccessTs,
             count,
+            cfCount,
             quoteTime: this.lastQuoteTime,
             intervalSec: Math.round(this.basePollMs / 1000),
           });

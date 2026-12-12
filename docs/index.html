@@ -138,7 +138,11 @@
               <p class="card-sub" id="detail-chart-sub">5 年历史日线支持前端动态重采样为周线 / 月线</p>
             </div>
             <div class="chart-toolbar">
-              <div class="range-group" id="detail-gran-group">
+              <div class="range-group" id="detail-gran-group" title="1分/5分/15分/60分通过 Cloudflare Workers 实时拉取；日/周/月基于5年历史日线重采样">
+                <button class="range-btn" data-gran="1m" type="button">1分</button>
+                <button class="range-btn" data-gran="5m" type="button">5分</button>
+                <button class="range-btn" data-gran="15m" type="button">15分</button>
+                <button class="range-btn" data-gran="60m" type="button">60分</button>
                 <button class="range-btn active" data-gran="1D" type="button">日线</button>
                 <button class="range-btn" data-gran="1W" type="button">周线</button>
                 <button class="range-btn" data-gran="1M" type="button">月线</button>
@@ -153,11 +157,12 @@
                 <button class="range-btn" data-range="5Y" type="button">5Y</button>
                 <button class="range-btn" data-range="ALL" type="button">全部</button>
               </div>
-              <div class="date-inputs">
+              <div class="date-inputs" id="detail-date-inputs">
                 <input type="date" id="detail-date-start" aria-label="开始日期" />
                 <span class="muted">~</span>
                 <input type="date" id="detail-date-end" aria-label="结束日期" />
               </div>
+              <button class="ctrl-btn btn-xs hidden" id="btn-detail-intraday-refresh" type="button">刷新分时</button>
               <button class="ctrl-btn btn-xs" id="btn-detail-log" type="button">对数坐标</button>
             </div>
           </div>
@@ -641,13 +646,30 @@
             </div>
             <ul class="method-list">
               <li><strong>【官方日频快照层】</strong>：由 GitHub Actions 在交易日避堵时段 09:17 / 16:27 / 21:37 / 次日 06:23 自动拉取上交所/深交所官方 ETF 份额、美国财政部每日收益率 CSV、中债估值曲线与 5 年 OHLCV 日线。</li>
-              <li><strong>【前端盘中准实时层】</strong>：支持 5秒 / 10秒 / 30秒 / 手动 四档切换，在对应市场交易时段通过公开 JSONP（腾讯行情）自动更新；休市时停止网络轮询并以 30 秒本地时钟监听，开盘瞬间自动唤醒恢复实时同步。</li>
+              <li><strong>【前端盘中准实时层（方案 A + 方案 B）】</strong>：A股/港股/美股 ETF 与指数通过腾讯公开 JSONP 直连，黄金/原油/美元指数/人民币/港币/VIX/美债 10Y 盘中收益率及 <code>1分/5分/15分/60分</code> 分时 K 线通过 Cloudflare Workers 边缘中转获取；支持 5s/10s/30s/手动 切换与闭市 30 秒本地开盘自动唤醒。</li>
               <li><strong>【延迟与授权合规】</strong>：交易所官方 Level-1 实时转发需商业授权，港股免费公开行情普遍延迟约 15 分钟。本站所有实时数据均如实标注来源与延迟，仅供个人学习，行情以各交易所官方为准。</li>
               <li><strong>【5 因子市场位置温度计（v4）】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎（v4）】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【港股通与北向口径】</strong>：仅展示港交所/沪深交易所官方公布的南向资金净买额；北向资金已停止盘中实时净流入披露，本站绝不编造或估算。</li>
             </ul>
           </div>
+        </div>
+
+        <div class="panel-card" id="sec-worker-config">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>Cloudflare Workers 盘中中转节点（方案 B）</h3>
+              <p class="card-sub">驱动黄金/原油/汇率/VIX/美债 10Y 盘中报价与 1分/5分/15分/60分 盘中分时 K 线，可随时自定义或重置节点地址</p>
+            </div>
+            <span class="badge badge-neutral" id="worker-health-badge">待检测</span>
+          </div>
+          <div class="toolbar">
+            <input class="search-input" id="worker-url-input" type="url" style="flex:1;min-width:260px" placeholder="https://radar.fengningfan69.workers.dev" aria-label="Cloudflare Worker 地址" />
+            <button class="ctrl-btn" id="btn-worker-test" type="button">测试连通性</button>
+            <button class="ctrl-btn" id="btn-worker-save" type="button">保存地址</button>
+            <button class="ctrl-btn" id="btn-worker-reset" type="button">恢复默认</button>
+          </div>
+          <div class="muted" id="worker-health-detail" style="margin-top:8px">点击“测试连通性”可核验当前节点延迟与跨资产/分时接口状态。</div>
         </div>
       </section>
     </main>

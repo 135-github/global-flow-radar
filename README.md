@@ -32,7 +32,7 @@
 | 美国国债收益率 | 美国财政部官方 Daily Par Yield Curve CSV | FRED CSV / Yahoo Finance | 交易日收盘后更新（北京时间次日 06:23，09:17 盘前补漏） |
 | 中国国债收益率 | 中债估值中心 (`bond_china_yield` 分段拉取) | 东方财富中债 2Y 补充 | 交易日日终估值（16:27 / 21:37 同步） |
 | 5年 OHLCV 日线 | Yahoo Finance (`docs/data/history/{id}.json`) | — | 收盘后日频同步（按需懒加载） |
-| 盘中准实时价格 | 腾讯公开行情 JSONP (`qt.gtimg.cn`) | 自动退回最近收盘快照 | 交易时段支持 5s/10s/30s/手动 轮询，休市 30s 本地时钟监听开盘自动唤醒；港股免费源延迟约 15 分钟 |
+| 盘中准实时价格 | 腾讯公开行情 JSONP (`qt.gtimg.cn`) + Cloudflare Workers (`worker/index.js`) | 自动退回最近收盘快照 | A/HK/US 股票 ETF + 黄金/原油/外汇/VIX/美债10Y 盘中同步 + `1m/5m/15m/60m` 实时分时 K 线；支持 5s/10s/30s/手动 切换与闭市 30s 开盘唤醒 |
 | 港股通南向资金 | 东方财富 / 港交所官方口径 | 缺失时标为 `missing` | 收盘后披露（不估算已停更的北向实时明细） |
 
 ---

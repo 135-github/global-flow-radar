@@ -1,0 +1,131 @@
+/**
+ * Global Flow Radar — Scheme B Cloudflare Worker Data Provider
+ * Connects to the user's free Cloudflare Worker edge proxy for:
+ *   1. Cross-asset live quotes (Gold, Brent Crude, DXY, USDCNY, USDHKD, VIX, US10Y ^TNX)
+ *   2. Real intraday minute-level OHLCV candlesticks (1m / 5m / 15m / 60m)
+ */
+
+export const DEFAULT_WORKER_URL = "https://radar.fengningfan69.workers.dev";
+const WORKER_URL_KEY = "gfr_v4_worker_url";
+
+export const CROSS_ASSET_WORKER_SYMBOLS = [
+  "DX-Y.NYB", // DXY
+  "CNY=X",    // USDCNY
+  "HKD=X",    // USDHKD
+  "BZ=F",     // Brent Crude
+  "GC=F",     // COMEX Gold Futures
+  "^TNX",     // U.S. 10Y Treasury Yield (intraday)
+  "^VIX",     // VIX
+  "GLD",      // Gold ETF backup/live
+  "TLT",      // 20Y+ Treasury ETF backup/live
+];
+
+export function getWorkerBaseUrl() {
+  try {
+    const saved = localStorage.getItem(WORKER_URL_KEY);
+    if (saved === "OFF") return "";
+    if (saved && /^https?:\/\//i.test(saved.trim())) {
+      return saved.trim().replace(/\/+$/, "");
+    }
+  } catch (_) {}
+  return DEFAULT_WORKER_URL;
+}
+
+export function setWorkerBaseUrl(url) {
+  const cleaned = String(url || "").trim().replace(/\/+$/, "");
+  try {
+    if (!cleaned) {
+      localStorage.setItem(WORKER_URL_KEY, "OFF");
+    } else if (cleaned === DEFAULT_WORKER_URL) {
+      localStorage.removeItem(WORKER_URL_KEY);
+    } else {
+      localStorage.setItem(WORKER_URL_KEY, cleaned);
+    }
+  } catch (_) {}
+}
+
+export function getYahooSymbolForItem(item) {
+  if (!item) return null;
+  if (item.symbol) return item.symbol;
+  if (item.yf) return item.yf;
+  if (item.code && item.exchange === "SSE") return `${item.code}.SS`;
+  if (item.code && item.exchange === "SZSE") return `${item.code}.SZ`;
+  return null;
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkWorkerHealth(customUrl = null) {
+  const base = (customUrl ?? getWorkerBaseUrl()).replace(/\/+$/, "");
+  if (!base) return { ok: false, disabled: true, error: "已关闭中转节点" };
+  const t0 = performance.now();
+  try {
+    const data = await fetchJsonWithTimeout(`${base}/api/health`, 6000);
+    return {
+      ok: Boolean(data?.ok),
+      latencyMs: Math.round(performance.now() - t0),
+      service: data?.service || "worker",
+      version: data?.version || "",
+      base,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Math.round(performance.now() - t0),
+      error: err?.message || "连接失败",
+      base,
+    };
+  }
+}
+
+export async function fetchWorkerQuotes(symbols = CROSS_ASSET_WORKER_SYMBOLS, timeoutMs = 8000) {
+  const base = getWorkerBaseUrl();
+  if (!base || !symbols?.length) return {};
+  const list = Array.from(new Set(symbols.filter(Boolean)));
+  const url = `${base}/api/quotes?symbols=${encodeURIComponent(list.join(","))}`;
+  const data = await fetchJsonWithTimeout(url, timeoutMs);
+  if (!data?.ok || !data.quotes) return {};
+
+  const out = {};
+  for (const [sym, q] of Object.entries(data.quotes)) {
+    if (!q || !Number.isFinite(Number(q.price))) continue;
+    out[sym] = {
+      symbol: sym,
+      price: Number(q.price),
+      prevClose: q.prevClose != null ? Number(q.prevClose) : null,
+      open: q.open != null ? Number(q.open) : null,
+      high: q.high != null ? Number(q.high) : null,
+      low: q.low != null ? Number(q.low) : null,
+      changePct: q.changePct != null ? Number(q.changePct) : null,
+      volume: q.volume != null ? Number(q.volume) : null,
+      quoteTime: q.quoteTime || null,
+      ts: new Date().toISOString(),
+      delayLabel: sym === "^TNX" ? "美债10Y盘中(CF中转)" : "跨资产准实时(CF中转)",
+      source: q.source || "Yahoo Finance (CF中转)",
+    };
+  }
+  return out;
+}
+
+export async function fetchWorkerIntraday(yfSymbol, interval = "1m", range = null, timeoutMs = 9000) {
+  const base = getWorkerBaseUrl();
+  if (!base) throw new Error("未配置中转节点");
+  if (!yfSymbol) throw new Error("该标的无对应分时代码");
+  const effRange = range || (interval === "1m" ? "1d" : interval === "60m" ? "1mo" : "5d");
+  const url = `${base}/api/intraday?symbol=${encodeURIComponent(yfSymbol)}&interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(effRange)}`;
+  const data = await fetchJsonWithTimeout(url, timeoutMs);
+  if (!data?.ok || !Array.isArray(data.bars)) {
+    throw new Error(data?.error || "分时数据为空");
+  }
+  return data;
+}

@@ -55,7 +55,32 @@ export function computeNiceTicks(dataMin, dataMax, targetCount = 5) {
 
 export function selectNaturalDateLabels(dates, maxLabels = 6) {
   const n = dates.length;
-  if (n <= 1) return dates.map((d, i) => ({ idx: i, text: d.slice(5) }));
+  if (n <= 1) return dates.map((d, i) => ({ idx: i, text: d.length > 10 ? d.slice(11, 16) : d.slice(5) }));
+
+  // Intraday timestamps ("YYYY-MM-DD HH:MM")
+  const isIntraday = typeof dates[0] === "string" && dates[0].length > 10;
+  if (isIntraday) {
+    const sameDay = dates[0].slice(0, 10) === dates[n - 1].slice(0, 10);
+    const picked = [];
+    if (!sameDay) {
+      const minGap = Math.max(1, Math.floor(n / maxLabels));
+      let lastIdx = -minGap;
+      for (let i = 0; i < n; i++) {
+        const isDayStart = i === 0 || dates[i].slice(0, 10) !== dates[i - 1].slice(0, 10);
+        if (isDayStart && i - lastIdx >= minGap) {
+          picked.push({ idx: i, text: dates[i].slice(5, 16) });
+          lastIdx = i;
+        }
+      }
+      if (picked.length >= 2) return picked;
+    }
+    const count = Math.min(maxLabels, n);
+    for (let k = 0; k < count; k++) {
+      const idx = Math.round((k / (count - 1)) * (n - 1));
+      picked.push({ idx, text: sameDay ? dates[idx].slice(11, 16) : dates[idx].slice(5, 16) });
+    }
+    return picked;
+  }
 
   const picked = [];
   const minGap = Math.max(1, Math.floor(n / maxLabels));
@@ -83,7 +108,7 @@ export function selectNaturalDateLabels(dates, maxLabels = 6) {
 }
 
 export function resampleOHLCV(bars, granularity = "1D") {
-  if (!Array.isArray(bars) || !bars.length || granularity === "1D") return bars || [];
+  if (!Array.isArray(bars) || !bars.length || granularity === "1D" || granularity.endsWith("m")) return bars || [];
   const buckets = new Map();
 
   for (const b of bars) {
@@ -178,6 +203,7 @@ export class InteractiveTimeSeriesChart {
     this.displayRows = [];
     this.granularity = "1D";
     this.logScale = false;
+    this.prevClose = opts.prevClose || null;
     this.startIdx = 0;
     this.endIdx = 0;
     this.cursorIdx = null;
@@ -187,8 +213,9 @@ export class InteractiveTimeSeriesChart {
     this.uid = `clip-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  setData(rows, { resetRange = true, defaultRange = "3M", seriesConfig = null } = {}) {
+  setData(rows, { resetRange = true, defaultRange = "3M", seriesConfig = null, prevClose = undefined } = {}) {
     if (seriesConfig) this.seriesConfig = seriesConfig;
+    if (prevClose !== undefined) this.prevClose = prevClose;
     this.rawRows = rows || [];
     this.applyGranularity(this.granularity, resetRange ? defaultRange : null);
   }
@@ -371,7 +398,18 @@ export class InteractiveTimeSeriesChart {
         })
         .join("");
 
-      plotMarkup = `<g clip-path="url(#${this.uid})">${candles}</g>`;
+      const prevLine =
+        isValidNum(this.prevClose) && this.granularity.endsWith("m")
+          ? (() => {
+              const py = yOf(Number(this.prevClose));
+              if (py < pad.top || py > pad.top + ch) return "";
+              const dec = Number(this.prevClose) < 20 ? 3 : 2;
+              return `<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="${accentColor}" stroke-dasharray="4,3" opacity="0.72" />
+                      <text x="${W - pad.right - 4}" y="${(py - 4).toFixed(1)}" text-anchor="end" fill="${accentColor}" font-size="9.5">昨收 ${Number(this.prevClose).toFixed(dec)}</text>`;
+            })()
+          : "";
+
+      plotMarkup = `<g clip-path="url(#${this.uid})">${prevLine}${candles}</g>`;
       tooltipFn = (idx) => {
         const [d, o, h, l, c, v] = slice[idx];
         const prevC = idx > 0 ? slice[idx - 1][4] : o;

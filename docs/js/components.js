@@ -69,6 +69,7 @@ export function renderSubNav(activeTab, onAction) {
     ],
     method: [
       { label: "字段健康状态", target: "method-sources" },
+      { label: "中转节点配置", target: "sec-worker-config" },
     ],
   };
   const items = map[activeTab] || [];
@@ -178,23 +179,30 @@ export function renderMarketClockBar(sessions) {
     .join("");
 }
 
+export function lookupRtQuote(item, rtQuotes) {
+  if (!item || !rtQuotes) return null;
+  if (item.qt && rtQuotes[item.qt]) return rtQuotes[item.qt];
+  if (item.symbol && rtQuotes[item.symbol]) return rtQuotes[item.symbol];
+  return null;
+}
+
 export function renderTickerStrip(catalogMap, latest, rtQuotes) {
   const track = document.getElementById("ticker-track");
   if (!track) return;
   const us10 = (latest?.bonds?.us_curve || []).find((x) => x.tenor === "10Y");
   const cn10 = (latest?.bonds?.cn_curve || []).find((x) => x.tenor === "10Y");
 
-  const ids = ["SPY", "QQQ", "510300", "512890", "HSI", "2800", "3033", "511090", "GLD", "TLT", "DXY", "USDCNY"];
+  const ids = ["SPY", "QQQ", "510300", "512890", "HSI", "2800", "3033", "511090", "GLD", "TLT", "BRENT", "DXY", "USDCNY", "VIX"];
   const nodes = [];
 
   for (const id of ids) {
     const item = catalogMap.get(id);
     if (!item) continue;
-    const rt = item.qt ? rtQuotes[item.qt] : null;
+    const rt = lookupRtQuote(item, rtQuotes);
     const px = rt?.price ?? item.price;
     const chg = rt?.changePct ?? item.change_pct;
     const dec = isValidNum(px) && Number(px) < 20 ? 3 : 2;
-    const tip = rt ? `${rt.delayLabel} · ${item.name}（点击查看详情）` : `收盘快照 · ${item.name}（点击查看详情）`;
+    const tip = rt ? `${rt.delayLabel} · ${item.name}${rt.quoteTime ? ` (${rt.quoteTime})` : ""}（点击查看详情）` : `收盘快照 · ${item.name}（点击查看详情）`;
     nodes.push(
       `<a class="ticker-item" href="#/symbol/${encodeURIComponent(id)}" title="${escHtml(tip)}">
         <span class="ticker-sym">${escHtml(id)}</span>
@@ -205,11 +213,33 @@ export function renderTickerStrip(catalogMap, latest, rtQuotes) {
     );
   }
 
+  // Live COMEX Gold Futures (GC=F) if Cloudflare Worker returned it
+  const xau = rtQuotes?.["GC=F"];
+  if (xau && isValidNum(xau.price)) {
+    nodes.push(
+      `<a class="ticker-item" href="#/symbol/GLD" title="COMEX 黄金期货实时报价 (${escHtml(xau.quoteTime || "")} · CF中转)">
+        <span class="ticker-sym">GOLD</span>
+        <span class="ticker-val">${fmtNum(xau.price, 1)}</span>
+        <span class="${valClass(xau.changePct)}">${fmtArrowChange(xau.changePct, 2, "%")}</span>
+      </a>`
+    );
+  }
+
+  // Live US10Y (^TNX) from Cloudflare Worker if available, else official Treasury close
+  const tnx = rtQuotes?.["^TNX"];
+  const us10Val = isValidNum(tnx?.price) ? Number(tnx.price) : us10 ? Number(us10.yield) : null;
+  const us10Bp = isValidNum(tnx?.price) && isValidNum(tnx?.prevClose)
+    ? (Number(tnx.price) - Number(tnx.prevClose)) * 100
+    : us10?.change_bp;
+  const us10Tip = tnx
+    ? `美债10Y 盘中实时 (^TNX · ${tnx.quoteTime || ""} · CF中转)`
+    : "美国财政部官方收盘曲线（点击查看国债详情）";
+
   nodes.push(
-    `<a class="ticker-item" href="#/tab/bonds" title="查看中美主权国债收益率曲线">
+    `<a class="ticker-item" href="#/tab/bonds" title="${escHtml(us10Tip)}">
       <span class="ticker-sym">US10Y</span>
-      <span class="ticker-val">${us10 ? `${Number(us10.yield).toFixed(3)}%` : "—"}</span>
-      <span class="${valClass(us10?.change_bp)}">${fmtSigned(us10?.change_bp, 1, "bp")}</span>
+      <span class="ticker-val">${isValidNum(us10Val) ? `${us10Val.toFixed(3)}%` : "—"}</span>
+      <span class="${valClass(us10Bp)}">${fmtSigned(us10Bp, 1, "bp")}</span>
     </a>`
   );
   nodes.push(
@@ -258,7 +288,7 @@ export function renderSidePanel({ activeTab, catalogMap, latest, rtQuotes, watch
   if (!body) return;
 
   const getPxChg = (item) => {
-    const rt = item?.qt ? rtQuotes[item.qt] : null;
+    const rt = lookupRtQuote(item, rtQuotes);
     return {
       price: rt?.price ?? item?.price,
       chg: rt?.changePct ?? item?.change_pct,
@@ -486,7 +516,7 @@ export function renderEtfTable(
 
   const q = (query || "").trim().toLowerCase();
   const enriched = (latest?.cn_etfs || []).map((e) => {
-    const rt = e.qt ? rtQuotes[e.qt] : null;
+    const rt = lookupRtQuote(e, rtQuotes);
     return {
       ...e,
       _livePrice: rt?.price ?? e.price,
@@ -622,12 +652,12 @@ export function renderGlobalTable(latest, { filter, query, sort, rtQuotes, prevP
 
   const q = (query || "").trim().toLowerCase();
   const enriched = (latest?.global_markets || []).map((g) => {
-    const rt = g.qt ? rtQuotes[g.qt] : null;
+    const rt = lookupRtQuote(g, rtQuotes);
     return {
       ...g,
       _livePrice: rt?.price ?? g.price,
       _liveChg: rt?.changePct ?? g.change_pct,
-      _delayLabel: rt?.delayLabel || "收盘快照",
+      _delayLabel: rt ? `${rt.delayLabel}${rt.quoteTime ? ` · ${rt.quoteTime}` : ""}` : "收盘快照",
     };
   });
 
@@ -798,7 +828,7 @@ export function renderDetailHeader(item, rtQuote, isStarred) {
   chgEl.textContent = fmtArrowChange(chg, 2, "%");
 
   document.getElementById("detail-freshness").textContent = rtQuote
-    ? `${rtQuote.delayLabel} · 来源：${rtQuote.source} · ${new Date(rtQuote.ts).toLocaleTimeString("zh-CN", { hour12: false })}`
+    ? `${rtQuote.delayLabel} · 来源：${rtQuote.source} · ${rtQuote.quoteTime || new Date(rtQuote.ts).toLocaleTimeString("zh-CN", { hour12: false })}`
     : `收盘快照 · 交易日 ${item.as_of || "—"}`;
 
   const watchBtn = document.getElementById("btn-detail-watch");
