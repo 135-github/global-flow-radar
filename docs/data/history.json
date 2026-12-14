@@ -1,26 +1,8 @@
 {
   "schema_version": 4,
   "is_demo_seed": false,
-  "updated_at": "2026-12-12T15:54:54+08:00",
+  "updated_at": "2026-12-14T23:49:28+08:00",
   "records": [
-    {
-      "date": "2025-07-10",
-      "cn_etf_net_flow_yi": null,
-      "cn_10y_yield": null,
-      "cn_2y_yield": null,
-      "cn_1y_yield": null,
-      "us_10y_yield": 4.35,
-      "us_2y_yield": 3.86,
-      "etf_spy_close": 617.43,
-      "etf_qqq_close": 552.21,
-      "etf_510300_close": 3.962,
-      "etf_512890_close": 1.23,
-      "idx_hsi_close": 24028.37,
-      "etf_gld_close": 306.2,
-      "etf_tlt_close": 81.55,
-      "dxy_close": 97.65,
-      "usdcny_close": 7.18
-    },
     {
       "date": "2025-07-11",
       "cn_etf_net_flow_yi": null,
@@ -119,7 +101,7 @@
       "cn_1y_yield": null,
       "us_10y_yield": 4.44,
       "us_2y_yield": 3.88,
-      "etf_spy_close": 619.16,
+      "etf_spy_close": 619.17,
       "etf_qqq_close": 557.99,
       "etf_510300_close": 4.027,
       "etf_512890_close": 1.213,
@@ -4613,7 +4595,7 @@
     },
     {
       "date": "2026-06-26",
-      "cn_etf_net_flow_yi": null,
+      "cn_etf_net_flow_yi": -0.99,
       "cn_10y_yield": 1.731,
       "cn_2y_yield": 1.246,
       "cn_1y_yield": 1.129,
@@ -6809,7 +6791,7 @@
     },
     {
       "date": "2026-12-11",
-      "cn_etf_net_flow_yi": null,
+      "cn_etf_net_flow_yi": 40.35,
       "cn_10y_yield": 1.517,
       "cn_2y_yield": 1.109,
       "cn_1y_yield": 1.11,
@@ -6817,8 +6799,8 @@
       "us_2y_yield": 4.74,
       "etf_spy_close": 705.29,
       "etf_qqq_close": 640.57,
-      "etf_510300_close": null,
-      "etf_512890_close": null,
+      "etf_510300_close": 4.067,
+      "etf_512890_close": 1.245,
       "idx_hsi_close": 22227.41,
       "etf_gld_close": 340.79,
       "etf_tlt_close": 81.78,
@@ -6842,6 +6824,24 @@
       "etf_tlt_close": null,
       "dxy_close": null,
       "usdcny_close": 6.676
+    },
+    {
+      "date": "2026-12-14",
+      "cn_etf_net_flow_yi": -4.97,
+      "cn_10y_yield": 1.508,
+      "cn_2y_yield": 1.099,
+      "cn_1y_yield": 1.093,
+      "us_10y_yield": null,
+      "us_2y_yield": null,
+      "etf_spy_close": 708.97,
+      "etf_qqq_close": 646.4,
+      "etf_510300_close": 4.07,
+      "etf_512890_close": 1.251,
+      "idx_hsi_close": 22332.37,
+      "etf_gld_close": 336.33,
+      "etf_tlt_close": 81.85,
+      "dxy_close": 105.88,
+      "usdcny_close": 6.683
     }
   ]
 }
