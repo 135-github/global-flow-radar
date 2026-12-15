@@ -1,0 +1,465 @@
+"""
+Global Flow Radar v4 — Multi-Source Daily OHLCV & Official ETF NAV Providers (A4 / A5 / A7)
+
+Returns uniform plain-Python OHLCV bars: `[[date, open, high, low, close, volume], ...]`
+sorted ascending and deduplicated by date, plus a human-readable source tag.
+Uses `requests` when installed and cleanly falls back to stdlib `urllib.request`.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import math
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+BJT = timezone(timedelta(hours=8))
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+
+
+def _safe_float(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return None if (math.isnan(val) or math.isinf(val)) else float(val)
+    s = str(val).strip().replace(",", "").replace("%", "")
+    if not s or s.lower() in ("nan", "none", "null", "—", "-", "--", "."):
+        return None
+    try:
+        out = float(s)
+        return None if (math.isnan(out) or math.isinf(out)) else out
+    except ValueError:
+        return None
+
+
+def _http_get_text(url: str, headers: Optional[Dict[str, str]] = None, timeout: int = 12) -> str:
+    hdrs = {"User-Agent": BROWSER_UA}
+    if headers:
+        hdrs.update(headers)
+    try:
+        import requests  # type: ignore
+
+        resp = requests.get(url, headers=hdrs, timeout=timeout)
+        resp.raise_for_status()
+        return resp.text
+    except ImportError:
+        req = urllib.request.Request(url, headers=hdrs)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+
+
+def _normalize_bars(raw_bars: List[List[Any]], has_volume: bool = True) -> List[List[Any]]:
+    """Deduplicate by YYYY-MM-DD, drop invalid closes, coerce OHLCV, and sort ascending."""
+    by_date: Dict[str, List[Any]] = {}
+    for row in raw_bars or []:
+        if not row or len(row) < 5:
+            continue
+        d = str(row[0]).strip()[:10]
+        if len(d) != 10 or d[4] != "-" or d[7] != "-":
+            continue
+        c = _safe_float(row[4])
+        if c is None or c <= 0:
+            continue
+        o = _safe_float(row[1])
+        h = _safe_float(row[2])
+        l = _safe_float(row[3])
+        if o is None or o <= 0:
+            o = c
+        if h is None or h <= 0:
+            h = max(o, c)
+        if l is None or l <= 0:
+            l = min(o, c)
+        dec = 3 if c < 20 else 2
+        v_raw = _safe_float(row[5]) if (has_volume and len(row) > 5) else 0.0
+        vol = int(round(max(0.0, v_raw or 0.0)))
+        by_date[d] = [d, round(o, dec), round(h, dec), round(l, dec), round(c, dec), vol]
+    return [by_date[d] for d in sorted(by_date.keys())]
+
+
+# ============================================================================
+# A7: DAILY OHLCV PROVIDERS (Yahoo / Yahoo Direct / Tencent / FRED / Eastmoney)
+# ============================================================================
+
+def fetch_yfinance_daily(symbol: str, period: str = "5y", has_volume: bool = True) -> List[List[Any]]:
+    import yfinance as yf  # type: ignore
+
+    hist = yf.Ticker(symbol).history(period=period)
+    if hist is None or len(hist) < 2:
+        return []
+    hist = hist.dropna(subset=["Close"])
+    raw: List[List[Any]] = []
+    for idx_dt, r in hist.iterrows():
+        ds = idx_dt.strftime("%Y-%m-%d")
+        raw.append([ds, r.get("Open"), r.get("High"), r.get("Low"), r.get("Close"), r.get("Volume", 0)])
+    return _normalize_bars(raw, has_volume=has_volume)
+
+
+def fetch_yahoo_direct_chart_daily(
+    symbol: str,
+    range_str: str = "5y",
+    has_volume: bool = True,
+    timeout: int = 12,
+    http_get: Callable[..., str] = _http_get_text,
+) -> List[List[Any]]:
+    """Direct Yahoo v8 chart endpoint (bypasses yfinance library if its crumb/parser breaks)."""
+    encoded = urllib.parse.quote(symbol, safe="")
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{encoded}?range={range_str}&interval=1d&includeAdjustedClose=true"
+    payload = json.loads(http_get(url, timeout=timeout))
+    results = (payload.get("chart") or {}).get("result") or []
+    if not results:
+        return []
+    res = results[0]
+    ts_list = res.get("timestamp") or []
+    meta = res.get("meta") or {}
+    gmtoff = int(meta.get("gmtoffset") or 0)
+    quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    opens = quote.get("open") or []
+    highs = quote.get("high") or []
+    lows = quote.get("low") or []
+    closes = quote.get("close") or []
+    vols = quote.get("volume") or []
+    adj_list = ((res.get("indicators") or {}).get("adjclose") or [{}])[0].get("adjclose") or []
+
+    raw: List[List[Any]] = []
+    for i, ts in enumerate(ts_list):
+        if ts is None:
+            continue
+        c = _safe_float(closes[i] if i < len(closes) else None)
+        if c is None or c <= 0:
+            continue
+        adj = _safe_float(adj_list[i] if i < len(adj_list) else None)
+        ratio = (adj / c) if (adj is not None and adj > 0) else 1.0
+        o = _safe_float(opens[i] if i < len(opens) else None)
+        h = _safe_float(highs[i] if i < len(highs) else None)
+        l = _safe_float(lows[i] if i < len(lows) else None)
+        v = _safe_float(vols[i] if i < len(vols) else None) or 0.0
+        dt = datetime.fromtimestamp(int(ts) + gmtoff, tz=timezone.utc).strftime("%Y-%m-%d")
+        raw.append([
+            dt,
+            (o * ratio) if o is not None else c * ratio,
+            (h * ratio) if h is not None else c * ratio,
+            (l * ratio) if l is not None else c * ratio,
+            c * ratio,
+            v,
+        ])
+    return _normalize_bars(raw, has_volume=has_volume)
+
+
+def fetch_tencent_fqkline_daily(
+    qt_kline_sym: str,
+    years: int = 5,
+    vol_mult: float = 1.0,
+    has_volume: bool = True,
+    timeout: int = 12,
+    now_dt: Optional[datetime] = None,
+    http_get: Callable[..., str] = _http_get_text,
+) -> List[List[Any]]:
+    """
+    Fetch multi-year forward-adjusted daily OHLCV from Tencent web.ifzq.gtimg.cn.
+    Field order in Tencent fqkline: `[date, OPEN, CLOSE, HIGH, LOW, VOLUME, ...]`.
+    """
+    if not qt_kline_sym:
+        return []
+    cur = now_dt or datetime.now(BJT)
+    start_year = cur.year - max(1, years)
+    chunks: List[Tuple[str, str]] = []
+    y = start_year
+    # Use 2-year chunks (~485 trading days) so Tencent's per-request ~640-bar cap never clips the latest day
+    while y <= cur.year:
+        y_end = min(cur.year, y + 1)
+        chunks.append((f"{y}-01-01", f"{y_end}-12-31"))
+        y = y_end + 1
+
+    raw: List[List[Any]] = []
+    enc = urllib.parse.quote(qt_kline_sym, safe=".")
+    for beg, end in chunks:
+        url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={enc},day,{beg},{end},640,qfq"
+        payload = json.loads(http_get(url, headers={"Referer": "https://gu.qq.com/"}, timeout=timeout))
+        node = (payload.get("data") or {}).get(qt_kline_sym) or {}
+        rows = node.get("qfqday") or node.get("day") or []
+        for r in rows:
+            if not isinstance(r, list) or len(r) < 5:
+                continue
+            v = _safe_float(r[5] if len(r) > 5 else 0) or 0.0
+            # Map Tencent [date, O, C, H, L, V] -> standard [date, O, H, L, C, V * vol_mult]
+            raw.append([r[0], r[1], r[3], r[4], r[2], v * vol_mult])
+    bars = _normalize_bars(raw, has_volume=has_volume)
+    cutoff = (cur - timedelta(days=years * 366 + 10)).strftime("%Y-%m-%d")
+    return [b for b in bars if b[0] >= cutoff]
+
+
+def fetch_fred_series_daily(
+    series_id: str,
+    years: int = 5,
+    timeout: int = 12,
+    now_dt: Optional[datetime] = None,
+    http_get: Callable[..., str] = _http_get_text,
+) -> List[List[Any]]:
+    """Fetch official FRED daily close-only CSV (used as fallback for VIX, Brent, USD/CNY, USD/HKD)."""
+    if not series_id:
+        return []
+    cur = now_dt or datetime.now(BJT)
+    cosd = (cur - timedelta(days=years * 366 + 10)).strftime("%Y-%m-%d")
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={urllib.parse.quote(series_id)}&cosd={cosd}"
+    text = http_get(url, timeout=timeout)
+    reader = csv.reader(io.StringIO(text))
+    next(reader, None)
+    raw: List[List[Any]] = []
+    for parts in reader:
+        if len(parts) < 2:
+            continue
+        v = _safe_float(parts[1])
+        if v is not None and v > 0:
+            raw.append([parts[0], v, v, v, v, 0])
+    return _normalize_bars(raw, has_volume=False)
+
+
+def fetch_eastmoney_daily(
+    secid: str,
+    years: int = 5,
+    vol_mult: float = 100.0,
+    has_volume: bool = True,
+    timeout: int = 8,
+    now_dt: Optional[datetime] = None,
+    http_get: Callable[..., str] = _http_get_text,
+) -> List[List[Any]]:
+    """Optional Eastmoney push2his daily kline fallback (`f51..f56` = date,O,C,H,L,V)."""
+    if not secid:
+        return []
+    cur = now_dt or datetime.now(BJT)
+    beg = (cur - timedelta(days=years * 366 + 10)).strftime("%Y%m%d")
+    url = (
+        f"https://push2his.eastmoney.com/api/qt/stock/kline/get?secid={urllib.parse.quote(secid)}"
+        f"&klt=101&fqt=1&beg={beg}&end=20500101&ut=fa5fd1943c7b386f172d6893dbfba10b"
+        f"&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
+    )
+    payload = json.loads(http_get(url, headers={"Referer": "https://quote.eastmoney.com/"}, timeout=timeout))
+    klines = (payload.get("data") or {}).get("klines") or []
+    raw: List[List[Any]] = []
+    for line in klines:
+        parts = str(line).split(",")
+        if len(parts) < 5:
+            continue
+        v = _safe_float(parts[5] if len(parts) > 5 else 0) or 0.0
+        raw.append([parts[0], parts[1], parts[3], parts[4], parts[2], v * vol_mult])
+    return _normalize_bars(raw, has_volume=has_volume)
+
+
+def load_cached_symbol_bars(hist_dir: Path, symbol_id: str) -> List[List[Any]]:
+    safe_id = "".join(ch for ch in str(symbol_id) if ch.isalnum() or ch in ("_", "-"))
+    if not safe_id:
+        return []
+    fp = hist_dir / f"{safe_id}.json"
+    if not fp.exists():
+        return []
+    try:
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        bars = data.get("bars")
+        return bars if isinstance(bars, list) and len(bars) >= 2 else []
+    except Exception:
+        return []
+
+
+def fetch_daily_bars_with_fallback(
+    *,
+    symbol_id: str,
+    yf_symbol: str,
+    has_volume: bool = True,
+    qt_kline: Optional[str] = None,
+    vol_mult: float = 1.0,
+    fred_id: Optional[str] = None,
+    em_secid: Optional[str] = None,
+    hist_dir: Optional[Path] = None,
+    min_bars: int = 2,
+    yf_fn: Callable[..., List[List[Any]]] = fetch_yfinance_daily,
+    yf_direct_fn: Callable[..., List[List[Any]]] = fetch_yahoo_direct_chart_daily,
+    qt_fn: Callable[..., List[List[Any]]] = fetch_tencent_fqkline_daily,
+    fred_fn: Callable[..., List[List[Any]]] = fetch_fred_series_daily,
+    em_fn: Callable[..., List[List[Any]]] = fetch_eastmoney_daily,
+) -> Tuple[List[List[Any]], str, bool, bool]:
+    """
+    Try providers in order:
+      1. yfinance -> 2. Yahoo direct v8 chart -> 3. Tencent fqkline -> 4. FRED -> 5. Eastmoney -> 6. disk cache
+    Returns: (bars, source_label, used_fallback, is_cached_stale)
+    """
+    attempts: List[Tuple[str, bool, Callable[[], List[List[Any]]]]] = [
+        ("Yahoo Finance", False, lambda: yf_fn(yf_symbol, period="5y", has_volume=has_volume)),
+        ("Yahoo Direct v8", True, lambda: yf_direct_fn(yf_symbol, range_str="5y", has_volume=has_volume)),
+    ]
+    if qt_kline:
+        attempts.append(("腾讯行情 (fqkline)", True, lambda: qt_fn(qt_kline, years=5, vol_mult=vol_mult, has_volume=has_volume)))
+    if fred_id:
+        attempts.append((f"FRED ({fred_id})", True, lambda: fred_fn(fred_id, years=5)))
+    if em_secid:
+        attempts.append(("东方财富 (push2his)", True, lambda: em_fn(em_secid, years=5, vol_mult=vol_mult, has_volume=has_volume)))
+
+    for label, is_fb, fn in attempts:
+        try:
+            bars = fn()
+            if bars and len(bars) >= min_bars:
+                return bars, label, is_fb, False
+        except Exception as exc:
+            print(f"[warn] {symbol_id} ({label}) failed: {exc}", file=sys.stderr)
+
+    if hist_dir is not None:
+        cached = load_cached_symbol_bars(hist_dir, symbol_id)
+        if cached and len(cached) >= min_bars:
+            return cached, "本地历史缓存(降级)", True, True
+
+    return [], "不可达", True, False
+
+
+# ============================================================================
+# A5: HK INDEX (HSI) UNIFORM TURNOVER SUPPLEMENT
+# ============================================================================
+
+def apply_uniform_volume_supplement(
+    bars: List[List[Any]],
+    supplement_map: Dict[str, int],
+    min_coverage_ratio: float = 0.70,
+) -> Tuple[List[List[Any]], bool]:
+    """
+    Replace the entire bar volume column with a single-unit external series (e.g. Tencent hkHSI
+    HKD turnover) ONLY when coverage is high enough. Never mixes shares and turnover units.
+    """
+    if not bars or not supplement_map:
+        return bars, False
+    matched = sum(1 for b in bars if supplement_map.get(b[0], 0) > 0)
+    if matched / max(1, len(bars)) < min_coverage_ratio:
+        return bars, False
+    updated = [
+        [b[0], b[1], b[2], b[3], b[4], int(supplement_map.get(b[0], 0))]
+        for b in bars
+    ]
+    return updated, True
+
+
+# ============================================================================
+# A4: OFFICIAL ETF UNIT NAV (DWJZ) FETCHER & VALUATION PRICE RESOLVER
+# ============================================================================
+
+def fetch_eastmoney_etf_nav_history(
+    codes: List[str],
+    nav_cache: Dict[str, Dict[str, float]],
+    oldest_needed_by_code: Optional[Dict[str, str]] = None,
+    max_pages_cold: int = 8,
+    timeout: int = 10,
+    http_get: Callable[..., str] = _http_get_text,
+) -> Tuple[Dict[str, Dict[str, float]], int]:
+    """
+    Fetch official daily unit NAV (DWJZ) from Eastmoney fundf10 lsjz API (capped at 20 rows/page).
+    - Warm cache (>= 60 dates for code): fetches only page 1 (20 latest days).
+    - Cold cache: paginates up to `max_pages_cold` (160 days) and stops early once `oldest_needed` is covered.
+    Returns (updated_nav_cache, fetched_codes_count).
+    """
+    oldest_needed_by_code = oldest_needed_by_code or {}
+    headers = {"Referer": "https://fundf10.eastmoney.com/"}
+    fetched_codes = 0
+
+    for code in codes:
+        existing_count = sum(1 for day_map in nav_cache.values() if code in day_map)
+        max_pages = 1 if existing_count >= 60 else max_pages_cold
+        oldest_needed = oldest_needed_by_code.get(code)
+        code_ok = False
+
+        for page in range(1, max_pages + 1):
+            url = f"https://api.fund.eastmoney.com/f10/lsjz?fundCode={urllib.parse.quote(code)}&pageIndex={page}&pageSize=20"
+            rows = None
+            for attempt in range(2):
+                try:
+                    payload = json.loads(http_get(url, headers=headers, timeout=timeout))
+                    rows = (payload.get("Data") or {}).get("LSJZList") or []
+                    break
+                except Exception as exc:
+                    if attempt == 0:
+                        time.sleep(0.4)
+                    else:
+                        print(f"[warn] EM NAV {code} p{page} failed: {exc}", file=sys.stderr)
+            if not rows:
+                break
+
+            page_oldest: Optional[str] = None
+            for r in rows:
+                dt = str(r.get("FSRQ") or "").strip()[:10]
+                dwjz = _safe_float(r.get("DWJZ"))
+                if len(dt) == 10 and dwjz is not None and dwjz > 0:
+                    nav_cache.setdefault(dt, {})[code] = round(dwjz, 4)
+                    code_ok = True
+                    if page_oldest is None or dt < page_oldest:
+                        page_oldest = dt
+
+            if len(rows) < 20:
+                break
+            if oldest_needed and page_oldest and page_oldest <= oldest_needed:
+                break
+
+        if code_ok:
+            fetched_codes += 1
+
+    return nav_cache, fetched_codes
+
+
+def resolve_etf_valuation_price(
+    target_date: str,
+    nav_by_date: Dict[str, float],
+    close_by_date: Dict[str, float],
+    fallback_close: Optional[float] = None,
+    max_recent_nav_days: int = 5,
+    premium_guard_pct: float = 5.0,
+) -> Tuple[Optional[float], Optional[str]]:
+    """
+    Choose the cleanest valuation price for ETF net-flow estimation:
+      1. Exact official unit NAV (DWJZ) on `target_date`.
+      2. When `target_date` NAV isn't published yet (e.g. QDII T+1) AND market close deviates
+         by >= `premium_guard_pct`% from a recent NAV (<= 5 calendar days), prefer the recent NAV
+         so secondary-market premium (e.g. +20% on QDII) does not distort creation/redemption flow.
+      3. Otherwise use closing price on `target_date` (or `fallback_close`), clearly labeled.
+    """
+    exact_nav = nav_by_date.get(target_date)
+    if exact_nav is not None and exact_nav > 0:
+        return exact_nav, "按当日单位净值(NAV)"
+
+    close_px = close_by_date.get(target_date)
+    if close_px is None or close_px <= 0:
+        close_px = fallback_close if (fallback_close is not None and fallback_close > 0) else None
+
+    recent_nav: Optional[float] = None
+    recent_date: Optional[str] = None
+    try:
+        t_dt = datetime.strptime(target_date[:10], "%Y-%m-%d").date()
+        for d in sorted(nav_by_date.keys(), reverse=True):
+            if d > target_date:
+                continue
+            d_dt = datetime.strptime(d[:10], "%Y-%m-%d").date()
+            if (t_dt - d_dt).days > max_recent_nav_days:
+                break
+            v = nav_by_date[d]
+            if v is not None and v > 0:
+                recent_nav, recent_date = v, d
+                break
+    except ValueError:
+        pass
+
+    if close_px is not None and recent_nav is not None and recent_date is not None:
+        dev_pct = abs(close_px - recent_nav) / recent_nav * 100.0
+        if dev_pct >= premium_guard_pct:
+            return recent_nav, f"按近期单位净值({recent_date[5:]})"
+        return close_px, "按收盘价估算（净值暂未披露）"
+
+    if close_px is not None:
+        return close_px, "按收盘价估算（净值暂未披露）"
+
+    if recent_nav is not None and recent_date is not None:
+        return recent_nav, f"按近期单位净值({recent_date[5:]})"
+
+    return None, None

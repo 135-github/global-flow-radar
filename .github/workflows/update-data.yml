@@ -16,6 +16,7 @@ on:
     paths:
       - "scripts/fetch_data.py"
       - "scripts/analytics.py"
+      - "scripts/ohlcv_providers.py"
       - ".github/workflows/update-data.yml"
   workflow_dispatch:
 
@@ -50,7 +51,7 @@ jobs:
 
       - name: CI Data Quality & Bounds Guard
         run: |
-          python -m py_compile scripts/analytics.py scripts/fetch_data.py scripts/verify_repo.py
+          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/fetch_data.py scripts/verify_repo.py
           python scripts/verify_repo.py
 
       - name: Commit updated snapshots and 5Y symbol histories

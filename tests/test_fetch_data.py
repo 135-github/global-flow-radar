@@ -256,5 +256,103 @@ class TestSplitSlimAnalytics(unittest.TestCase):
         assert "history" in temps["CN"] and "series_1y" in ratios[0]
 
 
+class TestA4NavAndA5VolumeAndA7Fallback(unittest.TestCase):
+    def test_valuation_price_prefers_exact_nav(self):
+        px, method = fd.resolve_etf_valuation_price(
+            "2026-12-15",
+            {"2026-12-15": 4.0666, "2026-12-14": 4.0736},
+            {"2026-12-15": 4.065},
+        )
+        assert px == 4.0666 and method == "按当日单位净值(NAV)"
+
+    def test_valuation_price_guards_high_qdii_premium(self):
+        # 513100 QDII T+1 lag: close 2.09 vs T-1 NAV 1.7334 (+20.6% premium) -> use recent NAV
+        px, method = fd.resolve_etf_valuation_price(
+            "2026-12-15",
+            {"2026-12-14": 1.7334},
+            {"2026-12-15": 2.09},
+        )
+        assert px == 1.7334 and "近期单位净值" in (method or "")
+
+    def test_valuation_price_uses_close_when_premium_small(self):
+        # 510300 T-day NAV not out yet, close 4.065 vs T-1 NAV 4.0736 (-0.2% diff) -> use close
+        px, method = fd.resolve_etf_valuation_price(
+            "2026-12-15",
+            {"2026-12-14": 4.0736},
+            {"2026-12-15": 4.065},
+        )
+        assert px == 4.065 and "收盘价" in (method or "")
+
+    def test_eastmoney_nav_pagination_warm_vs_cold(self):
+        import json
+
+        calls = []
+
+        def fake_get(url, **_kw):
+            calls.append(url)
+            if "pageIndex=1" in url:
+                rows = [{"FSRQ": f"2026-12-{20 - i:02d}", "DWJZ": "4.1000"} for i in range(20)]
+            else:
+                rows = [{"FSRQ": f"2026-11-{20 - i:02d}", "DWJZ": "4.0500"} for i in range(20)]
+            return json.dumps({"Data": {"LSJZList": rows}})
+
+        # Cold cache stops at page 2 once oldest_needed=2026-11-10 is covered
+        cache = {}
+        _, cnt = fd.fetch_eastmoney_etf_nav_history(["510300"], cache, oldest_needed_by_code={"510300": "2026-11-10"}, max_pages_cold=8, http_get=fake_get)
+        assert cnt == 1 and len(calls) == 2 and cache["2026-12-20"]["510300"] == 4.1
+
+        # Warm cache (>= 60 dates) fetches strictly page 1
+        calls.clear()
+        warm = {f"2026-{(i // 28) + 1:02d}-{(i % 28) + 1:02d}": {"510300": 4.0} for i in range(65)}
+        fd.fetch_eastmoney_etf_nav_history(["510300"], warm, max_pages_cold=8, http_get=fake_get)
+        assert len(calls) == 1
+
+    def test_tencent_fqkline_field_mapping_and_vol_mult(self):
+        import json
+        from datetime import datetime
+
+        def fake_get(url, **_kw):
+            # Tencent order: [date, OPEN, CLOSE, HIGH, LOW, VOL_HANDS]
+            if "2026-01-01" in url:
+                return json.dumps({"data": {"sh510300": {"qfqday": [["2026-12-15", "4.050", "4.065", "4.080", "4.048", "1234.0"]]}}})
+            return json.dumps({"data": {"sh510300": {"qfqday": []}}})
+
+        bars = fd.fetch_tencent_fqkline_daily("sh510300", years=2, vol_mult=100.0, now_dt=datetime(2026, 12, 15), http_get=fake_get)
+        assert bars == [["2026-12-15", 4.05, 4.08, 4.048, 4.065, 123400]]
+
+    def test_uniform_volume_supplement_coverage_guard(self):
+        bars = [["2026-12-10", 1, 2, 1, 2, 100], ["2026-12-11", 1, 2, 1, 2, 200], ["2026-12-12", 1, 2, 1, 2, 0]]
+        # Low coverage (1/3 < 0.70) must refuse to mix units
+        out_low, ok_low = fd.apply_uniform_volume_supplement(bars, {"2026-12-12": 999999}, min_coverage_ratio=0.70)
+        assert not ok_low and out_low == bars
+        # High coverage (3/3 >= 0.70) replaces entire column uniformly
+        out_hi, ok_hi = fd.apply_uniform_volume_supplement(bars, {"2026-12-10": 5000, "2026-12-11": 6000, "2026-12-12": 7000})
+        assert ok_hi and [b[5] for b in out_hi] == [5000, 6000, 7000]
+
+    def test_fallback_order_and_disk_cache(self):
+        import json
+        import tempfile
+
+        sample = _make_bars(5, 100.0)
+        boom = lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("down"))
+
+        # yfinance & direct fail -> Tencent succeeds
+        bars, src, used_fb, is_cached = fd.fetch_daily_bars_with_fallback(
+            symbol_id="SPY", yf_symbol="SPY", qt_kline="usSPY.AM",
+            yf_fn=boom, yf_direct_fn=boom, qt_fn=lambda *_a, **_kw: sample,
+        )
+        assert len(bars) == 5 and "腾讯" in src and used_fb and not is_cached
+
+        # All live fail -> disk cache preserves stale history transparently
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "SPY.json").write_text(json.dumps({"bars": sample}), encoding="utf-8")
+            bars2, src2, used_fb2, is_cached2 = fd.fetch_daily_bars_with_fallback(
+                symbol_id="SPY", yf_symbol="SPY", qt_kline="usSPY.AM", fred_id="X", em_secid="107.SPY",
+                hist_dir=p, yf_fn=boom, yf_direct_fn=boom, qt_fn=boom, fred_fn=boom, em_fn=boom,
+            )
+            assert len(bars2) == 5 and "缓存" in src2 and used_fb2 and is_cached2
+
+
 if __name__ == "__main__":
     unittest.main()

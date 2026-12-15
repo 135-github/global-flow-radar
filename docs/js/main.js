@@ -106,6 +106,8 @@ const state = {
   overviewChart: null,
   detailChart: null,
   detailDailyBars: null,
+  detailDataSource: null,
+  detailVolUnit: null,
   detailGran: "1D",
   klinePrefs: loadKlinePrefs(),
   lastLiveSyncIso: null,
@@ -459,7 +461,12 @@ async function openSymbolDetail(symId) {
 
   const histData = await loadSymbolHistory(item.id);
   const foot = document.getElementById("foot-detail-kline");
-  if (foot) foot.textContent = `数据来源：Yahoo Finance 5年历史日线 · 截至 ${item.as_of || "—"}`;
+  state.detailDataSource = histData?.data_source || item.data_source || "Yahoo Finance";
+  state.detailVolUnit = histData?.volume_unit || item.volume_unit || null;
+  if (foot) {
+    const unitNote = state.detailVolUnit === "HKD" ? " · 成交量列为恒指日成交额(港元)" : "";
+    foot.textContent = `数据来源：${state.detailDataSource} 5年历史日线 · 截至 ${item.as_of || "—"}${unitNote}`;
+  }
 
   if (!histData || !histData.bars?.length) {
     chartBox.innerHTML = `<div class="chart-empty">该标的暂未生成独立 5 年历史分片文件，可尝试切换上方 1分/5分/15分/60分 分时视图。</div>`;
@@ -548,7 +555,10 @@ function initDetailControls() {
       const subEl = document.getElementById("detail-chart-sub");
       const foot = document.getElementById("foot-detail-kline");
       if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/1时/4时 盘中分时 K 线";
-      if (foot) foot.textContent = `数据来源：Yahoo Finance 5年历史日线 · 截至 ${item.as_of || "—"}`;
+      if (foot) {
+        const unitNote = state.detailVolUnit === "HKD" ? " · 成交量列为恒指日成交额(港元)" : "";
+        foot.textContent = `数据来源：${state.detailDataSource || item.data_source || "Yahoo Finance"} 5年历史日线 · 截至 ${item.as_of || "—"}${unitNote}`;
+      }
       if (state.detailChart && state.detailDailyBars?.length) {
         state.detailChart.granularity = gran;
         state.detailChart.setDrawingScope(getDrawingScope(item.id, gran));

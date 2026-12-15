@@ -60,6 +60,13 @@ from analytics import (  # noqa: E402,F401
     safe_float,
     split_slim_analytics,
 )
+from ohlcv_providers import (  # noqa: E402,F401
+    apply_uniform_volume_supplement,
+    fetch_daily_bars_with_fallback,
+    fetch_eastmoney_etf_nav_history,
+    fetch_tencent_fqkline_daily,
+    resolve_etf_valuation_price,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "docs" / "data"
@@ -68,6 +75,7 @@ LATEST_PATH = DATA_DIR / "latest.json"
 ANALYTICS_PATH = DATA_DIR / "analytics.json"
 HISTORY_PATH = DATA_DIR / "history.json"
 SHARES_CACHE_PATH = DATA_DIR / "etf_shares_cache.json"
+NAV_CACHE_PATH = DATA_DIR / "etf_nav_cache.json"
 BUNDLE_JS_PATH = DATA_DIR / "bundle.js"
 
 SCHEMA_VERSION = 4
@@ -93,25 +101,25 @@ CORE_CN_ETFS: List[Dict[str, str]] = [
 ]
 
 GLOBAL_TICKERS: List[Dict[str, Any]] = [
-    {"id": "SPY", "symbol": "SPY", "qt": "usSPY", "name": "标普 500 ETF (SPY)", "region": "美股", "market": "US", "tracked_index": "标普 500 指数", "has_volume": True, "history_key": "etf_spy_close"},
-    {"id": "QQQ", "symbol": "QQQ", "qt": "usQQQ", "name": "纳斯达克 100 ETF (QQQ)", "region": "美股", "market": "US", "tracked_index": "纳斯达克 100 指数", "has_volume": True, "history_key": "etf_qqq_close"},
-    {"id": "DJI", "symbol": "^DJI", "qt": "usDJI", "name": "道琼斯工业指数", "region": "美股", "market": "US", "tracked_index": "道琼斯工业平均", "has_volume": False, "history_key": None},
-    {"id": "VIX", "symbol": "^VIX", "qt": "", "name": "CBOE 波动率指数 (VIX)", "region": "美股", "market": "US", "tracked_index": "标普500隐含波动率", "has_volume": False, "history_key": None},
-    {"id": "000001", "symbol": "000001.SS", "qt": "sh000001", "name": "上证指数", "region": "A股", "market": "CN", "tracked_index": "上海证券综合指数", "has_volume": True, "history_key": None},
-    {"id": "399001", "symbol": "399001.SZ", "qt": "sz399001", "name": "深证成指", "region": "A股", "market": "CN", "tracked_index": "深圳成份指数", "has_volume": True, "history_key": None},
-    {"id": "159915", "symbol": "159915.SZ", "qt": "sz159915", "name": "创业板 ETF (159915)", "region": "A股", "market": "CN", "tracked_index": "创业板指数", "has_volume": True, "history_key": None},
-    {"id": "510300", "symbol": "510300.SS", "qt": "sh510300", "name": "沪深 300 ETF (510300)", "region": "A股", "market": "CN", "tracked_index": "沪深 300 指数", "has_volume": True, "history_key": "etf_510300_close"},
-    {"id": "512890", "symbol": "512890.SS", "qt": "sh512890", "name": "中证红利低波 ETF (512890)", "region": "A股", "market": "CN", "tracked_index": "中证红利低波指数", "has_volume": True, "history_key": "etf_512890_close"},
-    {"id": "HSI", "symbol": "^HSI", "qt": "hkHSI", "name": "恒生指数 (HSI)", "region": "港股", "market": "HK", "tracked_index": "香港恒生指数", "has_volume": False, "history_key": "idx_hsi_close"},
-    {"id": "2800", "symbol": "2800.HK", "qt": "hk02800", "name": "盈富基金 (2800.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生指数", "has_volume": True, "history_key": None},
-    {"id": "2828", "symbol": "2828.HK", "qt": "hk02828", "name": "恒生中国企业 (2828.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生中国企业指数", "has_volume": True, "history_key": None},
-    {"id": "3033", "symbol": "3033.HK", "qt": "hk03033", "name": "南方恒生科技 (3033.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生科技指数", "has_volume": True, "history_key": None},
-    {"id": "GLD", "symbol": "GLD", "qt": "usGLD", "name": "黄金现货 ETF (GLD)", "region": "商品", "market": "US", "tracked_index": "伦敦现货黄金", "has_volume": True, "history_key": "etf_gld_close"},
-    {"id": "BRENT", "symbol": "BZ=F", "qt": "", "name": "布伦特原油期货", "region": "商品", "market": "US", "tracked_index": "ICE Brent Crude", "has_volume": False, "history_key": None},
-    {"id": "TLT", "symbol": "TLT", "qt": "usTLT", "name": "美债 20年+ ETF (TLT)", "region": "美债", "market": "US", "tracked_index": "ICE 美国20年+国债", "has_volume": True, "history_key": "etf_tlt_close"},
-    {"id": "DXY", "symbol": "DX-Y.NYB", "qt": "", "name": "美元指数 (DXY)", "region": "外汇", "market": "US", "tracked_index": "ICE 美元指数", "has_volume": False, "history_key": "dxy_close"},
-    {"id": "USDCNY", "symbol": "CNY=X", "qt": "", "name": "美元兑人民币 (USD/CNY)", "region": "外汇", "market": "CN", "tracked_index": "在岸即期汇率参考", "has_volume": False, "history_key": "usdcny_close"},
-    {"id": "USDHKD", "symbol": "HKD=X", "qt": "", "name": "美元兑港元 (USD/HKD)", "region": "外汇", "market": "HK", "tracked_index": "港币汇率参考", "has_volume": False, "history_key": None},
+    {"id": "SPY", "symbol": "SPY", "qt": "usSPY", "qt_kline": "usSPY.AM", "vol_mult": 1.0, "em_secid": "107.SPY", "name": "标普 500 ETF (SPY)", "region": "美股", "market": "US", "tracked_index": "标普 500 指数", "has_volume": True, "history_key": "etf_spy_close"},
+    {"id": "QQQ", "symbol": "QQQ", "qt": "usQQQ", "qt_kline": "usQQQ.OQ", "vol_mult": 1.0, "em_secid": "105.QQQ", "name": "纳斯达克 100 ETF (QQQ)", "region": "美股", "market": "US", "tracked_index": "纳斯达克 100 指数", "has_volume": True, "history_key": "etf_qqq_close"},
+    {"id": "DJI", "symbol": "^DJI", "qt": "usDJI", "qt_kline": "us.DJI", "vol_mult": 1.0, "em_secid": "100.DJIA", "name": "道琼斯工业指数", "region": "美股", "market": "US", "tracked_index": "道琼斯工业平均", "has_volume": False, "history_key": None},
+    {"id": "VIX", "symbol": "^VIX", "qt": "", "fred_id": "VIXCLS", "name": "CBOE 波动率指数 (VIX)", "region": "美股", "market": "US", "tracked_index": "标普500隐含波动率", "has_volume": False, "history_key": None},
+    {"id": "000001", "symbol": "000001.SS", "qt": "sh000001", "qt_kline": "sh000001", "vol_mult": 100.0, "em_secid": "1.000001", "name": "上证指数", "region": "A股", "market": "CN", "tracked_index": "上海证券综合指数", "has_volume": True, "history_key": None},
+    {"id": "399001", "symbol": "399001.SZ", "qt": "sz399001", "qt_kline": "sz399001", "vol_mult": 100.0, "em_secid": "0.399001", "name": "深证成指", "region": "A股", "market": "CN", "tracked_index": "深圳成份指数", "has_volume": True, "history_key": None},
+    {"id": "159915", "symbol": "159915.SZ", "qt": "sz159915", "qt_kline": "sz159915", "vol_mult": 100.0, "em_secid": "0.159915", "name": "创业板 ETF (159915)", "region": "A股", "market": "CN", "tracked_index": "创业板指数", "has_volume": True, "history_key": None},
+    {"id": "510300", "symbol": "510300.SS", "qt": "sh510300", "qt_kline": "sh510300", "vol_mult": 100.0, "em_secid": "1.510300", "name": "沪深 300 ETF (510300)", "region": "A股", "market": "CN", "tracked_index": "沪深 300 指数", "has_volume": True, "history_key": "etf_510300_close"},
+    {"id": "512890", "symbol": "512890.SS", "qt": "sh512890", "qt_kline": "sh512890", "vol_mult": 100.0, "em_secid": "1.512890", "name": "中证红利低波 ETF (512890)", "region": "A股", "market": "CN", "tracked_index": "中证红利低波指数", "has_volume": True, "history_key": "etf_512890_close"},
+    {"id": "HSI", "symbol": "^HSI", "qt": "hkHSI", "qt_kline": "hkHSI", "vol_mult": 1.0, "em_secid": "100.HSI", "name": "恒生指数 (HSI)", "region": "港股", "market": "HK", "tracked_index": "香港恒生指数", "has_volume": True, "history_key": "idx_hsi_close"},
+    {"id": "2800", "symbol": "2800.HK", "qt": "hk02800", "qt_kline": "hk02800", "vol_mult": 1.0, "em_secid": "116.02800", "name": "盈富基金 (2800.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生指数", "has_volume": True, "history_key": None},
+    {"id": "2828", "symbol": "2828.HK", "qt": "hk02828", "qt_kline": "hk02828", "vol_mult": 1.0, "em_secid": "116.02828", "name": "恒生中国企业 (2828.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生中国企业指数", "has_volume": True, "history_key": None},
+    {"id": "3033", "symbol": "3033.HK", "qt": "hk03033", "qt_kline": "hk03033", "vol_mult": 1.0, "em_secid": "116.03033", "name": "南方恒生科技 (3033.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生科技指数", "has_volume": True, "history_key": None},
+    {"id": "GLD", "symbol": "GLD", "qt": "usGLD", "qt_kline": "usGLD.AM", "vol_mult": 1.0, "em_secid": "107.GLD", "name": "黄金现货 ETF (GLD)", "region": "商品", "market": "US", "tracked_index": "伦敦现货黄金", "has_volume": True, "history_key": "etf_gld_close"},
+    {"id": "BRENT", "symbol": "BZ=F", "qt": "", "fred_id": "DCOILBRENTEU", "name": "布伦特原油期货", "region": "商品", "market": "US", "tracked_index": "ICE Brent Crude", "has_volume": False, "history_key": None},
+    {"id": "TLT", "symbol": "TLT", "qt": "usTLT", "qt_kline": "usTLT.OQ", "vol_mult": 1.0, "em_secid": "105.TLT", "name": "美债 20年+ ETF (TLT)", "region": "美债", "market": "US", "tracked_index": "ICE 美国20年+国债", "has_volume": True, "history_key": "etf_tlt_close"},
+    {"id": "DXY", "symbol": "DX-Y.NYB", "qt": "", "em_secid": "100.UDI", "name": "美元指数 (DXY)", "region": "外汇", "market": "US", "tracked_index": "ICE 美元指数", "has_volume": False, "history_key": "dxy_close"},
+    {"id": "USDCNY", "symbol": "CNY=X", "qt": "", "fred_id": "DEXCHUS", "name": "美元兑人民币 (USD/CNY)", "region": "外汇", "market": "CN", "tracked_index": "在岸即期汇率参考", "has_volume": False, "history_key": "usdcny_close"},
+    {"id": "USDHKD", "symbol": "HKD=X", "qt": "", "fred_id": "DEXHKUS", "name": "美元兑港元 (USD/HKD)", "region": "外汇", "market": "HK", "tracked_index": "港币汇率参考", "has_volume": False, "history_key": None},
 ]
 
 FRED_US_SERIES: List[Tuple[str, str, str]] = [
@@ -431,6 +439,27 @@ def save_shares_cache(by_date: Dict[str, Dict[str, float]]) -> None:
     save_json(SHARES_CACHE_PATH, {"schema_version": SCHEMA_VERSION, "updated_at": now_bjt_iso(), "by_date": trimmed}, compact=True)
 
 
+def load_nav_cache() -> Dict[str, Dict[str, float]]:
+    """Reuse verified v4 official ETF unit NAV (DWJZ) cache (A4)."""
+    raw = load_json(NAV_CACHE_PATH)
+    if not raw or raw.get("schema_version") != SCHEMA_VERSION:
+        return {}
+    return raw.get("by_date") or {}
+
+
+def save_nav_cache(by_date: Dict[str, Dict[str, float]]) -> None:
+    trimmed = {d: by_date[d] for d in sorted(by_date.keys())[-260:]}
+    save_json(NAV_CACHE_PATH, {"schema_version": SCHEMA_VERSION, "updated_at": now_bjt_iso(), "by_date": trimmed}, compact=True)
+
+
+def _sample_std(vals: List[float]) -> Optional[float]:
+    if len(vals) < 2:
+        return None
+    mean = sum(vals) / len(vals)
+    var = sum((x - mean) ** 2 for x in vals) / (len(vals) - 1)
+    return math.sqrt(max(0.0, var))
+
+
 def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Dict[str, Dict[str, float]]) -> Tuple[Dict[str, Dict[str, float]], str]:
     tracked_sse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SSE"}
     tracked_szse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SZSE"}
@@ -553,56 +582,99 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
     return cache_by_date, " + ".join(src_tags)
 
 
-def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, float], Dict[str, Dict[str, Any]]]:
+def fetch_cn_etfs_live(
+    shares_cache: Dict[str, Dict[str, float]],
+    nav_cache: Optional[Dict[str, Dict[str, float]]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, float], Dict[str, Dict[str, Any]]]:
     fetched_at = now_bjt_iso()
+    nav_cache = nav_cache if nav_cache is not None else {}
     per_symbol_ohlcv: Dict[str, Dict[str, Any]] = {}
     price_by_code_date: Dict[str, Dict[str, float]] = {}
-    raw_etf_bars: Dict[str, Any] = {}
+    bars_by_code: Dict[str, List[List[Any]]] = {}
+    source_by_code: Dict[str, str] = {}
+    fallback_sources: Dict[str, int] = {}
+    cached_stale_codes: List[str] = []
     all_cn_dates: set[str] = set()
     latest_bar_date: Optional[str] = None
 
-    try:
-        import yfinance as yf  # type: ignore
-
-        for meta in CORE_CN_ETFS:
-            code = meta["code"]
-            try:
-                hist = yf.Ticker(meta["yf"]).history(period="5y")
-                if hist is None or len(hist) < 2:
-                    continue
-                hist = hist.dropna(subset=["Close"])
-                if len(hist) < 2:
-                    continue
-                raw_etf_bars[code] = hist
-                ohlcv_rows = []
-                pmap: Dict[str, float] = {}
-                for idx_dt, row in hist.iterrows():
-                    d_str = idx_dt.strftime("%Y-%m-%d")
-                    c_val = round(float(row["Close"]), 3)
-                    pmap[d_str] = c_val
-                    all_cn_dates.add(d_str)
-                    ohlcv_rows.append([d_str, round(float(row["Open"]), 3), round(float(row["High"]), 3), round(float(row["Low"]), 3), c_val, int(row["Volume"]) if safe_float(row.get("Volume")) is not None else 0])
-                price_by_code_date[code] = pmap
-                per_symbol_ohlcv[code] = {"symbol": code, "yf": meta["yf"], "name": meta["name"], "currency": "CNY", "fields": ["date", "open", "high", "low", "close", "volume"], "bars": ohlcv_rows}
-                if latest_bar_date is None or ohlcv_rows[-1][0] > latest_bar_date:
-                    latest_bar_date = ohlcv_rows[-1][0]
-            except Exception as exc:
-                print(f"[warn] CN ETF {code} failed: {exc}", file=sys.stderr)
-    except Exception as exc:
-        print(f"[warn] yfinance CN ETF failed: {exc}", file=sys.stderr)
+    for meta in CORE_CN_ETFS:
+        code = meta["code"]
+        mkt_id = "1" if meta["exchange"] == "SSE" else "0"
+        ohlcv_rows, src_label, used_fb, is_cached = fetch_daily_bars_with_fallback(
+            symbol_id=code,
+            yf_symbol=meta["yf"],
+            has_volume=True,
+            qt_kline=meta.get("qt"),
+            vol_mult=100.0,
+            em_secid=f"{mkt_id}.{code}",
+            hist_dir=HIST_DIR,
+        )
+        if not ohlcv_rows or len(ohlcv_rows) < 2:
+            continue
+        bars_by_code[code] = ohlcv_rows
+        source_by_code[code] = src_label
+        if is_cached:
+            cached_stale_codes.append(code)
+        elif used_fb:
+            fallback_sources[src_label] = fallback_sources.get(src_label, 0) + 1
+        pmap: Dict[str, float] = {}
+        for b in ohlcv_rows:
+            pmap[b[0]] = float(b[4])
+            all_cn_dates.add(b[0])
+        price_by_code_date[code] = pmap
+        per_symbol_ohlcv[code] = {
+            "symbol": code,
+            "yf": meta["yf"],
+            "name": meta["name"],
+            "currency": "CNY",
+            "data_source": src_label,
+            "fields": ["date", "open", "high", "low", "close", "volume"],
+            "bars": ohlcv_rows,
+        }
+        if latest_bar_date is None or ohlcv_rows[-1][0] > latest_bar_date:
+            latest_bar_date = ohlcv_rows[-1][0]
 
     shares_cache, share_src = fetch_official_etf_shares_history(sorted(all_cn_dates), shares_cache)
     save_shares_cache(shares_cache)
 
-    equity_codes = {m["code"] for m in CORE_CN_ETFS if m["category"] != "利率债"}
+    # A4: Sync official unit NAV (DWJZ) history to eliminate secondary-market premium distortion
     share_dates = sorted(shares_cache.keys())
+    oldest_needed_by_code: Dict[str, str] = {}
+    for meta in CORE_CN_ETFS:
+        c = meta["code"]
+        first_d = next((d for d in share_dates if c in shares_cache[d]), None)
+        if first_d:
+            oldest_needed_by_code[c] = first_d
+    nav_cache, nav_fetched_codes = fetch_eastmoney_etf_nav_history(
+        [m["code"] for m in CORE_CN_ETFS],
+        nav_cache,
+        oldest_needed_by_code=oldest_needed_by_code,
+    )
+    if nav_fetched_codes > 0:
+        save_nav_cache(nav_cache)
+
+    nav_by_code: Dict[str, Dict[str, float]] = {}
+    for d in sorted(nav_cache.keys()):
+        for c, v in nav_cache[d].items():
+            fv = safe_float(v)
+            if fv is not None and fv > 0:
+                nav_by_code.setdefault(c, {})[d] = round(fv, 4)
+
+    equity_codes = {m["code"] for m in CORE_CN_ETFS if m["category"] != "利率债"}
     daily_agg_flow: Dict[str, float] = {}
     per_code_latest: Dict[str, Dict[str, Any]] = {}
+    nav_used_latest = 0
 
     for code in [m["code"] for m in CORE_CN_ETFS]:
         c_dates = [d for d in share_dates if code in shares_cache[d]]
+        c_nav_map = nav_by_code.get(code, {})
+        c_close_map = price_by_code_date.get(code, {})
         if not c_dates:
-            per_code_latest[code] = {"shares_yi": None, "shares_as_of": None, "shares_stale": False, "shares_age_days": None, "shares_frozen_days": 0, "share_diff_yi": None, "net_flow_yi": None, "anomaly": None, "windows": compute_etf_multi_window_flows([])}
+            per_code_latest[code] = {
+                "shares_yi": None, "shares_as_of": None, "shares_stale": False, "shares_age_days": None,
+                "shares_frozen_days": 0, "share_diff_yi": None, "net_flow_yi": None, "net_flow_method": None,
+                "anomaly": None, "windows": compute_etf_multi_window_flows([]),
+            }
             continue
 
         code_daily_flows: List[Tuple[str, float]] = []
@@ -616,9 +688,9 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
             diff = round(s_cur - s_prev, 3)
             if check_anomaly(share_change_pct=(diff / s_prev) * 100.0 if s_prev > 0 else 0.0):
                 continue
-            px = price_by_code_date.get(code, {}).get(d_cur)
-            if px:
-                fl = round(diff * px, 2)
+            val_px, _ = resolve_etf_valuation_price(d_cur, c_nav_map, c_close_map)
+            if val_px:
+                fl = round(diff * val_px, 2)
                 code_daily_flows.append((d_cur, fl))
                 flow_series_for_file.append([d_cur, round(s_cur, 2), fl])
                 if code in equity_codes:
@@ -633,7 +705,7 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
         is_share_stale = age_days is not None and age_days > MAX_SHARE_STALE_DAYS
         frozen_days = compute_shares_frozen_days([shares_cache[d][code] for d in c_dates])
 
-        diff_last, fl_last, anom_last = None, None, None
+        diff_last, fl_last, method_last, anom_last = None, None, None, None
         if not is_share_stale and len(c_dates) >= 2:
             d_prev = c_dates[-2]
             gap_last = days_between_dates(d_prev, d_last)
@@ -641,10 +713,14 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
                 s_prev = shares_cache[d_prev][code]
                 diff_raw = round(s_last - s_prev, 3)
                 anom_last = check_anomaly(share_change_pct=(diff_raw / s_prev) * 100.0 if s_prev > 0 else 0.0)
-                px = price_by_code_date.get(code, {}).get(d_last) or (float(raw_etf_bars[code]["Close"].iloc[-1]) if code in raw_etf_bars else None)
-                if not anom_last:
+                fb_close = float(bars_by_code[code][-1][4]) if code in bars_by_code else None
+                val_px, val_method = resolve_etf_valuation_price(d_last, c_nav_map, c_close_map, fallback_close=fb_close)
+                if not anom_last and val_px:
                     diff_last = diff_raw
-                    fl_last = round(diff_raw * px, 2) if px else None
+                    fl_last = round(diff_raw * val_px, 2)
+                    method_last = val_method
+                    if val_method and "净值" in val_method:
+                        nav_used_latest += 1
 
         windows = compute_etf_multi_window_flows([]) if is_share_stale else compute_etf_multi_window_flows(code_daily_flows)
         per_code_latest[code] = {
@@ -655,6 +731,7 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
             "shares_frozen_days": frozen_days,
             "share_diff_yi": diff_last,
             "net_flow_yi": fl_last,
+            "net_flow_method": method_last,
             "anomaly": anom_last,
             "windows": windows,
         }
@@ -664,30 +741,38 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
 
     for meta in CORE_CN_ETFS:
         code = meta["code"]
-        hist = raw_etf_bars.get(code)
-        if hist is None:
+        bars = bars_by_code.get(code)
+        if not bars or len(bars) < 2:
             continue
-        last_row, prev_row = hist.iloc[-1], hist.iloc[-2]
-        bar_date = hist.index[-1].strftime("%Y-%m-%d")
-        price, prev_close = round(float(last_row["Close"]), 3), round(float(prev_row["Close"]), 3)
-        open_px, high_px, low_px = round(float(last_row["Open"]), 3), round(float(last_row["High"]), 3), round(float(last_row["Low"]), 3)
+        last_b, prev_b = bars[-1], bars[-2]
+        bar_date = last_b[0]
+        price, prev_close = round(float(last_b[4]), 3), round(float(prev_b[4]), 3)
+        open_px, high_px, low_px = round(float(last_b[1]), 3), round(float(last_b[2]), 3), round(float(last_b[3]), 3)
         change_pct = round(((price - prev_close) / prev_close) * 100.0, 2) if prev_close > 0 else None
         amp_pct = round(((high_px - low_px) / prev_close) * 100.0, 2) if prev_close > 0 else None
 
-        turn_s = (hist["Volume"] * hist["Close"]) / 1e8
-        turn_yi = round(float(turn_s.iloc[-1]), 2)
-        prev20 = turn_s.tail(21).iloc[:-1]
-        avg20_yi = round(float(prev20.mean()), 2) if len(prev20) >= 5 and float(prev20.mean()) > 0 else None
+        turns = [(float(b[5] or 0) * float(b[4])) / 1e8 for b in bars[-25:]]
+        turn_yi = round(turns[-1], 2)
+        prev20 = [t for t in turns[-21:-1] if t >= 0]
+        avg20_val = (sum(prev20) / len(prev20)) if len(prev20) >= 5 else 0.0
+        avg20_yi = round(avg20_val, 2) if avg20_val > 0 else None
         vol_ratio = round(turn_yi / avg20_yi, 2) if avg20_yi else None
 
-        rets20 = hist["Close"].pct_change().dropna().tail(20) * 100.0
-        std20 = round(float(rets20.std()), 2) if len(rets20) >= 10 else None
+        closes_21 = [float(b[4]) for b in bars[-21:]]
+        rets20 = [((closes_21[i] - closes_21[i - 1]) / closes_21[i - 1]) * 100.0 for i in range(1, len(closes_21)) if closes_21[i - 1] > 0]
+        std20_raw = _sample_std(rets20) if len(rets20) >= 10 else None
+        std20 = round(std20_raw, 2) if std20_raw is not None else None
         z_score = round(change_pct / std20, 2) if (change_pct is not None and std20 and std20 > 0) else None
 
-        c52 = hist["Close"].tail(252)
-        h52, l52 = round(float(c52.max()), 3), round(float(c52.min()), 3)
+        c52 = [float(b[4]) for b in bars[-252:]]
+        h52, l52 = round(max(c52), 3), round(min(c52), 3)
         dd52 = round(((price - h52) / h52) * 100.0, 2) if h52 > 0 else None
         pct52 = round(((price - l52) / (h52 - l52)) * 100.0, 1) if h52 > l52 else None
+
+        c_nav_map = nav_by_code.get(code, {})
+        nav_as_of = max(c_nav_map.keys()) if c_nav_map else None
+        nav_val = c_nav_map.get(nav_as_of) if nav_as_of else None
+        premium_pct = round(((price - nav_val) / nav_val) * 100.0, 2) if (nav_val and nav_val > 0) else None
 
         sh_info = per_code_latest[code]
         if sh_info["shares_yi"] is None:
@@ -700,6 +785,9 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
         anomaly = check_anomaly(change_pct=change_pct) or sh_info["anomaly"]
         score, sig, sig_lvl = compute_three_factor(vol_ratio, sh_info["net_flow_yi"], change_pct, anomaly=anomaly)
         w = sh_info["windows"]
+        method_str = sh_info.get("net_flow_method")
+        if method_str and premium_pct is not None and abs(premium_pct) >= 3.0:
+            method_str = f"{method_str} · 折溢价 {premium_pct:+.2f}%"
 
         results.append(
             {
@@ -727,6 +815,9 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
                 "low_52w": l52,
                 "drawdown_52w_pct": dd52,
                 "percentile_52w": pct52,
+                "nav": nav_val,
+                "nav_as_of": nav_as_of,
+                "premium_pct": premium_pct,
                 "shares_yi": round(sh_info["shares_yi"], 2) if sh_info["shares_yi"] is not None else None,
                 "shares_as_of": sh_info["shares_as_of"],
                 "shares_stale": bool(sh_info.get("shares_stale")),
@@ -739,12 +830,13 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
                 "flow_20d_yi": w["d20"],
                 "flow_60d_yi": w["d60"],
                 "flow_streak": w["streak"],
-                "net_flow_method": "按收盘价估算" if sh_info["net_flow_yi"] is not None else None,
+                "net_flow_method": method_str if sh_info["net_flow_yi"] is not None else None,
+                "data_source": source_by_code.get(code, "Yahoo Finance"),
                 "three_factor_score": score,
                 "signal": sig,
                 "signal_level": sig_lvl,
                 "anomaly": anomaly,
-                "sparkline": [round(float(x), 3) for x in hist["Close"].tail(20).tolist()],
+                "sparkline": [round(float(b[4]), 3) for b in bars[-20:]],
             }
         )
 
@@ -752,17 +844,32 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
     if not results:
         status, missing_fields = "missing", ["全部A股ETF"]
     else:
+        if cached_stale_codes:
+            missing_fields.append(f"行情缓存降级({len(cached_stale_codes)}只: {','.join(cached_stale_codes[:4])})")
         if missing_shares:
             missing_fields.append(f"份额缺失({len(missing_shares)}/{len(results)}只)")
         if stale_shares:
             missing_fields.append(f"份额过期({len(stale_shares)}/{len(results)}只: {','.join(stale_shares[:4])})")
         if missing_flows:
             missing_fields.append(f"净申赎缺失({len(missing_flows)}/{len(results)}只)")
-        status = "degraded" if len(missing_flows) == len(results) else ("partial" if missing_fields else ("stale" if is_stale_date(latest_bar_date) else "ok"))
+        status = (
+            "degraded" if len(missing_flows) == len(results)
+            else ("partial" if missing_fields
+                  else ("fallback" if fallback_sources
+                        else ("stale" if is_stale_date(latest_bar_date) else "ok")))
+        )
+
+    src_parts = ["Yahoo Finance 行情" if not fallback_sources else "多源行情(" + "/".join(f"{k}:{v}" for k, v in fallback_sources.items()) + ")"]
+    if share_src:
+        src_parts.append(share_src)
+    else:
+        src_parts.append("份额暂缺")
+    if nav_fetched_codes > 0 or nav_used_latest > 0:
+        src_parts.append(f"东财官方净值NAV({nav_used_latest}/{len(results)}只净申赎生效)")
 
     return (
         results,
-        {"name": "Yahoo Finance 行情" + (f" + {share_src}" if share_src else "（份额暂缺）"), "status": status, "missing_fields": missing_fields, "as_of": latest_bar_date, "fetched_at": fetched_at},
+        {"name": " + ".join(src_parts), "status": status, "missing_fields": missing_fields, "as_of": latest_bar_date, "fetched_at": fetched_at},
         daily_agg_flow,
         per_symbol_ohlcv,
     )
@@ -795,84 +902,137 @@ def fetch_southbound_flow() -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
     return None, {"name": "港股通南向资金接口暂不可达", "status": "missing", "missing_fields": ["南向净买额"], "as_of": None, "fetched_at": fetched_at}
 
 
-def fetch_global_markets_live() -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Dict[str, Optional[float]]], Dict[str, Dict[str, Any]]]:
+def fetch_global_markets_live(
+    prefetched_ohlcv: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Dict[str, Optional[float]]], Dict[str, Dict[str, Any]]]:
     fetched_at = now_bjt_iso()
+    prefetched_ohlcv = prefetched_ohlcv or {}
     items, daily_hist, per_symbol_ohlcv = [], {}, {}
     latest_by_market: Dict[str, str] = {}
     missing_syms: List[str] = []
+    cached_stale_syms: List[str] = []
+    fallback_sources: Dict[str, int] = {}
+    hsi_turnover_applied = False
 
-    try:
-        import yfinance as yf  # type: ignore
+    for meta in GLOBAL_TICKERS:
+        sym, sid = meta["symbol"], meta["id"]
+        pre = prefetched_ohlcv.get(sid)
+        if pre and isinstance(pre.get("bars"), list) and len(pre["bars"]) >= 2:
+            bars = pre["bars"]
+            src_label = str(pre.get("data_source") or "Yahoo Finance")
+            used_fb = src_label != "Yahoo Finance"
+            is_cached = "本地历史缓存" in src_label
+        else:
+            bars, src_label, used_fb, is_cached = fetch_daily_bars_with_fallback(
+                symbol_id=sid,
+                yf_symbol=sym,
+                has_volume=bool(meta.get("has_volume")),
+                qt_kline=meta.get("qt_kline"),
+                vol_mult=float(meta.get("vol_mult") or 1.0),
+                fred_id=meta.get("fred_id"),
+                em_secid=meta.get("em_secid"),
+                hist_dir=HIST_DIR,
+            )
 
-        for meta in GLOBAL_TICKERS:
-            sym, sid = meta["symbol"], meta["id"]
-            try:
-                hist = yf.Ticker(sym).history(period="5y")
-                if hist is None or len(hist) < 2:
-                    missing_syms.append(sid)
-                    continue
-                hist = hist.dropna(subset=["Close"])
-                if len(hist) < 2:
-                    missing_syms.append(sid)
-                    continue
-                last_row, prev_row = hist.iloc[-1], hist.iloc[-2]
-                bar_date = hist.index[-1].strftime("%Y-%m-%d")
-                mkt = meta["market"]
-                if mkt not in latest_by_market or bar_date > latest_by_market[mkt]:
-                    latest_by_market[mkt] = bar_date
+        if not bars or len(bars) < 2:
+            missing_syms.append(sid)
+            continue
 
-                price, prev_c = float(last_row["Close"]), float(prev_row["Close"])
-                dec = 3 if price < 20 else 2
-                p_r, pr_r = round(price, dec), round(prev_c, dec)
-                o_r, h_r, l_r = round(float(last_row["Open"]), dec), round(float(last_row["High"]), dec), round(float(last_row["Low"]), dec)
-                chg = round(((price - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else None
-                amp = round(((h_r - l_r) / prev_c) * 100.0, 2) if prev_c > 0 else None
+        volume_unit = "shares" if meta.get("has_volume") else None
+        # A5: Supplement HSI with uniform Tencent HKD daily turnover (never mixing shares and HKD)
+        if sid == "HSI":
+            if "腾讯行情" in src_label:
+                volume_unit = "HKD"
+                hsi_turnover_applied = True
+            else:
+                try:
+                    qt_hsi = fetch_tencent_fqkline_daily("hkHSI", years=5, vol_mult=1.0, has_volume=True)
+                    t_map = {b[0]: int(b[5]) for b in qt_hsi if (b[5] or 0) > 0}
+                    bars, applied = apply_uniform_volume_supplement(bars, t_map, min_coverage_ratio=0.70)
+                    if applied:
+                        volume_unit = "HKD"
+                        hsi_turnover_applied = True
+                        src_label = f"{src_label} + 腾讯恒指成交额"
+                except Exception as exc:
+                    print(f"[warn] HSI Tencent turnover supplement failed: {exc}", file=sys.stderr)
 
-                c52 = hist["Close"].tail(252)
-                h52, l52 = round(float(c52.max()), dec), round(float(c52.min()), dec)
-                dd52 = round(((price - h52) / h52) * 100.0, 2) if h52 > 0 else None
-                pct52 = round(((price - l52) / (h52 - l52)) * 100.0, 1) if h52 > l52 else None
+        if is_cached:
+            cached_stale_syms.append(sid)
+        elif used_fb and not pre:
+            fallback_sources[src_label] = fallback_sources.get(src_label, 0) + 1
 
-                rets20 = hist["Close"].pct_change().dropna().tail(20) * 100.0
-                std20 = round(float(rets20.std()), 2) if len(rets20) >= 10 else None
-                z_score = round(chg / std20, 2) if (chg is not None and std20 and std20 > 0) else None
+        last_b, prev_b = bars[-1], bars[-2]
+        bar_date = last_b[0]
+        mkt = meta["market"]
+        if mkt not in latest_by_market or bar_date > latest_by_market[mkt]:
+            latest_by_market[mkt] = bar_date
 
-                vol_ratio = None
-                if meta["has_volume"] and "Volume" in hist.columns:
-                    vols = hist["Volume"].dropna()
-                    if len(vols) >= 21 and float(vols.tail(21).iloc[:-1].mean()) > 0:
-                        vol_ratio = round(float(vols.iloc[-1]) / float(vols.tail(21).iloc[:-1].mean()), 2)
+        price, prev_c = float(last_b[4]), float(prev_b[4])
+        dec = 3 if price < 20 else 2
+        p_r, pr_r = round(price, dec), round(prev_c, dec)
+        o_r, h_r, l_r = round(float(last_b[1]), dec), round(float(last_b[2]), dec), round(float(last_b[3]), dec)
+        chg = round(((price - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else None
+        amp = round(((h_r - l_r) / prev_c) * 100.0, 2) if prev_c > 0 else None
 
-                anomaly = check_anomaly(change_pct=chg) if sid != "VIX" else None
-                st_lbl, st_lvl, st_desc = build_market_state(dd52, pct52, anomaly=anomaly)
-                items.append(
-                    {
-                        "id": sid, "symbol": sym, "qt": meta["qt"], "name": meta["name"], "region": meta["region"], "market": mkt,
-                        "tracked_index": meta["tracked_index"], "as_of": bar_date, "price": p_r, "prev_close": pr_r, "open": o_r, "high": h_r, "low": l_r,
-                        "amplitude_pct": amp, "change_pct": chg, "z_score_20d": z_score, "high_52w": h52, "low_52w": l52,
-                        "drawdown_52w_pct": dd52, "percentile_52w": pct52, "volume_ratio": vol_ratio,
-                        "state_label": st_lbl, "state_level": st_lvl, "state_desc": st_desc, "anomaly": anomaly,
-                        "sparkline": [round(float(x), dec) for x in hist["Close"].tail(20).tolist()],
-                    }
-                )
-                ohlcv = []
-                for idx_dt, r in hist.iterrows():
-                    ds = idx_dt.strftime("%Y-%m-%d")
-                    cv = round(float(r["Close"]), dec)
-                    ohlcv.append([ds, round(float(r["Open"]), dec), round(float(r["High"]), dec), round(float(r["Low"]), dec), cv, int(r["Volume"]) if (meta["has_volume"] and safe_float(r.get("Volume")) is not None) else 0])
-                    if meta.get("history_key"):
-                        daily_hist.setdefault(ds, {})[meta["history_key"]] = cv
-                per_symbol_ohlcv[sid] = {"symbol": sid, "yf": sym, "name": meta["name"], "region": meta["region"], "fields": ["date", "open", "high", "low", "close", "volume"], "bars": ohlcv}
-            except Exception as exc:
-                missing_syms.append(sid)
-                print(f"[warn] Global {sym} failed: {exc}", file=sys.stderr)
-    except Exception as exc:
-        print(f"[warn] yfinance global failed: {exc}", file=sys.stderr)
+        c52 = [float(b[4]) for b in bars[-252:]]
+        h52, l52 = round(max(c52), dec), round(min(c52), dec)
+        dd52 = round(((price - h52) / h52) * 100.0, 2) if h52 > 0 else None
+        pct52 = round(((price - l52) / (h52 - l52)) * 100.0, 1) if h52 > l52 else None
+
+        closes_21 = [float(b[4]) for b in bars[-21:]]
+        rets20 = [((closes_21[i] - closes_21[i - 1]) / closes_21[i - 1]) * 100.0 for i in range(1, len(closes_21)) if closes_21[i - 1] > 0]
+        std20_raw = _sample_std(rets20) if len(rets20) >= 10 else None
+        std20 = round(std20_raw, 2) if std20_raw is not None else None
+        z_score = round(chg / std20, 2) if (chg is not None and std20 and std20 > 0) else None
+
+        vol_ratio = None
+        if meta.get("has_volume") and len(bars) >= 21:
+            last_v = float(bars[-1][5] or 0)
+            prev20v = [float(b[5]) for b in bars[-21:-1] if (b[5] or 0) > 0]
+            if last_v > 0 and len(prev20v) >= 5:
+                vol_ratio = round(last_v / (sum(prev20v) / len(prev20v)), 2)
+
+        anomaly = check_anomaly(change_pct=chg) if sid != "VIX" else None
+        st_lbl, st_lvl, st_desc = build_market_state(dd52, pct52, anomaly=anomaly)
+        items.append(
+            {
+                "id": sid, "symbol": sym, "qt": meta["qt"], "name": meta["name"], "region": meta["region"], "market": mkt,
+                "tracked_index": meta["tracked_index"], "as_of": bar_date, "price": p_r, "prev_close": pr_r, "open": o_r, "high": h_r, "low": l_r,
+                "amplitude_pct": amp, "change_pct": chg, "z_score_20d": z_score, "high_52w": h52, "low_52w": l52,
+                "drawdown_52w_pct": dd52, "percentile_52w": pct52, "volume_ratio": vol_ratio, "volume_unit": volume_unit,
+                "data_source": src_label, "state_label": st_lbl, "state_level": st_lvl, "state_desc": st_desc, "anomaly": anomaly,
+                "sparkline": [round(float(b[4]), dec) for b in bars[-20:]],
+            }
+        )
+        if meta.get("history_key"):
+            hk = meta["history_key"]
+            for b in bars:
+                daily_hist.setdefault(b[0], {})[hk] = round(float(b[4]), dec)
+        if not pre:
+            per_symbol_ohlcv[sid] = {
+                "symbol": sid, "yf": sym, "name": meta["name"], "region": meta["region"],
+                "data_source": src_label, "volume_unit": volume_unit,
+                "fields": ["date", "open", "high", "low", "close", "volume"], "bars": bars,
+            }
 
     latest_date = max(latest_by_market.values(), default=None)
-    missing_fields = [f"缺失标的({','.join(missing_syms)})"] if missing_syms else []
-    status = "missing" if not items else ("partial" if missing_syms else ("stale" if is_stale_date(latest_date) else "ok"))
-    return items, {"name": "Yahoo Finance (5Y 日线与收盘快照)", "status": status, "missing_fields": missing_fields, "as_of": latest_date, "as_of_by_market": latest_by_market, "fetched_at": fetched_at}, daily_hist, per_symbol_ohlcv
+    missing_fields: List[str] = []
+    if missing_syms:
+        missing_fields.append(f"缺失标的({','.join(missing_syms)})")
+    if cached_stale_syms:
+        missing_fields.append(f"缓存降级({','.join(cached_stale_syms)})")
+    status = (
+        "missing" if not items
+        else ("partial" if missing_fields
+              else ("fallback" if fallback_sources
+                    else ("stale" if is_stale_date(latest_date) else "ok")))
+    )
+    src_name = "Yahoo Finance (5Y 日线与收盘快照)"
+    if fallback_sources:
+        src_name += " + 备用源(" + "/".join(f"{k}:{v}" for k, v in fallback_sources.items()) + ")"
+    if hsi_turnover_applied:
+        src_name += " + 腾讯恒指成交额"
+    return items, {"name": src_name, "status": status, "missing_fields": missing_fields, "as_of": latest_date, "as_of_by_market": latest_by_market, "fetched_at": fetched_at}, daily_hist, per_symbol_ohlcv
 
 
 def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str, List[str]]:
@@ -962,10 +1122,10 @@ def compute_overview(cn_etfs, bonds, global_markets, southbound) -> Dict[str, An
     sp = bonds.get("spreads") or {}
 
     if total_flow is None:
-        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": "数据暂缺", "level": "missing", "metric": "—", "sub": f"监控 {len(equity_etfs)} 只 · 放量 {vol_hot} 只", "detail": "缺少连续官方份额", "formula": "Σ(T日份额−T-1日份额)×收盘价"}
+        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": "数据暂缺", "level": "missing", "metric": "—", "sub": f"监控 {len(equity_etfs)} 只 · 放量 {vol_hot} 只", "detail": "缺少连续官方份额", "formula": "Σ(T日份额−T-1日份额)×单位净值(NAV，暂缺时回退收盘价)"}
     else:
         b1, l1 = ("显著净流入", "high") if total_flow >= 15 else (("温和净流入", "high") if total_flow >= 2 else (("显著净流出", "low") if total_flow <= -15 else (("温和净流出", "low") if total_flow <= -2 else ("中性平衡", "neutral"))))
-        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": b1, "level": l1, "metric": f"{total_flow:+.2f} 亿", "sub": f"已统计 {len(valid_flows)}/{len(equity_etfs)} 只 · 放量 {vol_hot} 只", "detail": "上交所/深交所官方份额估算", "formula": "Σ(T日份额−T-1日份额)×收盘价；±15亿显著"}
+        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": b1, "level": l1, "metric": f"{total_flow:+.2f} 亿", "sub": f"已统计 {len(valid_flows)}/{len(equity_etfs)} 只 · 放量 {vol_hot} 只", "detail": "上交所/深交所份额 × 单位净值(NAV)", "formula": "Σ(T日份额−T-1日份额)×单位净值(NAV，暂缺时回退收盘价)；±15亿显著"}
 
     if cn_10y is None:
         c2 = {"id": "cn_bond", "title": "中债 10Y / 中美利差", "badge": "数据暂缺", "level": "missing", "metric": "—", "sub": "中债暂缺", "detail": "无默认值填充", "formula": "<1.8%偏低 / 1.8–2.6%中性 / >2.6%偏高"}
@@ -1029,10 +1189,11 @@ def write_per_symbol_histories(symbol_maps: Dict[str, Dict[str, Any]]) -> int:
 def run_live_sync(strict: bool = False) -> int:
     prev_history = load_json(HISTORY_PATH)
     shares_cache = load_shares_cache()
+    nav_cache = load_nav_cache()
 
-    cn_etfs, cn_meta, etf_daily_flow, etf_ohlcv = fetch_cn_etfs_live(shares_cache)
+    cn_etfs, cn_meta, etf_daily_flow, etf_ohlcv = fetch_cn_etfs_live(shares_cache, nav_cache)
     bonds, bond_meta, bond_hist = fetch_bonds_live()
-    global_markets, global_meta, global_hist, global_ohlcv = fetch_global_markets_live()
+    global_markets, global_meta, global_hist, global_ohlcv = fetch_global_markets_live(prefetched_ohlcv=etf_ohlcv)
     southbound, sb_meta = fetch_southbound_flow()
 
     sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta}
@@ -1051,12 +1212,13 @@ def run_live_sync(strict: bool = False) -> int:
 
     # Build v4 transparent 5-factor temperatures (CN / US / HK) from real 5Y OHLCV bars
     temperatures: Dict[str, Any] = {}
-    for m_key, sid, lbl, has_v in [
-        ("CN", "510300", "A 股核心 (沪深300 ETF)", True),
-        ("US", "SPY", "美股大盘 (标普500 ETF)", True),
-        ("HK", "HSI", "港股大盘 (恒生指数)", False),
+    for m_key, sid, lbl in [
+        ("CN", "510300", "A 股核心 (沪深300 ETF)"),
+        ("US", "SPY", "美股大盘 (标普500 ETF)"),
+        ("HK", "HSI", "港股大盘 (恒生指数)"),
     ]:
         bars = (merged_ohlcv.get(sid) or {}).get("bars") or []
+        has_v = sum(1 for b in bars[-25:] if (b[5] or 0) > 0) >= 10
         t = compute_5factor_temperature_from_bars(sid, lbl, bars, has_volume=has_v)
         if t:
             temperatures[m_key] = t

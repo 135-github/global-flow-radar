@@ -548,6 +548,12 @@ export function renderEtfTable(
       const starred = watchlist.includes(e.id);
       const volStyle = isValidNum(e.volume_ratio) && Number(e.volume_ratio) >= 1.5 ? 'style="color:var(--accent);font-weight:700"' : "";
       const winVal = e[winKey];
+      const navTip = isValidNum(e.nav)
+        ? `${e._delayLabel} · 官方净值 ${Number(e.nav).toFixed(4)} (${e.nav_as_of || "—"}) · 折溢价 ${isValidNum(e.premium_pct) ? fmtSigned(e.premium_pct, 2, "%") : "—"}`
+        : e._delayLabel;
+      const premSub = isValidNum(e.premium_pct) && Math.abs(Number(e.premium_pct)) >= 3.0
+        ? `<div class="cell-code" style="color:var(--st-warn)" title="二级市场价格相对官方单位净值折溢价，净申赎已按净值口径测算">折溢 ${fmtSigned(e.premium_pct, 1, "%")}</div>`
+        : "";
       return `
         <tr class="${flashCls}" data-nav="${escHtml(e.id)}">
           <td class="sticky-col">
@@ -560,7 +566,7 @@ export function renderEtfTable(
             </div>
           </td>
           <td><span class="muted">${escHtml(e.category)}</span></td>
-          <td class="num" title="${escHtml(e._delayLabel)}">${fmtNum(e._livePrice, 3)}</td>
+          <td class="num" title="${escHtml(navTip)}">${fmtNum(e._livePrice, 3)}${premSub}</td>
           <td class="num ${valClass(e._liveChg)}">${fmtArrowChange(e._liveChg, 2, "%")}</td>
           <td>${renderSparklineSvg(e.sparkline, e._liveChg)}</td>
           <td class="num">${fmtNum(e.turnover_yi, 2)}</td>
@@ -844,10 +850,11 @@ export function renderDetailHeader(item, rtQuote, isStarred) {
     ["52周区间", `${fmtNum(item.low_52w, dec)} ~ ${fmtNum(item.high_52w, dec)}`],
     ["距52周高点", fmtSigned(item.drawdown_52w_pct, 2, "%")],
     ["52周分位", isValidNum(item.percentile_52w) ? `${Number(item.percentile_52w).toFixed(1)}%` : "—"],
-    ["20日量能比", isValidNum(item.volume_ratio) ? `${Number(item.volume_ratio).toFixed(2)}x` : "—"],
+    [item.volume_unit === "HKD" ? "20日成交额比(HKD)" : "20日量能比", isValidNum(item.volume_ratio) ? `${Number(item.volume_ratio).toFixed(2)}x` : "—"],
   ];
 
   if (item.exchange === "SSE" || item.exchange === "SZSE") {
+    metrics.push(["单位净值 / 折溢价", isValidNum(item.nav) ? `${Number(item.nav).toFixed(4)} (${isValidNum(item.premium_pct) ? fmtSigned(item.premium_pct, 2, "%") : "—"})` : "—"]);
     metrics.push(["官方总份额", isValidNum(item.shares_yi) ? `${fmtNum(item.shares_yi, 2)} 亿份` : "—"]);
     metrics.push(["份额日变动", isValidNum(item.share_diff_yi) ? `${fmtSigned(item.share_diff_yi, 3)} 亿份` : "—"]);
     metrics.push(["当日 / 5日净申赎", `${isValidNum(item.net_flow_yi) ? fmtSigned(item.net_flow_yi, 2) : "—"} / ${isValidNum(item.flow_5d_yi) ? fmtSigned(item.flow_5d_yi, 2) : "—"} 亿`]);
