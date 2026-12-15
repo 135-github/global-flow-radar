@@ -3,6 +3,10 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import json
+import sys
+import time
+from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright
 
@@ -39,7 +43,33 @@ def check(browser, url, width, height):
         context.close()
 
 
-if __name__ == "__main__":
+def check_pages():
+    url = "https://135-github.github.io/global-flow-radar/"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        try:
+            for attempt in range(12):
+                try:
+                    with urlopen(url + "data/latest.json?t=" + str(time.time_ns()), timeout=10) as r:
+                        data = json.load(r)
+                    if not data.get("dashboard") or not data.get("batch_id"):
+                        raise ValueError("V5 dashboard is not published yet")
+                    for size in [(1440, 900), (390, 844)]:
+                        check(browser, url, *size)
+                    print("Pages verified", url, data["batch_id"], data["meta"]["generated_at"])
+                    return
+                except Exception as exc:
+                    if attempt == 11:
+                        raise
+                    print("Waiting for Pages:", str(exc)[:160], flush=True)
+                    time.sleep(15)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__" and "--pages" in sys.argv:
+    check_pages()
+elif __name__ == "__main__":
     root = Path(__file__).resolve().parents[1] / "docs"
     handler = partial(SimpleHTTPRequestHandler, directory=str(root))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
