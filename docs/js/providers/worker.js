@@ -117,11 +117,12 @@ export async function fetchWorkerQuotes(symbols = CROSS_ASSET_WORKER_SYMBOLS, ti
   return out;
 }
 
-export async function fetchWorkerIntraday(yfSymbol, interval = "1m", range = null, timeoutMs = 9000) {
+export async function fetchWorkerIntraday(yfSymbol, interval = "1m", range = null, timeoutMs = 10000) {
   const base = getWorkerBaseUrl();
   if (!base) throw new Error("未配置中转节点");
   if (!yfSymbol) throw new Error("该标的无对应分时代码");
-  const effRange = range || (interval === "1m" ? "1d" : interval === "60m" ? "1mo" : "5d");
+  const defaultRangeMap = { "1m": "5d", "5m": "1mo", "15m": "1mo", "30m": "1mo", "60m": "6mo", "1h": "6mo" };
+  const effRange = range || defaultRangeMap[interval] || "5d";
   const url = `${base}/api/intraday?symbol=${encodeURIComponent(yfSymbol)}&interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(effRange)}`;
   const data = await fetchJsonWithTimeout(url, timeoutMs);
   if (!data?.ok || !Array.isArray(data.bars)) {

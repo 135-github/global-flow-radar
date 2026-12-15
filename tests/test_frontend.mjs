@@ -8,13 +8,18 @@ import assert from "node:assert/strict";
 import { escHtml } from "../docs/js/format.js";
 import { computeNiceTicks, selectNaturalDateLabels } from "../docs/js/charts.js";
 import {
+  DEFAULT_IND_PARAMS,
+  calcATR,
+  calcAVL,
   calcBOLL,
   calcEMA,
   calcKDJ,
   calcMACD,
+  calcOBV,
   calcRSI,
   calcSAR,
   calcSMA,
+  calcSupertrend,
   calcVegas,
   calcVWAP,
   computePeriodReturns,
@@ -60,8 +65,36 @@ test("technical indicators produce valid Vegas/BOLL/SAR/MACD/RSI/KDJ/VWAP", () =
   const k = calcKDJ(bars);
   assert.ok(Number.isFinite(k.K[699]) && Number.isFinite(k.D[699]) && Number.isFinite(k.J[699]));
 
-  assert.equal(resampleTo4H(bars.slice(0, 20)).length, 5);
+  const atr = calcATR(bars, 14);
+  assert.ok(atr[699] > 0);
+
+  const st = calcSupertrend(bars, 10, 3);
+  assert.ok(st[699] && typeof st[699].bull === "boolean" && st[699].val > 0);
+
+  const avl = calcAVL(bars, false);
+  assert.ok(avl[699] > 0);
+
+  const obv = calcOBV(bars, 10);
+  assert.ok(Number.isFinite(obv.obv[699]) && Number.isFinite(obv.ma[699]));
+
+  assert.equal(DEFAULT_IND_PARAMS.ma.length, 3);
   assert.equal(computePeriodReturns(bars).length, 6);
+});
+
+test("resampleTo4H stays strictly within each trading day (never merges overnight)", () => {
+  const usHours = ["09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30"];
+  const twoDays = [
+    ...usHours.map((t, i) => [`2026-12-14 ${t}`, 100 + i, 102 + i, 99 + i, 101 + i, 1000]),
+    ...usHours.map((t, i) => [`2026-12-15 ${t}`, 200 + i, 202 + i, 199 + i, 201 + i, 1000]),
+  ];
+  const out = resampleTo4H(twoDays);
+  // 7 bars/day -> [4, 3] per day -> 4 bars total; never stitches 12-14 into 12-15
+  assert.equal(out.length, 4);
+  assert.equal(out[0][0], "2026-12-14 12:30");
+  assert.equal(out[1][0], "2026-12-14 15:30");
+  assert.equal(out[2][0], "2026-12-15 12:30");
+  assert.equal(out[2][1], 200);
+  assert.equal(out[3][0], "2026-12-15 15:30");
 });
 
 test("marketClock respects holidays, US half-days and 24h global market", () => {
@@ -118,6 +151,9 @@ test("Worker enforces strict Origin on /api/quotes while keeping /api/health ope
 
   const healthNoOrigin = await workerHandler.fetch(new Request("https://radar.example.workers.dev/api/health"), {}, ctx);
   assert.equal(healthNoOrigin.status, 200);
+  const hJson = await healthNoOrigin.json();
+  assert.equal(hJson.version, "2.1.0");
+  assert.ok(hJson.features.includes("em-a-share-volume"));
 
   const quotesNoOrigin = await workerHandler.fetch(new Request("https://radar.example.workers.dev/api/quotes?symbols=SPY"), {}, ctx);
   assert.equal(quotesNoOrigin.status, 403);

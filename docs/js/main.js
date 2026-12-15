@@ -11,7 +11,7 @@
 
 import { loadMarketData, loadSymbolHistory } from "./data.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
-import { computePeriodReturns, resampleTo4H } from "./indicators.js";
+import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
 import { RealtimePoller } from "./providers/realtime.js";
 import {
@@ -70,10 +70,11 @@ function loadKlinePrefs() {
         overlays: raw.overlays,
         showVol: raw.showVol !== false,
         subOsc: raw.subOsc || "NONE",
+        params: { ...DEFAULT_IND_PARAMS, ...(raw.params || {}) },
       };
     }
   } catch (_) {}
-  return { overlays: ["MA"], showVol: true, subOsc: "NONE" };
+  return { overlays: ["MA"], showVol: true, subOsc: "NONE", params: { ...DEFAULT_IND_PARAMS } };
 }
 
 function saveKlinePrefs(prefs) {
@@ -369,7 +370,7 @@ async function loadDetailIntraday(item, gran) {
   chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${escHtml(yfSym)} (${escHtml(gran)}) 盘中分时 K 线...</div>`;
   try {
     const reqInterval = gran === "4H" ? "60m" : gran;
-    const reqRange = gran === "4H" || gran === "60m" ? "1mo" : gran === "1m" ? "1d" : "5d";
+    const reqRange = gran === "4H" || gran === "60m" ? "6mo" : gran === "1m" ? "5d" : "1mo";
     const data = await fetchWorkerIntraday(yfSym, reqInterval, reqRange);
     if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
     const bars = gran === "4H" ? resampleTo4H(data.bars) : data.bars;
@@ -384,13 +385,16 @@ async function loadDetailIntraday(item, gran) {
         overlays: state.klinePrefs.overlays,
         showVol: state.klinePrefs.showVol,
         subOsc: state.klinePrefs.subOsc,
+        indParams: state.klinePrefs.params,
       });
     } else {
       state.detailChart.container = chartBox;
+      state.detailChart.indParams = state.klinePrefs.params;
     }
     state.detailChart.granularity = gran;
-    state.detailChart.setData(bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose });
-    if (subEl) subEl.textContent = `盘中 ${gran} K 线（共 ${bars.length} 根 · 右侧价格轴 · 含昨收参考线与全套技术指标）`;
+    // Compute indicators across ALL fetched bars (e.g. 1000–1950 bars for Vegas), initially frame latest 140 bars cleanly
+    state.detailChart.setData(bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose, initialVisibleBars: 140 });
+    if (subEl) subEl.textContent = `盘中 ${gran} K 线（已载入 ${bars.length} 根 · 指标按全量计算 · 支持拖动/双指缩放查看更早数据）`;
     if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || bars[bars.length - 1][0]}`;
   } catch (err) {
     if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
@@ -435,6 +439,7 @@ async function openSymbolDetail(symId) {
       overlays: state.klinePrefs.overlays,
       showVol: state.klinePrefs.showVol,
       subOsc: state.klinePrefs.subOsc,
+      indParams: state.klinePrefs.params,
       onRangeChanged: (s, e) => {
         const sIn = document.getElementById("detail-date-start");
         const eIn = document.getElementById("detail-date-end");
@@ -552,6 +557,62 @@ function initDetailControls() {
       if (state.detailChart) state.detailChart.setSubOsc(name);
     }
   });
+
+  // Indicator parameter customization panel (B3)
+  const syncParamInputs = () => {
+    const p = state.klinePrefs.params || DEFAULT_IND_PARAMS;
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal("inp-ind-ma", (p.ma || DEFAULT_IND_PARAMS.ma).join(","));
+    setVal("inp-ind-ema", (p.ema || DEFAULT_IND_PARAMS.ema).join(","));
+    setVal("inp-ind-boll", (p.boll || DEFAULT_IND_PARAMS.boll).join(","));
+    setVal("inp-ind-super", (p.super || DEFAULT_IND_PARAMS.super).join(","));
+    setVal("inp-ind-macd", (p.macd || DEFAULT_IND_PARAMS.macd).join(","));
+    setVal("inp-ind-rsi", (p.rsi || DEFAULT_IND_PARAMS.rsi).join(","));
+    setVal("inp-ind-atr", String(p.atr || DEFAULT_IND_PARAMS.atr));
+  };
+  const parseTuple = (str, fallback, minV = 1, maxV = 900) => {
+    const nums = String(str || "").split(/[,，\s]+/).map(Number).filter((n) => Number.isFinite(n) && n >= minV && n <= maxV);
+    if (nums.length !== fallback.length) return [...fallback];
+    return nums;
+  };
+  document.getElementById("btn-toggle-ind-params")?.addEventListener("click", (e) => {
+    const panel = document.getElementById("ind-params-panel");
+    const open = panel?.classList.toggle("hidden") === false;
+    e.currentTarget.classList.toggle("active", open);
+    if (open) syncParamInputs();
+  });
+  document.getElementById("btn-ind-params-apply")?.addEventListener("click", () => {
+    const next = {
+      ma: parseTuple(document.getElementById("inp-ind-ma")?.value, DEFAULT_IND_PARAMS.ma),
+      ema: parseTuple(document.getElementById("inp-ind-ema")?.value, DEFAULT_IND_PARAMS.ema),
+      boll: parseTuple(document.getElementById("inp-ind-boll")?.value, DEFAULT_IND_PARAMS.boll, 0.5, 500),
+      super: parseTuple(document.getElementById("inp-ind-super")?.value, DEFAULT_IND_PARAMS.super, 0.5, 500),
+      macd: parseTuple(document.getElementById("inp-ind-macd")?.value, DEFAULT_IND_PARAMS.macd),
+      rsi: parseTuple(document.getElementById("inp-ind-rsi")?.value, DEFAULT_IND_PARAMS.rsi),
+      atr: Math.max(2, Math.min(200, Number(document.getElementById("inp-ind-atr")?.value) || DEFAULT_IND_PARAMS.atr)),
+    };
+    state.klinePrefs.params = next;
+    saveKlinePrefs(state.klinePrefs);
+    syncParamInputs();
+    state.detailChart?.setIndParams(next);
+  });
+  document.getElementById("btn-ind-params-reset")?.addEventListener("click", () => {
+    state.klinePrefs.params = { ...DEFAULT_IND_PARAMS };
+    saveKlinePrefs(state.klinePrefs);
+    syncParamInputs();
+    state.detailChart?.setIndParams(state.klinePrefs.params);
+  });
+
+  // Debounced resize re-render so narrow portrait <-> landscape viewBox adapts seamlessly
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (state.detailChart && state.activeSymbol) state.detailChart.render();
+    }, 180);
+  });
+
+  syncParamInputs();
   syncIndicatorButtons();
 
   document.getElementById("detail-range-group")?.addEventListener("click", (e) => {

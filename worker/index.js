@@ -152,6 +152,63 @@ function formatEpochInTz(epochSec, tz) {
   }
 }
 
+const EM_KLT_MAP = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "60m": 60, "1h": 60 };
+
+async function fetchEastmoneyIntraday(symbol, interval) {
+  const klt = EM_KLT_MAP[interval];
+  if (!klt) throw new Error("unsupported EM interval");
+  const isSS = symbol.endsWith(".SS");
+  const isSZ = symbol.endsWith(".SZ");
+  if (!isSS && !isSZ) throw new Error("not A-share");
+  const code = symbol.slice(0, -3);
+  const secid = `${isSS ? "1" : "0"}.${code}`;
+  const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${encodeURIComponent(secid)}&klt=${klt}&fqt=1&end=20500101&lmt=1000&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const resp = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { "User-Agent": "Mozilla/5.0", Referer: "https://quote.eastmoney.com/" },
+    });
+    if (!resp.ok) throw new Error(`EM HTTP ${resp.status}`);
+    const data = (await resp.json())?.data;
+    const klines = data?.klines;
+    if (!Array.isArray(klines) || !klines.length) throw new Error("EM empty klines");
+
+    // Note: Eastmoney f51..f56 order is date, OPEN, CLOSE, HIGH, LOW, VOLUME (in hands = 100 shares)
+    const bars = [];
+    for (const line of klines) {
+      const p = String(line).split(",");
+      if (p.length < 6) continue;
+      const o = Number(p[1]);
+      const c = Number(p[2]);
+      const h = Number(p[3]);
+      const l = Number(p[4]);
+      const vHands = Number(p[5]) || 0;
+      if (!Number.isFinite(c) || c <= 0) continue;
+      bars.push([p[0].slice(0, 16), o, h, l, c, Math.round(vHands * 100)]);
+    }
+    if (!bars.length) throw new Error("EM no valid bars");
+    const last = bars[bars.length - 1];
+    return {
+      ok: true,
+      symbol,
+      interval,
+      range: `${bars.length}bars`,
+      price: last[4],
+      prevClose: Number.isFinite(Number(data?.preKPrice)) ? Number(data.preKPrice) : null,
+      currency: "CNY",
+      timezone: "Asia/Shanghai",
+      quoteTime: `${last[0]}:00`,
+      source: "东方财富分时含真实成交量 (CF中转)",
+      bars,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchYahooChart(symbol, interval, range) {
   const enc = encodeURIComponent(symbol);
   const path = `/v8/finance/chart/${enc}?interval=${interval}&range=${range}&includePrePost=false`;
@@ -380,8 +437,9 @@ export default {
         {
           ok: true,
           service: "global-flow-proxy",
-          version: "2.0.0",
+          version: "2.1.0",
           hardened: true,
+          features: ["origin-lock", "rate-limit", "coalesce-cache", "em-a-share-volume"],
           endpoints: ["/api/health", "/api/quotes?symbols=...", "/api/intraday?symbol=...&interval=1m&range=1d"],
           ts: new Date().toISOString(),
         },
@@ -455,12 +513,29 @@ export default {
       return cachedCoalesced(
         cleanUrl.toString(),
         async () => {
+          const isAShare = symbol.endsWith(".SS") || symbol.endsWith(".SZ");
+          const preferEm = isAShare && EM_KLT_MAP[interval] && !(range === "6mo" && (interval === "60m" || interval === "1h"));
+          if (preferEm) {
+            try {
+              const payload = await fetchEastmoneyIntraday(symbol, interval);
+              const ttl = interval === "1m" ? 10 : 20;
+              return { status: 200, ttl, payload };
+            } catch (_) {
+              // Fall through to Yahoo Finance
+            }
+          }
           try {
             const chart = await fetchYahooChart(symbol, interval, range);
             const payload = parseIntradayBars(symbol, interval, range, chart);
             const ttl = payload.bars.length > 0 ? (interval === "1m" ? 10 : 20) : 0;
             return { status: 200, ttl, payload };
           } catch (err) {
+            if (isAShare && EM_KLT_MAP[interval]) {
+              try {
+                const payload = await fetchEastmoneyIntraday(symbol, interval);
+                return { status: 200, ttl: 20, payload };
+              } catch (_) {}
+            }
             return { status: 502, ttl: 0, payload: { ok: false, symbol, error: err?.message || "Upstream fetch failed" } };
           }
         },

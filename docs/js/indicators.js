@@ -1,10 +1,20 @@
 /**
- * Global Flow Radar — Zero-CDN Financial Technical Indicators Engine
+ * Global Flow Radar — Zero-CDN Financial Technical Indicators Engine (v2)
  * All indicators compute over the full OHLCV history (before viewport slicing)
  * so long-period moving averages such as Vegas EMA(144/169/576/676) stay accurate.
  *
  * Bar format: [dateOrTimestamp, open, high, low, close, volume]
  */
+
+export const DEFAULT_IND_PARAMS = {
+  ma: [7, 25, 99],
+  ema: [12, 26, 50],
+  boll: [20, 2],
+  super: [10, 3],
+  macd: [12, 26, 9],
+  rsi: [6, 12, 24],
+  atr: 14,
+};
 
 export function calcSMA(values, period) {
   const n = values.length;
@@ -286,26 +296,155 @@ export function calcKDJ(bars, period = 9) {
 }
 
 /**
- * Resample 60m intraday bars into 4-hour (4H) OHLCV bars cleanly.
+ * Wilder's Average True Range (ATR)
+ */
+export function calcATR(bars, period = 14) {
+  const n = bars.length;
+  const out = new Array(n).fill(null);
+  if (n < period + 1 || period <= 0) return out;
+
+  const tr = new Array(n).fill(0);
+  tr[0] = bars[0][2] - bars[0][3];
+  for (let i = 1; i < n; i++) {
+    const h = bars[i][2];
+    const l = bars[i][3];
+    const pc = bars[i - 1][4];
+    tr[i] = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+  }
+
+  let sum = 0;
+  for (let i = 1; i <= period; i++) sum += tr[i];
+  let atr = sum / period;
+  out[period] = atr;
+  for (let i = period + 1; i < n; i++) {
+    atr = (atr * (period - 1) + tr[i]) / period;
+    out[i] = atr;
+  }
+  return out;
+}
+
+/**
+ * Supertrend (SUPER, period=10, mult=3)
+ * Returns [{ val, bull }] per bar.
+ */
+export function calcSupertrend(bars, period = 10, mult = 3) {
+  const n = bars.length;
+  const out = new Array(n).fill(null);
+  const atr = calcATR(bars, period);
+  if (n < period + 1) return out;
+
+  const finalUp = new Array(n).fill(null);
+  const finalDn = new Array(n).fill(null);
+  let bull = true;
+
+  for (let i = period; i < n; i++) {
+    if (atr[i] == null) continue;
+    const hl2 = (bars[i][2] + bars[i][3]) / 2;
+    const basicUp = hl2 + mult * atr[i];
+    const basicDn = hl2 - mult * atr[i];
+
+    if (i === period || finalUp[i - 1] == null) {
+      finalUp[i] = basicUp;
+      finalDn[i] = basicDn;
+      bull = bars[i][4] >= hl2;
+    } else {
+      const prevC = bars[i - 1][4];
+      finalUp[i] = basicUp < finalUp[i - 1] || prevC > finalUp[i - 1] ? basicUp : finalUp[i - 1];
+      finalDn[i] = basicDn > finalDn[i - 1] || prevC < finalDn[i - 1] ? basicDn : finalDn[i - 1];
+      if (bull && bars[i][4] < finalDn[i]) bull = false;
+      else if (!bull && bars[i][4] > finalUp[i]) bull = true;
+    }
+    out[i] = { val: bull ? finalDn[i] : finalUp[i], bull };
+  }
+  return out;
+}
+
+/**
+ * Average Line (AVL): cumulative intraday session average of typical price (H+L+C)/3
+ * (resets each trading day for intraday charts; rolling 20-bar mean for daily+ charts).
+ */
+export function calcAVL(bars, isIntraday = false) {
+  const n = bars.length;
+  const out = new Array(n).fill(null);
+  if (!n) return out;
+  if (isIntraday) {
+    let curDay = "";
+    let sum = 0;
+    let cnt = 0;
+    for (let i = 0; i < n; i++) {
+      const day = String(bars[i][0]).slice(0, 10);
+      if (day !== curDay) {
+        curDay = day;
+        sum = 0;
+        cnt = 0;
+      }
+      sum += (bars[i][2] + bars[i][3] + bars[i][4]) / 3;
+      cnt++;
+      out[i] = sum / cnt;
+    }
+    return out;
+  }
+  const win = 20;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    sum += (bars[i][2] + bars[i][3] + bars[i][4]) / 3;
+    if (i >= win) sum -= (bars[i - win][2] + bars[i - win][3] + bars[i - win][4]) / 3;
+    if (i >= win - 1) out[i] = sum / win;
+  }
+  return out;
+}
+
+/**
+ * On-Balance Volume (OBV) + MA(10) signal line.
+ */
+export function calcOBV(bars, maPeriod = 10) {
+  const n = bars.length;
+  const obv = new Array(n).fill(null);
+  if (!n) return { obv, ma: new Array(n).fill(null) };
+  let acc = 0;
+  obv[0] = 0;
+  for (let i = 1; i < n; i++) {
+    const v = Number(bars[i][5]) || 0;
+    if (bars[i][4] > bars[i - 1][4]) acc += v;
+    else if (bars[i][4] < bars[i - 1][4]) acc -= v;
+    obv[i] = acc;
+  }
+  return { obv, ma: calcSMA(obv, maPeriod) };
+}
+
+/**
+ * Resample 60m intraday bars into session-aligned 4-hour (4H) OHLCV bars.
+ * Groups strictly within each calendar trading day first so candles NEVER stitch
+ * across overnight gaps (e.g., US 7-bar day splits into [4 bars, 3 bars];
+ * CN 4-bar day stays [4 bars] or [AM 2, PM 2] if split by lunch break).
  */
 export function resampleTo4H(bars) {
   if (!Array.isArray(bars) || !bars.length) return [];
+  const byDay = new Map();
+  for (const b of bars) {
+    const day = String(b[0]).slice(0, 10);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(b);
+  }
+
   const out = [];
-  for (let i = 0; i < bars.length; i += 4) {
-    const chunk = bars.slice(i, i + 4);
-    if (!chunk.length) continue;
-    const d = chunk[chunk.length - 1][0];
-    const o = chunk[0][1];
-    let h = -Infinity;
-    let l = Infinity;
-    let v = 0;
-    for (const b of chunk) {
-      if (b[2] > h) h = b[2];
-      if (b[3] < l) l = b[3];
-      v += Number(b[5]) || 0;
+  for (const dayBars of byDay.values()) {
+    for (let i = 0; i < dayBars.length; i += 4) {
+      const chunk = dayBars.slice(i, i + 4);
+      if (!chunk.length) continue;
+      const d = chunk[chunk.length - 1][0];
+      const o = chunk[0][1];
+      let h = -Infinity;
+      let l = Infinity;
+      let v = 0;
+      for (const b of chunk) {
+        if (b[2] > h) h = b[2];
+        if (b[3] < l) l = b[3];
+        v += Number(b[5]) || 0;
+      }
+      const c = chunk[chunk.length - 1][4];
+      out.push([d, o, h, l, c, v]);
     }
-    const c = chunk[chunk.length - 1][4];
-    out.push([d, o, h, l, c, v]);
   }
   return out;
 }

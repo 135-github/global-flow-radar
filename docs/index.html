@@ -175,20 +175,41 @@
           <div class="ind-toolbar" id="detail-indicator-bar" aria-label="技术指标切换栏">
             <div class="ind-group">
               <span class="ind-group-lbl">主图</span>
-              <button class="ind-btn active" data-overlay="MA" type="button" title="均线 MA(7/25/99)">MA</button>
-              <button class="ind-btn" data-overlay="EMA" type="button" title="指数均线 EMA(12/26/50)">EMA</button>
+              <button class="ind-btn active" data-overlay="MA" type="button" title="均线 MA">MA</button>
+              <button class="ind-btn" data-overlay="EMA" type="button" title="指数均线 EMA">EMA</button>
               <button class="ind-btn" data-overlay="VEGAS" type="button" title="维加斯通道：EMA(12)过滤线 + EMA(144/169)主隧道 + EMA(576/676)长周期隧道">维加斯通道</button>
-              <button class="ind-btn" data-overlay="BOLL" type="button" title="布林带 BOLL(20, 2)">BOLL</button>
+              <button class="ind-btn" data-overlay="BOLL" type="button" title="布林带 BOLL">BOLL</button>
+              <button class="ind-btn" data-overlay="SUPER" type="button" title="超级趋势 Supertrend (ATR跟踪线)">SUPER</button>
               <button class="ind-btn" data-overlay="SAR" type="button" title="抛物线转向 Parabolic SAR(0.02, 0.20)">SAR</button>
               <button class="ind-btn" data-overlay="VWAP" type="button" title="成交量加权均价 VWAP">VWAP</button>
+              <button class="ind-btn" data-overlay="AVL" type="button" title="日内/滚动典型均价线 AVL">AVL</button>
             </div>
             <div class="ind-sep" aria-hidden="true"></div>
             <div class="ind-group">
               <span class="ind-group-lbl">副图</span>
               <button class="ind-btn active" data-sub-vol="1" type="button" title="成交量柱 + MA(5/10)均量线">VOL</button>
-              <button class="ind-btn" data-osc="MACD" type="button" title="指数平滑异同移动平均线 MACD(12,26,9)">MACD</button>
-              <button class="ind-btn" data-osc="RSI" type="button" title="相对强弱指标 RSI(6/12/24)">RSI</button>
+              <button class="ind-btn" data-osc="MACD" type="button" title="MACD 指标">MACD</button>
+              <button class="ind-btn" data-osc="RSI" type="button" title="相对强弱指标 RSI">RSI</button>
               <button class="ind-btn" data-osc="KDJ" type="button" title="随机指标 KDJ(9,3,3)">KDJ</button>
+              <button class="ind-btn" data-osc="ATR" type="button" title="平均真实波幅 ATR">ATR</button>
+              <button class="ind-btn" data-osc="OBV" type="button" title="能量潮指标 OBV + MA(10)">OBV</button>
+            </div>
+            <button class="ctrl-btn btn-xs" id="btn-toggle-ind-params" type="button" style="margin-left:auto" title="自定义 MA/EMA/BOLL/SUPER/MACD/RSI/ATR 周期参数">参数设置</button>
+          </div>
+
+          <!-- Collapsible Custom Indicator Parameters Panel -->
+          <div class="ind-params-panel hidden" id="ind-params-panel" aria-label="技术指标参数设置">
+            <label class="ind-param-field"><span>MA 周期 (逗号分隔)</span><input class="num-input" id="inp-ind-ma" type="text" value="7,25,99" /></label>
+            <label class="ind-param-field"><span>EMA 周期 (逗号分隔)</span><input class="num-input" id="inp-ind-ema" type="text" value="12,26,50" /></label>
+            <label class="ind-param-field"><span>BOLL (周期,倍数)</span><input class="num-input" id="inp-ind-boll" type="text" value="20,2" /></label>
+            <label class="ind-param-field"><span>SUPER (周期,倍数)</span><input class="num-input" id="inp-ind-super" type="text" value="10,3" /></label>
+            <label class="ind-param-field"><span>MACD (快,慢,信号)</span><input class="num-input" id="inp-ind-macd" type="text" value="12,26,9" /></label>
+            <label class="ind-param-field"><span>RSI 周期 (逗号分隔)</span><input class="num-input" id="inp-ind-rsi" type="text" value="6,12,24" /></label>
+            <label class="ind-param-field"><span>ATR 周期</span><input class="num-input" id="inp-ind-atr" type="number" min="2" max="200" value="14" /></label>
+            <div class="ind-param-actions">
+              <span class="muted" style="margin-right:auto">设置保存在本地浏览器</span>
+              <button class="ctrl-btn btn-xs" id="btn-ind-params-reset" type="button">恢复默认</button>
+              <button class="ctrl-btn btn-xs active" id="btn-ind-params-apply" type="button">应用参数</button>
             </div>
           </div>
 
