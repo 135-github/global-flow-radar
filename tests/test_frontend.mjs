@@ -24,6 +24,11 @@ import * as chartUtils from "../docs/js/chartUtils.js";
 import * as simpleCharts from "../docs/js/simpleCharts.js";
 import { initCalculator } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
+import { rowsToCsv } from "../docs/js/exporter.js";
+import { renderDrawingsSvg, resolveAnchorX } from "../docs/js/drawings.js";
+import { alignCompareSeries, computeCompareStats, computeCorrelationMatrix, runPortfolioBacktest } from "../docs/js/quant.js";
+import { BASE_MACRO_EVENTS, filterMacroEvents } from "../docs/js/macroCalendar.js";
+import { computePortfolioSnapshot } from "../docs/js/portfolio.js";
 import {
   DEFAULT_IND_PARAMS,
   calcATR,
@@ -218,4 +223,123 @@ test("Phase 3 modular splits re-export cleanly, rAF shell methods exist, and sw.
   assert.match(swText, /gfr-shell-/);
   assert.match(swText, /gfr-data-/);
   assert.match(swText, /cleanKey/);
+});
+
+test("Phase 4 H4: rowsToCsv emits UTF-8 BOM, escapes quotes/commas, neutralizes formulas, preserves signed numbers", () => {
+  const csv = rowsToCsv(
+    ["name", "val", "formula"],
+    [['ETF "A", core', -12.34, "=SUM(A1:A2)"], ["plain", "+5.2%", "@evil"]]
+  );
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes('"ETF ""A"", core",-12.34,\'=SUM(A1:A2)'));
+  assert.ok(csv.includes("plain,+5.2%,'@evil"));
+});
+
+test("Phase 4 B6: drawing anchor resolution and SVG output for hline, trend, and fib", () => {
+  const fullDates = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"];
+  const xStart = resolveAnchorX("2026-01-02", fullDates, 1, 4, 10, 300);
+  const xEnd = resolveAnchorX("2026-01-05", fullDates, 1, 4, 10, 300);
+  assert.equal(xStart, 10);
+  assert.equal(xEnd, 310);
+
+  const svg = renderDrawingsSvg({
+    drawings: [
+      { id: "1", type: "hline", p1: { date: "2026-01-02", price: 100 } },
+      { id: "2", type: "trend", p1: { date: "2026-01-02", price: 100 }, p2: { date: "2026-01-05", price: 110 } },
+      { id: "3", type: "fib", p1: { date: "2026-01-02", price: 120 }, p2: { date: "2026-01-05", price: 100 } },
+    ],
+    fullDates,
+    startIdx: 1,
+    endIdx: 4,
+    pad: { top: 20, right: 60, bottom: 20, left: 10 },
+    W: 370,
+    cw: 300,
+    ch: 200,
+    yOf: (v) => 220 - v,
+    dec: 2,
+    clipUid: "clip-test",
+  });
+  assert.ok(svg.includes("100.00"));
+  assert.ok(svg.includes("+10.00%"));
+  assert.ok(svg.includes("61.8%"));
+  assert.equal(typeof InteractiveTimeSeriesChart.prototype.setDrawTool, "function");
+  assert.equal(typeof InteractiveTimeSeriesChart.prototype.undoDrawing, "function");
+  assert.equal(typeof InteractiveTimeSeriesChart.prototype.clearDrawings, "function");
+});
+
+test("Phase 4 H1/H3/H6: quant engine aligns series, computes Pearson correlation & runs DCA/rebalance backtest", () => {
+  // Build 90 trading days across 4 calendar months
+  const mkDate = (i) => {
+    const dt = new Date(Date.UTC(2026, 0, 2 + i));
+    return dt.toISOString().slice(0, 10);
+  };
+  const barsA = [];
+  const barsB = [];
+  const barsInv = [];
+  for (let i = 0; i < 90; i++) {
+    const d = mkDate(i);
+    const a = 100 * Math.pow(1.003, i) * (1 + 0.02 * Math.sin(i / 2));
+    const b = 100 * Math.pow(1.0005, i);
+    const inv = 100 * (1 - 0.02 * Math.sin(i / 2));
+    barsA.push([d, a, a, a, a, 1000]);
+    if (i !== 10) barsB.push([d, b, b, b, b, 1000]); // simulate single-market holiday gap
+    barsInv.push([d, inv, inv, inv, inv, 1000]);
+  }
+  const smap = { A: barsA, B: barsB, INV: barsInv };
+
+  const aligned = alignCompareSeries(smap, ["A", "B"]);
+  assert.equal(aligned.rows.length, 90);
+  assert.equal(aligned.rows[10].B, null); // gap preserved truthfully
+  const stats = computeCompareStats(aligned.rows, ["A", "B"]);
+  assert.ok(stats[0].totalRetPct > 10 && stats[0].maxDdPct <= 0);
+
+  const corr = computeCorrelationMatrix(smap, [{ id: "A", label: "A" }, { id: "INV", label: "INV" }], 252);
+  assert.equal(corr.matrix[0][0], 1);
+  assert.ok(corr.matrix[0][1] < -0.9, `Expected strong negative correlation, got ${corr.matrix[0][1]}`);
+
+  const bt = runPortfolioBacktest({
+    seriesMap: smap,
+    holdings: [{ id: "A", weight: 60 }, { id: "B", weight: 40 }],
+    initialCapital: 10000,
+    monthlyContribution: 1000,
+    rebalanceFreq: "monthly",
+    benchmarkId: "A",
+  });
+  assert.equal(bt.error, null);
+  assert.equal(bt.dates.length, 90);
+  assert.equal(bt.summary.totalInvested, 10000 + 3 * 1000); // Feb, Mar, Apr
+  assert.equal(bt.summary.rebalanceCount, 3);
+  assert.ok(bt.summary.endValue > bt.summary.totalInvested);
+  assert.ok(bt.summary.benchEndValue > 0);
+});
+
+test("Phase 4 H2/H5: macro calendar schedules and mixed-currency portfolio PnL snapshot", () => {
+  const ids = new Set(BASE_MACRO_EVENTS.map((e) => e.id));
+  assert.equal(ids.size, BASE_MACRO_EVENTS.length, "Macro event IDs must be unique");
+  assert.ok(BASE_MACRO_EVENTS.some((e) => e.id === "us-fomc-2027-01" && e.date === "2027-01-27"));
+  assert.ok(BASE_MACRO_EVENTS.some((e) => e.id === "us-cpi-2027-01-13"));
+  assert.ok(BASE_MACRO_EVENTS.some((e) => e.region === "CN" && e.category === "利率"));
+  const upcomingUs = filterMacroEvents(BASE_MACRO_EVENTS, { region: "US", importance: "high", window: "upcoming" }, "2026-12-15");
+  assert.ok(upcomingUs.length >= 20 && upcomingUs.every((e) => e.region === "US" && e.date >= "2026-12-14"));
+
+  const catalog = new Map([
+    ["510300", { id: "510300", name: "沪深300ETF", exchange: "SSE", qt: "sh510300", price: 4.0, prev_close: 3.9 }],
+    ["SPY", { id: "SPY", name: "SPY", market: "US", qt: "usSPY", price: 600, prev_close: 590 }],
+    ["USDCNY", { id: "USDCNY", symbol: "CNY=X", price: 7.2 }],
+    ["USDHKD", { id: "USDHKD", symbol: "HKD=X", price: 7.8 }],
+  ]);
+  const rtQuotes = { sh510300: { price: 4.1, prevClose: 4.0, delayLabel: "准实时" } };
+  const snap = computePortfolioSnapshot(
+    [
+      { uid: "1", symbolId: "510300", category: "cn_eq", shares: 1000, avgCost: 3.8 },
+      { uid: "2", symbolId: "SPY", category: "us_eq", shares: 10, avgCost: 500 },
+    ],
+    catalog,
+    rtQuotes
+  );
+  // 510300: 1000 * 4.1 = 4100 CNY; SPY: 10 * 600 * 7.2 = 43200 CNY
+  assert.equal(Math.round(snap.totalValueCny), 47300);
+  assert.equal(Math.round(snap.categoryTotalsCny.cn_eq), 4100);
+  assert.equal(Math.round(snap.categoryTotalsCny.us_eq), 43200);
+  assert.ok(snap.rows[0].isLive === true);
 });

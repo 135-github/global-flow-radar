@@ -46,7 +46,14 @@ export function renderSubNav(activeTab, onAction) {
       { label: "港股", action: "global-港股" },
       { label: "商品与外汇", action: "global-商品" },
     ],
+    research: [
+      { label: "多标的对比", target: "sec-compare" },
+      { label: "定投回测模拟", target: "sec-backtest" },
+      { label: "相关性热力图", target: "sec-corr" },
+      { label: "宏观经济日历", target: "sec-macro" },
+    ],
     calc: [
+      { label: "本地持仓明细", target: "sec-portfolio" },
       { label: "资产比例试算", target: "sec-calc-main" },
       { label: "情景压力测试沙盒", target: "sec-stress-sandbox" },
       { label: "基础知识备忘", target: "sec-calc-memo" },

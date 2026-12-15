@@ -48,6 +48,7 @@ import {
   renderYieldCurveChart,
   renderYieldHistoryChart,
 } from "./simpleCharts.js";
+import { loadDrawings, renderDrawingsSvg, saveDrawings } from "./drawings.js";
 
 export {
   attachSimpleHover,
@@ -98,6 +99,14 @@ export class InteractiveTimeSeriesChart {
     this.onRangeChanged = opts.onRangeChanged || null;
     this.uid = `clip-${Math.random().toString(36).slice(2, 8)}`;
 
+    // Drawing tools state (Phase 4 B6)
+    this.drawingScope = opts.drawingScope || null;
+    this.drawTool = "none"; // none | hline | trend | fib
+    this.drawings = this.drawingScope ? loadDrawings(this.drawingScope) : [];
+    this.draftDrawing = null;
+    this.onDrawingsChanged = opts.onDrawingsChanged || null;
+    this.onDrawToolChanged = opts.onDrawToolChanged || null;
+
     // Persistent shell & incremental render state (Phase 3 B5)
     this.els = null;
     this.frame = null;
@@ -132,6 +141,60 @@ export class InteractiveTimeSeriesChart {
     this._legendKey = "";
     this._crossKey = "";
     this._navDataKey = "";
+  }
+
+  setDrawingScope(scopeKey) {
+    this.drawingScope = scopeKey || null;
+    this.drawings = this.drawingScope ? loadDrawings(this.drawingScope) : [];
+    this.draftDrawing = null;
+    this.renderDrawingsLayer();
+    this.onDrawingsChanged?.(this.drawings.length);
+  }
+
+  setDrawTool(tool) {
+    const next = ["none", "hline", "trend", "fib"].includes(tool) ? tool : "none";
+    this.drawTool = next;
+    this.draftDrawing = null;
+    this.els?.wrap?.classList.toggle("drawing-mode", next !== "none");
+    this.renderDrawingsLayer();
+    this.onDrawToolChanged?.(next);
+  }
+
+  undoDrawing() {
+    if (this.draftDrawing) {
+      this.draftDrawing = null;
+    } else if (this.drawings.length) {
+      this.drawings = this.drawings.slice(0, -1);
+      saveDrawings(this.drawingScope, this.drawings);
+    }
+    this.renderDrawingsLayer();
+    this.onDrawingsChanged?.(this.drawings.length);
+  }
+
+  clearDrawings() {
+    this.draftDrawing = null;
+    this.drawings = [];
+    saveDrawings(this.drawingScope, []);
+    this.renderDrawingsLayer();
+    this.onDrawingsChanged?.(0);
+  }
+
+  getDrawingsCount() {
+    return this.drawings.length;
+  }
+
+  renderDrawingsLayer(previewPt = null) {
+    if (!this.els?.layerDrawings) return;
+    if (this.mode !== "ohlcv" || !this.frame?.drawCtx) {
+      this.els.layerDrawings.innerHTML = "";
+      return;
+    }
+    const draft = this.draftDrawing ? (previewPt ? { ...this.draftDrawing, p2: previewPt } : this.draftDrawing) : null;
+    this.els.layerDrawings.innerHTML = renderDrawingsSvg({
+      drawings: this.drawings,
+      draft,
+      ...this.frame.drawCtx,
+    });
   }
 
   toggleOverlay(key) {
@@ -346,6 +409,7 @@ export class InteractiveTimeSeriesChart {
             <defs><clipPath id="${this.uid}"><rect class="clip-rect" x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" /></clipPath></defs>
             <g class="layer-grid"></g>
             <g class="layer-plot"></g>
+            <g class="layer-drawings"></g>
             <g class="layer-panes"></g>
             <g class="layer-crosshair"></g>
             <g class="layer-xlabels"></g>
@@ -366,6 +430,7 @@ export class InteractiveTimeSeriesChart {
         clipRect: this.container.querySelector(".clip-rect"),
         layerGrid: this.container.querySelector(".layer-grid"),
         layerPlot: this.container.querySelector(".layer-plot"),
+        layerDrawings: this.container.querySelector(".layer-drawings"),
         layerPanes: this.container.querySelector(".layer-panes"),
         layerCrosshair: this.container.querySelector(".layer-crosshair"),
         layerXlabels: this.container.querySelector(".layer-xlabels"),
@@ -1013,13 +1078,34 @@ export class InteractiveTimeSeriesChart {
 
     if (updateLegendFn) updateLegendFn(slice.length - 1);
     const yMeta = isOhlc ? { top: pad.top, ch, min: yTicksInfo.min, max: yTicksInfo.max, dec: priceDec } : null;
+    const drawCtx = isOhlc
+      ? {
+          fullDates: this.displayRows.map(getDate),
+          startIdx: this.startIdx,
+          endIdx: this.endIdx,
+          pad,
+          W,
+          cw,
+          ch,
+          yOf: (v) => pad.top + ch - ((transformVal(v) - yTicksInfo.min) / Math.max(1e-9, yTicksInfo.max - yTicksInfo.min)) * ch,
+          dec: priceDec,
+          clipUid: this.uid,
+          accentColor,
+          panelBg,
+          textPrimary,
+        }
+      : null;
     this.frame = {
       count: slice.length,
+      dates,
       xPositions,
       tooltipFn: (idx) => tooltipFn(idx, updateLegendFn),
       updateLegendFn,
       yMeta,
+      drawCtx,
     };
+    this.els.wrap?.classList.toggle("drawing-mode", this.drawTool !== "none");
+    this.renderDrawingsLayer();
   }
 
   hideCrosshair() {
@@ -1079,8 +1165,34 @@ export class InteractiveTimeSeriesChart {
       showTooltip(rawEvt, f.tooltipFn(best));
     };
 
+    const clientToDataPoint = (clientX, clientY) => {
+      const f = this.frame;
+      if (!f?.yMeta || !f?.dates?.length || !svg || clientX == null || clientY == null) return null;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const vb = svg.viewBox.baseVal;
+      const svgX = ((clientX - rect.left) / rect.width) * vb.width;
+      const svgY = Math.max(f.yMeta.top, Math.min(f.yMeta.top + f.yMeta.ch, ((clientY - rect.top) / rect.height) * vb.height));
+      let best = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < f.xPositions.length; i++) {
+        const d = Math.abs(f.xPositions[i] - svgX);
+        if (d < bestDist) { bestDist = d; best = i; }
+      }
+      const frac = 1 - (svgY - f.yMeta.top) / Math.max(1e-9, f.yMeta.ch);
+      const rawVal = f.yMeta.min + frac * (f.yMeta.max - f.yMeta.min);
+      const price = this.logScale ? Math.pow(10, rawVal) : rawVal;
+      return { date: f.dates[best], price: Number(price.toFixed(Math.max(2, f.yMeta.dec + 1))) };
+    };
+
     if (svg) {
-      svg.addEventListener("mousemove", (e) => updateHoverAt(e.clientX, e.clientY, e));
+      svg.addEventListener("mousemove", (e) => {
+        updateHoverAt(e.clientX, e.clientY, e);
+        if (this.mode === "ohlcv" && this.drawTool !== "none" && this.draftDrawing && !this._dragging) {
+          const pt = clientToDataPoint(e.clientX, e.clientY);
+          if (pt) this.renderDrawingsLayer(pt);
+        }
+      });
       svg.addEventListener("mouseleave", () => {
         if (!this._dragging) {
           this.hideCrosshair();
@@ -1103,9 +1215,30 @@ export class InteractiveTimeSeriesChart {
         { passive: false }
       );
 
-      // Mouse drag to pan
+      // Mouse drag to pan (or place drawing anchor when a drawing tool is active)
       svg.addEventListener("mousedown", (e) => {
-        if (!this.frame || this.frame.count < 2) return;
+        if (!this.frame || this.frame.count < 2 || e.button !== 0) return;
+        if (this.mode === "ohlcv" && this.drawTool !== "none") {
+          e.preventDefault();
+          const pt = clientToDataPoint(e.clientX, e.clientY);
+          if (!pt) return;
+          if (this.drawTool === "hline") {
+            this.drawings = [...this.drawings, { id: Date.now().toString(36), type: "hline", p1: pt }];
+            saveDrawings(this.drawingScope, this.drawings);
+            this.onDrawingsChanged?.(this.drawings.length);
+            this.setDrawTool("none");
+          } else if (!this.draftDrawing) {
+            this.draftDrawing = { id: Date.now().toString(36), type: this.drawTool, p1: pt };
+            this.renderDrawingsLayer(pt);
+          } else {
+            this.drawings = [...this.drawings, { ...this.draftDrawing, p2: pt }];
+            this.draftDrawing = null;
+            saveDrawings(this.drawingScope, this.drawings);
+            this.onDrawingsChanged?.(this.drawings.length);
+            this.setDrawTool("none");
+          }
+          return;
+        }
         this._dragging = true;
         const dragStartX = e.clientX;
         const dragOrigStart = this.startIdx;
@@ -1230,12 +1363,19 @@ export class InteractiveTimeSeriesChart {
         { passive: false }
       );
 
-      // Double-click reset to full range
-      svg.addEventListener("dblclick", () => this.applyRangePreset("ALL"));
+      // Double-click reset to full range (ignored while drawing)
+      svg.addEventListener("dblclick", () => {
+        if (this.drawTool === "none") this.applyRangePreset("ALL");
+      });
     }
 
-    // Keyboard navigation (left/right step cursor, Shift+left/right pan screen; focus stays intact!)
+    // Keyboard navigation (left/right step cursor, Shift+left/right pan screen; Escape cancels drawing)
     wrap?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && (this.drawTool !== "none" || this.draftDrawing)) {
+        e.preventDefault();
+        this.setDrawTool("none");
+        return;
+      }
       const f = this.frame;
       if (!f || f.count < 1) return;
       const span = Math.max(4, this.endIdx - this.startIdx);

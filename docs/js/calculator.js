@@ -232,4 +232,17 @@ export function initCalculator() {
 
   renderInputs();
   renderOutput();
+
+  return {
+    syncFromPortfolio(categoryTotals) {
+      if (!categoryTotals || typeof categoryTotals !== "object") return;
+      rows = rows.map((r) => ({
+        ...r,
+        amount: Number((Number(categoryTotals[r.id]) || 0).toFixed(2)),
+      }));
+      persist();
+      renderInputs();
+      renderOutput();
+    },
+  };
 }

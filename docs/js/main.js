@@ -10,6 +10,9 @@
  */
 
 import { clearAnalyticsCache, loadAnalyticsData, loadMarketData, loadSymbolHistory } from "./data.js";
+import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
+import { initPortfolioTracker } from "./portfolio.js";
+import { initResearchView } from "./research.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -108,6 +111,9 @@ const state = {
   lastLiveSyncIso: null,
   lastIntradaySyncAt: 0,
   poller: null,
+  calcCtrl: null,
+  portfolioCtrl: null,
+  researchCtrl: null,
 };
 
 function loadList(key, fallback) {
@@ -262,7 +268,7 @@ function handleSubNavAction(action) {
 }
 
 function switchTabUI(tabName) {
-  const valid = ["overview", "etf", "bonds", "global", "calc", "method"];
+  const valid = ["overview", "etf", "bonds", "global", "research", "calc", "method"];
   const target = valid.includes(tabName) ? tabName : "overview";
   state.activeTab = target;
 
@@ -277,6 +283,8 @@ function switchTabUI(tabName) {
   renderSubNav(target, handleSubNavAction);
   redrawTables();
   redrawChartsOnly();
+  if (target === "research") state.researchCtrl?.activate();
+  if (target === "calc") state.portfolioCtrl?.refresh();
 }
 
 function initNavigation() {
@@ -344,6 +352,29 @@ function renderDetailPeriodReturns(dailyBars, item, rt) {
     .join("");
 }
 
+function syncDrawToolButtons(tool) {
+  const bar = document.getElementById("detail-draw-bar");
+  bar?.querySelectorAll("[data-tool]").forEach((btn) => btn.classList.toggle("active", btn.dataset.tool === tool));
+  const hint = document.getElementById("draw-hint-text");
+  if (!hint) return;
+  const hints = {
+    none: "按日期与价格锚定保存在本地，按 ESC 退出绘制",
+    hline: "水平线模式：在主图任意位置点击 1 次放置水平参考线",
+    trend: "趋势线模式：在主图依次点击起点和终点绘制（自动标注涨跌幅）",
+    fib: "斐波那契模式：在主图依次点击波段起点和终点绘制回撤带",
+  };
+  hint.textContent = hints[tool] || hints.none;
+}
+
+function syncDrawCount(count) {
+  const badge = document.getElementById("draw-count-badge");
+  if (badge) badge.textContent = count > 0 ? ` (${count})` : "";
+}
+
+function getDrawingScope(symbolId, gran) {
+  return gran && (gran.endsWith("m") || gran === "4H") ? `${symbolId}:${gran}` : `${symbolId}:daily`;
+}
+
 function syncIndicatorButtons() {
   const bar = document.getElementById("detail-indicator-bar");
   if (!bar) return;
@@ -387,12 +418,15 @@ async function loadDetailIntraday(item, gran) {
         showVol: state.klinePrefs.showVol,
         subOsc: state.klinePrefs.subOsc,
         indParams: state.klinePrefs.params,
+        onDrawToolChanged: syncDrawToolButtons,
+        onDrawingsChanged: syncDrawCount,
       });
     } else {
       state.detailChart.container = chartBox;
       state.detailChart.indParams = state.klinePrefs.params;
     }
     state.detailChart.granularity = gran;
+    state.detailChart.setDrawingScope(getDrawingScope(item.id, gran));
     // Compute indicators across ALL fetched bars (e.g. 1000–1950 bars for Vegas), initially frame latest 140 bars cleanly
     state.detailChart.setData(bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose, initialVisibleBars: 140 });
     if (subEl) subEl.textContent = `盘中 ${gran} K 线（已载入 ${bars.length} 根 · 指标按全量计算 · 支持拖动/双指缩放查看更早数据）`;
@@ -441,6 +475,8 @@ async function openSymbolDetail(symId) {
       showVol: state.klinePrefs.showVol,
       subOsc: state.klinePrefs.subOsc,
       indParams: state.klinePrefs.params,
+      onDrawToolChanged: syncDrawToolButtons,
+      onDrawingsChanged: syncDrawCount,
       onRangeChanged: (s, e) => {
         const sIn = document.getElementById("detail-date-start");
         const eIn = document.getElementById("detail-date-end");
@@ -454,6 +490,8 @@ async function openSymbolDetail(symId) {
 
   syncIndicatorButtons();
   state.detailChart.granularity = "1D";
+  state.detailChart.setDrawTool("none");
+  state.detailChart.setDrawingScope(getDrawingScope(item.id, "1D"));
   document.querySelectorAll("#detail-gran-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.gran === "1D"));
   document.querySelectorAll("#detail-range-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.range === "1Y"));
   state.detailChart.setData(histData.bars, { resetRange: true, defaultRange: "1Y", prevClose: null });
@@ -513,6 +551,7 @@ function initDetailControls() {
       if (foot) foot.textContent = `数据来源：Yahoo Finance 5年历史日线 · 截至 ${item.as_of || "—"}`;
       if (state.detailChart && state.detailDailyBars?.length) {
         state.detailChart.granularity = gran;
+        state.detailChart.setDrawingScope(getDrawingScope(item.id, gran));
         state.detailChart.setData(state.detailDailyBars, { resetRange: true, defaultRange: "1Y", prevClose: null });
       }
     }
@@ -637,6 +676,38 @@ function initDetailControls() {
     const next = !state.detailChart.logScale;
     state.detailChart.toggleLogScale(next);
     e.currentTarget.classList.toggle("active", next);
+  });
+
+  // Phase 4 B6: K-line drawing tools
+  document.getElementById("detail-draw-bar")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tool]");
+    if (!btn || !state.detailChart) return;
+    state.detailChart.setDrawTool(btn.dataset.tool);
+  });
+  document.getElementById("btn-draw-undo")?.addEventListener("click", () => state.detailChart?.undoDrawing());
+  document.getElementById("btn-draw-clear")?.addEventListener("click", () => state.detailChart?.clearDrawings());
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.activeSymbol && state.detailChart?.drawTool && state.detailChart.drawTool !== "none") {
+      state.detailChart.setDrawTool("none");
+    }
+  });
+
+  // Phase 4 H4: Detail K-line PNG & CSV export
+  document.getElementById("btn-detail-png")?.addEventListener("click", () => {
+    if (!state.activeSymbol) return;
+    const item = state.catalog.get(state.activeSymbol);
+    exportContainerSvgToPng(document.getElementById("chart-detail-kline"), `${state.activeSymbol}-${state.detailGran}.png`, {
+      title: `${item?.name || state.activeSymbol} (${state.activeSymbol} · ${state.detailGran})`,
+    });
+  });
+  document.getElementById("btn-detail-csv")?.addEventListener("click", () => {
+    const rows = state.detailChart?.displayRows;
+    if (!state.activeSymbol || !rows?.length) return;
+    exportCsv(
+      `${state.activeSymbol}-${state.detailGran}.csv`,
+      ["时间", "开盘", "最高", "最低", "收盘", "成交量"],
+      rows.map((b) => [b[0], b[1], b[2], b[3], b[4], b[5] ?? ""])
+    );
   });
 }
 
@@ -792,6 +863,41 @@ function initControls() {
     const next = !state.overviewChart.logScale;
     state.overviewChart.toggleLogScale(next);
     e.currentTarget.classList.toggle("active", next);
+  });
+  document.getElementById("btn-ov-png")?.addEventListener("click", () => {
+    exportContainerSvgToPng(document.getElementById("chart-overview-norm"), `overview-compare-${new Date().toISOString().slice(0, 10)}.png`, {
+      title: "跨市场核心资产归一化对比（视口首日=100）",
+    });
+  });
+  document.getElementById("btn-ov-csv")?.addEventListener("click", () => {
+    const recs = state.history?.records;
+    if (!recs?.length) return;
+    const cols = ["date", "etf_spy_close", "etf_qqq_close", "etf_510300_close", "etf_512890_close", "idx_hsi_close", "etf_gld_close", "etf_tlt_close", "cn_10y_yield", "us_10y_yield", "cn_etf_net_flow_yi"];
+    exportCsv(`cross-market-history-${new Date().toISOString().slice(0, 10)}.csv`, cols, recs.map((r) => cols.map((c) => r[c] ?? "")));
+  });
+  document.getElementById("btn-etf-csv")?.addEventListener("click", () => {
+    const list = state.latest?.cn_etfs;
+    if (!list?.length) return;
+    exportCsv(
+      `cn-etf-flows-${state.latest?.meta?.trade_date || new Date().toISOString().slice(0, 10)}.csv`,
+      ["代码", "名称", "交易所", "分类", "跟踪指数", "最新价", "涨跌幅(%)", "成交额(亿)", "20日量比", "总份额(亿份)", "当日净申赎(亿)", "5日累计(亿)", "10日累计(亿)", "20日累计(亿)", "60日累计(亿)", "连流天数", "三因子分", "状态"],
+      list.map((e) => {
+        const rt = lookupRtQuote(e, state.rtQuotes);
+        return [e.code, e.name, e.exchange, e.category, e.index_tracked, rt?.price ?? e.price ?? "", rt?.changePct ?? e.change_pct ?? "", e.turnover_yi ?? "", e.volume_ratio ?? "", e.shares_yi ?? "", e.net_flow_yi ?? "", e.flow_5d_yi ?? "", e.flow_10d_yi ?? "", e.flow_20d_yi ?? "", e.flow_60d_yi ?? "", e.flow_streak ?? "", e.three_factor_score ?? "", e.signal ?? ""];
+      })
+    );
+  });
+  document.getElementById("btn-global-csv")?.addEventListener("click", () => {
+    const list = state.latest?.global_markets;
+    if (!list?.length) return;
+    exportCsv(
+      `global-markets-${state.latest?.meta?.trade_date || new Date().toISOString().slice(0, 10)}.csv`,
+      ["代码", "名称", "区域", "跟踪基准", "最新价", "日涨跌(%)", "距52周高点(%)", "52周分位(%)", "20日量比", "区间状态", "交易日"],
+      list.map((g) => {
+        const rt = lookupRtQuote(g, state.rtQuotes);
+        return [g.id, g.name, g.region, g.tracked_index, rt?.price ?? g.price ?? "", rt?.changePct ?? g.change_pct ?? "", g.drawdown_52w_pct ?? "", g.percentile_52w ?? "", g.volume_ratio ?? "", g.state_label ?? "", g.as_of ?? ""];
+      })
+    );
   });
 
   // Side panel tabs
@@ -998,6 +1104,7 @@ function initRealtimePoller() {
         }
       }
       evaluateAlerts();
+      if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
     },
     onStatus: (st) => {
       if (!pill) return;
@@ -1259,6 +1366,8 @@ function redrawVisuals() {
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
   redrawTables();
   redrawChartsOnly();
+  state.researchCtrl?.redrawTheme();
+  if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
 }
 
 async function refreshSnapshot() {
@@ -1285,6 +1394,7 @@ async function refreshSnapshot() {
     state.overviewChart.setData(state.history.records || [], { resetRange: false, seriesConfig: getOverviewSeriesConfig() });
   }
   redrawChartsOnly();
+  state.portfolioCtrl?.refresh();
   handleRoute();
   evaluateAlerts();
 }
@@ -1336,7 +1446,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   initCommandPalette();
   initControls();
   initDisclaimerModal();
-  initCalculator();
+  state.calcCtrl = initCalculator();
+  state.portfolioCtrl = initPortfolioTracker({
+    getCatalog: () => state.catalog,
+    getRtQuotes: () => state.rtQuotes,
+    onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
+  });
+  state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
   initWorkerConfigPanel();
   await refreshSnapshot();
   initRealtimePoller();

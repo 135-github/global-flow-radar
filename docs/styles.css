@@ -760,7 +760,7 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
   .tab-bar-wrap, .subnav-bar { display: none; }
   .mobile-nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     position: fixed;
     bottom: 0;
     left: 0;
@@ -770,7 +770,7 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
     border-top: 1px solid var(--border);
     padding-bottom: env(safe-area-inset-bottom);
   }
-  .mnav-btn { appearance: none; background: none; border: none; color: var(--text-sec); padding: 10px 4px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .mnav-btn { appearance: none; background: none; border: none; color: var(--text-sec); padding: 10px 2px; font-size: 11px; font-weight: 600; cursor: pointer; }
   .mnav-btn.active { color: var(--accent); border-top: 2px solid var(--accent); }
   .site-footer { padding-bottom: 62px; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -787,4 +787,111 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
   .kpi-grid { grid-template-columns: 1fr; }
   .topbar-inner { padding: 8px 10px; }
   .main-wrap { padding: 10px 10px 44px; }
+}
+
+/* ==================== PHASE 4: DRAWINGS, RESEARCH, BACKTEST, CORR, MACRO, PORTFOLIO ==================== */
+.draw-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.draw-hint { margin-left: auto; font-size: 11px; }
+.chart-canvas-wrap.drawing-mode { cursor: cell; }
+
+.cmp-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.cmp-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cmp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+.cmp-rm {
+  appearance: none;
+  background: none;
+  border: none;
+  color: var(--text-sec);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.cmp-rm:hover { color: var(--st-err); }
+
+.bt-grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+.bt-config { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.bt-holdings-rows { display: flex; flex-direction: column; gap: 6px; }
+.bt-holding-row { display: grid; grid-template-columns: minmax(0, 1fr) 68px 16px 26px; gap: 6px; align-items: center; }
+.bt-holding-row .ctrl-select { width: 100%; min-width: 0; }
+.bt-params-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.bt-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.bt-result { min-width: 0; }
+
+.corr-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.corr-stage { width: 100%; min-width: 660px; }
+.corr-svg { width: 100%; max-width: 780px; height: auto; display: block; margin: 0 auto; }
+
+.macro-add-form {
+  display: grid;
+  grid-template-columns: 140px 110px minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.macro-add-form .search-input { width: 100%; }
+.macro-list { display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; }
+.macro-row {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.macro-row.macro-today { border-color: var(--accent); background: var(--accent-soft); }
+.macro-row.macro-past { opacity: 0.62; }
+.macro-date-col { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.macro-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 2px; font-size: 13px; }
+.macro-right-col { display: flex; align-items: center; gap: 6px; }
+
+.pf-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.pf-add-form {
+  display: grid;
+  grid-template-columns: 1.3fr 1.1fr 1fr 78px 0.8fr 0.8fr 0.8fr auto;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  align-items: end;
+}
+.pf-add-form .ctrl-select, .pf-add-form .num-input { width: 100%; min-width: 0; }
+.pf-inline-px { width: 82px; text-align: right; padding: 3px 6px; }
+
+@media (max-width: 1120px) {
+  .bt-grid { grid-template-columns: 1fr; }
+  .pf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-add-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .macro-add-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  .draw-hint { margin-left: 0; width: 100%; }
+  .bt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-kpi-grid { grid-template-columns: 1fr; }
+  .pf-add-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .macro-row { grid-template-columns: 1fr; gap: 6px; }
+  .macro-add-form { grid-template-columns: 1fr; }
 }
