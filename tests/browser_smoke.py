@@ -1,0 +1,53 @@
+"""Check both layouts against the deployed file structure, without live quotes."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+def check(browser, url, width, height):
+    context = browser.new_context(viewport={"width": width, "height": height},
+                                  service_workers="block")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", lambda route: route.continue_()
+               if route.request.url.startswith(url) else route.abort())
+    try:
+        page.goto(url, wait_until="domcontentloaded")
+        page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
+        consent = page.locator("#btn-accept-disclaimer")
+        if consent.is_visible():
+            consent.click()
+        period = page.locator('#v5-heat [data-span="20"]')
+        period.click(timeout=5000)
+        page.locator('#v5-heat [data-span="20"][aria-pressed="true"]').wait_for(timeout=5000)
+        star = page.locator("#v5-heat [data-fav]").first
+        before = star.get_attribute("aria-pressed")
+        star.click(timeout=5000)
+        assert star.get_attribute("aria-pressed") != before, "Watchlist unchanged"
+        assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
+        overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
+        assert not errors, errors
+        print(f"Verified {width}x{height}: brief, heatmap, period, watchlist, page width")
+    finally:
+        if errors:
+            print("Browser errors:", errors)
+        context.close()
+
+
+if __name__ == "__main__":
+    root = Path(__file__).resolve().parents[1] / "docs"
+    handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        try:
+            for size in [(1440, 900), (390, 844)]:
+                check(browser, f"http://127.0.0.1:{server.server_port}/", *size)
+        finally:
+            browser.close()
+            server.shutdown()

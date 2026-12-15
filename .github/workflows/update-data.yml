@@ -12,13 +12,20 @@ on:
     # Tue-Sat 06:23 BJT (22:23 UTC Mon-Fri) - After US market & U.S. Treasury yield curve close
     - cron: "23 22 * * 1-5"
   push:
-    branches: [ main ]
+    branches: [ main, 'release/v5.0' ]
     paths:
       - "scripts/fetch_data.py"
+      - "scripts/reliability.py"
+      - "scripts/dashboard.py"
       - "scripts/analytics.py"
       - "scripts/ohlcv_providers.py"
+      - "config/custom_symbols.json"
       - ".github/workflows/update-data.yml"
   workflow_dispatch:
+
+concurrency:
+  group: radar-market-data-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -38,21 +45,29 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v4 unit test suite
-        run: pytest tests/ -v
+      - name: Run v5 unit test suite
+        run: |
+          pytest tests/ -v
+          node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v4 market, official shares & yield data
+      - name: Fetch verified v5 market, official shares & yield data
         run: python scripts/fetch_data.py --strict
 
       - name: CI Data Quality & Bounds Guard
         run: |
           python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/fetch_data.py scripts/verify_repo.py
           python scripts/verify_repo.py
+          python scripts/build_preview.py
+          node --experimental-vm-modules tests/check_preview.mjs
 
       - name: Commit updated snapshots and 5Y symbol histories
         run: |
@@ -62,6 +77,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v4 verified snapshots & 5Y histories"
+            git commit -m "chore(data): update v5 verified snapshots & 5Y histories"
             git push
           fi

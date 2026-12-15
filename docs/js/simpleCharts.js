@@ -1,3 +1,4 @@
+import { observationSvg } from "./chartUtils.js";
 /**
  * Global Flow Radar v4 — Specialized Static/Hover SVG Charts
  * (Yield Curves, Yield History, ETF Flows, 5-Factor Temperature History, Equity-vs-Bond)
@@ -114,14 +115,14 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
       .map((v) => `<line x1="${pad.left}" y1="${yOf(v).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(v).toFixed(1)}" stroke="${gridColor}" />
                    <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(0)}bp</text>`)
       .join("");
-    const path = buildGapPath(spreads.map((v, i) => (v != null ? [xPos[i], yOf(v)] : null)));
+    const path = observationSvg(spreads.map((v, i) => v == null ? null : [xPos[i], yOf(v)]), dates, accentColor);
     const xLbls = selectNaturalDateLabels(dates, 5)
       .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
       .join("");
 
     container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
       <text x="${pad.left}" y="12" fill="${accentColor}" font-size="10.5" font-weight="600">US10Y − CN10Y 利差 (bp)</text>
-      ${yGrid}<path d="${path}" fill="none" stroke="${accentColor}" stroke-width="2" />
+      ${yGrid}${path}
       <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
     attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${rows[i].date}</div><div class="tt-row"><span style="color:${accentColor}">中美利差</span><span>${spreads[i] != null ? `${spreads[i]} bp` : "—"}</span></div><div class="tt-row"><span style="color:${usColor}">美债10Y</span><span>${fmtNum(rows[i].us_10y_yield, 3, "%")}</span></div><div class="tt-row"><span style="color:${cnColor}">中债10Y</span><span>${fmtNum(rows[i].cn_10y_yield, 3, "%")}</span></div>`);
     return;
@@ -137,8 +138,8 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
     .map((v) => `<line x1="${pad.left}" y1="${yOf(v).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(v).toFixed(1)}" stroke="${gridColor}" />
                  <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(2)}%</text>`)
     .join("");
-  const usPath = buildGapPath(usVals.map((v, i) => (v != null ? [xPos[i], yOf(v)] : null)));
-  const cnPath = buildGapPath(cnVals.map((v, i) => (v != null ? [xPos[i], yOf(v)] : null)));
+  const usPath = observationSvg(usVals.map((v, i) => v == null ? null : [xPos[i], yOf(v)]), dates, usColor);
+  const cnPath = observationSvg(cnVals.map((v, i) => v == null ? null : [xPos[i], yOf(v)]), dates, cnColor);
   const xLbls = selectNaturalDateLabels(dates, 5)
     .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
     .join("");
@@ -150,8 +151,8 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
       <text x="${cw}" y="0" text-anchor="end" fill="${textColor}" font-size="10">同 Y 轴 (%)</text>
     </g>
     ${yGrid}
-    ${usPath ? `<path d="${usPath}" fill="none" stroke="${usColor}" stroke-width="2" />` : ""}
-    ${cnPath ? `<path d="${cnPath}" fill="none" stroke="${cnColor}" stroke-width="2" />` : ""}
+    ${usPath}
+    ${cnPath}
     <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
 
   attachSimpleHover(container, xPos, (i) => {
@@ -170,7 +171,7 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
   const rows = (records || []).slice(-nDays);
   const valid = rows.filter((r) => isValidNum(r.cn_etf_net_flow_yi));
   if (!valid.length) {
-    container.innerHTML = `<div class="chart-empty">所选区间暂无交易所官方份额净申赎数据（缺失日不补 0）。<br/><span class="muted">下次交易日 21:30 上交所/深交所披露份额后自动同步更新。</span></div>`;
+    container.innerHTML = `<div class="chart-empty">所选区间暂无交易所官方份额净申赎数据（缺失日不补 0）。<br/><span class="muted">可切换更长区间，或查看数据源中的缺失原因。</span></div>`;
     return;
   }
 
@@ -217,7 +218,7 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
     <g transform="translate(${pad.left}, 12)">
       <rect width="10" height="8" y="-7" fill="${upColor}" rx="1" /><text x="14" y="0" fill="${textColor}" font-size="10.5">单日净流入(亿)</text>
       <rect x="115" width="10" height="8" y="-7" fill="${downColor}" rx="1" /><text x="129" y="0" fill="${textColor}" font-size="10.5">单日净流出(亿)</text>
-      <rect x="232" width="12" height="3" y="-4" fill="${accentColor}" /><text x="248" y="0" fill="${textColor}" font-size="10.5">区间累计(右轴)</text>
+      <rect x="232" width="12" height="3" y="-4" fill="${accentColor}" /><text x="248" y="0" fill="${textColor}" font-size="10.5">有效日累计(右轴)</text>
     </g>
     <line x1="${pad.left}" y1="${pad.top}" x2="${W - pad.right}" y2="${pad.top}" stroke="${gridColor}" />
     <line x1="${pad.left}" y1="${zeroY}" x2="${W - pad.right}" y2="${zeroY}" stroke="${gridColor}" stroke-width="1.3" />

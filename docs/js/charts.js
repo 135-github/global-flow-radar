@@ -1,3 +1,4 @@
+import { observationSvg } from "./chartUtils.js";
 /**
  * Global Flow Radar v4 — Interactive Zero-CDN Financial Charting Engine
  *
@@ -95,6 +96,7 @@ export class InteractiveTimeSeriesChart {
     this.endIdx = 0;
     this.cursorIdx = null;
     this.seriesConfig = opts.seriesConfig || [];
+    this.gapMode = opts.bridgeGaps === false ? "raw" : "marked";
     this.hiddenKeys = new Set();
     this.onRangeChanged = opts.onRangeChanged || null;
     this.uid = `clip-${Math.random().toString(36).slice(2, 8)}`;
@@ -286,7 +288,10 @@ export class InteractiveTimeSeriesChart {
       this.displayRows = gran === "4H" || gran.endsWith("m") ? this.rawRows : resampleOHLCV(this.rawRows, gran);
       this.computeIndicatorsCache();
     } else {
-      this.displayRows = this.rawRows;
+      const keys = (this.seriesConfig || []).map((s) => s.key).filter(Boolean);
+      this.displayRows = keys.length
+        ? (this.rawRows || []).filter((r) => keys.some((k) => isValidNum(r?.[k])))
+        : this.rawRows;
       this.indCache = null;
     }
     const n = this.displayRows.length;
@@ -358,6 +363,13 @@ export class InteractiveTimeSeriesChart {
 
   toggleLogScale(flag) {
     this.logScale = Boolean(flag);
+    this.render();
+  }
+
+  cycleGapMode(button) {
+    this.gapMode = { marked: "continuous", continuous: "raw", raw: "marked" }[this.gapMode];
+    button.classList.toggle("active", this.gapMode !== "raw");
+    button.textContent = { marked: "显示缺口", continuous: "连续走势", raw: "原始数据" }[this.gapMode];
     this.render();
   }
 
@@ -945,10 +957,8 @@ export class InteractiveTimeSeriesChart {
           : "";
 
       const paths = normalized
-        .map((s) => {
-          const d = buildGapPath(s.vals.map((v, i) => (v != null ? [xPositions[i], yOf(v)] : null)));
-          return d ? `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.9" />` : "";
-        })
+        .map((s) => observationSvg(s.vals.map((v, i) => v == null ? null :
+          [xPositions[i], yOf(v)]), dates, s.color, this.gapMode))
         .join("");
 
       plotMarkup = `<g clip-path="url(#${this.uid})">${baseLine}${paths}</g>`;
@@ -968,8 +978,20 @@ export class InteractiveTimeSeriesChart {
           .map((s) => {
             const v = s.vals[idx];
             const raw = r[s.key];
-            const txt = v != null ? `${v.toFixed(1)} (${fmtSigned(v - 100, 1, "%")} · ${fmtNum(raw, 2)})` : "—";
-            return `<div class="tt-row"><span style="color:${s.color}">${escHtml(s.label)}</span><span>${txt}</span></div>`;
+            let txt = "休市或缺数";
+            if (v != null) {
+              const dec = Number(raw) < 20 ? 3 : 2;
+              txt = `${v.toFixed(1)} (${fmtSigned(v - 100, 1, "%")} · ${fmtNum(raw, dec)})`;
+            } else {
+              for (let k = idx - 1; k >= 0; k--) {
+                if (s.vals[k] != null) {
+                  const dec = Number(slice[k][s.key]) < 20 ? 3 : 2;
+                  txt = `无当日值 · 最近收盘 ${fmtNum(slice[k][s.key], dec)}`;
+                  break;
+                }
+              }
+            }
+            return `<div class="tt-row"><span class="tt-lbl" style="color:${s.color}">${escHtml(s.label)}</span><span class="tt-val">${txt}</span></div>`;
           })
           .join("");
         return `<div class="tt-date">${escHtml(r.date)}</div>${lines}`;
@@ -1039,7 +1061,7 @@ export class InteractiveTimeSeriesChart {
     const firstRow = this.displayRows[0];
     const lastRow = this.displayRows[n - 1];
     const navSeriesKey = this.seriesConfig[0]?.key || "";
-    const navDataKey = `${n}|${getDate(firstRow)}|${getDate(lastRow)}|${Array.isArray(lastRow) ? lastRow[4] : lastRow?.[navSeriesKey]}|${W}|${accentColor}|${navSeriesKey}`;
+    const navDataKey = `${this.gapMode}|${n}|${getDate(firstRow)}|${getDate(lastRow)}|${Array.isArray(lastRow) ? lastRow[4] : lastRow?.[navSeriesKey]}|${W}|${accentColor}|${navSeriesKey}`;
     if (navDataKey !== this._navDataKey && this.els.navSparkHost) {
       const navH = 30;
       const navVals = this.displayRows.map((r) => (Array.isArray(r) ? r[4] : r[navSeriesKey])).filter(isValidNum);
@@ -1053,8 +1075,8 @@ export class InteractiveTimeSeriesChart {
           if (!isValidNum(val)) return null;
           return [(i / (n - 1)) * W, navH - 4 - ((Number(val) - nMin) / nSpan) * (navH - 8)];
         });
-        const np = buildGapPath(pts);
-        navSpark = `<svg class="nav-spark" viewBox="0 0 ${W} ${navH}" preserveAspectRatio="none"><path d="${np}" fill="none" stroke="${accentColor}" stroke-width="1.2" opacity="0.6" /></svg>`;
+        const np = observationSvg(pts, this.displayRows.map(getDate), accentColor, this.gapMode);
+        navSpark = `<svg class="nav-spark" viewBox="0 0 ${W} ${navH}" preserveAspectRatio="none"><g opacity="0.6">${np}</g></svg>`;
       }
       this.els.navSparkHost.innerHTML = navSpark;
       this._navDataKey = navDataKey;

@@ -1,0 +1,16 @@
+{
+  "_comment": "Optional user-defined symbols (A-share stocks/ETFs, HK stocks, US stocks/ETFs). Add entries to `global_tickers` to track 5Y OHLCV, realtime quotes, K-line charts, and automatic official exchange links without editing Python code.",
+  "_example": {
+    "id": "600519",
+    "symbol": "600519.SS",
+    "qt": "sh600519",
+    "qt_kline": "sh600519",
+    "vol_mult": 100.0,
+    "name": "贵州茅台",
+    "region": "A股",
+    "market": "CN",
+    "tracked_index": "白酒龙头",
+    "has_volume": true
+  },
+  "global_tickers": []
+}

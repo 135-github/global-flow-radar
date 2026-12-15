@@ -3,12 +3,48 @@
  */
 
 const symbolCache = new Map();
-let analyticsCache = null;
-let analyticsPromise = null;
+let current = null;
+const storageKey = "gfr_50_snapshot:" + (globalThis.location?.pathname || "default");
 
 export function clearAnalyticsCache() {
-  analyticsCache = null;
-  analyticsPromise = null;
+  // The analytics and history belong to the same snapshot and switch together.
+}
+
+export function validateBatch(pack) {
+  const { latest, history, analytics } = pack || {};
+  const id = latest?.batch_id;
+  if (!id || history?.batch_id !== id || analytics?.batch_id !== id) return false;
+  if (!latest.meta?.sources || !Number.isFinite(Date.parse(latest.meta.generated_at)) ||
+      !Array.isArray(latest.cn_etfs) || latest.cn_etfs.length !== 17 ||
+      !Array.isArray(latest.global_markets) || !latest.global_markets.length || !Array.isArray(history.records) || !history.records.length || !analytics.temperature_histories) return false;
+  if (!history.records.every((r, i, a) => r?.date && (!i || r.date > a[i-1].date))) return false;
+  const desk = latest.dashboard;
+  if (!desk?.flows || !desk.groups || !desk.periods || !desk.returns ||
+      !latest.cn_etfs.every(e => e?.flow_as_of===desk.anchor && [1,5,10,20,60].every(n =>
+        Array.isArray(desk.flows[e.id]?.[n]) && desk.flows[e.id][n][0] === (n===1 ? e.net_flow_yi : e[`flow_${n}d_yi`])))) return false;
+  if (new Set(latest.cn_etfs.map(e => e?.code)).size !== 17 ||
+      new Set(latest.cn_etfs.map(e => e?.flow_as_of)).size !== 1) return false;
+  if (latest.cn_etfs.some(e => !e || !Number.isFinite(e.price) || e.price <= 0 ||
+    (e.premium_pct != null && e.nav_as_of !== e.as_of))) return false;
+  return latest.cn_etfs.every(e => e && e.flow_audit && Number.isInteger(e.valid_sessions) && e.valid_sessions >= 0 && (!e.valid_sessions ? e.net_flow_yi == null : Number.isFinite(e.net_flow_yi)) &&
+    [5,10,20,60].every(n => (e.valid_sessions >= n) === Number.isFinite(e[`flow_${n}d_yi`])));
+}
+
+function savedPack() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (validateBatch(saved)) return saved;
+  } catch (_) { /* storage may be disabled */ }
+  return null;
+}
+
+function accept(pack, error = null) {
+  if (current?.latest.batch_id !== pack.latest.batch_id) symbolCache.clear();
+  current = pack;
+  if (!error) {
+    try { localStorage.setItem(storageKey, JSON.stringify(pack)); } catch (_) { /* use memory */ }
+  }
+  return {latest: pack.latest, history: pack.history, isOfflineBundle: Boolean(error), error};
 }
 
 function loadOfflineBundleFallback() {
@@ -26,37 +62,32 @@ function loadOfflineBundleFallback() {
 }
 
 export async function loadMarketData() {
-  const cacheKey = Date.now();
+  const stamp = Date.now();
+  const previous = current || savedPack();
   try {
-    const [latestRes, historyRes] = await Promise.all([
-      fetch(`./data/latest.json?t=${cacheKey}`, { cache: "no-store" }),
-      fetch(`./data/history.json?t=${cacheKey}`, { cache: "no-store" }),
-    ]);
-    if (!latestRes.ok || !historyRes.ok) {
-      throw new Error(`HTTP ${latestRes.status}/${historyRes.status}`);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let responses;
+    try {
+      responses = await Promise.all(["latest", "history", "analytics"].map(async name => {
+        const response = await fetch(`./data/${name}.json?t=${stamp}`, {cache:"no-store", signal:controller.signal});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      }));
+    } finally { clearTimeout(timer); }
+    const [latest, history, analytics] = responses;
+    const next = {latest, history, analytics};
+    if (!validateBatch(next)) throw new Error("批次不一致或数据不完整");
+    if (previous && Date.parse(latest.meta.generated_at) < Date.parse(previous.latest.meta.generated_at)) {
+      throw new Error("新快照早于上一次记录");
     }
-    const latest = await latestRes.json();
-    const history = await historyRes.json();
-    if (!latest?.meta || !Array.isArray(history?.records)) {
-      throw new Error("数据结构校验失败");
-    }
-    return { latest, history, isOfflineBundle: false, error: null };
+    return accept(next);
   } catch (err) {
+    const reason = err?.message || "数据请求失败";
+    if (previous) return accept(previous, reason);
     const bundle = await loadOfflineBundleFallback();
-    if (bundle?.latest && bundle?.history) {
-      return {
-        latest: bundle.latest,
-        history: bundle.history,
-        isOfflineBundle: true,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
-    return {
-      latest: null,
-      history: null,
-      isOfflineBundle: false,
-      error: err instanceof Error ? err.message : "无法读取数据文件",
-    };
+    if (validateBatch(bundle)) return accept(bundle, reason);
+    return {latest:null, history:null, isOfflineBundle:false, error:reason};
   }
 }
 
@@ -69,7 +100,7 @@ export async function loadSymbolHistory(symbolId) {
     const res = await fetch(`./data/history/${safeId}.json?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return null;
     const data = await res.json();
-    if (data && Array.isArray(data.bars)) {
+    if (data && data.batch_id === current?.latest.batch_id && Array.isArray(data.bars) && data.bars.length) {
       symbolCache.set(safeId, data);
       return data;
     }
@@ -77,30 +108,4 @@ export async function loadSymbolHistory(symbolId) {
   return null;
 }
 
-export async function loadAnalyticsData() {
-  if (analyticsCache) return analyticsCache;
-  if (analyticsPromise) return analyticsPromise;
-
-  analyticsPromise = (async () => {
-    try {
-      const res = await fetch(`./data/analytics.json?t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (data && (data.temperature_histories || data.equity_bond_series)) {
-        analyticsCache = data;
-        return data;
-      }
-    } catch (_) {
-      const bundle = await loadOfflineBundleFallback();
-      if (bundle?.analytics && (bundle.analytics.temperature_histories || bundle.analytics.equity_bond_series)) {
-        analyticsCache = bundle.analytics;
-        return bundle.analytics;
-      }
-    }
-    return null;
-  })();
-
-  const result = await analyticsPromise;
-  if (!result) analyticsPromise = null;
-  return result;
-}
+export async function loadAnalyticsData() { return current?.analytics || null; }

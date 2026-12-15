@@ -27,6 +27,8 @@ import inspect
 import io
 import json
 import math
+import re
+from statistics import median
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,6 +37,8 @@ from typing import Any, Dict, List, Optional, Tuple
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import dashboard
+import reliability as quality
 from analytics import (  # noqa: E402,F401
     BJT,
     MAX_ADJACENT_SHARE_GAP_DAYS,
@@ -64,6 +68,7 @@ from ohlcv_providers import (  # noqa: E402,F401
     apply_uniform_volume_supplement,
     fetch_daily_bars_with_fallback,
     fetch_eastmoney_etf_nav_history,
+    fetch_szse_direct_etf_shares,
     fetch_tencent_fqkline_daily,
     resolve_etf_valuation_price,
 )
@@ -76,6 +81,7 @@ ANALYTICS_PATH = DATA_DIR / "analytics.json"
 HISTORY_PATH = DATA_DIR / "history.json"
 SHARES_CACHE_PATH = DATA_DIR / "etf_shares_cache.json"
 NAV_CACHE_PATH = DATA_DIR / "etf_nav_cache.json"
+CUSTOM_SYMBOLS_PATH = ROOT_DIR / "config" / "custom_symbols.json"
 BUNDLE_JS_PATH = DATA_DIR / "bundle.js"
 
 SCHEMA_VERSION = 4
@@ -144,6 +150,24 @@ def today_bjt_str() -> str:
     return now_bjt().strftime("%Y-%m-%d")
 
 
+_pending = None
+
+
+def guarded_update(operation):
+    """Delay every cache and output write until the complete run has passed."""
+    global _pending
+    if _pending is not None:
+        raise RuntimeError("Another update is active")
+    _pending = {}
+    try:
+        rc = operation()
+        if not rc:
+            quality.publish(_pending, LATEST_PATH)
+        return rc
+    finally:
+        _pending = None
+
+
 def _write_if_changed(path: Path, content: str) -> bool:
     """Write UTF-8 text only if bytes differ from disk (reduces Git delta churn, Phase 3 F1)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -153,7 +177,10 @@ def _write_if_changed(path: Path, content: str) -> bool:
                 return False
         except Exception:
             pass
-    path.write_text(content, encoding="utf-8", newline="\n")
+    if _pending is not None:
+        _pending[path] = content
+    else:
+        path.write_text(content, encoding="utf-8", newline="\n")
     return True
 
 
@@ -434,9 +461,9 @@ def load_shares_cache() -> Dict[str, Dict[str, float]]:
     return raw.get("by_date") or {}
 
 
-def save_shares_cache(by_date: Dict[str, Dict[str, float]]) -> None:
+def save_shares_cache(by_date: Dict[str, Dict[str, float]], origins) -> None:
     trimmed = {d: by_date[d] for d in sorted(by_date.keys())[-260:]}
-    save_json(SHARES_CACHE_PATH, {"schema_version": SCHEMA_VERSION, "updated_at": now_bjt_iso(), "by_date": trimmed}, compact=True)
+    save_json(SHARES_CACHE_PATH, {"origins": {d: origins[d] for d in trimmed if d in origins}, "schema_version": SCHEMA_VERSION, "updated_at": now_bjt_iso(), "by_date": trimmed}, compact=True)
 
 
 def load_nav_cache() -> Dict[str, Dict[str, float]]:
@@ -452,6 +479,101 @@ def save_nav_cache(by_date: Dict[str, Dict[str, float]]) -> None:
     save_json(NAV_CACHE_PATH, {"schema_version": SCHEMA_VERSION, "updated_at": now_bjt_iso(), "by_date": trimmed}, compact=True)
 
 
+def load_effective_global_tickers(config_path: Path = CUSTOM_SYMBOLS_PATH) -> List[Dict[str, Any]]:
+    """Merge built-in GLOBAL_TICKERS with optional user-defined entries in config/custom_symbols.json."""
+    merged = [dict(x) for x in GLOBAL_TICKERS]
+    seen = {str(x["id"]).upper() for x in merged} | {m["code"] for m in CORE_CN_ETFS}
+    raw = load_json(config_path)
+    if not isinstance(raw, dict):
+        return merged
+    for entry in raw.get("global_tickers") or []:
+        if not isinstance(entry, dict):
+            continue
+        sid = str(entry.get("id") or "").strip()
+        sym = str(entry.get("symbol") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", sid) or not sym or sid.upper() in seen:
+            continue
+        market = str(entry.get("market") or ("CN" if sym.endswith((".SS", ".SZ", ".BJ")) else "HK" if sym.endswith(".HK") else "US")).upper()
+        prefix = {".SS": "sh", ".SZ": "sz", ".BJ": "bj"}.get(sym[-3:])
+        qt = str(entry.get("qt") or (prefix + sym[:-3] if prefix else
+                 "hk" + sym.split(".")[0].zfill(5) if market == "HK" else "us" + sym if market == "US" else ""))
+        mult = safe_float(entry.get("vol_mult")) if "vol_mult" in entry else (100 if prefix else 1)
+        if mult is None or not math.isfinite(mult) or mult <= 0:
+            print(f"[warn] invalid volume multiplier for {sid}", file=sys.stderr)
+            continue
+        merged.append({
+            "id": sid,
+            "symbol": sym,
+            "qt": qt,
+            "qt_kline": str(entry.get("qt_kline") or qt) or None,
+            "vol_mult": mult,
+            "fred_id": entry.get("fred_id") or None,
+            "em_secid": entry.get("em_secid") or None,
+            "name": str(entry.get("name") or sid),
+            "region": str(entry.get("region") or {"CN": "A股", "HK": "港股", "US": "美股"}.get(market, "其他")),
+            "market": market,
+            "tracked_index": str(entry.get("tracked_index") or "自定义关注标的"),
+            "has_volume": bool(entry.get("has_volume", True)),
+            "history_key": None,
+            "is_custom": True,
+        })
+        seen.add(sid.upper())
+    return merged
+
+
+BROAD_CODES = {m["code"] for m in CORE_CN_ETFS if m["category"] in
+               {"大盘宽基", "超大盘", "均衡宽基", "中盘宽基", "小盘宽基"}}
+
+
+def contiguous_flows(daily, sessions, anchor):
+    """Only the uninterrupted suffix ending on the shared reporting session."""
+    by_date = dict(daily)
+    tail = []
+    for d in reversed(sessions):
+        if d > anchor:
+            continue
+        if d not in by_date:
+            break
+        tail.append((d, by_date[d]))
+    return list(reversed(tail))
+
+
+def check_volume_scale(bars):
+    # Never infer a unit conversion from an extreme observation alone.
+    baseline = [b[5] for b in bars[-21:-1] if b[5] and b[5] > 0]
+    if len(baseline) < 10 or not bars[-1][5]:
+        return None
+    ratio = bars[-1][5] / median(baseline)
+    if 0.01 <= ratio <= 100:
+        return None
+    return {"date": bars[-1][0], "raw": bars[-1][5], "median": median(baseline),
+            "reason": "成交量数量级异常，待核实单位"}
+
+
+def isolate_volume(symbol):
+    bars = symbol.get("bars") or []
+    if len(bars) < 11:
+        return None
+    flag = check_volume_scale(bars)
+    if flag:
+        symbol["volume_review"] = flag
+        bars[-1][5] = None
+    return symbol.get("volume_review") if (symbol.get("volume_review") or {}).get("date") == bars[-1][0] else None
+
+
+def review_volumes(items, histories, source):
+    flagged = []
+    for item in items:
+        flag = isolate_volume(histories.get(item["id"], {}))
+        if flag:
+            item.update(volume_ratio=None, volume_review=flag)
+            flagged.append(item["name"])
+    if flagged:
+        source.setdefault("missing_fields", []).append("量能待核验 " + "、".join(flagged))
+        if source["status"] == "ok":
+            source["status"] = "partial"
+
+
 def _sample_std(vals: List[float]) -> Optional[float]:
     if len(vals) < 2:
         return None
@@ -460,24 +582,42 @@ def _sample_std(vals: List[float]) -> Optional[float]:
     return math.sqrt(max(0.0, var))
 
 
-def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Dict[str, Dict[str, float]]) -> Tuple[Dict[str, Dict[str, float]], str]:
+def missing_share_windows(dates, cache, codes, max_days=5):
+    """Request only sessions with gaps, newest first, in short calendar ranges."""
+    pending = sorted({datetime.strptime(d, "%Y-%m-%d") for d in dates
+                      if codes.difference(cache.get(d, {}))}, reverse=True)
+    while pending:
+        end = start = pending.pop(0)
+        while pending and (end - pending[0]).days < max_days:
+            start = pending.pop(0)
+        yield start, end
+
+
+def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Dict[str, Dict[str, float]], origins) -> Tuple[Dict[str, Dict[str, float]], str]:
     tracked_sse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SSE"}
     tracked_szse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SZSE"}
     src_tags: List[str] = []
 
+    # Primary for SZSE: official fund.szse.cn per-code API (fast, exact size_date, avoids 30k-row timeout)
+    cache_by_date, sz_direct_ok = fetch_szse_direct_etf_shares(sorted(tracked_szse), cache_by_date, days_back=170, origins=origins)
+    if sz_direct_ok > 0:
+        src_tags.append(f"深交所官网份额({sz_direct_ok}/{len(tracked_szse)}只)")
+
     try:
         import akshare as ak  # type: ignore
 
-        end_dt = now_bjt()
         sz_ok = False
-        sz_fn = getattr(ak, "fund_scale_daily_szse", None)
+        holes = [d for d in target_dates[-65:] if tracked_szse.difference(cache_by_date.get(d, {}))]
+        sz_fn = getattr(ak, "fund_scale_daily_szse", None) if holes else None
         if sz_fn is not None:
             sz_params = set(inspect.signature(sz_fn).parameters.keys())
             if "start_date" in sz_params and "end_date" in sz_params:
-                # Use smaller 40-day chunks so a single wide SZSE range failure cannot wipe 6 months
-                for chunk_idx in range(8):
-                    c_end = end_dt - timedelta(days=chunk_idx * 40)
-                    c_start = c_end - timedelta(days=39)
+                # Large exchange responses can be reset mid-transfer. Retry only
+                # missing dates, splitting failed or incomplete ranges by day.
+                windows = list(missing_share_windows(holes, cache_by_date, tracked_szse))
+                for c_start, c_end in windows:
+                    if c_start == c_end and not tracked_szse.difference(cache_by_date.get(c_start.date().isoformat(), {})):
+                        continue
                     try:
                         kw: Dict[str, Any] = {"start_date": c_start.strftime("%Y%m%d"), "end_date": c_end.strftime("%Y%m%d")}
                         if "symbol" in sz_params:
@@ -495,14 +635,20 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                                         continue
                                     yi, anom = normalize_shares_to_yi(r[s_col], unit_hint=unit_hint)
                                     if yi is not None and not anom:
-                                        cache_by_date.setdefault(str(r[d_col])[:10], {})[code] = yi
+                                        day = str(r[d_col])[:10]
+                                        if (day not in holes or not c_start.date().isoformat() <= day <= c_end.date().isoformat()
+                                                or code in cache_by_date.get(day, {})):
+                                            continue
+                                        cache_by_date.setdefault(day, {})[code] = yi
+                                        origins.setdefault(day, {})[code] = "深交所 · AKShare"
                                         sz_ok = True
                     except Exception as exc:
-                        print(f"[warn] SZSE chunk {chunk_idx} failed: {exc}", file=sys.stderr)
+                        print(f"[warn] SZSE {c_start.date()}..{c_end.date()} failed: {exc}", file=sys.stderr)
+                    if c_start != c_end:
+                        dates = [d for d in holes if c_start.date().isoformat() <= d <= c_end.date().isoformat()]
+                        windows.extend(missing_share_windows(dates, cache_by_date, tracked_szse, 1))
             elif "date" in sz_params:
-                for d in target_dates[-30:]:
-                    if all(c in cache_by_date.get(d, {}) for c in tracked_szse) and d != target_dates[-1]:
-                        continue
+                for d in reversed(holes):
                     try:
                         df_sz = sz_fn(date=d.replace("-", ""))
                         if df_sz is None or df_sz.empty:
@@ -518,7 +664,10 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                                 continue
                             yi, anom = normalize_shares_to_yi(r[s_col], unit_hint=unit_hint)
                             if yi is not None and not anom:
+                                if code in cache_by_date.get(d, {}):
+                                    continue
                                 cache_by_date.setdefault(d, {})[code] = yi
+                                origins.setdefault(d, {})[code] = "深交所 · AKShare"
                                 sz_ok = True
                     except Exception as exc:
                         print(f"[warn] SZSE {d} failed: {exc}", file=sys.stderr)
@@ -534,9 +683,9 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                 to_query = []
                 for idx, d in enumerate(recent):
                     ex = cache_by_date.get(d, {})
-                    if sum(1 for c in tracked_sse if c in ex) < len(tracked_sse) // 2 or idx >= len(recent) - 2:
+                    if tracked_sse.difference(ex) or idx >= len(recent) - 2:
                         to_query.append(d)
-                for d in to_query[:45]:  # cap per-run calls cleanly
+                for d in reversed(to_query[-45:]):  # cap per-run calls cleanly
                     try:
                         df_ss = sse_fn(date=d.replace("-", ""))
                         if df_ss is None or df_ss.empty:
@@ -553,6 +702,7 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                             yi, anom = normalize_shares_to_yi(r[s_col], unit_hint=unit_hint)
                             if yi is not None and not anom:
                                 cache_by_date.setdefault(d, {})[code] = yi
+                                origins.setdefault(d, {})[code] = "上交所 · AKShare"
                                 sse_ok = True
                     except Exception as exc:
                         print(f"[warn] SSE {d} failed: {exc}", file=sys.stderr)
@@ -561,30 +711,17 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
     except Exception as exc:
         print(f"[warn] AKShare share sync failed: {exc}", file=sys.stderr)
 
-    # Fallback: for any ETF whose latest cached share is missing or >2 days behind latest_cn_date, pull Eastmoney push2 f84 snapshot
-    if target_dates:
-        latest_cn_date = target_dates[-1]
-        all_cached_dates = sorted(cache_by_date.keys())
-        need_em: List[Dict[str, str]] = []
-        for meta in CORE_CN_ETFS:
-            code = meta["code"]
-            c_dates = [d for d in all_cached_dates if code in cache_by_date[d]]
-            age = days_between_dates(c_dates[-1], latest_cn_date) if c_dates else 999
-            if age is None or age > 2:
-                need_em.append(meta)
-        if need_em:
-            em_snap = fetch_eastmoney_etf_shares_snapshot(need_em)
-            if em_snap:
-                for code, yi in em_snap.items():
-                    cache_by_date.setdefault(latest_cn_date, {})[code] = yi
-                src_tags.append(f"东财份额快照补全({len(em_snap)}只)")
-
+    for code in sorted(tracked_szse):
+        missing = [d for d in target_dates[-65:] if code not in cache_by_date.get(d, {})]
+        print(f"[coverage] SZSE {code} missing={len(missing)} latest_gap={missing[-1:]}")
+    # Undated snapshots cannot establish daily changes. Keep gaps explicit.
     return cache_by_date, " + ".join(src_tags)
 
 
 def fetch_cn_etfs_live(
     shares_cache: Dict[str, Dict[str, float]],
     nav_cache: Optional[Dict[str, Dict[str, float]]] = None,
+    *, cache_only=False,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, float], Dict[str, Dict[str, Any]]]:
     fetched_at = now_bjt_iso()
     nav_cache = nav_cache if nav_cache is not None else {}
@@ -596,21 +733,43 @@ def fetch_cn_etfs_live(
     cached_stale_codes: List[str] = []
     all_cn_dates: set[str] = set()
     latest_bar_date: Optional[str] = None
+    audits = {}
+    origins = (load_json(SHARES_CACHE_PATH) or {}).get("origins", {})
+    checks = {}
 
     for meta in CORE_CN_ETFS:
         code = meta["code"]
         mkt_id = "1" if meta["exchange"] == "SSE" else "0"
-        ohlcv_rows, src_label, used_fb, is_cached = fetch_daily_bars_with_fallback(
-            symbol_id=code,
-            yf_symbol=meta["yf"],
-            has_volume=True,
-            qt_kline=meta.get("qt"),
-            vol_mult=100.0,
-            em_secid=f"{mkt_id}.{code}",
-            hist_dir=HIST_DIR,
-        )
+        if cache_only:
+            cached = load_json(HIST_DIR / f"{code}.json") or {}
+            ohlcv_rows = cached.get("bars", [])
+            src_label = cached.get("data_source", "本地缓存")
+            used_fb = is_cached = False
+        else:
+            ohlcv_rows, src_label, used_fb, is_cached = fetch_daily_bars_with_fallback(
+                symbol_id=code, yf_symbol=meta["yf"], has_volume=True,
+                qt_kline=meta.get("qt"), vol_mult=100.0, em_secid=f"{mkt_id}.{code}", hist_dir=HIST_DIR)
         if not ohlcv_rows or len(ohlcv_rows) < 2:
             continue
+        if cache_only:
+            check = cached.get("price_check") or {"state": "unchecked"}
+        else:
+            other = []
+            if src_label.startswith("Yahoo") and meta.get("qt"):
+                try:
+                    other = fetch_tencent_fqkline_daily(meta["qt"], years=1, vol_mult=100, timeout=5)
+                except Exception as exc:
+                    print(f"[warn] {code} close cross-check unavailable: {type(exc).__name__}", file=sys.stderr)
+            check = quality.compare_close(ohlcv_rows[-1], src_label, other)
+            if check["state"] in ("conflict", "invalid"):
+                cached = load_json(HIST_DIR / f"{code}.json") or {}
+                if not cached.get("bars"):
+                    raise ValueError(f"{code} conflict without prior history")
+                ohlcv_rows = cached["bars"]
+                src_label, is_cached = "上次发布缓存（新报价待核验）", True
+        if not cache_only and is_cached:
+            cached = load_json(HIST_DIR / f"{code}.json") or {}
+        checks[code] = check
         bars_by_code[code] = ohlcv_rows
         source_by_code[code] = src_label
         if is_cached:
@@ -624,6 +783,8 @@ def fetch_cn_etfs_live(
         price_by_code_date[code] = pmap
         per_symbol_ohlcv[code] = {
             "symbol": code,
+            "price_check": check,
+            "volume_review": cached.get("volume_review") if cache_only or is_cached else None,
             "yf": meta["yf"],
             "name": meta["name"],
             "currency": "CNY",
@@ -631,11 +792,14 @@ def fetch_cn_etfs_live(
             "fields": ["date", "open", "high", "low", "close", "volume"],
             "bars": ohlcv_rows,
         }
+        isolate_volume(per_symbol_ohlcv[code])
         if latest_bar_date is None or ohlcv_rows[-1][0] > latest_bar_date:
             latest_bar_date = ohlcv_rows[-1][0]
 
-    shares_cache, share_src = fetch_official_etf_shares_history(sorted(all_cn_dates), shares_cache)
-    save_shares_cache(shares_cache)
+    share_src = "历史份额缓存"
+    if not cache_only:
+        shares_cache, share_src = fetch_official_etf_shares_history(sorted(all_cn_dates), shares_cache, origins)
+        save_shares_cache(shares_cache, origins)
 
     # A4: Sync official unit NAV (DWJZ) history to eliminate secondary-market premium distortion
     share_dates = sorted(shares_cache.keys())
@@ -645,13 +809,12 @@ def fetch_cn_etfs_live(
         first_d = next((d for d in share_dates if c in shares_cache[d]), None)
         if first_d:
             oldest_needed_by_code[c] = first_d
-    nav_cache, nav_fetched_codes = fetch_eastmoney_etf_nav_history(
-        [m["code"] for m in CORE_CN_ETFS],
-        nav_cache,
-        oldest_needed_by_code=oldest_needed_by_code,
-    )
-    if nav_fetched_codes > 0:
-        save_nav_cache(nav_cache)
+    nav_fetched_codes = 0
+    if not cache_only:
+        nav_cache, nav_fetched_codes = fetch_eastmoney_etf_nav_history(
+            [m["code"] for m in CORE_CN_ETFS], nav_cache, oldest_needed_by_code=oldest_needed_by_code)
+        if nav_fetched_codes > 0:
+            save_nav_cache(nav_cache)
 
     nav_by_code: Dict[str, Dict[str, float]] = {}
     for d in sorted(nav_cache.keys()):
@@ -660,16 +823,25 @@ def fetch_cn_etfs_live(
             if fv is not None and fv > 0:
                 nav_by_code.setdefault(c, {})[d] = round(fv, 4)
 
-    equity_codes = {m["code"] for m in CORE_CN_ETFS if m["category"] != "利率债"}
-    daily_agg_flow: Dict[str, float] = {}
+    sessions = sorted(all_cn_dates)
+    prior = dict(zip(sessions[1:], sessions))
+    # Use one reporting date for every ETF. A minority of early reporters
+    # cannot silently change the date of the aggregate.
+    tracked = {m["code"] for m in CORE_CN_ETFS}
+    anchor = next((d for d in reversed(sessions[-2:])
+                   if len(tracked.intersection(shares_cache.get(d, {}))) * 2 >= len(tracked)),
+                  latest_bar_date or "")
+    daily_basket = {d: [] for d in sessions[-260:]}
     per_code_latest: Dict[str, Dict[str, Any]] = {}
     nav_used_latest = 0
 
     for code in [m["code"] for m in CORE_CN_ETFS]:
-        c_dates = [d for d in share_dates if code in shares_cache[d]]
+        c_dates = [d for d in share_dates if code in shares_cache[d] and d in all_cn_dates]
         c_nav_map = nav_by_code.get(code, {})
         c_close_map = price_by_code_date.get(code, {})
         if not c_dates:
+            audits[code] = quality.flow_audit(code, sessions, anchor, shares_cache, c_nav_map, c_close_map,
+                                              [], resolve_etf_valuation_price, origins)
             per_code_latest[code] = {
                 "shares_yi": None, "shares_as_of": None, "shares_stale": False, "shares_age_days": None,
                 "shares_frozen_days": 0, "share_diff_yi": None, "net_flow_yi": None, "net_flow_method": None,
@@ -682,7 +854,7 @@ def fetch_cn_etfs_live(
         for i in range(1, len(c_dates)):
             d_cur, d_prev = c_dates[i], c_dates[i - 1]
             gap = days_between_dates(d_prev, d_cur)
-            if gap is None or gap <= 0 or gap > MAX_ADJACENT_SHARE_GAP_DAYS:
+            if prior.get(d_cur) != d_prev or gap is None or gap <= 0 or gap > MAX_ADJACENT_SHARE_GAP_DAYS:
                 continue  # Never treat a multi-week/month cache gap as a 1-day flow
             s_cur, s_prev = shares_cache[d_cur][code], shares_cache[d_prev][code]
             diff = round(s_cur - s_prev, 3)
@@ -693,49 +865,57 @@ def fetch_cn_etfs_live(
                 fl = round(diff * val_px, 2)
                 code_daily_flows.append((d_cur, fl))
                 flow_series_for_file.append([d_cur, round(s_cur, 2), fl])
-                if code in equity_codes:
-                    daily_agg_flow[d_cur] = round(daily_agg_flow.get(d_cur, 0.0) + fl, 2)
+                if code in BROAD_CODES and d_cur in daily_basket:
+                    daily_basket[d_cur].append(fl)
 
-        if code in per_symbol_ohlcv and flow_series_for_file:
-            per_symbol_ohlcv[code]["etf_flows"] = flow_series_for_file[-90:]
+        if code in per_symbol_ohlcv:
+            dated = {row[0]: row for row in flow_series_for_file}
+            per_symbol_ohlcv[code]["etf_flows"] = [
+                dated.get(d, [d, shares_cache.get(d, {}).get(code), None]) for d in sessions[-122:]]
 
+        audits[code] = quality.flow_audit(code, sessions, anchor, shares_cache, c_nav_map, c_close_map,
+                                          code_daily_flows, resolve_etf_valuation_price, origins)
+        stopped = audits[code]["interrupted"]
+        if stopped:
+            prev_d = prior.get(stopped)
+            v0 = shares_cache.get(prev_d, {}).get(code)
+            v1 = shares_cache.get(stopped, {}).get(code)
+            if v0 and v1:
+                change = 100 * round(v1 - v0, 3) / v0
+                reason = check_anomaly(share_change_pct=change)
+                if reason:
+                    audits[code]["stop_detail"] = f"{reason}，{v0} → {v1} 亿份，待核验"
+                elif (days_between_dates(prev_d, stopped) or 0) > MAX_ADJACENT_SHARE_GAP_DAYS:
+                    audits[code]["stop_detail"] = "相邻记录日期间隔过长"
+                else:
+                    audits[code]["stop_detail"] = "缺可用估值"
+            else:
+                audits[code]["stop_detail"] = "缺相邻交易日份额"
         d_last = c_dates[-1]
-        s_last = shares_cache[d_last][code]
-        age_days = days_between_dates(d_last, latest_bar_date) if latest_bar_date else None
-        is_share_stale = age_days is not None and age_days > MAX_SHARE_STALE_DAYS
-        frozen_days = compute_shares_frozen_days([shares_cache[d][code] for d in c_dates])
-
-        diff_last, fl_last, method_last, anom_last = None, None, None, None
-        if not is_share_stale and len(c_dates) >= 2:
-            d_prev = c_dates[-2]
-            gap_last = days_between_dates(d_prev, d_last)
-            if gap_last is not None and 0 < gap_last <= MAX_ADJACENT_SHARE_GAP_DAYS:
-                s_prev = shares_cache[d_prev][code]
-                diff_raw = round(s_last - s_prev, 3)
-                anom_last = check_anomaly(share_change_pct=(diff_raw / s_prev) * 100.0 if s_prev > 0 else 0.0)
-                fb_close = float(bars_by_code[code][-1][4]) if code in bars_by_code else None
-                val_px, val_method = resolve_etf_valuation_price(d_last, c_nav_map, c_close_map, fallback_close=fb_close)
-                if not anom_last and val_px:
-                    diff_last = diff_raw
-                    fl_last = round(diff_raw * val_px, 2)
-                    method_last = val_method
-                    if val_method and "净值" in val_method:
-                        nav_used_latest += 1
-
-        windows = compute_etf_multi_window_flows([]) if is_share_stale else compute_etf_multi_window_flows(code_daily_flows)
+        age = days_between_dates(d_last, latest_bar_date)
+        tail = contiguous_flows(code_daily_flows, sessions, anchor)
+        windows = compute_etf_multi_window_flows(tail)
+        diff = method = anomaly = None
+        prev = prior.get(anchor)
+        if anchor in c_dates and prev in c_dates:
+            before = shares_cache[prev][code]
+            raw = round(shares_cache[anchor][code] - before, 3)
+            anomaly = check_anomaly(share_change_pct=raw / before * 100 if before else 0)
+            if tail:
+                diff = raw
+                _, method = resolve_etf_valuation_price(anchor, c_nav_map, c_close_map)
+                nav_used_latest += int(bool(method and "净值" in method))
         per_code_latest[code] = {
-            "shares_yi": s_last,
-            "shares_as_of": d_last,
-            "shares_stale": is_share_stale,
-            "shares_age_days": age_days,
-            "shares_frozen_days": frozen_days,
-            "share_diff_yi": diff_last,
-            "net_flow_yi": fl_last,
-            "net_flow_method": method_last,
-            "anomaly": anom_last,
-            "windows": windows,
+            "shares_yi": shares_cache[d_last][code], "shares_as_of": d_last,
+            "shares_stale": age is not None and age > MAX_SHARE_STALE_DAYS,
+            "shares_age_days": age, "shares_frozen_days": compute_shares_frozen_days(
+                [shares_cache[d][code] for d in c_dates if d <= anchor][-len(tail)-1:]),
+            "share_diff_yi": diff, "net_flow_yi": windows["d1"], "net_flow_method": method,
+            "anomaly": anomaly, "windows": windows, "valid_sessions": len(tail),
         }
 
+    daily_agg_flow = {d: round(sum(v), 2) if len(v) == len(BROAD_CODES) else None
+                      for d, v in daily_basket.items()}
     results: List[Dict[str, Any]] = []
     missing_shares, stale_shares, missing_flows = [], [], []
 
@@ -752,11 +932,11 @@ def fetch_cn_etfs_live(
         amp_pct = round(((high_px - low_px) / prev_close) * 100.0, 2) if prev_close > 0 else None
 
         turns = [(float(b[5] or 0) * float(b[4])) / 1e8 for b in bars[-25:]]
-        turn_yi = round(turns[-1], 2)
-        prev20 = [t for t in turns[-21:-1] if t >= 0]
+        turn_yi = round(turns[-1], 2) if last_b[5] is not None else None
+        prev20 = [t for t in turns[-21:-1] if t > 0]
         avg20_val = (sum(prev20) / len(prev20)) if len(prev20) >= 5 else 0.0
         avg20_yi = round(avg20_val, 2) if avg20_val > 0 else None
-        vol_ratio = round(turn_yi / avg20_yi, 2) if avg20_yi else None
+        vol_ratio = round(turn_yi / avg20_yi, 2) if avg20_yi and turn_yi is not None else None
 
         closes_21 = [float(b[4]) for b in bars[-21:]]
         rets20 = [((closes_21[i] - closes_21[i - 1]) / closes_21[i - 1]) * 100.0 for i in range(1, len(closes_21)) if closes_21[i - 1] > 0]
@@ -772,7 +952,7 @@ def fetch_cn_etfs_live(
         c_nav_map = nav_by_code.get(code, {})
         nav_as_of = max(c_nav_map.keys()) if c_nav_map else None
         nav_val = c_nav_map.get(nav_as_of) if nav_as_of else None
-        premium_pct = round(((price - nav_val) / nav_val) * 100.0, 2) if (nav_val and nav_val > 0) else None
+        premium_pct = round(((price - nav_val) / nav_val) * 100.0, 2) if (nav_as_of == bar_date and nav_val and nav_val > 0) else None
 
         sh_info = per_code_latest[code]
         if sh_info["shares_yi"] is None:
@@ -783,10 +963,21 @@ def fetch_cn_etfs_live(
             missing_flows.append(code)
 
         anomaly = check_anomaly(change_pct=change_pct) or sh_info["anomaly"]
-        score, sig, sig_lvl = compute_three_factor(vol_ratio, sh_info["net_flow_yi"], change_pct, anomaly=anomaly)
+        # Score at the flow session even if the quote already advanced.
+        scored = [b for b in bars if b[0] <= anchor]
+        score_ratio = score_change = None
+        if len(scored) >= 21 and scored[-1][0] == anchor and scored[-2][0] == prior.get(anchor):
+            values = [b[4] * b[5] for b in scored[-21:] if b[5] and b[5] > 0]
+            if len(values) == 21 and scored[-2][4] > 0:
+                score_ratio = round(20 * values[-1] / sum(values[:-1]), 2)
+                score_change = round((scored[-1][4] / scored[-2][4] - 1) * 100, 2)
+        score, sig, sig_lvl = compute_three_factor(
+            score_ratio, sh_info["net_flow_yi"], score_change,
+            anomaly=sh_info["anomaly"] or check_anomaly(change_pct=score_change))
+
         w = sh_info["windows"]
         method_str = sh_info.get("net_flow_method")
-        if method_str and premium_pct is not None and abs(premium_pct) >= 3.0:
+        if anchor == bar_date and method_str and premium_pct is not None and abs(premium_pct) >= 3.0:
             method_str = f"{method_str} · 折溢价 {premium_pct:+.2f}%"
 
         results.append(
@@ -823,7 +1014,14 @@ def fetch_cn_etfs_live(
                 "shares_stale": bool(sh_info.get("shares_stale")),
                 "shares_age_days": sh_info.get("shares_age_days"),
                 "shares_frozen_days": int(sh_info.get("shares_frozen_days") or 0),
+                "flow_shares_yi": shares_cache.get(anchor, {}).get(code),
                 "share_diff_yi": sh_info["share_diff_yi"],
+                "flow_as_of": anchor,
+                "flow_audit": audits[code],
+                "price_check": checks[code],
+                "valid_sessions": sh_info.get("valid_sessions", 0),
+                "is_broad": code in BROAD_CODES,
+                "volume_review": per_symbol_ohlcv[code].get("volume_review"),
                 "net_flow_yi": sh_info["net_flow_yi"],
                 "flow_5d_yi": w["d5"],
                 "flow_10d_yi": w["d10"],
@@ -841,6 +1039,15 @@ def fetch_cn_etfs_live(
         )
 
     missing_fields = []
+    blocked = [r["code"] for r in results if r["price_check"]["state"] in ("conflict", "invalid")]
+    if blocked:
+        missing_fields.append("报价冲突，沿用上次发布 " + "、".join(blocked))
+    review = [r["code"] for r in results if r["volume_review"]]
+    if review:
+        missing_fields.append("量能待核验 " + "、".join(review))
+    omitted = sorted(tracked.difference(bars_by_code))
+    if omitted:
+        missing_fields.append("行情缺失 " + "、".join(omitted))
     if not results:
         status, missing_fields = "missing", ["全部A股ETF"]
     else:
@@ -850,8 +1057,11 @@ def fetch_cn_etfs_live(
             missing_fields.append(f"份额缺失({len(missing_shares)}/{len(results)}只)")
         if stale_shares:
             missing_fields.append(f"份额过期({len(stale_shares)}/{len(results)}只: {','.join(stale_shares[:4])})")
+        short = [r["code"] for r in results if 0 < r["valid_sessions"] < 60]
+        if short:
+            missing_fields.append(f"连续不足60日 {','.join(short)}")
         if missing_flows:
-            missing_fields.append(f"净申赎缺失({len(missing_flows)}/{len(results)}只)")
+            missing_fields.append(f"{anchor} 缺连续份额或估值 {','.join(missing_flows)}")
         status = (
             "degraded" if len(missing_flows) == len(results)
             else ("partial" if missing_fields
@@ -859,17 +1069,17 @@ def fetch_cn_etfs_live(
                         else ("stale" if is_stale_date(latest_bar_date) else "ok")))
         )
 
-    src_parts = ["Yahoo Finance 行情" if not fallback_sources else "多源行情(" + "/".join(f"{k}:{v}" for k, v in fallback_sources.items()) + ")"]
+    src_parts = ["行情 " + " / ".join(sorted(set(source_by_code.values())))]
     if share_src:
         src_parts.append(share_src)
     else:
-        src_parts.append("份额暂缺")
+        src_parts.append("历史份额缓存" if shares_cache else "份额暂缺")
     if nav_fetched_codes > 0 or nav_used_latest > 0:
-        src_parts.append(f"东财官方净值NAV({nav_used_latest}/{len(results)}只净申赎生效)")
+        src_parts.append(f"东方财富净值NAV({nav_used_latest}/{len(results)}只净申赎生效)")
 
     return (
         results,
-        {"name": " + ".join(src_parts), "status": status, "missing_fields": missing_fields, "as_of": latest_bar_date, "fetched_at": fetched_at},
+        {"name": " + ".join(src_parts), "status": status, "missing_fields": missing_fields, "as_of": latest_bar_date, "flow_as_of": anchor, "flow_count": len(results)-len(missing_flows), "flow_total": len(tracked), "fetched_at": fetched_at},
         daily_agg_flow,
         per_symbol_ohlcv,
     )
@@ -914,7 +1124,7 @@ def fetch_global_markets_live(
     fallback_sources: Dict[str, int] = {}
     hsi_turnover_applied = False
 
-    for meta in GLOBAL_TICKERS:
+    for meta in load_effective_global_tickers():
         sym, sid = meta["symbol"], meta["id"]
         pre = prefetched_ohlcv.get(sid)
         if pre and isinstance(pre.get("bars"), list) and len(pre["bars"]) >= 2:
@@ -1000,7 +1210,7 @@ def fetch_global_markets_live(
                 "tracked_index": meta["tracked_index"], "as_of": bar_date, "price": p_r, "prev_close": pr_r, "open": o_r, "high": h_r, "low": l_r,
                 "amplitude_pct": amp, "change_pct": chg, "z_score_20d": z_score, "high_52w": h52, "low_52w": l52,
                 "drawdown_52w_pct": dd52, "percentile_52w": pct52, "volume_ratio": vol_ratio, "volume_unit": volume_unit,
-                "data_source": src_label, "state_label": st_lbl, "state_level": st_lvl, "state_desc": st_desc, "anomaly": anomaly,
+                "data_source": src_label, "is_custom": bool(meta.get("is_custom")), "state_label": st_lbl, "state_level": st_lvl, "state_desc": st_desc, "anomaly": anomaly,
                 "sparkline": [round(float(b[4]), dec) for b in bars[-20:]],
             }
         )
@@ -1071,10 +1281,10 @@ def build_anomalies_and_facts(
             rs.append(f"量能放大 {e['volume_ratio']:.2f}x")
         if e.get("z_score_20d") is not None and abs(float(e["z_score_20d"])) >= 2.0:
             rs.append(f"涨跌幅超2σ ({e['change_pct']:+.2f}%)")
-        if e.get("shares_yi") and e.get("share_diff_yi") is not None:
-            pct_sh = (float(e["share_diff_yi"]) / max(0.01, float(e["shares_yi"]) - float(e["share_diff_yi"]))) * 100.0
+        if e.get("flow_shares_yi") and e.get("share_diff_yi") is not None:
+            pct_sh = (float(e["share_diff_yi"]) / max(0.01, float(e["flow_shares_yi"]) - float(e["share_diff_yi"]))) * 100.0
             if abs(pct_sh) >= 5.0:
-                rs.append(f"单日份额变动 {pct_sh:+.1f}%")
+                rs.append(f"{e.get('flow_as_of', '')} 份额变动 {pct_sh:+.1f}%")
         if rs:
             seen.add(e["id"])
             anomalies.append({"id": e["id"], "name": e["name"], "market": "A股ETF", "price": e["price"], "change_pct": e["change_pct"], "reasons": rs})
@@ -1094,44 +1304,53 @@ def build_anomalies_and_facts(
     t_us = temperatures.get("US")
     if t_cn and t_us:
         facts.append(f"5 因子市场位置温度：A 股(510300) {t_cn['score']} 分（{t_cn['zone_label']}），美股(SPY) {t_us['score']} 分（{t_us['zone_label']}）。")
-    eq_etfs = [e for e in cn_etfs if e.get("category") != "利率债"]
+    eq_etfs = [e for e in cn_etfs if (e.get("code") or e.get("id")) in BROAD_CODES]
     flows = [float(e["net_flow_yi"]) for e in eq_etfs if e.get("net_flow_yi") is not None]
     if flows:
         tot = sum(flows)
-        top_in = max([e for e in eq_etfs if e.get("net_flow_yi") is not None], key=lambda x: float(x["net_flow_yi"]))
-        facts.append(f"A 股 {len(flows)}/{len(eq_etfs)} 只宽基 ETF 当日合计净申赎 {tot:+.2f} 亿元，净流入居首为 {top_in['name']}（{top_in['net_flow_yi']:+.2f} 亿）。")
+        first_valid = next(e for e in eq_etfs if e.get("net_flow_yi") is not None)
+        date = first_valid.get("flow_as_of", "")
+        if len(flows) == len(BROAD_CODES) and all(e.get("flow_as_of") == date for e in eq_etfs):
+            facts.append(f"{date} A 股宽基 ETF 净申赎估算 {tot:+.2f} 亿元，覆盖 {len(flows)} 只。")
+        else:
+            facts.append(f"{date} 宽基仅覆盖 {len(flows)}/{len(BROAD_CODES)} 只，暂停合计。")
     sp = bonds.get("spreads") or {}
     us10 = next((x["yield"] for x in bonds.get("us_curve", []) if x["tenor"] == "10Y"), None)
     cn10 = next((x["yield"] for x in bonds.get("cn_curve", []) if x["tenor"] == "10Y"), None)
     if us10 is not None and cn10 is not None:
         uc_str = f"{sp['us_cn_10y_bp']:+d} bp" if sp.get("us_cn_10y_bp") is not None else "—"
         sl_str = f"{sp['us_10y_2y_bp']:+d} bp" if sp.get("us_10y_2y_bp") is not None else "—"
-        facts.append(f"主权利率：中债 10Y {cn10:.3f}%，美债 10Y {us10:.3f}%，中美利差 {uc_str}，美债 10Y−2Y 利差 {sl_str}。")
+        cn_date = next((p.get("as_of", "") for p in bonds.get("cn_curve", []) if p["tenor"] == "10Y"), "")
+        us_date = next((p.get("as_of", "") for p in bonds.get("us_curve", []) if p["tenor"] == "10Y"), "")
+        facts.append(f"中债 10Y {cn10:.3f}%（{cn_date}），美债 10Y {us10:.3f}%（{us_date}），同日利差 {uc_str}（{sp.get('spread_date') or '无共同日期'}），美债 10Y−2Y 利差 {sl_str}。")
     if southbound and southbound.get("net_buy_yi_hkd") is not None:
         facts.append(f"港股通南向资金（{southbound['as_of']}）当日净买额 {southbound['net_buy_yi_hkd']:+.2f} 亿港元，近 5 日累计 {southbound['sum_5d_yi_hkd']:+.2f} 亿港元。")
     return anomalies[:12], facts
 
 
 def compute_overview(cn_etfs, bonds, global_markets, southbound) -> Dict[str, Any]:
-    equity_etfs = [e for e in cn_etfs if e.get("category") != "利率债"]
+    equity_etfs = [e for e in cn_etfs if (e.get("code") or e.get("id")) in BROAD_CODES]
     valid_flows = [float(e["net_flow_yi"]) for e in equity_etfs if e.get("net_flow_yi") is not None]
     total_flow = round(sum(valid_flows), 2) if valid_flows else None
+    flow_date = next((e.get("flow_as_of") for e in equity_etfs), "") or ""
+    if len(valid_flows) != len(BROAD_CODES) or any(e.get("flow_as_of") != flow_date for e in equity_etfs):
+        total_flow = None
     vol_hot = sum(1 for e in equity_etfs if e.get("volume_ratio") is not None and float(e["volume_ratio"]) >= 1.5)
     cn_10y = next((x["yield"] for x in bonds.get("cn_curve", []) if x["tenor"] == "10Y"), None)
     us_10y = next((x["yield"] for x in bonds.get("us_curve", []) if x["tenor"] == "10Y"), None)
     sp = bonds.get("spreads") or {}
 
     if total_flow is None:
-        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": "数据暂缺", "level": "missing", "metric": "—", "sub": f"监控 {len(equity_etfs)} 只 · 放量 {vol_hot} 只", "detail": "缺少连续官方份额", "formula": "Σ(T日份额−T-1日份额)×单位净值(NAV，暂缺时回退收盘价)"}
+        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": "数据暂缺", "level": "missing", "metric": "—", "sub": f"{flow_date} · 覆盖 {len(valid_flows)}/{len(BROAD_CODES)} 只", "detail": "缺少连续官方份额", "formula": "Σ(T日份额−T-1日份额)×单位净值(NAV，暂缺时回退收盘价)"}
     else:
         b1, l1 = ("显著净流入", "high") if total_flow >= 15 else (("温和净流入", "high") if total_flow >= 2 else (("显著净流出", "low") if total_flow <= -15 else (("温和净流出", "low") if total_flow <= -2 else ("中性平衡", "neutral"))))
-        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": b1, "level": l1, "metric": f"{total_flow:+.2f} 亿", "sub": f"已统计 {len(valid_flows)}/{len(equity_etfs)} 只 · 放量 {vol_hot} 只", "detail": "上交所/深交所份额 × 单位净值(NAV)", "formula": "Σ(T日份额−T-1日份额)×单位净值(NAV，暂缺时回退收盘价)；±15亿显著"}
+        c1 = {"id": "cn_flow", "title": "A 股宽基 ETF 净申赎", "badge": b1, "level": l1, "metric": f"{total_flow:+.2f} 亿", "sub": f"{flow_date} · 覆盖 {len(valid_flows)}/{len(BROAD_CODES)} 只", "detail": "上交所/深交所份额 × 单位净值(NAV)", "formula": "Σ(T日份额−T-1日份额)×单位净值(NAV，暂缺时回退收盘价)；±15亿显著"}
 
     if cn_10y is None:
         c2 = {"id": "cn_bond", "title": "中债 10Y / 中美利差", "badge": "数据暂缺", "level": "missing", "metric": "—", "sub": "中债暂缺", "detail": "无默认值填充", "formula": "<1.8%偏低 / 1.8–2.6%中性 / >2.6%偏高"}
     else:
         b2, l2 = ("偏低区间", "low") if cn_10y < 1.8 else (("偏高区间", "high") if cn_10y > 2.6 else ("中性区间", "neutral"))
-        sub2 = f"中美利差 {sp['us_cn_10y_bp']:+d}bp" if sp.get("us_cn_10y_bp") is not None else ""
+        sub2 = f"同日利差 {sp['us_cn_10y_bp']:+d}bp · {(sp.get('spread_date') or '')[5:]}" if sp.get("us_cn_10y_bp") is not None else ""
         if sp.get("us_10y_2y_bp") is not None:
             sub2 += f" · 美10-2Y {sp['us_10y_2y_bp']:+d}bp"
         c2 = {"id": "cn_bond", "title": "中债 10Y / 中美利差", "badge": b2, "level": l2, "metric": f"{cn_10y:.3f}%", "sub": sub2, "detail": "中债估值 + 美国财政部曲线", "formula": "<1.8%偏低 / 1.8–2.6%中性 / >2.6%偏高"}
@@ -1153,12 +1372,14 @@ def compute_overview(cn_etfs, bonds, global_markets, southbound) -> Dict[str, An
     return {"cn_etf_total_net_flow_yi": total_flow, "cn_etf_anomaly_count": vol_hot, "cn_10y_yield": cn_10y, "us_10y_yield": us_10y, "us_cn_spread_bp": sp.get("us_cn_10y_bp"), "us_10y_2y_bp": sp.get("us_10y_2y_bp"), "market_signals": [c1, c2, c3, c4]}
 
 
-def upsert_history(prev_history, bond_hist, global_hist, etf_daily_flow) -> Dict[str, Any]:
+def upsert_history(prev_history, bond_hist, global_hist, etf_daily_flow, *, rebuild_basket=False) -> Dict[str, Any]:
     merged: Dict[str, Dict[str, Any]] = {}
     if prev_history and prev_history.get("schema_version") in (3, 4) and not prev_history.get("is_demo_seed"):
         for r in prev_history.get("records", []):
             if r.get("date"):
                 merged[r["date"]] = dict(r)
+                if rebuild_basket and prev_history.get("flow_universe") != sorted(BROAD_CODES):
+                    merged[r["date"]]["cn_etf_net_flow_yi"] = None
     for d in sorted(set(merged.keys()) | set(bond_hist.keys()) | set(global_hist.keys()) | set(etf_daily_flow.keys())):
         row = merged.setdefault(d, {"date": d})
         for k, v in (bond_hist.get(d) or {}).items():
@@ -1172,7 +1393,7 @@ def upsert_history(prev_history, bond_hist, global_hist, etf_daily_flow) -> Dict
 
     keys = ["date", "cn_etf_net_flow_yi", "cn_10y_yield", "cn_2y_yield", "cn_1y_yield", "us_10y_yield", "us_2y_yield", "etf_spy_close", "etf_qqq_close", "etf_510300_close", "etf_512890_close", "idx_hsi_close", "etf_gld_close", "etf_tlt_close", "dxy_close", "usdcny_close"]
     cleaned = [{k: merged[d].get(k) for k in keys} for d in sorted(merged.keys())[-380:] if any(merged[d].get(k) is not None for k in keys if k != "date")]
-    return {"schema_version": SCHEMA_VERSION, "is_demo_seed": False, "updated_at": now_bjt_iso(), "records": cleaned}
+    return {"schema_version": SCHEMA_VERSION, "flow_universe": sorted(BROAD_CODES) if rebuild_basket else (prev_history or {}).get("flow_universe"), "is_demo_seed": False, "updated_at": now_bjt_iso(), "records": cleaned}
 
 
 def write_per_symbol_histories(symbol_maps: Dict[str, Dict[str, Any]]) -> int:
@@ -1187,6 +1408,11 @@ def write_per_symbol_histories(symbol_maps: Dict[str, Dict[str, Any]]) -> int:
 
 
 def run_live_sync(strict: bool = False) -> int:
+    return guarded_update(lambda: _collect(strict))
+
+
+def _collect(strict: bool) -> int:
+    previous = load_json(LATEST_PATH)
     prev_history = load_json(HISTORY_PATH)
     shares_cache = load_shares_cache()
     nav_cache = load_nav_cache()
@@ -1196,6 +1422,16 @@ def run_live_sync(strict: bool = False) -> int:
     global_markets, global_meta, global_hist, global_ohlcv = fetch_global_markets_live(prefetched_ohlcv=etf_ohlcv)
     southbound, sb_meta = fetch_southbound_flow()
 
+    last_southbound = (previous or {}).get("southbound")
+    if last_southbound and (not southbound or southbound["as_of"] < last_southbound["as_of"]):
+        southbound = last_southbound
+        sb_meta = dict(previous["meta"]["sources"]["southbound"], status="stale",
+                       missing_fields=["更新失败，保留上次数据"])
+    quality.common_spread(bonds, [dict(v, date=d) for d, v in bond_hist.items()], build_bond_regime_notes)
+    if not bonds["spread_basis"] and bond_meta["status"] != "missing":
+        bond_meta["status"] = "partial"
+        bond_meta["missing_fields"].append("近7日缺同日中美利率")
+    review_volumes(global_markets, global_ohlcv, global_meta)
     sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta}
     global_status, summary_text, degraded = compute_global_health(sources)
 
@@ -1250,18 +1486,26 @@ def run_live_sync(strict: bool = False) -> int:
         "global_markets": global_markets,
     }
 
-    history = upsert_history(prev_history, bond_hist, global_hist, etf_daily_flow)
+    history = upsert_history(prev_history, bond_hist, global_hist, etf_daily_flow, rebuild_basket=True)
+    # A missing built-in symbol should not silently shrink the monitored universe.
+    wanted = {x["id"] for x in GLOBAL_TICKERS}
+    if wanted.difference(g["id"] for g in global_markets):
+        raise ValueError("Missing configured market history")
+    dashboard.build(latest, merged_ohlcv)
+    quality.seal(latest, history, analytics)
+    quality.check_snapshot(latest, history, analytics, previous)
+    quality.stamp_histories(latest, merged_ohlcv)
     sym_changed = write_per_symbol_histories(merged_ohlcv)
     save_json(LATEST_PATH, latest, compact=True)
     save_json(ANALYTICS_PATH, analytics, compact=True)
     save_json(HISTORY_PATH, history, compact=True)
     save_bundle_js(latest, history, analytics)
-    print(f"[done] v4 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files.")
+    print(f"[done] v5 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files.")
     return 0
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Global Flow Radar v4 collector")
+    parser = argparse.ArgumentParser(description="Global Flow Radar v5 collector")
     parser.add_argument("--strict", action="store_true", help="CI guard")
     args = parser.parse_args()
     sys.exit(run_live_sync(strict=args.strict))

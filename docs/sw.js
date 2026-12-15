@@ -6,8 +6,8 @@
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v4.5";
-const DATA_CACHE = "gfr-data-v4.5";
+const SHELL_CACHE = "gfr-shell-v50-markets-1";
+const DATA_CACHE = "gfr-data-v50-markets-1";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 
 const PRECACHE_URLS = [
@@ -32,7 +32,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => !KEEP_CACHES.has(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^gfr-(shell|data)-/.test(k) && !KEEP_CACHES.has(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -55,6 +55,9 @@ self.addEventListener("fetch", (event) => {
   const isDataAsset = url.pathname.includes("/data/") && (url.pathname.endsWith(".json") || url.pathname.endsWith("/bundle.js"));
 
   if (isDataAsset) {
+    // Summary files must be checked together by data.js. Per-file fallbacks
+    // would disguise an offline refresh as a new network snapshot.
+    if (/\/(latest|analytics|history)\.json$/.test(url.pathname)) return;
     event.respondWith(
       fetch(req)
         .then((resp) => {

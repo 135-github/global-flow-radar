@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { escHtml } from "../docs/js/format.js";
+import { escHtml, getShortName } from "../docs/js/format.js";
+import { AUTHORITATIVE_INSTITUTIONS, getOfficialLinks } from "../docs/js/links.js";
 import {
   InteractiveTimeSeriesChart,
   computeNiceTicks,
@@ -342,4 +343,223 @@ test("Phase 4 H2/H5: macro calendar schedules and mixed-currency portfolio PnL s
   assert.equal(Math.round(snap.categoryTotalsCny.cn_eq), 4100);
   assert.equal(Math.round(snap.categoryTotalsCny.us_eq), 43200);
   assert.ok(snap.rows[0].isLive === true);
+});
+
+test("Continuous gap bridging, untruncated Chinese short names & authoritative links for stocks/ETFs", () => {
+  const pts = [[0, 10], null, null, [30, 40]];
+  assert.equal(chartUtils.buildGapPath(pts, 0), "M 0.0 10.0 M 30.0 40.0");
+  assert.equal(chartUtils.buildGapPath(pts, 5), "M 0.0 10.0 L 30.0 40.0");
+
+  assert.equal(getShortName("510300"), "华泰柏瑞沪深300ETF");
+  assert.equal(getShortName("SPY"), "标普500ETF");
+  assert.equal(getShortName("600519", "贵州茅台"), "贵州茅台");
+
+  const szEtfLinks = getOfficialLinks({ code: "159915", exchange: "SZSE" });
+  assert.ok(szEtfLinks.some((l) => l.tier === "authority" && l.url.includes("fund.szse.cn")));
+  assert.ok(szEtfLinks.some((l) => l.tier === "authority" && l.url.includes("cninfo.com.cn")));
+
+  const cnStockLinks = getOfficialLinks({ id: "600519", symbol: "600519.SS", market: "CN" });
+  assert.ok(cnStockLinks.some((l) => l.tier === "authority" && l.url.includes("sse.com.cn")));
+
+  const hkStockLinks = getOfficialLinks({ id: "00700", symbol: "0700.HK", market: "HK" });
+  assert.ok(hkStockLinks.some((l) => l.tier === "authority" && l.url.includes("hkex.com.hk")));
+  assert.ok(hkStockLinks.some((l) => l.tier === "authority" && l.url.includes("hkexnews.hk")));
+
+  const usStockLinks = getOfficialLinks({ id: "AAPL", symbol: "AAPL", market: "US" });
+  assert.ok(usStockLinks.some((l) => l.tier === "authority" && l.url.includes("sec.gov/edgar")));
+  assert.ok(usStockLinks.some((l) => l.tier === "authority" && l.url.includes("nasdaq.com/market-activity/stocks/aapl")));
+
+  const totalInst = AUTHORITATIVE_INSTITUTIONS.reduce((s, g) => s + g.items.length, 0);
+  assert.ok(totalInst >= 20);
+});
+
+import { observationPaths } from "../docs/js/chartUtils.js";
+import { sourceStatus } from "../docs/js/format.js";
+import { renderOverviewBottomCards, renderMethodSources } from "../docs/js/components.js";
+
+test("Gap modes preserve values and break long gaps", () => {
+  const pts = [[0, 1], null, [2, 3]];
+  const days = ["2026-12-09", "2026-12-10", "2026-12-11"];
+  assert.ok(observationPaths(pts, days).bridge.includes("L"));
+  assert.equal(observationPaths(pts, days, "raw").bridge, "");
+  assert.ok(observationPaths(pts, days, "continuous").line.includes("L"));
+  days[2] = "2027-01-12";
+  assert.ok(!observationPaths(pts, days, "continuous").line.includes("L"));
+  assert.equal(pts[1], null);
+  assert.equal(sourceStatus("partial"), "部分缺失");
+});
+
+test("Coverage, rankings and source labels render from the dated snapshot", () => {
+  const d = JSON.parse(fs.readFileSync(new URL("../docs/data/latest.json", import.meta.url)));
+  const original = globalThis.document;
+  const boxes = new Map(["flow-coverage","mini-etf-rank","rank-date","method-sources","authority-sources-grid","authority-count"]
+    .map(key => [key, {insertAdjacentHTML(_, html) { this.innerHTML += html; }}]));
+  try {
+    globalThis.document = { getElementById: key => boxes.get(key) };
+    renderOverviewBottomCards(d);
+    renderMethodSources(d);
+    const coverage = boxes.get("flow-coverage").innerHTML;
+    assert.equal(coverage.split("<details>").length - 1, 6);
+    assert.ok(coverage.includes(d.meta.sources.cn_etf.flow_as_of));
+    for (const e of d.cn_etfs.filter(e => e.net_flow_yi == null)) {
+      assert.ok(!boxes.get("mini-etf-rank").innerHTML.includes(e.code));
+    }
+    assert.ok(boxes.get("authority-sources-grid").innerHTML.includes("深交") || boxes.get("authority-sources-grid").innerHTML.includes("深圳证券交易所"));
+    assert.ok(!boxes.get("method-sources").innerHTML.includes("PARTIAL"));
+  } finally { globalThis.document = original; }
+});
+
+import { auditView, renderQuality } from "../docs/js/quality.js";
+import { validateBatch, loadMarketData, loadSymbolHistory } from "../docs/js/data.js";
+
+function dataPack() {
+  return Object.fromEntries(["latest", "history", "analytics"].map(k =>
+    [k, JSON.parse(fs.readFileSync(new URL(`../docs/data/${k}.json`, import.meta.url)))]));
+}
+
+test("Reject cross-batch files, invalid price and mixed dates", () => {
+  const pack = dataPack();
+  assert.ok(validateBatch(pack));
+  assert.ok(!validateBatch({...pack, history:{...pack.history, batch_id:"old"}}));
+  const item = pack.latest.cn_etfs[0];
+  item.nav_as_of = "2000-01-01";
+  item.premium_pct = 0;
+  assert.ok(!validateBatch(pack));
+  item.premium_pct = null;
+  item.price = 0;
+  assert.ok(!validateBatch(pack));
+});
+
+test("Failed refresh preserves prior pack and ignores foreign history", async () => {
+  const pack = dataPack();
+  const oldFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async url => ({ ok:true, json: async () => structuredClone(pack[url.split("/").pop().split(".")[0]]) });
+    const first = await loadMarketData();
+    assert.equal(first.isOfflineBundle, false);
+    pack.analytics.batch_id = "wrong";
+    const second = await loadMarketData();
+    assert.equal(second.isOfflineBundle, true);
+    assert.equal(second.latest.batch_id, first.latest.batch_id);
+    globalThis.fetch = async () => ({ok:true, json:async () => ({batch_id:"wrong", bars:[[1]]})});
+    assert.equal(await loadSymbolHistory("510300"),null);
+    globalThis.fetch = async () => { throw Error("offline"); };
+    assert.equal((await loadMarketData()).latest.batch_id, first.latest.batch_id);
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test("Health center renders, filters and exposes the two observations", () => {
+  const {latest} = dataPack();
+  const before = globalThis.document;
+  const list = {}, download = {};
+  const bar = {children:[],appendChild(b){this.children.push(b);}};
+  const el = {querySelector: k => ({".qa-list":list,".qa-filters":bar,"#export-audit":download})[k]};
+  try {
+    globalThis.document = {getElementById:()=>el,createElement:()=>({classList:{toggle(){}},setAttribute(){}})};
+    renderQuality(latest);
+    assert.equal(bar.children.length,5);
+    assert.ok(el.innerHTML.includes(latest.batch_id));
+    for(const row of latest.cn_etfs) assert.ok(list.innerHTML.includes(row.code));
+    bar.children[1].onclick();
+    for(const row of latest.cn_etfs) assert.equal(list.innerHTML.includes("symbol/"+row.code), !row.valid_sessions);
+    const valid = latest.cn_etfs.find(e=>e.valid_sessions);
+    if(valid) {
+      const html = auditView(valid);
+      assert.ok(html.includes(valid.flow_audit.previous) && html.includes(valid.flow_as_of));
+      assert.ok(html.includes(String(valid.flow_audit.valuation)));
+    }
+  } finally { globalThis.document = before; }
+});
+
+import { heatRows, heatHTML, rotationHTML, summarizeFlows, briefing, briefHTML, flowPreview, spans, flowSpans } from "../docs/js/marketDesk.js";
+import { parseGroups, moveId, mergeGroups, createDesk } from "../docs/js/desk.js";
+
+test("Heatmap periods, closing brief and watchlist scope",()=>{
+  const {latest}=dataPack();
+  const ids=["510300","QQQ"];
+  const b=briefing(latest);
+  assert.equal(b.stats.up+b.stats.down+b.stats.flat,b.stats.total);
+  assert.ok(briefHTML(latest).includes(b.headline));
+  for(const [k] of spans) {
+    for(const [scope,n] of [["world",latest.global_markets.length],["funds",17],["watch",ids.length]]) {
+      assert.equal(heatRows(latest,scope,k,ids).flatMap(x=>x[1]).length,n);
+      const html=heatHTML(latest,scope,k,ids);
+      assert.equal((html.match(/data-fav=/g)||[]).length,n);
+      assert.ok(!/NaN|undefined/.test(html));
+    }
+  }
+  assert.ok(heatHTML(latest,"watch","1",[]).includes("添加自选"));
+});
+
+test("Group sums require all members and both periods for change",()=>{
+  const {latest}=dataPack();
+  for(const [w] of flowSpans) {
+    for(const g of summarizeFlows(latest,w)) {
+      if(g.count!==g.members.length) assert.equal(g.cur,null);
+      if(g.cur===null||g.prev===null) assert.equal(g.delta,null);
+      else assert.equal(g.delta,Number((g.cur-g.prev).toFixed(2)));
+      for(const rank of ["in","out","delta"]) {
+        const html=rotationHTML(latest,w,g.name,rank);
+        assert.ok(!/undefined|NaN/.test(html));
+      }
+    }
+  }
+  assert.ok(flowPreview(latest).includes("sector="));
+});
+
+test("Import validates, merges and reorders without changing the original",()=>{
+  const a=[{name:"宽基",ids:["510300","QQQ"]}];
+  const b=parseGroups({groups:[{name:"宽基",ids:["QQQ","GLD","missing"]}]},new Set(["QQQ","GLD"]));
+  const m=mergeGroups(a,b);
+  assert.deepEqual(m[0].ids,["510300","QQQ","GLD"]);
+  assert.deepEqual(a[0].ids,["510300","QQQ"]);
+  assert.deepEqual(moveId(m[0].ids,"QQQ",-1),["QQQ","510300","GLD"]);
+  assert.throws(()=>parseGroups({groups:[{name:"x",ids:["../x"]}]}));
+  assert.throws(()=>parseGroups({groups:[...a,...a]}));
+});
+
+test("Desk controller: switch period, star, group, reorder, remove and deep link", () => {
+  const {latest}=dataPack();
+  const catalog=new Map([...latest.global_markets,...latest.cn_etfs].map(x=>[x.id,x]));
+  const state={latest,catalog,rtQuotes:{},watchlist:["QQQ"],isOfflineBundle:true};
+  const original = {document:globalThis.document, getComputedStyle:globalThis.getComputedStyle, localStorage:globalThis.localStorage};
+  const nodes=new Map(), events={}, store=new Map();
+  const node=id=>{
+    if(!nodes.has(id)) nodes.set(id,{
+      id, value:"", innerHTML:"", dataset:{}, scrollTop:0,
+      addEventListener(name,fn){events[id+name]=fn;},
+      querySelector(k){return k==="#v5-watch-rows" && !this.innerHTML?null:node(k);},
+      showModal(){this.open=true;},close(){this.open=false;}, focus(){}
+    });
+    return nodes.get(id);
+  };
+  const click=(id,dataset)=>events[id+"click"]({detail:1,target:{closest:()=>({dataset})}});
+  try {
+    globalThis.document={getElementById:node,querySelectorAll:()=>[node("open")],addEventListener(k,fn){events[k]=fn;}};
+    globalThis.getComputedStyle=()=>({getPropertyValue:()=>""});
+    globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+    const desk=createDesk(state, ids=>{state.watchlist=ids;},()=>null);
+    desk.render();
+    assert.match(node("v5-brief").innerHTML,/每日市场摘要/);
+    assert.match(node("v5-watch-rows").innerHTML,/QQQ/);
+    click("v5-heat",{span:"year"});
+    assert.ok(node("v5-heat").innerHTML.includes('data-span="year" aria-pressed="true"'));
+    click("v5-heat",{fav:"SPY"});
+    assert.deepEqual(state.watchlist,["SPY","QQQ"]);
+    events.openclick();
+    node("v5-group-name").value="黄金";
+    click("v5-manager",{manage:"new"});
+    assert.equal(state.watchlist.length,0);
+    click("v5-manager",{op:"toggle",id:"GLD"});
+    click("v5-manager",{op:"toggle",id:"518880"});
+    click("v5-manager",{op:"before",id:"GLD"});
+    assert.deepEqual(state.watchlist,["GLD","518880"]);
+    click("v5-manager",{op:"toggle",id:"518880"});
+    const saved=JSON.parse(store.get("gfr_watch_groups_v5"));
+    assert.deepEqual(saved.groups[0].ids,["SPY","QQQ"]);
+    assert.deepEqual(saved.groups[1].ids,["GLD"]);
+    desk.setFlow("20","黄金");
+    assert.match(node("v5-rotation").innerHTML,/data-sector="黄金" aria-pressed="true"/);
+    assert.match(node("v5-rotation").innerHTML,/data-flow="20" aria-pressed="true"/);
+  } finally { Object.assign(globalThis,original); }
 });

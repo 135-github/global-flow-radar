@@ -1,0 +1,41 @@
+// Run after scripts/build_preview.py with node --experimental-vm-modules tests/check_preview.mjs.
+import fs from "node:fs";
+import vm from "node:vm";
+import assert from "node:assert/strict";
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-5.0.html", import.meta.url), "utf8");
+const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
+const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
+const window = {snapshot, location: {protocol:"file:"}};
+const context = vm.createContext({window, console, navigator:{}, document:{addEventListener(){}}});
+const modules = new Map();
+for (const [id, uri] of Object.entries(moduleMap)) {
+  const js = Buffer.from(uri.split(",")[1],"base64").toString();
+  modules.set(id, new vm.SourceTextModule(js, { context, identifier:id }));
+}
+const main = modules.get("radar/js/main.js");
+await main.link(id => {
+  assert.ok(modules.has(id), id);
+  return modules.get(id);
+});
+await main.evaluate();
+const loader = modules.get("radar/js/data.js").namespace;
+const {latest,history} = await loader.loadMarketData();
+assert.ok(history.records.length > 0);
+assert.ok(latest.batch_id && latest.batch_id === history.batch_id);
+assert.equal((await loader.loadAnalyticsData()).batch_id, latest.batch_id);
+assert.ok((await loader.loadAnalyticsData()).temperature_histories);
+for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
+  const series = await loader.loadSymbolHistory(item.id);
+  assert.ok(series?.bars.length > 0, item.id);
+  assert.equal(series.batch_id, latest.batch_id);
+}
+const desk = modules.get("radar/js/marketDesk.js").namespace;
+assert.ok(desk.briefHTML(latest).includes("每日市场摘要"));
+for(const [period] of desk.spans) {
+  const heat=desk.heatHTML(latest,"world",period,[]);
+  assert.equal((heat.match(/data-fav=/g)||[]).length,latest.global_markets.length);
+}
+for(const [period] of desk.flowSpans) {
+  assert.ok(desk.rotationHTML(latest,period,"","in").includes("资金流向与板块轮动"));
+}
+console.log("Offline imports and snapshot validated",modules.size, Object.keys(snapshot.series).length);

@@ -1,0 +1,224 @@
+import { escHtml as h, fmtSigned, fmtNum, valClass } from "./format.js";
+import { briefHTML, heatHTML, rotationHTML, flowPreview, flowSpans, label } from "./marketDesk.js";
+import { exportJson } from "./exporter.js";
+import { renderSparklineSvg } from "./chartUtils.js";
+
+const storageKey = "gfr_watch_groups_v5";
+const $ = id=>document.getElementById(id);
+const unique = ids=>[...new Set(ids)];
+const nameOK = name=>typeof name==="string" && name.trim().length>0 && name.trim().length<=12;
+export function parseGroups(obj, known) {
+  const groups = Array.isArray(obj) ? [{name:"导入自选",ids:obj}] : obj?.groups;
+  if(!Array.isArray(groups) || !groups.length || groups.length>30) throw Error("请使用导出的自选 JSON 文件，最多 30 组");
+  const result=[];
+  for (const group of groups) {
+    if(!nameOK(group?.name) || !Array.isArray(group.ids) || group.ids.length>500 ||
+       !group.ids.every(id=>typeof id==="string" && /^[a-zA-Z0-9_-]{1,32}$/.test(id))) throw Error("分组名称或代码无效");
+    const name=group.name.trim();
+    const ids=unique(group.ids.filter(id=>!known||known.has(id)));
+    if(result.some(g=>g.name===name)) throw Error("文件中存在重复分组");
+    result.push({name, ids});
+  }
+  return result;
+}
+
+export function mergeGroups(base, incoming) {
+  const groups=base.map(g=>({...g,ids:g.ids.slice()}));
+  for(const g of incoming) {
+    const match=groups.find(x=>x.name===g.name);
+    if(match) match.ids=unique([...match.ids,...g.ids]);
+    else groups.push({name:g.name,ids:g.ids.slice()});
+  }
+  return parseGroups({groups});
+}
+
+export function moveId(ids,id,step) {
+  const i=ids.indexOf(id), to=i+step;
+  const result=ids.slice();
+  if(i>=0 && to>=0 && to<ids.length) [result[i],result[to]]=[result[to],result[i]];
+  return result;
+}
+
+export function createDesk(state,sync,quote) {
+  let groups=[{name:"我的自选",ids:unique(state.watchlist)}], current=0;
+  try {
+    const data=JSON.parse(localStorage.getItem(storageKey));
+    if(data) {
+      groups=parseGroups(data);
+      if(Number.isInteger(data.current)&&groups[data.current]) current=data.current;
+    }
+  } catch (_) { /* Older flat watchlist remains available. */ }
+  const group=()=>groups[current];
+  state.watchlist=group().ids;
+  let period="1", scope="world", windowKey="5", sector="", rank="in", sort="manual";
+  const manager=$("v5-manager"), query=$("v5-find"), nameInput=$("v5-group-name"), notice=$("v5-notice");
+  function switcher() {
+    return `<select data-group-select aria-label="当前自选组">${groups.map((g,i)=>`<option value="${i}" ${i===current?"selected":""}>${h(g.name)} · ${g.ids.length}</option>`).join("")}</select>`;
+  }
+  function heat() {
+    if(state.latest?.dashboard) $("v5-heat").innerHTML=heatHTML(state.latest,scope,period,group().ids);
+  }
+  function flow() {
+    if(state.latest?.dashboard) $("v5-rotation").innerHTML=rotationHTML(state.latest,windowKey,sector,rank);
+  }
+  function quotes() {
+    if(!state.latest) return;
+    const items=group().ids.map(id=>state.catalog.get(id)).filter(Boolean).map(x=>{
+      const rt=quote(x,state.rtQuotes);
+      return {...x,px:rt?.price??x.price,chg:rt?.changePct??x.change_pct,delay:rt?.delayLabel||"收盘"};
+    });
+    if(sort==="up") items.sort((a,b)=>b.chg-a.chg);
+    if(sort==="down") items.sort((a,b)=>a.chg-b.chg);
+    const old=$("v5-watch-rows")?.scrollTop || 0;
+    const focusRow=document.activeElement?.closest?.(".v5-watch-row")?.getAttribute("href");
+    const host=$("v5-watch");
+    if(!host.querySelector("#v5-watch-rows")) {
+      host.innerHTML=`<div class="v5-title"><h2>我的自选</h2><button class="v5-link" type="button" data-edit>管理分组 ↗</button></div>
+        <div class="v5-toolbar"><div id="v5-watch-switch"></div><button type="button" class="v5-link" data-sort-watch></button></div>
+        <div id="v5-watch-rows"></div><div class="v5-foot"><span>小图为近 20 日收盘</span><button type="button" data-edit>＋ 添加标的</button></div>`;
+    }
+    const selector=$("v5-watch-switch");
+    if(selector.dataset.token!==JSON.stringify([groups,current])) {
+      selector.innerHTML=switcher();
+      selector.dataset.token=JSON.stringify([groups,current]);
+    }
+    host.querySelector("[data-sort-watch]").textContent=({manual:"自定义排序 ⇅",up:"涨幅优先 ↓",down:"跌幅优先 ↑"})[sort];
+    const rows=$("v5-watch-rows");
+    rows.innerHTML=items.map(x=>`<a class="v5-watch-row" href="#/symbol/${encodeURIComponent(x.id)}">
+      <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?x.as_of.slice(5):x.delay)}</small></span>
+      ${renderSparklineSvg(x.sparkline,x.chg)}<span>${fmtNum(x.px,x.px<20?3:2)}<strong class="${valClass(x.chg)}">${fmtSigned(x.chg,2,"%")}</strong></span>
+    </a>`).join("") || '<button type="button" class="v5-empty" data-edit>添加第一个关注标的 →</button>';
+    rows.scrollTop=old;
+    if(focusRow) Array.from(rows.querySelectorAll("a")).find(a=>a.getAttribute("href")===focusRow)?.focus({preventScroll:true});
+  }
+  function candidates() {
+    const q=query.value.trim().toLowerCase();
+    const selected=group().ids;
+    const list=unique([...selected,...state.catalog.keys()]).map(id=>state.catalog.get(id)||{id,name:id+"（暂无行情）"})
+      .filter(x=>[x.id,label(x),x.name,x.index_tracked,x.tracked_index].join(" ").toLowerCase().includes(q));
+    const container=$("v5-candidates");
+    const scroll=container.scrollTop;
+    container.innerHTML=list.map(x=>{
+      const i=selected.indexOf(x.id);
+      const button=(action,text,title,off=false)=>`<button type="button" data-id="${h(x.id)}" data-op="${action}" aria-label="${title} ${h(label(x))}" ${off?"disabled":""}>${text}</button>`;
+      return `<div class="v5-pick"><span>${h(label(x))}<small>${h(x.id)} · ${h(x.category||x.region||"")}</small></span>
+        ${i<0 ? button("toggle","＋ 添加","添加") : button("before","↑","上移",i===0)+button("after","↓","下移",i===selected.length-1)+button("toggle","移出","移出")}</div>`;
+    }).join("")||'<p class="v5-sub">当前数据池没有匹配的代码或名称。</p>';
+    container.scrollTop=scroll;
+  }
+  function updateManager() {
+    $("v5-groups").innerHTML=switcher();
+    nameInput.value=group().name;
+    manager.querySelector('[data-manage="delete"]').disabled=groups.length===1;
+    candidates();
+  }
+  function commit(msg="") {
+    let persisted=true;
+    try { localStorage.setItem(storageKey,JSON.stringify({groups,current})); } catch (_) { persisted=false; }
+    sync(group().ids);
+    heat(); quotes();
+    if(manager.open) updateManager();
+    notice.textContent=persisted ? msg||"已保存到本机" : "浏览器存储不可用，请导出分组备份";
+  }
+  function toggle(id) {
+    if(!state.catalog.has(id)&&!group().ids.includes(id)) return;
+    const selected=group().ids;
+    group().ids=selected.includes(id)?selected.filter(x=>x!==id):[id,...selected];
+    commit();
+  }
+  function edit() {
+    if(!state.latest) return;
+    query.value="";
+    notice.textContent="搜索后点添加。用上下箭头调整组内顺序。";
+    updateManager();
+    if(!manager.open) manager.showModal();
+    query.focus();
+  }
+  document.querySelectorAll(".v5-open-watch").forEach(b=>b.addEventListener("click",edit));
+  $("v5-done").onclick=()=>manager.close();
+  query.oninput=()=>{candidates();$("v5-candidates").scrollTop=0;};
+  $("v5-file").onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    try {
+      if(file.size>256000) throw Error("文件过大，请选择自选列表 JSON");
+      const raw=parseGroups(JSON.parse((await file.text()).replace(/^\uFEFF/,"")));
+      const filtered=parseGroups({groups:raw},state.catalog);
+      const skipped=raw.reduce((sum,g,i)=>sum+g.ids.length-filtered[i].ids.length,0);
+      groups=mergeGroups(groups,filtered);
+      current=groups.findIndex(g=>g.name===filtered[0].name);
+      query.value="";
+      commit(`已合并 ${filtered.length} 组，跳过 ${skipped} 个未知代码`);
+    } catch(err) { notice.textContent=`导入失败，原分组未变。${err.message}`; }
+    e.target.value="";
+  };
+  document.addEventListener("change",e=>{
+    if(e.target.matches("[data-group-select]")) {
+      current=Number(e.target.value);
+      query.value=""; sort="manual"; commit();
+    }
+  });
+  manager.addEventListener("click",e=>{
+    const b=e.target.closest("button");
+    if(!b) return;
+    const {manage,op,id}=b.dataset;
+    if(op==="toggle") return toggle(id);
+    if(op==="before"||op==="after") {
+      group().ids=moveId(group().ids,id,op==="before"?-1:1);
+      sort="manual"; commit(); return;
+    }
+    if(manage==="export") return exportJson("radar-watchlist.json",{version:1,groups});
+    if(manage==="import") return $("v5-file").click();
+    if(manage==="delete"&&groups.length>1) {
+      if(!window.confirm(`删除分组“${group().name}”及组内 ${group().ids.length} 条自选？其他分组不受影响。`)) return;
+      groups.splice(current,1); current=0; query.value=""; commit(); return;
+    }
+    if(manage==="new"||manage==="rename") {
+      const name=nameInput.value.trim();
+      if(!nameOK(name)||groups.some(g=>g.name===name)) {notice.textContent="请输入新的、不重复的分组名称";nameInput.select();return;}
+      if(manage==="new") {
+        if(groups.length>=30) {notice.textContent="最多 30 个分组";return;}
+        current=groups.push({name,ids:[]})-1;query.value="";
+      } else group().name=name;
+      commit();
+    }
+  });
+  for(const id of ["v5-heat","v5-watch","v5-rotation"]) $(id).addEventListener("click",e=>{
+    const b=e.target.closest("button");
+    if(!b) return;
+    const a=b.dataset;
+    if("edit" in a) return edit();
+    if("fav" in a) {
+      toggle(a.fav);
+      if(e.detail===0) Array.from($(id).querySelectorAll("[data-fav]")).find(x=>x.dataset.fav===a.fav)?.focus({preventScroll:true});
+      return;
+    }
+    if("sortWatch" in a) {sort=({manual:"up",up:"down",down:"manual"})[sort];quotes();return;}
+    if(a.span||a.scope) {period=a.span||period;scope=a.scope||scope;heat();}
+    if(a.flow||a.rank||"sector" in a) {
+      windowKey=a.flow||windowKey;rank=a.rank||rank;
+      if("sector" in a) sector=a.sector===sector?"":a.sector;
+      flow();
+    }
+    if(e.detail===0) {
+      const key=["span","scope","flow","rank","sector"].find(k=>k in a);
+      if(key) Array.from($(id).querySelectorAll("button")).find(x=>x.dataset[key]===a[key])?.focus({preventScroll:true});
+    }
+  });
+  return {
+    toggle, quotes,
+    setFlow(value,filter) {
+      if(flowSpans.some(([k])=>k===value)) windowKey=value;
+      sector=Object.keys(state.latest?.dashboard?.groups||{}).includes(filter)?filter:"";
+      flow();
+    },
+    render() {
+      const data=state.latest;
+      if(!data?.dashboard) return;
+      if(state.isOfflineBundle) $("rt-status-pill").textContent="收盘快照";
+      $("v5-brief").innerHTML=briefHTML(data);
+      $("v5-flow-preview").innerHTML=flowPreview(data);
+      heat(); flow(); quotes();
+    }
+  };
+}

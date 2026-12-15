@@ -82,6 +82,22 @@ def check_data_guard() -> None:
     assert not d["meta"]["is_demo_seed"] and not h["is_demo_seed"], "demo seed flag set"
     assert len(d.get("temperatures", {})) >= 2, "Expected >= 2 temp gauges"
     assert len(d.get("equity_bond_ratios", [])) >= 2, "Expected >= 2 eq/bond ratios"
+    for item in d.get("global_markets", []):
+        if item.get("volume_review"):
+            assert item.get("volume_ratio") is None, "Unverified volume leaked into volume ratio"
+    flows = d.get("cn_etfs", [])
+    if flows and "valid_sessions" in flows[0]:
+        broad = [e for e in flows if e.get("is_broad")]
+        assert len({e["flow_as_of"] for e in flows}) == 1, "Mixed flow dates"
+        total = d["overview"]["cn_etf_total_net_flow_yi"]
+        if len(broad) != 8 or any(e["net_flow_yi"] is None for e in broad):
+            assert total is None, "Incomplete basket cannot have a total"
+        else:
+            assert total == round(sum(e["net_flow_yi"] for e in broad), 2)
+        for e in flows:
+            for days in [1, 5, 10, 20, 60]:
+                field = "net_flow_yi" if days == 1 else f"flow_{days}d_yi"
+                assert (e[field] is not None) == (e["valid_sessions"] >= days), (e["code"], days)
     for e in d["cn_etfs"]:
         sh = e.get("shares_yi")
         if sh is not None:
@@ -95,6 +111,11 @@ def check_data_guard() -> None:
         assert a.get("schema_version") == 4, "analytics.json schema_version != 4"
         assert isinstance(a.get("temperature_histories"), dict) and len(a["temperature_histories"]) >= 2, "Missing temperature_histories in analytics.json"
         assert isinstance(a.get("equity_bond_series"), dict) and len(a["equity_bond_series"]) >= 2, "Missing equity_bond_series in analytics.json"
+        from reliability import check_snapshot
+        check_snapshot(d, h, a)
+        for sid in {x["id"] for x in d["cn_etfs"] + d["global_markets"]}:
+            part = json.loads((DOCS / "data" / "history" / f"{sid}.json").read_text(encoding="utf-8"))
+            assert part["batch_id"] == d["batch_id"], f"Missing current batch for {sid}"
         analytics_info = f" | analytics={analytics_path.stat().st_size / 1024:.1f}KB"
     sym_count = len(list((DOCS / "data" / "history").glob("*.json"))) if (DOCS / "data" / "history").exists() else 0
     print(
@@ -110,6 +131,7 @@ def check_repo_configs() -> None:
         ROOT / "worker" / "wrangler.toml",
         ROOT / ".editorconfig",
         ROOT / "jsconfig.json",
+        ROOT / "config" / "custom_symbols.json",
         DOCS / "sw.js",
         DOCS / "manifest.json",
     ]
@@ -119,6 +141,7 @@ def check_repo_configs() -> None:
         sys.exit(1)
     json.loads((DOCS / "manifest.json").read_text(encoding="utf-8"))
     json.loads((ROOT / "jsconfig.json").read_text(encoding="utf-8"))
+    json.loads((ROOT / "config" / "custom_symbols.json").read_text(encoding="utf-8"))
     print(f"[OK] Repo config & PWA files verified ({len(required)} files).")
 
 

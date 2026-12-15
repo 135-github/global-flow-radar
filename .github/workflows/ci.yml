@@ -38,3 +38,8 @@ jobs:
 
       - name: Run compliance, syntax, data guard & HTTP checks
         run: python scripts/verify_repo.py
+
+      - name: Check desktop and mobile layouts in Chrome
+        run: |
+          python -m pip install playwright==1.55.0
+          python tests/browser_smoke.py

@@ -4,7 +4,7 @@
  */
 
 import { loadSymbolHistory } from "./data.js";
-import { escHtml, fmtNum, fmtSigned, getCssVar, isValidNum, valClass } from "./format.js";
+import { escHtml, fmtNum, fmtSigned, getCssVar, getShortName, isValidNum, valClass } from "./format.js";
 import { InteractiveTimeSeriesChart, attachSimpleHover, buildGapPath, computeNiceTicks, hideTooltip, selectNaturalDateLabels, showTooltip } from "./charts.js";
 import { alignCompareSeries, computeCompareStats, computeCorrelationMatrix, runPortfolioBacktest } from "./quant.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
@@ -315,8 +315,8 @@ export function initResearchView({ getCatalog }) {
       .map(
         (id, i) => `<span class="cmp-chip">
           <i class="calc-swatch" style="background:${colors[i % colors.length]}"></i>
-          <strong>${escHtml(id)}</strong>
-          <span class="muted">${escHtml(getSymbolLabel(id).slice(0, 10))}</span>
+          <strong>${escHtml(getShortName(id, getSymbolLabel(id)))}</strong>
+          <span class="cell-code">${escHtml(id)}</span>
           <button type="button" class="cmp-rm" data-rm-cmp="${escHtml(id)}" aria-label="移除 ${escHtml(id)}">&times;</button>
         </span>`
       )
@@ -362,7 +362,7 @@ export function initResearchView({ getCatalog }) {
     const seriesConfig = compareAligned.validIds.map((id, i) => ({
       id,
       key: id,
-      label: `${id} (${getSymbolLabel(id).slice(0, 8)})`,
+      label: `${getShortName(id, getSymbolLabel(id))} (${id})`,
       color: colors[i % colors.length],
     }));
     if (!compareChart) {
@@ -514,6 +514,10 @@ export function initResearchView({ getCatalog }) {
       compareChart.toggleLogScale(next);
       e.currentTarget.classList.toggle("active", next);
     });
+    document.getElementById("btn-cmp-gap")?.addEventListener("click", (e) => {
+      if (!compareChart) return;
+      compareChart.cycleGapMode(e.currentTarget);
+    });
 
     document.getElementById("btn-cmp-png")?.addEventListener("click", () => {
       exportContainerSvgToPng(document.getElementById("chart-compare"), `compare-${compareIds.join("-")}.png`, {
@@ -635,7 +639,7 @@ export function initResearchView({ getCatalog }) {
         compareChart.seriesConfig = compareAligned.validIds.map((id, i) => ({
           id,
           key: id,
-          label: `${id} (${getSymbolLabel(id).slice(0, 8)})`,
+          label: `${getShortName(id, getSymbolLabel(id))} (${id})`,
           color: colors[i % colors.length],
         }));
         compareChart.render();

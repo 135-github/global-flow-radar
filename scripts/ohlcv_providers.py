@@ -463,3 +463,112 @@ def resolve_etf_valuation_price(
         return recent_nav, f"按近期单位净值({recent_date[5:]})"
 
     return None, None
+
+
+# ============================================================================
+# OFFICIAL SZSE DIRECT ETF DAILY SHARES (CATALOGID=scsj_fund_jjgm, per-code)
+# ============================================================================
+
+def fetch_szse_direct_etf_shares(
+    codes: List[str],
+    cache_by_date: Dict[str, Dict[str, float]],
+    days_back: int = 170,
+    timeout: int = 12,
+    now_dt: Optional[datetime] = None,
+    http_get: Callable[..., str] = _http_get_text,
+    origins=None,
+) -> Tuple[Dict[str, Dict[str, float]], int]:
+    """
+    Fetch official daily ETF shares directly from Shenzhen Stock Exchange (`fund.szse.cn`,
+    CATALOGID=scsj_fund_jjgm, filtered by `txtDm={code}` & `jjlb=ETF`).
+    SZSE enforces a max 6-month range per call and returns `current_size` in 万份 (20 rows/page).
+    Per-code filtering returns ~20-120 rows instead of 30,000+ rows, preventing timeout/truncation.
+    Returns (updated_cache_by_date, codes_updated_count).
+    """
+    if not codes:
+        return cache_by_date, 0
+    cur = now_dt or datetime.now(BJT)
+    end_str = cur.strftime("%Y-%m-%d")
+    headers = {"Referer": "https://fund.szse.cn/market/fundscale/index.html"}
+    updated_codes = 0
+
+    for raw_code in codes:
+        code = str(raw_code).strip().zfill(6)
+        existing_dates = sorted(d for d, m in cache_by_date.items() if code in m)
+        # Warm cache with a recent contiguous history only needs last 35 days; cold/gapped fetches up to 170 days
+        has_recent_gap = True
+        if len(existing_dates) >= 3:
+            try:
+                d_last = datetime.strptime(existing_dates[-1][:10], "%Y-%m-%d").date()
+                d_prev = datetime.strptime(existing_dates[-2][:10], "%Y-%m-%d").date()
+                recent = [datetime.strptime(d[:10], "%Y-%m-%d").date() for d in existing_dates[-66:]]
+                has_recent_gap = (cur.date() - d_last).days > 10 or any(
+                    (b - a).days > 4 for a, b in zip(recent, recent[1:]))
+            except ValueError:
+                has_recent_gap = True
+        span_days = min(175, max(35, days_back if (len(existing_dates) < 30 or has_recent_gap) else 35))
+        start_str = (cur - timedelta(days=span_days)).strftime("%Y-%m-%d")
+
+        code_ok = False
+        newest_official_date: Optional[str] = None
+        newest_official_yi: Optional[float] = None
+        page = 1
+        while page <= 12:
+            url = (
+                "https://fund.szse.cn/api/report/ShowReport/data"
+                f"?SHOWTYPE=JSON&CATALOGID=scsj_fund_jjgm&TABKEY=tab1"
+                f"&txtDm={urllib.parse.quote(code)}&txtStart={start_str}&txtEnd={end_str}"
+                f"&jjlb=ETF&PAGENO={page}&PAGESIZE=20"
+            )
+            payload = None
+            for attempt in range(2):
+                try:
+                    payload = json.loads(http_get(url, headers=headers, timeout=timeout))
+                    break
+                except Exception as exc:
+                    if attempt == 0:
+                        time.sleep(0.4)
+                    else:
+                        print(f"[warn] SZSE direct {code} p{page} failed: {exc}", file=sys.stderr)
+            if not isinstance(payload, list) or not payload:
+                break
+            if not isinstance(payload[0], dict):
+                break
+            meta = payload[0].get("metadata") or {}
+            rows = payload[0].get("data") or []
+            if not rows:
+                break
+            for r in rows:
+                dt = str(r.get("size_date") or "").strip()[:10]
+                rc = str(r.get("fund_code") or "").strip().zfill(6)
+                sz_wan = _safe_float(r.get("current_size"))
+                try:
+                    dt = datetime.strptime(dt, "%Y-%m-%d").date().isoformat()
+                except ValueError:
+                    continue
+                if start_str <= dt <= end_str and rc == code and sz_wan is not None and sz_wan > 0:
+                    yi = round(sz_wan / 10000.0, 4)
+                    if 0.01 <= yi <= 5000.0:
+                        cache_by_date.setdefault(dt, {})[code] = yi
+                        if origins is not None:
+                            origins.setdefault(dt, {})[code] = "深交所 · 直接采集"
+                        code_ok = True
+                        if newest_official_date is None or dt > newest_official_date:
+                            newest_official_date = dt
+                            newest_official_yi = yi
+            total_pages = int(_safe_float(meta.get("pagecount")) or 0)
+            if (total_pages and page >= total_pages) or (not total_pages and len(rows) < 20):
+                break
+            page += 1
+
+        # Clean up any mis-stamped later snapshot date (e.g. Eastmoney T-1 snapshot stamped on T)
+        if code_ok and newest_official_date and newest_official_yi is not None:
+            for d in list(cache_by_date.keys()):
+                if d > newest_official_date and code in cache_by_date[d]:
+                    if abs(float(cache_by_date[d][code]) - newest_official_yi) < 0.002:
+                        del cache_by_date[d][code]
+                        if not cache_by_date[d]:
+                            del cache_by_date[d]
+            updated_codes += 1
+
+    return cache_by_date, updated_codes
