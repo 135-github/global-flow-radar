@@ -1,16 +1,13 @@
 /**
  * Global Flow Radar v4 — Interactive Zero-CDN Financial Charting Engine
  *
- * Features:
- *  - Nice rounded Y-axis ticks (always >= 5 ticks) + 8% padding + SVG clipPath (lines never clip out!)
- *  - Natural calendar boundary X-axis labels (month/year evenly spaced)
- *  - Interactive mouse wheel zoom, drag-to-pan, touch pinch/pan, double-click reset
- *  - Draggable bottom Navigator Slider (left handle, right handle, middle viewport drag)
- *  - Keyboard navigation (Left/Right cursor step, Shift+Left/Right pan)
- *  - OHLCV resampling: Daily (1D) -> Weekly (1W) -> Monthly (1M)
- *  - Dynamic viewport re-normalization to 100 + Log scale toggle + Series visibility toggles
- *  - Dual-axis 5-Factor Temperature History Chart & Equity-vs-Bond Relative Strength Chart (v4)
- *  - Gap-aware line & bar rendering (nulls stay blank, never padded with 0)
+ * Phase 3 Upgrades (B5 / G4):
+ *  - Shared math/axis/tooltip/sparkline utilities extracted to ./chartUtils.js
+ *  - Specialized charts (yield curves, ETF flow, temperature, equity/bond) extracted to ./simpleCharts.js
+ *  - Persistent DOM shell & persistent SVG <g> layers (layer-grid/plot/panes/crosshair/xlabels)
+ *  - One-time interaction listener binding (preserves keyboard focus across pan/zoom)
+ *  - Direct `.nav-window` style updates & cached navigator sparkline rebuilds
+ *  - Coalesced wheel/drag/pinch rendering via requestAnimationFrame (`scheduleRender`)
  */
 
 import { escHtml, fmtNum, fmtSigned, getCssVar, isValidNum } from "./format.js";
@@ -30,247 +27,47 @@ import {
   calcVWAP,
   calcVegas,
 } from "./indicators.js";
+import {
+  attachSimpleHover,
+  buildGapPath,
+  buildRibbonPath,
+  computeNiceTicks,
+  fmtCompactVol,
+  fmtSignedCompactVol,
+  getIndPalette,
+  hideTooltip,
+  renderSparklineSvg,
+  resampleOHLCV,
+  selectNaturalDateLabels,
+  showTooltip,
+} from "./chartUtils.js";
+import {
+  renderEquityBondChart,
+  renderEtfFlowChart,
+  renderTemperatureHistoryChart,
+  renderYieldCurveChart,
+  renderYieldHistoryChart,
+} from "./simpleCharts.js";
 
-function fmtSignedCompactVol(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "0";
-  const sign = n < 0 ? "-" : "";
-  return sign + fmtCompactVol(Math.abs(n));
-}
-
-function getIndPalette() {
-  const c = (name, fb) => getCssVar(name) || fb;
-  return {
-    ma1: c("--ind-ma1", "#F0B90B"),
-    ma2: c("--ind-ma2", "#EC4899"),
-    ma3: c("--ind-ma3", "#A78BFA"),
-    ema1: c("--ind-ema1", "#38BDF8"),
-    ema2: c("--ind-ema2", "#FB923C"),
-    ema3: c("--ind-ema3", "#2DD4BF"),
-    v12: c("--ind-v12", "#F0B90B"),
-    v144: c("--ind-v144", "#22D3EE"),
-    v169: c("--ind-v169", "#0284C7"),
-    v576: c("--ind-v576", "#C084FC"),
-    v676: c("--ind-v676", "#7C3AED"),
-    bollU: c("--ind-boll-u", "#F59E0B"),
-    bollM: c("--ind-boll-m", "#94A3B8"),
-    bollL: c("--ind-boll-l", "#38BDF8"),
-    vwap: c("--ind-vwap", "#F472B6"),
-    avl: c("--ind-avl", "#34D399"),
-    atr: c("--ind-atr", "#FB923C"),
-    obv: c("--ind-obv", "#38BDF8"),
-  };
-}
-
-function fmtCompactVol(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return "0";
-  if (n >= 1e8) return `${(n / 1e8).toFixed(2)}亿`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-  if (n >= 1e4) return `${(n / 1e4).toFixed(2)}万`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
-  return String(Math.round(n));
-}
-
-function buildRibbonPath(upperPts, lowerPts) {
-  // Build closed polygons across contiguous non-null segments
-  let d = "";
-  let segUp = [];
-  let segDn = [];
-  const flush = () => {
-    if (segUp.length >= 2) {
-      d += `M ${segUp[0][0].toFixed(1)} ${segUp[0][1].toFixed(1)}`;
-      for (let k = 1; k < segUp.length; k++) d += ` L ${segUp[k][0].toFixed(1)} ${segUp[k][1].toFixed(1)}`;
-      for (let k = segDn.length - 1; k >= 0; k--) d += ` L ${segDn[k][0].toFixed(1)} ${segDn[k][1].toFixed(1)}`;
-      d += " Z ";
-    }
-    segUp = [];
-    segDn = [];
-  };
-  for (let i = 0; i < upperPts.length; i++) {
-    if (upperPts[i] && lowerPts[i]) {
-      segUp.push(upperPts[i]);
-      segDn.push(lowerPts[i]);
-    } else {
-      flush();
-    }
-  }
-  flush();
-  return d.trim();
-}
-
-// ==================== MATH & AXIS HELPERS ====================
-
-export function computeNiceTicks(dataMin, dataMax, targetCount = 5) {
-  let min = Number(dataMin);
-  let max = Number(dataMax);
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
-  if (min === max) {
-    const pad = Math.abs(min) * 0.05 || 1;
-    min -= pad;
-    max += pad;
-  }
-  const rawRange = max - min;
-  // Add 8% top & bottom breathing room so series never touches borders
-  const paddedMin = min - rawRange * 0.08;
-  const paddedMax = max + rawRange * 0.08;
-  const paddedRange = paddedMax - paddedMin;
-
-  const roughStep = paddedRange / Math.max(4, targetCount - 1);
-  const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
-  const norm = roughStep / mag;
-  let niceNorm = 1;
-  if (norm <= 1.2) niceNorm = 1;
-  else if (norm <= 2.2) niceNorm = 2;
-  else if (norm <= 3.5) niceNorm = 2.5;
-  else if (norm <= 5.5) niceNorm = 5;
-  else niceNorm = 10;
-
-  const step = niceNorm * mag;
-  const niceMin = Math.floor(paddedMin / step) * step;
-  const niceMax = Math.ceil(paddedMax / step) * step;
-
-  const ticks = [];
-  for (let v = niceMin; v <= niceMax + step * 0.001; v += step) {
-    ticks.push(Number(v.toFixed(6)));
-  }
-  return { min: niceMin, max: niceMax, ticks };
-}
-
-export function selectNaturalDateLabels(dates, maxLabels = 6) {
-  const n = dates.length;
-  if (n <= 1) return dates.map((d, i) => ({ idx: i, text: d.length > 10 ? d.slice(11, 16) : d.slice(5) }));
-
-  // Intraday timestamps ("YYYY-MM-DD HH:MM")
-  const isIntraday = typeof dates[0] === "string" && dates[0].length > 10;
-  if (isIntraday) {
-    const sameDay = dates[0].slice(0, 10) === dates[n - 1].slice(0, 10);
-    const picked = [];
-    if (!sameDay) {
-      const minGap = Math.max(1, Math.floor(n / maxLabels));
-      let lastIdx = -minGap;
-      for (let i = 0; i < n; i++) {
-        const isDayStart = i === 0 || dates[i].slice(0, 10) !== dates[i - 1].slice(0, 10);
-        if (isDayStart && i - lastIdx >= minGap) {
-          picked.push({ idx: i, text: dates[i].slice(5, 16) });
-          lastIdx = i;
-        }
-      }
-      if (picked.length >= 2) return picked;
-    }
-    const count = Math.min(maxLabels, n);
-    for (let k = 0; k < count; k++) {
-      const idx = Math.round((k / (count - 1)) * (n - 1));
-      picked.push({ idx, text: sameDay ? dates[idx].slice(11, 16) : dates[idx].slice(5, 16) });
-    }
-    return picked;
-  }
-
-  const picked = [];
-  const minGap = Math.max(1, Math.floor(n / maxLabels));
-  let lastIdx = -minGap;
-
-  // Prefer month boundaries (first bar of each new YYYY-MM)
-  for (let i = 0; i < n; i++) {
-    const isMonthStart = i === 0 || dates[i].slice(0, 7) !== dates[i - 1].slice(0, 7);
-    if (isMonthStart && i - lastIdx >= minGap) {
-      picked.push({ idx: i, text: n > 180 ? dates[i].slice(0, 7) : dates[i].slice(5) });
-      lastIdx = i;
-    }
-  }
-
-  // Fallback to even indices if too few month boundaries (e.g., 1M window)
-  if (picked.length < 3) {
-    picked.length = 0;
-    const count = Math.min(maxLabels, n);
-    for (let k = 0; k < count; k++) {
-      const idx = Math.round((k / (count - 1)) * (n - 1));
-      picked.push({ idx, text: dates[idx].slice(5) });
-    }
-  }
-  return picked;
-}
-
-export function resampleOHLCV(bars, granularity = "1D") {
-  if (!Array.isArray(bars) || !bars.length || granularity === "1D" || granularity.endsWith("m")) return bars || [];
-  const buckets = new Map();
-
-  for (const b of bars) {
-    const [d, o, h, l, c, v] = b;
-    let key = d;
-    if (granularity === "1M") {
-      key = d.slice(0, 7);
-    } else if (granularity === "1W") {
-      const dt = new Date(`${d}T00:00:00Z`);
-      const day = dt.getUTCDay() || 7;
-      dt.setUTCDate(dt.getUTCDate() - day + 1); // Monday of that ISO week
-      key = dt.toISOString().slice(0, 10);
-    }
-    const existing = buckets.get(key);
-    if (!existing) {
-      buckets.set(key, [d, o, h, l, c, v || 0]);
-    } else {
-      existing[0] = d; // latest date in bucket
-      existing[2] = Math.max(existing[2], h);
-      existing[3] = Math.min(existing[3], l);
-      existing[4] = c;
-      existing[5] += v || 0;
-    }
-  }
-  return Array.from(buckets.values());
-}
-
-function buildGapPath(points) {
-  let d = "";
-  let down = false;
-  for (const pt of points) {
-    if (!pt) {
-      down = false;
-      continue;
-    }
-    d += down ? ` L ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}` : ` M ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`;
-    down = true;
-  }
-  return d.trim();
-}
-
-function showTooltip(evt, html) {
-  const tt = document.getElementById("chart-tooltip");
-  if (!tt) return;
-  tt.innerHTML = html;
-  tt.classList.remove("hidden");
-  const pad = 14;
-  const x = evt.clientX ?? evt.touches?.[0]?.clientX ?? 0;
-  const y = evt.clientY ?? evt.touches?.[0]?.clientY ?? 0;
-  const w = tt.offsetWidth || 200;
-  const h = tt.offsetHeight || 90;
-  tt.style.left = `${x + pad + w > window.innerWidth ? Math.max(8, x - w - pad) : x + pad}px`;
-  tt.style.top = `${y + pad + h > window.innerHeight ? Math.max(8, y - h - pad) : y + pad}px`;
-}
-
-function hideTooltip() {
-  document.getElementById("chart-tooltip")?.classList.add("hidden");
-}
-
-export function renderSparklineSvg(values, changePct) {
-  const clean = (values || []).map(Number).filter(Number.isFinite);
-  if (clean.length < 2) return `<span class="muted">—</span>`;
-  const w = 66;
-  const h = 20;
-  const min = Math.min(...clean);
-  const max = Math.max(...clean);
-  const span = max - min || 1;
-  const pts = clean
-    .map((v, i) => `${((i / (clean.length - 1)) * (w - 4) + 2).toFixed(1)},${(h - 3 - ((v - min) / span) * (h - 6)).toFixed(1)}`)
-    .join(" ");
-  const stroke =
-    Number(changePct) > 0
-      ? getCssVar("--up") || "#F6465D"
-      : Number(changePct) < 0
-      ? getCssVar("--down") || "#0ECB81"
-      : getCssVar("--text-sec") || "#848E9C";
-  return `<svg class="spark-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" points="${pts}" /></svg>`;
-}
+export {
+  attachSimpleHover,
+  buildGapPath,
+  buildRibbonPath,
+  computeNiceTicks,
+  fmtCompactVol,
+  fmtSignedCompactVol,
+  getIndPalette,
+  hideTooltip,
+  renderEquityBondChart,
+  renderEtfFlowChart,
+  renderSparklineSvg,
+  renderTemperatureHistoryChart,
+  renderYieldCurveChart,
+  renderYieldHistoryChart,
+  resampleOHLCV,
+  selectNaturalDateLabels,
+  showTooltip,
+};
 
 // ==================== INTERACTIVE ZOOM / PAN / SLIDER CONTROLLER ====================
 
@@ -300,6 +97,41 @@ export class InteractiveTimeSeriesChart {
     this.hiddenKeys = new Set();
     this.onRangeChanged = opts.onRangeChanged || null;
     this.uid = `clip-${Math.random().toString(36).slice(2, 8)}`;
+
+    // Persistent shell & incremental render state (Phase 3 B5)
+    this.els = null;
+    this.frame = null;
+    this._rafId = null;
+    this._lastW = 0;
+    this._lastH = 0;
+    this._lastClipKey = "";
+    this._legendKey = "";
+    this._crossKey = "";
+    this._navDataKey = "";
+    this._dragging = false;
+  }
+
+  scheduleRender() {
+    if (typeof requestAnimationFrame !== "function") {
+      this.render();
+      return;
+    }
+    if (this._rafId != null) return;
+    this._rafId = requestAnimationFrame(() => {
+      this._rafId = null;
+      this.render();
+    });
+  }
+
+  resetShell() {
+    this.els = null;
+    this.frame = null;
+    this._lastW = 0;
+    this._lastH = 0;
+    this._lastClipKey = "";
+    this._legendKey = "";
+    this._crossKey = "";
+    this._navDataKey = "";
   }
 
   toggleOverlay(key) {
@@ -371,19 +203,21 @@ export class InteractiveTimeSeriesChart {
     if (seriesConfig) this.seriesConfig = seriesConfig;
     if (prevClose !== undefined) this.prevClose = prevClose;
     this.rawRows = rows || [];
-    this.applyGranularity(this.granularity, resetRange && !initialVisibleBars ? defaultRange : null);
-    if (initialVisibleBars && this.displayRows.length > initialVisibleBars) {
-      this.endIdx = this.displayRows.length - 1;
-      this.startIdx = Math.max(0, this.endIdx - initialVisibleBars + 1);
-      this.render();
-    } else if (initialVisibleBars) {
-      this.startIdx = 0;
-      this.endIdx = Math.max(0, this.displayRows.length - 1);
+    const defer = Boolean(initialVisibleBars);
+    this.applyGranularity(this.granularity, resetRange && !initialVisibleBars ? defaultRange : null, defer);
+    if (initialVisibleBars) {
+      if (this.displayRows.length > initialVisibleBars) {
+        this.endIdx = this.displayRows.length - 1;
+        this.startIdx = Math.max(0, this.endIdx - initialVisibleBars + 1);
+      } else {
+        this.startIdx = 0;
+        this.endIdx = Math.max(0, this.displayRows.length - 1);
+      }
       this.render();
     }
   }
 
-  applyGranularity(gran, presetRange = null) {
+  applyGranularity(gran, presetRange = null, deferRender = false) {
     this.granularity = gran;
     if (this.mode === "ohlcv") {
       this.displayRows = gran === "4H" || gran.endsWith("m") ? this.rawRows : resampleOHLCV(this.rawRows, gran);
@@ -396,24 +230,24 @@ export class InteractiveTimeSeriesChart {
     if (n === 0) {
       this.startIdx = 0;
       this.endIdx = 0;
-      this.render();
+      if (!deferRender) this.render();
       return;
     }
     if (presetRange) {
-      this.applyRangePreset(presetRange);
+      this.applyRangePreset(presetRange, deferRender);
     } else {
       this.endIdx = Math.min(n - 1, Math.max(1, this.endIdx || n - 1));
       this.startIdx = Math.max(0, Math.min(this.startIdx, this.endIdx - 1));
-      this.render();
+      if (!deferRender) this.render();
     }
   }
 
-  applyRangePreset(preset) {
+  applyRangePreset(preset, deferRender = false) {
     const n = this.displayRows.length;
     if (n < 2) {
       this.startIdx = 0;
       this.endIdx = Math.max(0, n - 1);
-      this.render();
+      if (!deferRender) this.render();
       return;
     }
     const getDate = (r) => (Array.isArray(r) ? r[0] : r.date);
@@ -435,7 +269,7 @@ export class InteractiveTimeSeriesChart {
     if (idx < 0 || idx >= n - 2) idx = 0;
     this.startIdx = idx;
     this.endIdx = n - 1;
-    this.render();
+    if (!deferRender) this.render();
   }
 
   applyDateRange(startDate, endDate) {
@@ -480,27 +314,101 @@ export class InteractiveTimeSeriesChart {
     let e = s + nextSpan;
     if (s < 0) { e -= s; s = 0; }
     if (e > n - 1) { s -= e - (n - 1); e = n - 1; }
-    this.startIdx = Math.max(0, s);
-    this.endIdx = Math.min(n - 1, e);
-    this.render();
+    const ns = Math.max(0, s);
+    const ne = Math.min(n - 1, e);
+    if (ns === this.startIdx && ne === this.endIdx) return;
+    this.startIdx = ns;
+    this.endIdx = ne;
+    this.scheduleRender();
   }
 
   pan(deltaBars) {
     const n = this.displayRows.length;
+    if (n < 2) return;
     const span = this.endIdx - this.startIdx;
     let s = this.startIdx + deltaBars;
     let e = s + span;
     if (s < 0) { s = 0; e = span; }
     if (e > n - 1) { e = n - 1; s = Math.max(0, e - span); }
+    if (s === this.startIdx && e === this.endIdx) return;
     this.startIdx = s;
     this.endIdx = e;
-    this.render();
+    this.scheduleRender();
+  }
+
+  ensureShell(W, H, pad, cw, ch) {
+    if (!this.els || this.els.container !== this.container || !this.container.contains(this.els.svg)) {
+      this.resetShell();
+      this.container.innerHTML = `
+        <div class="chart-legend-host"></div>
+        <div class="chart-canvas-wrap" tabindex="0" aria-label="交互式金融图表（支持滚轮/双指缩放、鼠标/触摸拖动平移与左右键移动）">
+          <svg class="interactive-svg" viewBox="0 0 ${W} ${H}">
+            <defs><clipPath id="${this.uid}"><rect class="clip-rect" x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" /></clipPath></defs>
+            <g class="layer-grid"></g>
+            <g class="layer-plot"></g>
+            <g class="layer-panes"></g>
+            <g class="layer-crosshair"></g>
+            <g class="layer-xlabels"></g>
+          </svg>
+        </div>
+        <div class="nav-slider" aria-label="时间轴导航条">
+          <div class="nav-spark-host"></div>
+          <div class="nav-window">
+            <span class="nav-handle nav-handle-l" data-drag="left" title="拖动调整起始时间"></span>
+            <span class="nav-handle nav-handle-r" data-drag="right" title="拖动调整结束时间"></span>
+          </div>
+        </div>`;
+      this.els = {
+        container: this.container,
+        legendHost: this.container.querySelector(".chart-legend-host"),
+        wrap: this.container.querySelector(".chart-canvas-wrap"),
+        svg: this.container.querySelector(".interactive-svg"),
+        clipRect: this.container.querySelector(".clip-rect"),
+        layerGrid: this.container.querySelector(".layer-grid"),
+        layerPlot: this.container.querySelector(".layer-plot"),
+        layerPanes: this.container.querySelector(".layer-panes"),
+        layerCrosshair: this.container.querySelector(".layer-crosshair"),
+        layerXlabels: this.container.querySelector(".layer-xlabels"),
+        slider: this.container.querySelector(".nav-slider"),
+        navSparkHost: this.container.querySelector(".nav-spark-host"),
+        navWin: this.container.querySelector(".nav-window"),
+        vline: null,
+        hline: null,
+        priceTag: null,
+        priceTxt: null,
+        klineLegend: null,
+      };
+      this._lastW = W;
+      this._lastH = H;
+      this._lastClipKey = `${pad.left},${pad.top},${cw},${ch}`;
+      this.bindPersistentInteractions();
+      return;
+    }
+
+    if (W !== this._lastW || H !== this._lastH) {
+      this.els.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      this._lastW = W;
+      this._lastH = H;
+    }
+    const clipKey = `${pad.left},${pad.top},${cw},${ch}`;
+    if (clipKey !== this._lastClipKey && this.els.clipRect) {
+      this.els.clipRect.setAttribute("x", String(pad.left));
+      this.els.clipRect.setAttribute("y", String(pad.top));
+      this.els.clipRect.setAttribute("width", String(cw));
+      this.els.clipRect.setAttribute("height", String(ch));
+      this._lastClipKey = clipKey;
+    }
   }
 
   render() {
+    if (this._rafId != null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
     if (!this.container) return;
     const n = this.displayRows.length;
     if (n < 2) {
+      this.resetShell();
       this.container.innerHTML = `<div class="chart-empty">暂无足够历史交易日数据（需 ≥ 2 根 K 线）</div>`;
       return;
     }
@@ -543,7 +451,8 @@ export class InteractiveTimeSeriesChart {
     let yTicksInfo = null;
     let tooltipFn = null;
     let legendHtml = "";
-    let updateLegendFn = null;
+    let nextLegendKey = "";
+    let buildLegendUpdater = null;
     let priceDec = 2;
 
     if (isOhlc) {
@@ -603,7 +512,6 @@ export class InteractiveTimeSeriesChart {
 
       const candleW = Math.min(11, Math.max(2, (cw / slice.length) * 0.64));
 
-      // Helper to render an indicator line over visible slice
       const lineSvg = (arr, color, width = 1.25, dash = "") => {
         const pts = slice.map((_, i) => {
           const v = arr?.[s0 + i];
@@ -670,7 +578,6 @@ export class InteractiveTimeSeriesChart {
         overlaySvg += lineSvg(ic.ema1, pal.ema1, 1.2);
       }
       if (this.overlays.has("SUPER")) {
-        // Color-segmented Supertrend line (bull=upColor, bear=downColor)
         const bullPts = slice.map((_, i) => (ic.supertrend[s0 + i]?.bull ? [xPositions[i], yOf(ic.supertrend[s0 + i].val)] : null));
         const bearPts = slice.map((_, i) => (ic.supertrend[s0 + i] && !ic.supertrend[s0 + i].bull ? [xPositions[i], yOf(ic.supertrend[s0 + i].val)] : null));
         const bp = buildGapPath(bullPts);
@@ -694,7 +601,7 @@ export class InteractiveTimeSeriesChart {
           .join("");
       }
 
-      // 3. Binance-style Viewport High & Low callout ticks
+      // 3. Viewport High & Low callout ticks
       const mkCallout = (idx, priceVal, isHigh) => {
         const x = xPositions[idx];
         const y = yOf(priceVal);
@@ -719,7 +626,7 @@ export class InteractiveTimeSeriesChart {
             })()
           : "";
 
-      // 5. Latest Price dashed line + Binance right-axis price pill
+      // 5. Latest Price dashed line + right-axis price pill
       const lastBar = slice[slice.length - 1];
       const lastC = lastBar[4];
       const lastY = Math.max(pad.top + 8, Math.min(pad.top + ch - 8, yOf(lastC)));
@@ -809,7 +716,7 @@ export class InteractiveTimeSeriesChart {
                      <text x="${W - pad.right + 6}" y="${yO(50) + 3}" fill="${textColor}" font-size="9.5">50</text>
                      <text x="${W - pad.right + 6}" y="${yO(30) + 3}" fill="${textColor}" font-size="9.5">30</text>`;
         } else if (this.subOsc === "KDJ") {
-          const yO = (v) => oTop + oH - (Math.max(-15, Math.min(115, v)) + 15) / 130 * oH;
+          const yO = (v) => oTop + oH - ((Math.max(-15, Math.min(115, v)) + 15) / 130) * oH;
           [20, 50, 80].forEach((lv) => {
             const y = yO(lv);
             oscBody += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
@@ -862,12 +769,12 @@ export class InteractiveTimeSeriesChart {
           ${oscBody}`;
       }
 
-      // 8. Top Live Indicator Readout Bar (updates dynamically on hover!)
+      // 8. Top Live Indicator Readout Bar (persistent element, updated on hover with cached sub-pane refs)
+      nextLegendKey = "ohlcv";
       legendHtml = `<div class="kline-legend-bar" id="${this.uid}-legend"></div>`;
       const fmtInd = (v, d = dec) => (v != null && Number.isFinite(v) ? v.toFixed(d) : "—");
-      updateLegendFn = (localIdx) => {
+      buildLegendUpdater = (barEl, volTxt, oscTxt) => (localIdx) => {
         const gi = s0 + localIdx;
-        const barEl = this.container.querySelector(`#${this.uid}-legend`);
         if (barEl) {
           const chips = [];
           if (this.overlays.has("MA")) {
@@ -914,11 +821,9 @@ export class InteractiveTimeSeriesChart {
           barEl.innerHTML = chips.length ? chips.join("") : `<span class="muted">未叠加主图指标（可在下方指标栏点选 MA / 维加斯通道 / BOLL / SUPER / SAR / VWAP / AVL）</span>`;
         }
 
-        const volTxt = this.container.querySelector(".sub-vol-readout");
         if (volTxt) {
           volTxt.textContent = `Vol: ${fmtCompactVol(slice[localIdx][5])}   MA(5): ${fmtCompactVol(ic.volMa5[gi])}   MA(10): ${fmtCompactVol(ic.volMa10[gi])}`;
         }
-        const oscTxt = this.container.querySelector(".sub-osc-readout");
         if (oscTxt) {
           if (this.subOsc === "MACD") {
             const [mf, ms, msig] = ip.macd || DEFAULT_IND_PARAMS.macd;
@@ -936,8 +841,8 @@ export class InteractiveTimeSeriesChart {
         }
       };
 
-      tooltipFn = (idx) => {
-        updateLegendFn(idx);
+      tooltipFn = (idx, legendUpdater) => {
+        if (legendUpdater) legendUpdater(idx);
         const [d, o, h, l, c, v] = slice[idx];
         const prevC = idx > 0 ? slice[idx - 1][4] : (isValidNum(this.prevClose) ? Number(this.prevClose) : o);
         const pct = prevC > 0 ? ((c - prevC) / prevC) * 100 : 0;
@@ -949,7 +854,7 @@ export class InteractiveTimeSeriesChart {
                 <div class="tt-row"><span>成交量</span><span>${v > 0 ? fmtCompactVol(v) : "—"}</span></div>`;
       };
     } else {
-      // Normalized multi-series (re-normalized dynamically to 100 at first visible point!)
+      // Normalized multi-series (re-normalized dynamically to 100 at first visible point)
       const activeSeries = this.seriesConfig.filter((s) => !this.hiddenKeys.has(s.key));
       const normalized = activeSeries.map((s) => {
         const firstVal = slice.find((r) => isValidNum(r[s.key]))?.[s.key];
@@ -959,6 +864,7 @@ export class InteractiveTimeSeriesChart {
       });
       const allVals = normalized.flatMap((s) => s.vals).filter(isValidNum);
       if (allVals.length < 2) {
+        this.resetShell();
         this.container.innerHTML = `<div class="chart-empty">请至少勾选一个有效数据序列</div>`;
         return;
       }
@@ -981,6 +887,7 @@ export class InteractiveTimeSeriesChart {
         .join("");
 
       plotMarkup = `<g clip-path="url(#${this.uid})">${baseLine}${paths}</g>`;
+      nextLegendKey = "norm|" + this.seriesConfig.map((s) => `${s.key}:${s.color}:${this.hiddenKeys.has(s.key) ? 0 : 1}`).join("|");
       legendHtml = `<div class="series-toggles">${this.seriesConfig
         .map((s) => {
           const off = this.hiddenKeys.has(s.key);
@@ -1031,136 +938,163 @@ export class InteractiveTimeSeriesChart {
       )
       .join("");
 
-    // Bottom Navigator Slider (miniature overview of ALL history)
-    const navH = 30;
-    const leftPct = (this.startIdx / (n - 1)) * 100;
-    const widthPct = Math.max(3, ((this.endIdx - this.startIdx) / (n - 1)) * 100);
-    const navVals = this.displayRows.map((r) => (Array.isArray(r) ? r[4] : r[this.seriesConfig[0]?.key])).filter(isValidNum);
-    let navSpark = "";
-    if (navVals.length >= 2) {
-      const nMin = Math.min(...navVals);
-      const nMax = Math.max(...navVals);
-      const nSpan = nMax - nMin || 1;
-      const pts = this.displayRows
-        .map((r, i) => {
-          const val = Array.isArray(r) ? r[4] : r[this.seriesConfig[0]?.key];
+    // Mount or update persistent shell & SVG layers (no listener teardown)
+    this.ensureShell(W, H, pad, cw, ch);
+
+    if (nextLegendKey !== this._legendKey) {
+      this.els.legendHost.innerHTML = legendHtml;
+      this.els.klineLegend = isOhlc ? this.els.legendHost.querySelector(`#${this.uid}-legend`) : null;
+      this._legendKey = nextLegendKey;
+    }
+
+    this.els.layerGrid.innerHTML = vGrid + yGrid;
+    this.els.layerPlot.innerHTML = plotMarkup;
+    this.els.layerPanes.innerHTML = extraPanesMarkup;
+    this.els.layerXlabels.innerHTML = xLabelNodes;
+
+    // Only rebuild crosshair SVG nodes when geometry, mode, or theme changes
+    const crossKey = `${isOhlc}|${W}|${H}|${pad.left}|${pad.right}|${pad.top}|${pad.bottom}|${textColor}|${borderStrong}|${textPrimary}`;
+    if (crossKey !== this._crossKey) {
+      const hCrossMarkup = isOhlc
+        ? `<line class="crosshair-h" x1="${pad.left}" y1="0" x2="${W - pad.right}" y2="0" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
+           <g class="crosshair-price-tag" opacity="0">
+             <rect x="${W - pad.right + 2}" y="-9" width="${pad.right - 4}" height="18" rx="3" fill="${borderStrong}" />
+             <text class="crosshair-price-txt" x="${W - pad.right + 6}" y="3.5" fill="${textPrimary}" font-size="9.5" font-weight="700"></text>
+           </g>`
+        : "";
+      this.els.layerCrosshair.innerHTML = `${hCrossMarkup}<line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />`;
+      this.els.vline = this.els.layerCrosshair.querySelector(".crosshair-v");
+      this.els.hline = this.els.layerCrosshair.querySelector(".crosshair-h");
+      this.els.priceTag = this.els.layerCrosshair.querySelector(".crosshair-price-tag");
+      this.els.priceTxt = this.els.layerCrosshair.querySelector(".crosshair-price-txt");
+      this._crossKey = crossKey;
+    }
+
+    // Bottom Navigator Slider: only rebuild sparkline when underlying data/width/theme changes
+    const firstRow = this.displayRows[0];
+    const lastRow = this.displayRows[n - 1];
+    const navSeriesKey = this.seriesConfig[0]?.key || "";
+    const navDataKey = `${n}|${getDate(firstRow)}|${getDate(lastRow)}|${Array.isArray(lastRow) ? lastRow[4] : lastRow?.[navSeriesKey]}|${W}|${accentColor}|${navSeriesKey}`;
+    if (navDataKey !== this._navDataKey && this.els.navSparkHost) {
+      const navH = 30;
+      const navVals = this.displayRows.map((r) => (Array.isArray(r) ? r[4] : r[navSeriesKey])).filter(isValidNum);
+      let navSpark = "";
+      if (navVals.length >= 2) {
+        const nMin = Math.min(...navVals);
+        const nMax = Math.max(...navVals);
+        const nSpan = nMax - nMin || 1;
+        const pts = this.displayRows.map((r, i) => {
+          const val = Array.isArray(r) ? r[4] : r[navSeriesKey];
           if (!isValidNum(val)) return null;
           return [(i / (n - 1)) * W, navH - 4 - ((Number(val) - nMin) / nSpan) * (navH - 8)];
         });
-      const np = buildGapPath(pts);
-      navSpark = `<svg class="nav-spark" viewBox="0 0 ${W} ${navH}" preserveAspectRatio="none"><path d="${np}" fill="none" stroke="${accentColor}" stroke-width="1.2" opacity="0.6" /></svg>`;
+        const np = buildGapPath(pts);
+        navSpark = `<svg class="nav-spark" viewBox="0 0 ${W} ${navH}" preserveAspectRatio="none"><path d="${np}" fill="none" stroke="${accentColor}" stroke-width="1.2" opacity="0.6" /></svg>`;
+      }
+      this.els.navSparkHost.innerHTML = navSpark;
+      this._navDataKey = navDataKey;
     }
 
-    const hCrossMarkup = isOhlc
-      ? `<line class="crosshair-h" x1="${pad.left}" y1="0" x2="${W - pad.right}" y2="0" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
-         <g class="crosshair-price-tag" opacity="0">
-           <rect x="${W - pad.right + 2}" y="-9" width="${pad.right - 4}" height="18" rx="3" fill="${borderStrong}" />
-           <text class="crosshair-price-txt" x="${W - pad.right + 6}" y="3.5" fill="${textPrimary}" font-size="9.5" font-weight="700"></text>
-         </g>`
-      : "";
+    // Direct CSS style update on persistent `.nav-window`
+    const leftPct = (this.startIdx / (n - 1)) * 100;
+    const widthPct = Math.max(3, ((this.endIdx - this.startIdx) / (n - 1)) * 100);
+    if (this.els.navWin) {
+      this.els.navWin.style.left = `${leftPct.toFixed(2)}%`;
+      this.els.navWin.style.width = `${widthPct.toFixed(2)}%`;
+    }
 
-    this.container.innerHTML = `
-      ${legendHtml}
-      <div class="chart-canvas-wrap" tabindex="0" aria-label="交互式金融图表（支持滚轮/双指缩放、鼠标/触摸拖动平移与左右键移动）">
-        <svg class="interactive-svg" viewBox="0 0 ${W} ${H}">
-          <defs><clipPath id="${this.uid}"><rect x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" /></clipPath></defs>
-          ${vGrid}
-          ${yGrid}
-          ${plotMarkup}
-          ${extraPanesMarkup}
-          ${hCrossMarkup}
-          <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
-          ${xLabelNodes}
-        </svg>
-      </div>
-      <div class="nav-slider" aria-label="时间轴导航条">
-        ${navSpark}
-        <div class="nav-window" style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%">
-          <span class="nav-handle nav-handle-l" data-drag="left" title="拖动调整起始时间"></span>
-          <span class="nav-handle nav-handle-r" data-drag="right" title="拖动调整结束时间"></span>
-        </div>
-      </div>`;
+    const updateLegendFn = buildLegendUpdater
+      ? buildLegendUpdater(
+          this.els.klineLegend,
+          this.els.layerPanes.querySelector(".sub-vol-readout"),
+          this.els.layerPanes.querySelector(".sub-osc-readout")
+        )
+      : null;
 
     if (updateLegendFn) updateLegendFn(slice.length - 1);
     const yMeta = isOhlc ? { top: pad.top, ch, min: yTicksInfo.min, max: yTicksInfo.max, dec: priceDec } : null;
-    this.bindInteractions(slice.length, xPositions, tooltipFn, updateLegendFn, yMeta);
+    this.frame = {
+      count: slice.length,
+      xPositions,
+      tooltipFn: (idx) => tooltipFn(idx, updateLegendFn),
+      updateLegendFn,
+      yMeta,
+    };
   }
 
-  bindInteractions(count, xPositions, tooltipFn, updateLegendFn = null, yMeta = null) {
-    const wrap = this.container.querySelector(".chart-canvas-wrap");
-    const svg = this.container.querySelector(".interactive-svg");
-    const vline = this.container.querySelector(".crosshair-v");
-    const hline = this.container.querySelector(".crosshair-h");
-    const priceTag = this.container.querySelector(".crosshair-price-tag");
-    const priceTxt = this.container.querySelector(".crosshair-price-txt");
+  hideCrosshair() {
+    if (this.els?.vline) this.els.vline.setAttribute("opacity", "0");
+    if (this.els?.hline) this.els.hline.setAttribute("opacity", "0");
+    if (this.els?.priceTag) this.els.priceTag.setAttribute("opacity", "0");
+    hideTooltip();
+  }
 
-    // Series visibility toggles
-    this.container.querySelectorAll(".series-pill").forEach((btn) => {
-      btn.addEventListener("click", () => this.toggleSeries(btn.dataset.skey));
+  bindPersistentInteractions() {
+    const { legendHost, wrap, svg, slider, navWin } = this.els;
+
+    // Delegated series visibility toggles (normalized mode)
+    legendHost?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".series-pill");
+      if (btn) this.toggleSeries(btn.dataset.skey);
     });
 
-    const hideCrosshair = () => {
-      if (vline) vline.setAttribute("opacity", "0");
-      if (hline) hline.setAttribute("opacity", "0");
-      if (priceTag) priceTag.setAttribute("opacity", "0");
-      hideTooltip();
+    const updateHoverAt = (clientX, clientY, rawEvt) => {
+      const f = this.frame;
+      const vline = this.els?.vline;
+      if (this._dragging || !f || f.count < 1 || !svg || !vline) return;
+      const rect = svg.getBoundingClientRect();
+      if (clientX == null || rect.width <= 0 || rect.height <= 0) return;
+      const vb = svg.viewBox.baseVal;
+      const svgX = ((clientX - rect.left) / rect.width) * vb.width;
+      const xPositions = f.xPositions;
+      let best = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < xPositions.length; i++) {
+        const d = Math.abs(xPositions[i] - svgX);
+        if (d < bestDist) { bestDist = d; best = i; }
+      }
+      this.cursorIdx = best;
+      vline.setAttribute("x1", xPositions[best].toFixed(1));
+      vline.setAttribute("x2", xPositions[best].toFixed(1));
+      vline.setAttribute("opacity", "0.85");
+
+      const { hline, priceTag, priceTxt } = this.els;
+      if (hline && priceTag && priceTxt && f.yMeta && clientY != null) {
+        const svgY = ((clientY - rect.top) / rect.height) * vb.height;
+        if (svgY >= f.yMeta.top && svgY <= f.yMeta.top + f.yMeta.ch) {
+          const frac = 1 - (svgY - f.yMeta.top) / f.yMeta.ch;
+          const rawVal = f.yMeta.min + frac * (f.yMeta.max - f.yMeta.min);
+          const dispVal = this.logScale ? Math.pow(10, rawVal) : rawVal;
+          hline.setAttribute("y1", svgY.toFixed(1));
+          hline.setAttribute("y2", svgY.toFixed(1));
+          hline.setAttribute("opacity", "0.75");
+          priceTag.setAttribute("transform", `translate(0, ${svgY.toFixed(1)})`);
+          priceTag.setAttribute("opacity", "1");
+          priceTxt.textContent = fmtNum(dispVal, f.yMeta.dec);
+        } else {
+          hline.setAttribute("opacity", "0");
+          priceTag.setAttribute("opacity", "0");
+        }
+      }
+      showTooltip(rawEvt, f.tooltipFn(best));
     };
 
-    if (svg && vline && count >= 1) {
-      let dragging = false;
-      let dragStartX = 0;
-      let dragOrigStart = 0;
-      let dragOrigEnd = 0;
-
-      const updateHoverAt = (clientX, clientY, rawEvt) => {
-        if (dragging) return;
-        const rect = svg.getBoundingClientRect();
-        if (clientX == null || rect.width <= 0 || rect.height <= 0) return;
-        const vb = svg.viewBox.baseVal;
-        const svgX = ((clientX - rect.left) / rect.width) * vb.width;
-        let best = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < xPositions.length; i++) {
-          const d = Math.abs(xPositions[i] - svgX);
-          if (d < bestDist) { bestDist = d; best = i; }
-        }
-        this.cursorIdx = best;
-        vline.setAttribute("x1", xPositions[best].toFixed(1));
-        vline.setAttribute("x2", xPositions[best].toFixed(1));
-        vline.setAttribute("opacity", "0.85");
-
-        if (hline && priceTag && priceTxt && yMeta && clientY != null) {
-          const svgY = ((clientY - rect.top) / rect.height) * vb.height;
-          if (svgY >= yMeta.top && svgY <= yMeta.top + yMeta.ch) {
-            const frac = 1 - (svgY - yMeta.top) / yMeta.ch;
-            const rawVal = yMeta.min + frac * (yMeta.max - yMeta.min);
-            const dispVal = this.logScale ? Math.pow(10, rawVal) : rawVal;
-            hline.setAttribute("y1", svgY.toFixed(1));
-            hline.setAttribute("y2", svgY.toFixed(1));
-            hline.setAttribute("opacity", "0.75");
-            priceTag.setAttribute("transform", `translate(0, ${svgY.toFixed(1)})`);
-            priceTag.setAttribute("opacity", "1");
-            priceTxt.textContent = fmtNum(dispVal, yMeta.dec);
-          } else {
-            hline.setAttribute("opacity", "0");
-            priceTag.setAttribute("opacity", "0");
-          }
-        }
-        showTooltip(rawEvt, tooltipFn(best));
-      };
-
+    if (svg) {
       svg.addEventListener("mousemove", (e) => updateHoverAt(e.clientX, e.clientY, e));
       svg.addEventListener("mouseleave", () => {
-        if (!dragging) {
-          hideCrosshair();
-          if (updateLegendFn) updateLegendFn(count - 1);
+        if (!this._dragging) {
+          this.hideCrosshair();
+          if (this.frame?.updateLegendFn && this.frame.count > 0) {
+            this.frame.updateLegendFn(this.frame.count - 1);
+          }
         }
       });
 
-      // Mouse wheel zoom
+      // Mouse wheel zoom (coalesced via scheduleRender)
       svg.addEventListener(
         "wheel",
         (e) => {
+          if (!this.frame || this.frame.count < 2) return;
           e.preventDefault();
           const rect = svg.getBoundingClientRect();
           const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
@@ -1171,14 +1105,15 @@ export class InteractiveTimeSeriesChart {
 
       // Mouse drag to pan
       svg.addEventListener("mousedown", (e) => {
-        dragging = true;
-        dragStartX = e.clientX;
-        dragOrigStart = this.startIdx;
-        dragOrigEnd = this.endIdx;
-        hideCrosshair();
+        if (!this.frame || this.frame.count < 2) return;
+        this._dragging = true;
+        const dragStartX = e.clientX;
+        const dragOrigStart = this.startIdx;
+        const dragOrigEnd = this.endIdx;
+        this.hideCrosshair();
 
         const onMove = (ev) => {
-          if (!dragging) return;
+          if (!this._dragging) return;
           const rect = svg.getBoundingClientRect();
           const span = dragOrigEnd - dragOrigStart;
           const deltaBars = -Math.round(((ev.clientX - dragStartX) / Math.max(1, rect.width)) * span);
@@ -1190,11 +1125,11 @@ export class InteractiveTimeSeriesChart {
           if (s !== this.startIdx || en !== this.endIdx) {
             this.startIdx = s;
             this.endIdx = en;
-            this.render();
+            this.scheduleRender();
           }
         };
         const onUp = () => {
-          dragging = false;
+          this._dragging = false;
           window.removeEventListener("mousemove", onMove);
           window.removeEventListener("mouseup", onUp);
         };
@@ -1202,14 +1137,16 @@ export class InteractiveTimeSeriesChart {
         window.addEventListener("mouseup", onUp);
       });
 
-      // Touch drag-to-pan, 2-finger pinch-to-zoom, and tap-to-inspect (listeners on window survive re-render)
+      // Touch drag-to-pan, 2-finger pinch-to-zoom, and tap-to-inspect
       svg.addEventListener(
         "touchstart",
         (e) => {
+          if (!this.frame || this.frame.count < 2) return;
           const rect = svg.getBoundingClientRect();
           if (e.touches.length === 2) {
             e.preventDefault();
-            hideCrosshair();
+            this._dragging = true;
+            this.hideCrosshair();
             let lastDist = Math.hypot(
               e.touches[0].clientX - e.touches[1].clientX,
               e.touches[0].clientY - e.touches[1].clientY
@@ -1229,6 +1166,7 @@ export class InteractiveTimeSeriesChart {
               }
             };
             const endPinch = () => {
+              this._dragging = false;
               window.removeEventListener("touchmove", onPinch);
               window.removeEventListener("touchend", endPinch);
               window.removeEventListener("touchcancel", endPinch);
@@ -1255,7 +1193,8 @@ export class InteractiveTimeSeriesChart {
               if (mode === "tap") {
                 if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
                   mode = "pan";
-                  hideCrosshair();
+                  this._dragging = true;
+                  this.hideCrosshair();
                 } else if (Math.abs(dy) > 10) {
                   mode = "scroll";
                 }
@@ -1272,11 +1211,12 @@ export class InteractiveTimeSeriesChart {
                 if (s !== this.startIdx || en !== this.endIdx) {
                   this.startIdx = s;
                   this.endIdx = en;
-                  this.render();
+                  this.scheduleRender();
                 }
               }
             };
             const onTouchEnd = () => {
+              this._dragging = false;
               if (mode === "tap") updateHoverAt(startX, startY, e);
               window.removeEventListener("touchmove", onTouchMove);
               window.removeEventListener("touchend", onTouchEnd);
@@ -1294,66 +1234,79 @@ export class InteractiveTimeSeriesChart {
       svg.addEventListener("dblclick", () => this.applyRangePreset("ALL"));
     }
 
-    // Keyboard navigation (← / → step cursor, Shift+←/→ pan screen)
+    // Keyboard navigation (left/right step cursor, Shift+left/right pan screen; focus stays intact!)
     wrap?.addEventListener("keydown", (e) => {
+      const f = this.frame;
+      if (!f || f.count < 1) return;
       const span = Math.max(4, this.endIdx - this.startIdx);
+      const vline = this.els?.vline;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         if (e.shiftKey) this.pan(-Math.round(span * 0.5));
         else {
-          this.cursorIdx = Math.max(0, (this.cursorIdx ?? count - 1) - 1);
-          if (vline) {
-            vline.setAttribute("x1", xPositions[this.cursorIdx].toFixed(1));
-            vline.setAttribute("x2", xPositions[this.cursorIdx].toFixed(1));
+          this.cursorIdx = Math.max(0, (this.cursorIdx ?? f.count - 1) - 1);
+          if (vline && f.xPositions[this.cursorIdx] != null) {
+            vline.setAttribute("x1", f.xPositions[this.cursorIdx].toFixed(1));
+            vline.setAttribute("x2", f.xPositions[this.cursorIdx].toFixed(1));
             vline.setAttribute("opacity", "0.85");
           }
-          if (updateLegendFn) updateLegendFn(this.cursorIdx);
+          if (f.updateLegendFn) f.updateLegendFn(this.cursorIdx);
         }
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         if (e.shiftKey) this.pan(Math.round(span * 0.5));
         else {
-          this.cursorIdx = Math.min(count - 1, (this.cursorIdx ?? 0) + 1);
-          if (vline) {
-            vline.setAttribute("x1", xPositions[this.cursorIdx].toFixed(1));
-            vline.setAttribute("x2", xPositions[this.cursorIdx].toFixed(1));
+          this.cursorIdx = Math.min(f.count - 1, (this.cursorIdx ?? 0) + 1);
+          if (vline && f.xPositions[this.cursorIdx] != null) {
+            vline.setAttribute("x1", f.xPositions[this.cursorIdx].toFixed(1));
+            vline.setAttribute("x2", f.xPositions[this.cursorIdx].toFixed(1));
             vline.setAttribute("opacity", "0.85");
           }
-          if (updateLegendFn) updateLegendFn(this.cursorIdx);
+          if (f.updateLegendFn) f.updateLegendFn(this.cursorIdx);
         }
       }
     });
 
     // Bottom Navigator Slider drag (Mouse + Touch)
-    const slider = this.container.querySelector(".nav-slider");
-    const navWin = this.container.querySelector(".nav-window");
     if (slider && navWin) {
-      const n = this.displayRows.length;
       const startSliderDrag = (startX, mode, isTouch) => {
+        const n = this.displayRows.length;
+        if (n < 2) return;
         const rect = slider.getBoundingClientRect();
         const origS = this.startIdx;
         const origE = this.endIdx;
+        this._dragging = true;
+        this.hideCrosshair();
         const onDrag = (ev) => {
           const clientX = isTouch ? ev.touches?.[0]?.clientX : ev.clientX;
           if (clientX == null) return;
           if (isTouch) ev.preventDefault();
-          const deltaIdx = Math.round(((clientX - startX) / Math.max(1, rect.width)) * (n - 1));
+          const curN = this.displayRows.length;
+          if (curN < 2) return;
+          const deltaIdx = Math.round(((clientX - startX) / Math.max(1, rect.width)) * (curN - 1));
+          let ns = this.startIdx;
+          let ne = this.endIdx;
           if (mode === "left") {
-            this.startIdx = Math.max(0, Math.min(origE - 4, origS + deltaIdx));
+            ns = Math.max(0, Math.min(origE - 4, origS + deltaIdx));
           } else if (mode === "right") {
-            this.endIdx = Math.min(n - 1, Math.max(origS + 4, origE + deltaIdx));
+            ne = Math.min(curN - 1, Math.max(origS + 4, origE + deltaIdx));
           } else {
             const span = origE - origS;
             let s = origS + deltaIdx;
             let en = s + span;
             if (s < 0) { s = 0; en = span; }
-            if (en > n - 1) { en = n - 1; s = Math.max(0, en - span); }
-            this.startIdx = s;
-            this.endIdx = en;
+            if (en > curN - 1) { en = curN - 1; s = Math.max(0, en - span); }
+            ns = s;
+            ne = en;
           }
-          this.render();
+          if (ns !== this.startIdx || ne !== this.endIdx) {
+            this.startIdx = ns;
+            this.endIdx = ne;
+            this.scheduleRender();
+          }
         };
         const stopDrag = () => {
+          this._dragging = false;
           window.removeEventListener(isTouch ? "touchmove" : "mousemove", onDrag);
           window.removeEventListener(isTouch ? "touchend" : "mouseup", stopDrag);
           if (isTouch) window.removeEventListener("touchcancel", stopDrag);
@@ -1378,460 +1331,4 @@ export class InteractiveTimeSeriesChart {
       );
     }
   }
-}
-
-// ==================== SPECIALIZED CHARTS (BONDS & ETF FLOW) ====================
-
-export function renderYieldCurveChart(container, bonds) {
-  if (!container) return;
-  const cn = (bonds?.cn_curve || []).filter((x) => isValidNum(x.yield));
-  const us = (bonds?.us_curve || []).filter((x) => isValidNum(x.yield));
-  const order = ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "30Y"];
-  const present = order.filter((t) => cn.some((x) => x.tenor === t) || us.some((x) => x.tenor === t));
-  if (!present.length) {
-    container.innerHTML = `<div class="chart-empty">中美国债收益率曲线数据暂缺</div>`;
-    return;
-  }
-
-  const W = 560;
-  const H = 230;
-  const pad = { top: 24, right: 24, bottom: 30, left: 48 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top - pad.bottom;
-
-  const allY = [...cn, ...us].map((x) => Number(x.yield));
-  const yInfo = computeNiceTicks(Math.min(...allY), Math.max(...allY), 6);
-  const xOf = (i) => pad.left + (present.length === 1 ? cw / 2 : (i / (present.length - 1)) * cw);
-  const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(0.05, yInfo.max - yInfo.min)) * ch;
-
-  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
-  const textColor = getCssVar("--text-sec") || "#848E9C";
-  const usColor = getCssVar("--s-2") || "#38BDF8";
-  const cnColor = getCssVar("--s-3") || "#F6465D";
-
-  const yGrid = yInfo.ticks
-    .map((v) => {
-      const y = yOf(v);
-      return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(2)}%</text>`;
-    })
-    .join("");
-
-  const drawCurve = (arr, color) => {
-    const map = Object.fromEntries(arr.map((x) => [x.tenor, x]));
-    const pts = [];
-    let dots = "";
-    present.forEach((t, idx) => {
-      if (!map[t]) return;
-      const x = xOf(idx);
-      const y = yOf(Number(map[t].yield));
-      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-      dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.6" fill="${color}"><title>${t}: ${Number(map[t].yield).toFixed(3)}%</title></circle>
-               <text x="${x.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="middle" fill="${color}" font-size="9.5" font-weight="600">${Number(map[t].yield).toFixed(2)}</text>`;
-    });
-    return pts.length ? `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.join(" ")}" />${dots}` : "";
-  };
-
-  const xLabels = present
-    .map((t, i) => `<text x="${xOf(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10.5">${t}</text>`)
-    .join("");
-
-  container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="中美主权国债收益率曲线">
-      <g transform="translate(${pad.left}, 12)">
-        <rect width="10" height="3" y="-4" fill="${usColor}" />
-        <text x="14" y="0" fill="${textColor}" font-size="10.5">美国国债${us.length ? "" : " (暂缺)"}</text>
-        <rect x="92" width="10" height="3" y="-4" fill="${cnColor}" />
-        <text x="106" y="0" fill="${textColor}" font-size="10.5">中国国债${cn.length ? "" : " (暂缺)"}</text>
-      </g>
-      ${yGrid}
-      ${drawCurve(us, usColor)}
-      ${drawCurve(cn, cnColor)}
-      ${xLabels}
-    </svg>`;
-}
-
-export function renderYieldHistoryChart(container, records, rangeKey = "3M", spreadMode = false) {
-  if (!container) return;
-  const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 260 }[rangeKey] || 66;
-  const rows = (records || []).slice(-nDays).filter((r) => isValidNum(r.us_10y_yield) || isValidNum(r.cn_10y_yield));
-  if (rows.length < 2) {
-    container.innerHTML = `<div class="chart-empty">暂无足够国债历史序列</div>`;
-    return;
-  }
-
-  const W = 580;
-  const H = 235;
-  const pad = { top: 24, right: 20, bottom: 30, left: 52 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top - pad.bottom;
-  const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
-  const dates = rows.map((r) => r.date);
-  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
-  const textColor = getCssVar("--text-sec") || "#848E9C";
-  const usColor = getCssVar("--s-2") || "#38BDF8";
-  const cnColor = getCssVar("--s-3") || "#F6465D";
-  const accentColor = getCssVar("--s-1") || "#F0B90B";
-
-  if (spreadMode) {
-    const spreads = rows.map((r) =>
-      isValidNum(r.us_10y_yield) && isValidNum(r.cn_10y_yield)
-        ? Math.round((Number(r.us_10y_yield) - Number(r.cn_10y_yield)) * 100)
-        : null
-    );
-    const valid = spreads.filter(isValidNum);
-    if (valid.length < 2) {
-      container.innerHTML = `<div class="chart-empty">缺少中债 10Y 真实连续序列，暂无法绘制中美利差</div>`;
-      return;
-    }
-    const yInfo = computeNiceTicks(Math.min(...valid), Math.max(...valid), 6);
-    const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(1, yInfo.max - yInfo.min)) * ch;
-    const yGrid = yInfo.ticks
-      .map((v) => `<line x1="${pad.left}" y1="${yOf(v).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(v).toFixed(1)}" stroke="${gridColor}" />
-                   <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(0)}bp</text>`)
-      .join("");
-    const path = buildGapPath(spreads.map((v, i) => (v != null ? [xPos[i], yOf(v)] : null)));
-    const xLbls = selectNaturalDateLabels(dates, 5)
-      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
-      .join("");
-
-    container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
-      <text x="${pad.left}" y="12" fill="${accentColor}" font-size="10.5" font-weight="600">US10Y − CN10Y 利差 (bp)</text>
-      ${yGrid}<path d="${path}" fill="none" stroke="${accentColor}" stroke-width="2" />
-      <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
-    attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${rows[i].date}</div><div class="tt-row"><span style="color:${accentColor}">中美利差</span><span>${spreads[i] != null ? `${spreads[i]} bp` : "—"}</span></div><div class="tt-row"><span style="color:${usColor}">美债10Y</span><span>${fmtNum(rows[i].us_10y_yield, 3, "%")}</span></div><div class="tt-row"><span style="color:${cnColor}">中债10Y</span><span>${fmtNum(rows[i].cn_10y_yield, 3, "%")}</span></div>`);
-    return;
-  }
-
-  const usVals = rows.map((r) => (isValidNum(r.us_10y_yield) ? Number(r.us_10y_yield) : null));
-  const cnVals = rows.map((r) => (isValidNum(r.cn_10y_yield) ? Number(r.cn_10y_yield) : null));
-  const all = [...usVals, ...cnVals].filter(isValidNum);
-  const yInfo = computeNiceTicks(Math.min(...all), Math.max(...all), 6);
-  const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(0.1, yInfo.max - yInfo.min)) * ch;
-
-  const yGrid = yInfo.ticks
-    .map((v) => `<line x1="${pad.left}" y1="${yOf(v).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(v).toFixed(1)}" stroke="${gridColor}" />
-                 <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(2)}%</text>`)
-    .join("");
-  const usPath = buildGapPath(usVals.map((v, i) => (v != null ? [xPos[i], yOf(v)] : null)));
-  const cnPath = buildGapPath(cnVals.map((v, i) => (v != null ? [xPos[i], yOf(v)] : null)));
-  const xLbls = selectNaturalDateLabels(dates, 5)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
-    .join("");
-
-  container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="10" height="3" y="-4" fill="${usColor}" /><text x="14" y="0" fill="${textColor}" font-size="10.5">美债 10Y</text>
-      <rect x="82" width="10" height="3" y="-4" fill="${cnColor}" /><text x="96" y="0" fill="${textColor}" font-size="10.5">中债 10Y</text>
-      <text x="${cw}" y="0" text-anchor="end" fill="${textColor}" font-size="10">同 Y 轴 (%)</text>
-    </g>
-    ${yGrid}
-    ${usPath ? `<path d="${usPath}" fill="none" stroke="${usColor}" stroke-width="2" />` : ""}
-    ${cnPath ? `<path d="${cnPath}" fill="none" stroke="${cnColor}" stroke-width="2" />` : ""}
-    <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
-
-  attachSimpleHover(container, xPos, (i) => {
-    const r = rows[i];
-    const sp = isValidNum(r.us_10y_yield) && isValidNum(r.cn_10y_yield) ? `${Math.round((r.us_10y_yield - r.cn_10y_yield) * 100)} bp` : "—";
-    return `<div class="tt-date">${r.date}</div>
-            <div class="tt-row"><span style="color:${usColor}">美债 10Y</span><span>${fmtNum(r.us_10y_yield, 3, "%")}</span></div>
-            <div class="tt-row"><span style="color:${cnColor}">中债 10Y</span><span>${fmtNum(r.cn_10y_yield, 3, "%")}</span></div>
-            <div class="tt-row"><span>中美利差</span><span>${sp}</span></div>`;
-  });
-}
-
-export function renderEtfFlowChart(container, records, rangeKey = "3M") {
-  if (!container) return;
-  const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 260 }[rangeKey] || 66;
-  const rows = (records || []).slice(-nDays);
-  const valid = rows.filter((r) => isValidNum(r.cn_etf_net_flow_yi));
-  if (!valid.length) {
-    container.innerHTML = `<div class="chart-empty">所选区间暂无交易所官方份额净申赎数据（缺失日不补 0）。<br/><span class="muted">下次交易日 21:30 上交所/深交所披露份额后自动同步更新。</span></div>`;
-    return;
-  }
-
-  const W = 880;
-  const H = 240;
-  const pad = { top: 24, right: 56, bottom: 30, left: 54 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top - pad.bottom;
-
-  let cum = 0;
-  const cums = rows.map((r) => (isValidNum(r.cn_etf_net_flow_yi) ? Number((cum += Number(r.cn_etf_net_flow_yi)).toFixed(2)) : null));
-  const maxBar = Math.max(10, ...valid.map((r) => Math.abs(Number(r.cn_etf_net_flow_yi)))) * 1.15;
-  const validC = cums.filter(isValidNum);
-  const cInfo = computeNiceTicks(Math.min(0, ...validC), Math.max(0, ...validC), 5);
-
-  const stepX = cw / rows.length;
-  const xPos = rows.map((_, i) => pad.left + i * stepX + stepX / 2);
-  const barW = Math.min(20, Math.max(3, stepX * 0.58));
-  const zeroY = pad.top + ch / 2;
-  const yBar = (v) => zeroY - (v / maxBar) * (ch / 2);
-  const yCum = (v) => pad.top + ch - ((v - cInfo.min) / Math.max(1, cInfo.max - cInfo.min)) * ch;
-
-  const upColor = getCssVar("--up") || "#F6465D";
-  const downColor = getCssVar("--down") || "#0ECB81";
-  const accentColor = getCssVar("--s-1") || "#F0B90B";
-  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
-  const textColor = getCssVar("--text-sec") || "#848E9C";
-
-  const bars = rows
-    .map((r, i) => {
-      if (!isValidNum(r.cn_etf_net_flow_yi)) return "";
-      const v = Number(r.cn_etf_net_flow_yi);
-      const y = v >= 0 ? yBar(v) : zeroY;
-      const h = Math.max(2, Math.abs(yBar(v) - zeroY));
-      return `<rect x="${(xPos[i] - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${v >= 0 ? upColor : downColor}" opacity="0.88" />`;
-    })
-    .join("");
-  const cumPath = buildGapPath(cums.map((v, i) => (v != null ? [xPos[i], yCum(v)] : null)));
-  const xLbls = selectNaturalDateLabels(rows.map((r) => r.date), 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
-    .join("");
-
-  container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="10" height="8" y="-7" fill="${upColor}" rx="1" /><text x="14" y="0" fill="${textColor}" font-size="10.5">单日净流入(亿)</text>
-      <rect x="115" width="10" height="8" y="-7" fill="${downColor}" rx="1" /><text x="129" y="0" fill="${textColor}" font-size="10.5">单日净流出(亿)</text>
-      <rect x="232" width="12" height="3" y="-4" fill="${accentColor}" /><text x="248" y="0" fill="${textColor}" font-size="10.5">区间累计(右轴)</text>
-    </g>
-    <line x1="${pad.left}" y1="${pad.top}" x2="${W - pad.right}" y2="${pad.top}" stroke="${gridColor}" />
-    <line x1="${pad.left}" y1="${zeroY}" x2="${W - pad.right}" y2="${zeroY}" stroke="${gridColor}" stroke-width="1.3" />
-    <line x1="${pad.left}" y1="${pad.top + ch}" x2="${W - pad.right}" y2="${pad.top + ch}" stroke="${gridColor}" />
-    <text x="${pad.left - 8}" y="${pad.top + 4}" text-anchor="end" fill="${textColor}" font-size="10">+${maxBar.toFixed(0)}亿</text>
-    <text x="${pad.left - 8}" y="${zeroY + 4}" text-anchor="end" fill="${textColor}" font-size="10">0</text>
-    <text x="${pad.left - 8}" y="${pad.top + ch + 4}" text-anchor="end" fill="${textColor}" font-size="10">-${maxBar.toFixed(0)}亿</text>
-    <text x="${W - pad.right + 8}" y="${pad.top + 4}" text-anchor="start" fill="${accentColor}" font-size="10">${cInfo.max.toFixed(0)}亿</text>
-    <text x="${W - pad.right + 8}" y="${pad.top + ch + 4}" text-anchor="start" fill="${accentColor}" font-size="10">${cInfo.min.toFixed(0)}亿</text>
-    ${bars}
-    ${cumPath ? `<path d="${cumPath}" fill="none" stroke="${accentColor}" stroke-width="2" />` : ""}
-    <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
-
-  attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${rows[i].date}</div><div class="tt-row"><span>单日净申赎</span><span>${rows[i].cn_etf_net_flow_yi != null ? fmtSigned(rows[i].cn_etf_net_flow_yi, 2, " 亿") : "数据暂缺"}</span></div><div class="tt-row"><span style="color:${accentColor}">区间累计</span><span>${cums[i] != null ? fmtSigned(cums[i], 2, " 亿") : "—"}</span></div>`);
-}
-
-// ==================== v4 SPECIALIZED CHARTS (TEMPERATURE & EQUITY-BOND) ====================
-
-export function renderTemperatureHistoryChart(container, tempObj) {
-  if (!container) return;
-  const rows = tempObj?.history || [];
-  if (rows.length < 2) {
-    container.innerHTML = `<div class="chart-empty">暂无足够历史温度序列</div>`;
-    return;
-  }
-
-  const W = 860;
-  const H = 230;
-  const pad = { top: 24, right: 56, bottom: 28, left: 46 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top - pad.bottom;
-
-  const dates = rows.map((r) => r[0]);
-  const scores = rows.map((r) => Number(r[1]));
-  const closes = rows.map((r) => Number(r[2]));
-
-  const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
-  const yTemp = (v) => pad.top + ch - (Math.max(0, Math.min(100, v)) / 100) * ch;
-
-  const pxInfo = computeNiceTicks(Math.min(...closes), Math.max(...closes), 5);
-  const yPx = (v) => pad.top + ch - ((v - pxInfo.min) / Math.max(1e-6, pxInfo.max - pxInfo.min)) * ch;
-
-  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
-  const textColor = getCssVar("--text-sec") || "#848E9C";
-  const tempColor = getCssVar("--s-1") || "#F0B90B";
-  const pxColor = getCssVar("--s-2") || "#38BDF8";
-  const uid = `tg-${Math.random().toString(36).slice(2, 7)}`;
-
-  const tempTicks = [0, 20, 40, 65, 80, 100];
-  const leftGrid = tempTicks
-    .map((tv) => {
-      const y = yTemp(tv);
-      const dash = tv === 20 || tv === 80 ? 'stroke-dasharray="4,3"' : "";
-      return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" ${dash} />
-              <text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${tv}</text>`;
-    })
-    .join("");
-
-  const dec = closes[closes.length - 1] < 20 ? 3 : closes[closes.length - 1] < 1000 ? 2 : 0;
-  const rightLabels = pxInfo.ticks
-    .map((pv) => {
-      const y = yPx(pv);
-      if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
-      return `<text x="${W - pad.right + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="${pxColor}" font-size="10">${pv.toFixed(dec)}</text>`;
-    })
-    .join("");
-
-  const tempPath = buildGapPath(scores.map((v, i) => [xPos[i], yTemp(v)]));
-  const areaPath = `${tempPath} L ${xPos[xPos.length - 1].toFixed(1)} ${(pad.top + ch).toFixed(1)} L ${xPos[0].toFixed(1)} ${(pad.top + ch).toFixed(1)} Z`;
-  const pxPath = buildGapPath(closes.map((v, i) => [xPos[i], yPx(v)]));
-
-  const xLbls = selectNaturalDateLabels(dates, 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
-    .join("");
-
-  container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="近1年5因子市场温度与标的走势对照">
-    <defs>
-      <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${tempColor}" stop-opacity="0.22" />
-        <stop offset="100%" stop-color="${tempColor}" stop-opacity="0.01" />
-      </linearGradient>
-    </defs>
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="12" height="3" y="-4" fill="${tempColor}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">5因子温度分 (左轴 0–100)</text>
-      <rect x="162" width="12" height="3" y="-4" fill="${pxColor}" /><text x="178" y="0" fill="${textColor}" font-size="10.5">${escHtml(tempObj.id)} 收盘价 (右轴)</text>
-    </g>
-    ${leftGrid}
-    ${rightLabels}
-    <path d="${areaPath}" fill="url(#${uid})" />
-    <path d="${pxPath}" fill="none" stroke="${pxColor}" stroke-width="1.5" opacity="0.82" />
-    <path d="${tempPath}" fill="none" stroke="${tempColor}" stroke-width="2.1" />
-    <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
-    ${xLbls}
-  </svg>`;
-
-  attachSimpleHover(container, xPos, (i) => {
-    const sc = scores[i];
-    const zone = sc < 20 ? "极低温度区" : sc < 40 ? "偏低温度区" : sc < 65 ? "中性温度区" : sc < 80 ? "偏高温度区" : "高温区";
-    return `<div class="tt-date">${escHtml(dates[i])}</div>
-            <div class="tt-row"><span style="color:${tempColor}">5因子温度</span><span><strong>${sc.toFixed(1)} 分</strong> (${zone})</span></div>
-            <div class="tt-row"><span style="color:${pxColor}">${escHtml(tempObj.id)} 收盘</span><span>${fmtNum(closes[i], dec)}</span></div>`;
-  });
-}
-
-export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode = "norm") {
-  if (!container) return;
-  const full = ratioObj?.series_1y || [];
-  const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 252 }[rangeKey] || 252;
-  const rows = full.slice(-nDays);
-  if (rows.length < 2) {
-    container.innerHTML = `<div class="chart-empty">暂无足够股债历史对照序列</div>`;
-    return;
-  }
-
-  const W = 860;
-  const H = 245;
-  const pad = { top: 24, right: 24, bottom: 28, left: 54 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top - pad.bottom;
-
-  const dates = rows.map((r) => r[0]);
-  const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
-  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
-  const textColor = getCssVar("--text-sec") || "#848E9C";
-  const eqColor = getCssVar("--s-3") || "#F6465D";
-  const bdColor = getCssVar("--s-2") || "#38BDF8";
-  const ratioColor = getCssVar("--s-1") || "#F0B90B";
-
-  if (mode === "ratio") {
-    const vals = rows.map((r) => Number(r[3]));
-    const yInfo = computeNiceTicks(Math.min(...vals), Math.max(...vals), 6);
-    const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(1e-6, yInfo.max - yInfo.min)) * ch;
-    const dec = vals[vals.length - 1] < 1 ? 4 : 2;
-
-    const yGrid = yInfo.ticks
-      .map((v) => {
-        const y = yOf(v);
-        if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
-        return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-                <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(dec)}</text>`;
-      })
-      .join("");
-    const path = buildGapPath(vals.map((v, i) => [xPos[i], yOf(v)]));
-    const xLbls = selectNaturalDateLabels(dates, 7)
-      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
-      .join("");
-
-    container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="股债相对比值走势">
-      <g transform="translate(${pad.left}, 12)">
-        <rect width="12" height="3" y="-4" fill="${ratioColor}" />
-        <text x="16" y="0" fill="${textColor}" font-size="10.5">价格比值 ${escHtml(ratioObj.formula)}（当前 3 年分位 ${fmtNum(ratioObj.percentile_3y, 1, "%")}）</text>
-      </g>
-      ${yGrid}
-      <path d="${path}" fill="none" stroke="${ratioColor}" stroke-width="2.1" />
-      <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
-      ${xLbls}
-    </svg>`;
-
-    attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${escHtml(dates[i])}</div>
-      <div class="tt-row"><span style="color:${ratioColor}">${escHtml(ratioObj.formula)}</span><span><strong>${vals[i].toFixed(dec)}</strong></span></div>
-      <div class="tt-row"><span>区间起点比值</span><span>${vals[0].toFixed(dec)} (${fmtSigned(((vals[i] - vals[0]) / vals[0]) * 100, 2, "%")})</span></div>`);
-    return;
-  }
-
-  // Re-normalize both curves to 100 at start of visible window
-  const eqBase = Number(rows[0][1]) || 100;
-  const bdBase = Number(rows[0][2]) || 100;
-  const eqNorm = rows.map((r) => (Number(r[1]) / eqBase) * 100);
-  const bdNorm = rows.map((r) => (Number(r[2]) / bdBase) * 100);
-  const all = [...eqNorm, ...bdNorm];
-  const yInfo = computeNiceTicks(Math.min(...all), Math.max(...all), 6);
-  const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(0.1, yInfo.max - yInfo.min)) * ch;
-
-  const yGrid = yInfo.ticks
-    .map((v) => {
-      const y = yOf(v);
-      if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
-      return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(1)}</text>`;
-    })
-    .join("");
-
-  const y100 = yOf(100);
-  const baseLine = y100 >= pad.top && y100 <= pad.top + ch
-    ? `<line x1="${pad.left}" y1="${y100.toFixed(1)}" x2="${W - pad.right}" y2="${y100.toFixed(1)}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0.45" />`
-    : "";
-
-  const eqPath = buildGapPath(eqNorm.map((v, i) => [xPos[i], yOf(v)]));
-  const bdPath = buildGapPath(bdNorm.map((v, i) => [xPos[i], yOf(v)]));
-  const xLbls = selectNaturalDateLabels(dates, 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
-    .join("");
-
-  container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="股债归一化收益对照">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="12" height="3" y="-4" fill="${eqColor}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">权益 ${escHtml(ratioObj.eq_id)}</text>
-      <rect x="115" width="12" height="3" y="-4" fill="${bdColor}" /><text x="131" y="0" fill="${textColor}" font-size="10.5">国债 ${escHtml(ratioObj.bd_id)}</text>
-      <text x="${cw}" y="0" text-anchor="end" fill="${textColor}" font-size="10">视口首日=100</text>
-    </g>
-    ${yGrid}
-    ${baseLine}
-    <path d="${eqPath}" fill="none" stroke="${eqColor}" stroke-width="2" />
-    <path d="${bdPath}" fill="none" stroke="${bdColor}" stroke-width="2" />
-    <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
-    ${xLbls}
-  </svg>`;
-
-  attachSimpleHover(container, xPos, (i) => {
-    const er = eqNorm[i] - 100;
-    const br = bdNorm[i] - 100;
-    return `<div class="tt-date">${escHtml(dates[i])}</div>
-            <div class="tt-row"><span style="color:${eqColor}">权益 ${escHtml(ratioObj.eq_id)}</span><span>${eqNorm[i].toFixed(1)} (${fmtSigned(er, 2, "%")})</span></div>
-            <div class="tt-row"><span style="color:${bdColor}">国债 ${escHtml(ratioObj.bd_id)}</span><span>${bdNorm[i].toFixed(1)} (${fmtSigned(br, 2, "%")})</span></div>
-            <div class="tt-row"><span>相对差 (股−债)</span><span>${fmtSigned(er - br, 2, "%")}</span></div>`;
-  });
-}
-
-function attachSimpleHover(container, xPos, htmlBuilder) {
-  const svg = container.querySelector(".simple-svg");
-  const vline = container.querySelector(".crosshair-v");
-  if (!svg || !vline || !xPos.length) return;
-  const move = (evt) => {
-    const rect = svg.getBoundingClientRect();
-    const cx = evt.clientX ?? evt.touches?.[0]?.clientX;
-    if (cx == null || rect.width <= 0) return;
-    const svgX = ((cx - rect.left) / rect.width) * svg.viewBox.baseVal.width;
-    let best = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < xPos.length; i++) {
-      const d = Math.abs(xPos[i] - svgX);
-      if (d < bestDist) { bestDist = d; best = i; }
-    }
-    vline.setAttribute("x1", xPos[best].toFixed(1));
-    vline.setAttribute("x2", xPos[best].toFixed(1));
-    vline.setAttribute("opacity", "0.85");
-    showTooltip(evt, htmlBuilder(best));
-  };
-  svg.addEventListener("mousemove", move);
-  svg.addEventListener("touchmove", move, { passive: true });
-  svg.addEventListener("mouseleave", () => { vline.setAttribute("opacity", "0"); hideTooltip(); });
 }

@@ -9,7 +9,7 @@
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { loadMarketData, loadSymbolHistory } from "./data.js";
+import { clearAnalyticsCache, loadAnalyticsData, loadMarketData, loadSymbolHistory } from "./data.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -85,6 +85,7 @@ const state = {
   latest: null,
   history: null,
   isOfflineBundle: false,
+  analyticsLoaded: false,
   catalog: new Map(), // id -> unified instrument item
   rtQuotes: {},       // qtCode -> parsed quote
   prevPrices: new Map(),
@@ -1121,11 +1122,61 @@ function getOverviewSeriesConfig() {
   ];
 }
 
+function mergeAnalyticsIntoLatest(analytics) {
+  if (!state.latest || !analytics) return;
+  const tHist = analytics.temperature_histories || {};
+  for (const [k, hist] of Object.entries(tHist)) {
+    if (state.latest.temperatures?.[k]) {
+      state.latest.temperatures[k].history = hist;
+    }
+  }
+  const rSeries = analytics.equity_bond_series || {};
+  for (const r of state.latest.equity_bond_ratios || []) {
+    if (r?.id && rSeries[r.id]) {
+      r.series_1y = rSeries[r.id];
+    }
+  }
+}
+
+async function ensureAnalyticsLoaded() {
+  if (!state.latest) return false;
+  if (state.analyticsLoaded) return true;
+  const temps = Object.values(state.latest.temperatures || {});
+  const ratios = state.latest.equity_bond_ratios || [];
+  const hasInline =
+    (temps.length === 0 || temps.every((t) => Array.isArray(t?.history))) &&
+    (ratios.length === 0 || ratios.every((r) => Array.isArray(r?.series_1y)));
+  if (hasInline) {
+    state.analyticsLoaded = true;
+    return true;
+  }
+  const data = await loadAnalyticsData();
+  if (data) {
+    mergeAnalyticsIntoLatest(data);
+    state.analyticsLoaded = true;
+    return true;
+  }
+  return false;
+}
+
 function redrawTemperature() {
   if (!state.latest) return;
   const activeTemp = renderTemperatureGauge(state.latest, state.tempMarket);
-  if (activeTemp) {
-    renderTemperatureHistoryChart(document.getElementById("chart-temp-history"), activeTemp);
+  if (!activeTemp) return;
+  const chartEl = document.getElementById("chart-temp-history");
+  const drawerOpen = Boolean(document.getElementById("temp-drawer")?.open);
+  if (Array.isArray(activeTemp.history)) {
+    renderTemperatureHistoryChart(chartEl, activeTemp);
+  } else if (drawerOpen) {
+    if (!state.analyticsLoaded) {
+      if (chartEl) chartEl.innerHTML = `<div class="chart-empty">正在按需加载 1 年温度历史曲线...</div>`;
+      ensureAnalyticsLoaded().then((ok) => {
+        if (ok) redrawTemperature();
+        else if (chartEl) renderTemperatureHistoryChart(chartEl, activeTemp);
+      });
+    } else {
+      renderTemperatureHistoryChart(chartEl, activeTemp);
+    }
   }
 }
 
@@ -1135,13 +1186,20 @@ function redrawEquityBond() {
     state.eqBond.pairId = pid;
     redrawEquityBond();
   });
-  if (activeRatio) {
-    renderEquityBondChart(
-      document.getElementById("chart-eqbond"),
-      activeRatio,
-      state.ranges["eq-bond"] || "1Y",
-      state.eqBond.mode
-    );
+  if (!activeRatio) return;
+  const chartEl = document.getElementById("chart-eqbond");
+  if (Array.isArray(activeRatio.series_1y)) {
+    renderEquityBondChart(chartEl, activeRatio, state.ranges["eq-bond"] || "1Y", state.eqBond.mode);
+  } else if (state.activeTab === "bonds") {
+    if (!state.analyticsLoaded) {
+      if (chartEl) chartEl.innerHTML = `<div class="chart-empty">正在按需加载股债强弱历史曲线...</div>`;
+      ensureAnalyticsLoaded().then((ok) => {
+        if (ok) redrawEquityBond();
+        else if (chartEl) renderEquityBondChart(chartEl, activeRatio, state.ranges["eq-bond"] || "1Y", state.eqBond.mode);
+      });
+    } else {
+      renderEquityBondChart(chartEl, activeRatio, state.ranges["eq-bond"] || "1Y", state.eqBond.mode);
+    }
   }
 }
 
@@ -1204,6 +1262,8 @@ function redrawVisuals() {
 }
 
 async function refreshSnapshot() {
+  state.analyticsLoaded = false;
+  clearAnalyticsCache();
   const res = await loadMarketData();
   state.latest = res.latest;
   state.history = res.history;
@@ -1281,3 +1341,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   await refreshSnapshot();
   initRealtimePoller();
 });
+
+if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}

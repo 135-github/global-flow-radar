@@ -237,5 +237,24 @@ class TestAnomaliesAndFacts(unittest.TestCase):
                 assert bad not in f
 
 
+class TestSplitSlimAnalytics(unittest.TestCase):
+    def test_strips_heavy_series_and_preserves_in_analytics(self):
+        temps = {
+            "CN": {"score": 52.1, "zone_label": "中性区", "history": [["2026-12-10", 50.0, 4.0], ["2026-12-11", 52.1, 4.1]]},
+            "US": {"score": 68.4, "zone_label": "偏高区", "history": [["2026-12-11", 68.4, 700.0]]},
+        }
+        ratios = [
+            {"id": "CN_BROAD", "name": "沪深300/5Y国债", "current_ratio": 0.04, "series_1y": [["2026-12-11", 105.0, 101.0, 0.04]]},
+        ]
+        slim_t, slim_r, analytics = fd.split_slim_analytics(temps, ratios, schema_version=4, updated_at="2026-12-15T19:00:00+08:00")
+        assert "history" not in slim_t["CN"] and slim_t["CN"]["score"] == 52.1
+        assert "series_1y" not in slim_r[0] and slim_r[0]["id"] == "CN_BROAD"
+        assert analytics["schema_version"] == 4
+        assert len(analytics["temperature_histories"]["CN"]) == 2
+        assert len(analytics["equity_bond_series"]["CN_BROAD"]) == 1
+        # Original dicts should remain unmodified
+        assert "history" in temps["CN"] and "series_1y" in ratios[0]
+
+
 if __name__ == "__main__":
     unittest.main()

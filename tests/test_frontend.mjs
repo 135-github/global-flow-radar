@@ -4,9 +4,26 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { escHtml } from "../docs/js/format.js";
-import { computeNiceTicks, selectNaturalDateLabels } from "../docs/js/charts.js";
+import {
+  InteractiveTimeSeriesChart,
+  computeNiceTicks,
+  renderEquityBondChart,
+  renderEtfFlowChart,
+  renderSparklineSvg,
+  renderTemperatureHistoryChart,
+  renderYieldCurveChart,
+  renderYieldHistoryChart,
+  selectNaturalDateLabels,
+} from "../docs/js/charts.js";
+import * as chartUtils from "../docs/js/chartUtils.js";
+import * as simpleCharts from "../docs/js/simpleCharts.js";
+import { initCalculator } from "../docs/js/components.js";
+import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import {
   DEFAULT_IND_PARAMS,
   calcATR,
@@ -179,4 +196,26 @@ test("Worker enforces strict Origin on /api/quotes while keeping /api/health ope
   );
   assert.equal(optValid.status, 204);
   assert.equal(optValid.headers.get("Access-Control-Allow-Origin"), "https://135-github.github.io");
+});
+
+test("Phase 3 modular splits re-export cleanly, rAF shell methods exist, and sw.js is present", () => {
+  assert.equal(computeNiceTicks, chartUtils.computeNiceTicks);
+  assert.equal(selectNaturalDateLabels, chartUtils.selectNaturalDateLabels);
+  assert.equal(renderSparklineSvg, chartUtils.renderSparklineSvg);
+  assert.equal(renderYieldCurveChart, simpleCharts.renderYieldCurveChart);
+  assert.equal(renderYieldHistoryChart, simpleCharts.renderYieldHistoryChart);
+  assert.equal(renderEtfFlowChart, simpleCharts.renderEtfFlowChart);
+  assert.equal(renderTemperatureHistoryChart, simpleCharts.renderTemperatureHistoryChart);
+  assert.equal(renderEquityBondChart, simpleCharts.renderEquityBondChart);
+  assert.equal(initCalculator, initCalcDirect);
+
+  assert.equal(typeof InteractiveTimeSeriesChart.prototype.scheduleRender, "function");
+  assert.equal(typeof InteractiveTimeSeriesChart.prototype.ensureShell, "function");
+  assert.equal(typeof InteractiveTimeSeriesChart.prototype.bindPersistentInteractions, "function");
+
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const swText = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
+  assert.match(swText, /gfr-shell-/);
+  assert.match(swText, /gfr-data-/);
+  assert.match(swText, /cleanKey/);
 });

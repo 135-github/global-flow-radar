@@ -15,6 +15,7 @@ on:
     branches: [ main ]
     paths:
       - "scripts/fetch_data.py"
+      - "scripts/analytics.py"
       - ".github/workflows/update-data.yml"
   workflow_dispatch:
 
@@ -49,19 +50,8 @@ jobs:
 
       - name: CI Data Quality & Bounds Guard
         run: |
-          python -c "import json, pathlib
-          d = json.load(open('docs/data/latest.json', encoding='utf-8'))
-          h = json.load(open('docs/data/history.json', encoding='utf-8'))
-          assert d.get('schema_version') == 4 and h.get('schema_version') == 4
-          assert not d['meta']['is_demo_seed'] and not h['is_demo_seed']
-          assert len(d.get('temperatures', {})) >= 2, 'Missing 5-factor temperature gauges'
-          assert len(d.get('equity_bond_ratios', [])) >= 2, 'Missing equity-bond ratios'
-          for e in d['cn_etfs']:
-              sh = e.get('shares_yi')
-              if sh is not None:
-                  assert 0.01 <= sh <= 5000.0, f'Share unit out of bounds: {e[\"code\"]}={sh}'
-          sym_files = list(pathlib.Path('docs/data/history').glob('*.json'))
-          print('CI v4 guard passed | status:', d['meta']['global_status'], '| temps:', list(d['temperatures'].keys()), '| ratios:', len(d['equity_bond_ratios']), '| cross-market days:', len(h['records']), '| 5Y symbol files:', len(sym_files))"
+          python -m py_compile scripts/analytics.py scripts/fetch_data.py scripts/verify_repo.py
+          python scripts/verify_repo.py
 
       - name: Commit updated snapshots and 5Y symbol histories
         run: |

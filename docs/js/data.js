@@ -3,6 +3,13 @@
  */
 
 const symbolCache = new Map();
+let analyticsCache = null;
+let analyticsPromise = null;
+
+export function clearAnalyticsCache() {
+  analyticsCache = null;
+  analyticsPromise = null;
+}
 
 function loadOfflineBundleFallback() {
   if (window.__GLOBAL_FLOW_DATA__?.latest && window.__GLOBAL_FLOW_DATA__?.history) {
@@ -68,4 +75,32 @@ export async function loadSymbolHistory(symbolId) {
     }
   } catch (_) {}
   return null;
+}
+
+export async function loadAnalyticsData() {
+  if (analyticsCache) return analyticsCache;
+  if (analyticsPromise) return analyticsPromise;
+
+  analyticsPromise = (async () => {
+    try {
+      const res = await fetch(`./data/analytics.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && (data.temperature_histories || data.equity_bond_series)) {
+        analyticsCache = data;
+        return data;
+      }
+    } catch (_) {
+      const bundle = await loadOfflineBundleFallback();
+      if (bundle?.analytics && (bundle.analytics.temperature_histories || bundle.analytics.equity_bond_series)) {
+        analyticsCache = bundle.analytics;
+        return bundle.analytics;
+      }
+    }
+    return null;
+  })();
+
+  const result = await analyticsPromise;
+  if (!result) analyticsPromise = null;
+  return result;
 }

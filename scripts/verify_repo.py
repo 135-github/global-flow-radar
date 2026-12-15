@@ -22,6 +22,9 @@ def check_js_syntax() -> None:
         print("[SKIP] node not found; skipping JS syntax check.")
         return
     js_files = sorted((DOCS / "js").rglob("*.js"))
+    sw = DOCS / "sw.js"
+    if sw.exists():
+        js_files.append(sw)
     worker = ROOT / "worker" / "index.js"
     if worker.exists():
         js_files.append(worker)
@@ -42,6 +45,8 @@ def check_compliance_and_cdn() -> None:
     emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\U00002702-\U000027B0]")
 
     scan_files = [DOCS / "index.html", DOCS / "styles.css"] + sorted((DOCS / "js").rglob("*.js"))
+    if (DOCS / "sw.js").exists():
+        scan_files.append(DOCS / "sw.js")
     errors = []
     for f in scan_files:
         txt = f.read_text(encoding="utf-8")
@@ -83,10 +88,38 @@ def check_data_guard() -> None:
             assert 0.01 <= sh <= 5000.0, f"Share out of bounds: {e['code']}={sh}"
         if e.get("shares_stale"):
             assert e.get("net_flow_yi") is None, f"Stale ETF {e['code']} leaked non-null net_flow_yi"
+    analytics_path = DOCS / "data" / "analytics.json"
+    analytics_info = ""
+    if analytics_path.exists():
+        a = json.loads(analytics_path.read_text(encoding="utf-8"))
+        assert a.get("schema_version") == 4, "analytics.json schema_version != 4"
+        assert isinstance(a.get("temperature_histories"), dict) and len(a["temperature_histories"]) >= 2, "Missing temperature_histories in analytics.json"
+        assert isinstance(a.get("equity_bond_series"), dict) and len(a["equity_bond_series"]) >= 2, "Missing equity_bond_series in analytics.json"
+        analytics_info = f" | analytics={analytics_path.stat().st_size / 1024:.1f}KB"
+    sym_count = len(list((DOCS / "data" / "history").glob("*.json"))) if (DOCS / "data" / "history").exists() else 0
     print(
         f"[OK] Data guard passed | status={d['meta']['global_status']} | "
-        f"temps={list(d['temperatures'].keys())} | ratios={len(d['equity_bond_ratios'])} | history={len(h['records'])}d"
+        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info} | "
+        f"temps={list(d['temperatures'].keys())} | ratios={len(d['equity_bond_ratios'])} | "
+        f"history={len(h['records'])}d | 5Y_files={sym_count}"
     )
+
+
+def check_repo_configs() -> None:
+    required = [
+        ROOT / "worker" / "wrangler.toml",
+        ROOT / ".editorconfig",
+        ROOT / "jsconfig.json",
+        DOCS / "sw.js",
+        DOCS / "manifest.json",
+    ]
+    missing = [str(p.relative_to(ROOT)) for p in required if not p.exists()]
+    if missing:
+        print(f"[FAIL] Missing required repo config files: {missing}", file=sys.stderr)
+        sys.exit(1)
+    json.loads((DOCS / "manifest.json").read_text(encoding="utf-8"))
+    json.loads((ROOT / "jsconfig.json").read_text(encoding="utf-8"))
+    print(f"[OK] Repo config & PWA files verified ({len(required)} files).")
 
 
 def check_http_serving() -> None:
@@ -100,10 +133,10 @@ def check_http_serving() -> None:
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
 
-    paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg"]
+    paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/history.json", "/data/bundle.js"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/bundle.js"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
 
@@ -121,5 +154,6 @@ def check_http_serving() -> None:
 if __name__ == "__main__":
     check_js_syntax()
     check_compliance_and_cdn()
+    check_repo_configs()
     check_data_guard()
     check_http_serving()
