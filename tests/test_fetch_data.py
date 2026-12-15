@@ -353,6 +353,115 @@ class TestA4NavAndA5VolumeAndA7Fallback(unittest.TestCase):
             )
             assert len(bars2) == 5 and "缓存" in src2 and used_fb2 and is_cached2
 
+    def test_szse_direct_shares_paginates_and_cleans_misstamped_t_day(self):
+        import json
+        from datetime import datetime
+
+        # Simulate mis-stamped Eastmoney T-1 value written onto 2026-12-15
+        cache = {"2026-12-15": {"159915": 627.475}}
+
+        def fake_get(url, **_kw):
+            assert "jjlb=ETF" in url and "txtDm=159915" in url
+            if "PAGENO=1" in url:
+                rows = [
+                    {"size_date": "2026-12-14", "fund_code": "159915", "current_size": "6,274,745.49"},
+                    {"size_date": "2026-12-11", "fund_code": "159915", "current_size": "6,250,000.00"},
+                ]
+                return json.dumps([{"metadata": {"pagecount": 1}, "data": rows}])
+            return json.dumps([{"metadata": {"pagecount": 1}, "data": []}])
+
+        out, cnt = fd.fetch_szse_direct_etf_shares(["159915"], cache, now_dt=datetime(2026, 12, 15), http_get=fake_get)
+        assert cnt == 1
+        assert abs(out["2026-12-14"]["159915"] - 627.4745) < 0.001
+        assert abs(out["2026-12-11"]["159915"] - 625.0) < 0.001
+        assert "159915" not in out.get("2026-12-15", {}), "Mis-stamped T-1 snapshot on T should be removed"
+
+    def test_load_effective_global_tickers_merges_custom(self):
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = Path(td) / "custom_symbols.json"
+            cfg.write_text(json.dumps({"global_tickers": [{"id": "600519", "symbol": "600519.SS", "name": "贵州茅台", "region": "A股", "market": "CN"}, {"id": "SPY", "symbol": "SPY"}]}), encoding="utf-8")
+            merged = fd.load_effective_global_tickers(cfg)
+            assert len(merged) == len(fd.GLOBAL_TICKERS) + 1
+            mt = next(x for x in merged if x["id"] == "600519")
+            assert mt["is_custom"] is True and mt["name"] == "贵州茅台"
+
+
+class TestDataQuality43(unittest.TestCase):
+    def test_flow_tail_uses_sessions_and_stops_at_first_hole(self):
+        sessions = ["2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]
+        history = [(d, 1.0) for d in sessions[1:]]
+        assert fd.contiguous_flows(history, sessions, sessions[-1]) == history
+        assert fd.contiguous_flows(history[::2], sessions, sessions[-1]) == history[-1:]
+        assert fd.contiguous_flows(history[:-1], sessions, sessions[-1]) == []
+
+    def test_broad_total_and_conflicting_dates(self):
+        rows = [dict(code=c, net_flow_yi=1.0, flow_as_of="2026-12-14") for c in fd.BROAD_CODES]
+        rows.append(dict(code="518880", net_flow_yi=80.0))
+        def total():
+            return fd.compute_overview(rows, {}, [], None)["cn_etf_total_net_flow_yi"]
+        assert total() == 8.0
+        rows[0]["flow_as_of"] = "2026-12-15"
+        assert total() is None
+        rows.pop(0)
+        assert total() is None
+
+    def test_volume_scale_audit(self):
+        series = {"bars": _make_bars(25)}
+        assert fd.isolate_volume(series) is None
+        series["bars"][-1][5] = 2000000000
+        assert fd.isolate_volume(series)["raw"] == 2000000000
+        assert series["bars"][-1][5] is None
+        assert fd.isolate_volume(series)["raw"] == 2000000000
+
+    def test_backfill_two_pages_and_invalid_rows(self):
+        import json
+        from datetime import datetime
+        calls = []
+        def fake(url, **kwargs):
+            calls.append(url)
+            d = "2026-12-14" if "PAGENO=1&" in url else "2026-12-11"
+            row = dict(size_date=d, fund_code="159915", current_size="10,000")
+            return json.dumps([dict(metadata=dict(pagecount="2"), data=[
+                row, dict(row, size_date="2026-13-90"), dict(row, fund_code="159919")])])
+        values, count = fd.fetch_szse_direct_etf_shares(
+            ["159915"], {}, now_dt=datetime(2026, 12, 15), http_get=fake)
+        assert len(calls) == 2 and count == 1
+        assert values == {d: {"159915": 1.0} for d in ["2026-12-14", "2026-12-11"]}
+
+    def test_custom_symbol_defaults_and_collisions(self):
+        from unittest.mock import patch
+        config = {"global_tickers": [{"id": sid, "symbol": sym} for sid, sym in (
+            ("600519", "600519.SS"), ("0700", "0700.HK"), ("ABC", "ABC"),
+            ("510310", "510310.SS"), ("../bad", "ABC"))]}
+        with patch.object(fd, "load_json", return_value=config):
+            result = {t["id"]: t["qt"] for t in fd.load_effective_global_tickers() if t.get("is_custom")}
+        assert result == {"600519": "sh600519", "0700": "hk00700", "ABC": "usABC"}
+
+    def test_repaired_history_restores_windows_and_status(self):
+        from unittest.mock import patch
+        dates = [(date(2026, 1, 1) + timedelta(days=i)).isoformat() for i in range(70)]
+        shares = {d: {e["code"]: 100.0 + i * 0.1 for e in fd.CORE_CN_ETFS}
+                  for i, d in enumerate(dates)}
+        bars = [[d, 2, 2, 2, 2, 1000] for d in dates]
+        with patch.object(fd, "load_json", return_value={"bars": bars}), patch.object(fd, "is_stale_date", return_value=False):
+            missing = shares[dates[-2]].pop("159919")
+            rows, source, totals, _ = fd.fetch_cn_etfs_live(shares, {}, cache_only=True)
+            assert source["status"] == "partial" and totals[dates[-1]] is None
+            row = next(r for r in rows if r["code"] == "159919")
+            assert row["flow_5d_yi"] is None and row["net_flow_yi"] is None
+            shares[dates[-2]]["159919"] = missing
+            rows, source, totals, _ = fd.fetch_cn_etfs_live(shares, {}, cache_only=True)
+            assert source["status"] == "ok" and source["flow_count"] == 17
+            assert totals[dates[-1]] == 1.6 and all(r["flow_60d_yi"] == 12 for r in rows)
+
+    def test_migration_does_not_reuse_legacy_total(self):
+        prev = {"schema_version": 4, "records": [dict(date="2026-12-10", cn_10y_yield=1.5, cn_etf_net_flow_yi=10)]}
+        row = fd.upsert_history(prev, {}, {}, {}, rebuild_basket=True)["records"][0]
+        assert row["cn_etf_net_flow_yi"] is None and row["cn_10y_yield"] == 1.5
+
 
 if __name__ == "__main__":
     unittest.main()

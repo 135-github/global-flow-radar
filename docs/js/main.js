@@ -1,3 +1,4 @@
+import { createDesk } from "./desk.js";
 /**
  * Global Flow Radar v4 — Main Terminal Controller
  * - Hash routing (#/tab/:name?params & #/symbol/:id) with Back/Forward & shareable URLs
@@ -13,7 +14,7 @@ import { clearAnalyticsCache, loadAnalyticsData, loadMarketData, loadSymbolHisto
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { initPortfolioTracker } from "./portfolio.js";
 import { initResearchView } from "./research.js";
-import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
+import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
 import { RealtimePoller } from "./providers/realtime.js";
@@ -67,7 +68,7 @@ const VALID_POLL_OPTIONS = ["0", "5000", "10000", "30000", "60000", "300000"];
 
 function loadKlinePrefs() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEYS.klineInd) || "null");
+    const raw = JSON.parse(pref(KEYS.klineInd) || "null");
     if (raw && Array.isArray(raw.overlays)) {
       return {
         overlays: raw.overlays,
@@ -118,9 +119,12 @@ const state = {
   researchCtrl: null,
 };
 
+function pref(key) {
+  try { return localStorage.getItem(key); } catch (_) { return null; }
+}
 function loadList(key, fallback) {
   try {
-    const v = JSON.parse(localStorage.getItem(key) || "null");
+    const v = JSON.parse(pref(key) || "null");
     if (Array.isArray(v)) return v;
   } catch (_) {}
   return [...fallback];
@@ -144,10 +148,10 @@ function buildCatalog(latest) {
 
 // ==================== THEME, DENSITY & CLOCK ====================
 function initPreferences() {
-  applyTheme(localStorage.getItem(KEYS.theme) || "dark");
-  applyScheme(localStorage.getItem(KEYS.scheme) || "cn");
-  applyDensity(localStorage.getItem(KEYS.density) || "comfortable");
-  applySubnavCollapsed(localStorage.getItem(KEYS.subnav) === "1");
+  applyTheme(pref(KEYS.theme) || "dark");
+  applyScheme(pref(KEYS.scheme) || "cn");
+  applyDensity(pref(KEYS.density) || "comfortable");
+  applySubnavCollapsed(pref(KEYS.subnav) === "1");
 
   document.getElementById("btn-toggle-subnav")?.addEventListener("click", () => {
     const bar = document.getElementById("subnav-bar");
@@ -159,21 +163,21 @@ function initPreferences() {
   document.getElementById("btn-theme")?.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     applyTheme(next);
-    localStorage.setItem(KEYS.theme, next);
+    try { localStorage.setItem(KEYS.theme, next); } catch (_) {}
     redrawVisuals();
   });
 
   document.getElementById("btn-color-scheme")?.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-color-scheme") === "cn" ? "intl" : "cn";
     applyScheme(next);
-    localStorage.setItem(KEYS.scheme, next);
+    try { localStorage.setItem(KEYS.scheme, next); } catch (_) {}
     redrawVisuals();
   });
 
   document.getElementById("btn-density-etf")?.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-density") === "compact" ? "comfortable" : "compact";
     applyDensity(next);
-    localStorage.setItem(KEYS.density, next);
+    try { localStorage.setItem(KEYS.density, next); } catch (_) {}
   });
 }
 
@@ -214,7 +218,7 @@ function startMarketClocks() {
 }
 
 // ==================== ROUTING (#/tab/:name?params & #/symbol/:id) ====================
-function handleRoute() {
+function handleRoute(event) {
   const hash = window.location.hash || "#/tab/overview";
   const [pathPart, queryPart] = hash.split("?");
   const params = new URLSearchParams(queryPart || "");
@@ -252,6 +256,8 @@ function handleRoute() {
   detailView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
   switchTabUI(tab);
+  if (tab === "etf" && params.has("flow")) desk?.setFlow(params.get("flow"),params.get("sector"));
+  if (event?.type === "hashchange") window.scrollTo({top:0, behavior:"instant"});
 }
 
 function handleSubNavAction(action) {
@@ -280,7 +286,7 @@ function switchTabUI(tabName) {
     t.setAttribute("aria-selected", String(act));
     t.setAttribute("tabindex", act ? "0" : "-1");
   });
-  document.querySelectorAll(".mnav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+  document.querySelectorAll(".mnav-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${target}`));
   renderSubNav(target, handleSubNavAction);
   redrawTables();
@@ -310,7 +316,7 @@ function initNavigation() {
     });
   });
 
-  document.querySelectorAll(".mnav-btn").forEach((b) => {
+  document.querySelectorAll(".mnav-btn[data-tab]").forEach((b) => {
     b.addEventListener("click", () => {
       window.location.hash = `#/tab/${b.dataset.tab}`;
     });
@@ -469,7 +475,7 @@ async function openSymbolDetail(symId) {
   }
 
   if (!histData || !histData.bars?.length) {
-    chartBox.innerHTML = `<div class="chart-empty">该标的暂未生成独立 5 年历史分片文件，可尝试切换上方 1分/5分/15分/60分 分时视图。</div>`;
+    chartBox.innerHTML = `<div class="chart-empty">本批次日线暂不可用。请联网刷新后重试。</div>`;
     return;
   }
 
@@ -722,19 +728,18 @@ function initDetailControls() {
 }
 
 // ==================== WATCHLIST, ALERTS & CTRL+K ====================
-function toggleWatchlist(symId) {
-  if (state.watchlist.includes(symId)) {
-    state.watchlist = state.watchlist.filter((x) => x !== symId);
-  } else {
-    state.watchlist = [symId, ...state.watchlist];
-  }
-  saveList(KEYS.watchlist, state.watchlist);
+let desk;
+function syncWatch(ids) {
+  state.watchlist = ids;
+  saveList(KEYS.watchlist, ids);
   refreshSidePanel();
   redrawTables();
-  if (state.activeSymbol === symId) {
-    const item = state.catalog.get(symId);
-    if (item) renderDetailHeader(item, lookupRtQuote(item, state.rtQuotes), state.watchlist.includes(symId));
-  }
+  const item = state.catalog.get(state.activeSymbol);
+  if (item) renderDetailHeader(item, lookupRtQuote(item, state.rtQuotes), ids.includes(item.id));
+}
+
+function toggleWatchlist(symId) {
+  desk?.toggle(symId);
 }
 
 function addAlert(rule) {
@@ -841,6 +846,7 @@ function initCommandPalette() {
   });
 
   document.addEventListener("keydown", (e) => {
+    if (document.getElementById("v5-manager")?.open) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (modal.classList.contains("hidden")) open();
@@ -874,6 +880,10 @@ function initControls() {
     state.overviewChart.toggleLogScale(next);
     e.currentTarget.classList.toggle("active", next);
   });
+  document.getElementById("btn-ov-gap")?.addEventListener("click", (e) => {
+    if (!state.overviewChart) return;
+    state.overviewChart.cycleGapMode(e.currentTarget);
+  });
   document.getElementById("btn-ov-png")?.addEventListener("click", () => {
     exportContainerSvgToPng(document.getElementById("chart-overview-norm"), `overview-compare-${new Date().toISOString().slice(0, 10)}.png`, {
       title: "跨市场核心资产归一化对比（视口首日=100）",
@@ -889,11 +899,11 @@ function initControls() {
     const list = state.latest?.cn_etfs;
     if (!list?.length) return;
     exportCsv(
-      `cn-etf-flows-${state.latest?.meta?.trade_date || new Date().toISOString().slice(0, 10)}.csv`,
-      ["代码", "名称", "交易所", "分类", "跟踪指数", "最新价", "涨跌幅(%)", "成交额(亿)", "20日量比", "总份额(亿份)", "当日净申赎(亿)", "5日累计(亿)", "10日累计(亿)", "20日累计(亿)", "60日累计(亿)", "连流天数", "三因子分", "状态"],
+      `cn-etf-flows-${list[0]?.flow_as_of || new Date().toISOString().slice(0, 10)}.csv`,
+      ["代码", "名称", "交易所", "分类", "跟踪指数", "最新价", "涨跌幅(%)", "成交额(亿)", "20日量比", "总份额(亿份)", "份额日期", "申赎日期", "连续有效交易日", "单日净申赎(亿)", "5日累计(亿)", "10日累计(亿)", "20日累计(亿)", "60日累计(亿)", "连流天数", "三因子分", "状态"],
       list.map((e) => {
         const rt = lookupRtQuote(e, state.rtQuotes);
-        return [e.code, e.name, e.exchange, e.category, e.index_tracked, rt?.price ?? e.price ?? "", rt?.changePct ?? e.change_pct ?? "", e.turnover_yi ?? "", e.volume_ratio ?? "", e.shares_yi ?? "", e.net_flow_yi ?? "", e.flow_5d_yi ?? "", e.flow_10d_yi ?? "", e.flow_20d_yi ?? "", e.flow_60d_yi ?? "", e.flow_streak ?? "", e.three_factor_score ?? "", e.signal ?? ""];
+        return [e.code, e.name, e.exchange, e.category, e.index_tracked, rt?.price ?? e.price ?? "", rt?.changePct ?? e.change_pct ?? "", e.turnover_yi ?? "", e.volume_ratio ?? "", e.shares_yi ?? "", e.shares_as_of ?? "", e.flow_as_of ?? "", e.valid_sessions ?? "", e.net_flow_yi ?? "", e.flow_5d_yi ?? "", e.flow_10d_yi ?? "", e.flow_20d_yi ?? "", e.flow_60d_yi ?? "", e.flow_streak ?? "", e.three_factor_score ?? "", e.signal ?? ""];
       })
     );
   });
@@ -1035,7 +1045,7 @@ function initControls() {
   // v4.1+: Poll cadence selector (5s / 10s / 30s / 1m / 5m / manual)
   const pollSel = document.getElementById("poll-interval-select");
   if (pollSel) {
-    const saved = localStorage.getItem(KEYS.pollMs);
+    const saved = pref(KEYS.pollMs);
     if (saved !== null && VALID_POLL_OPTIONS.includes(saved)) {
       pollSel.value = saved;
     }
@@ -1065,7 +1075,7 @@ function initDisclaimerModal() {
     modal?.classList.add("hidden");
     try { localStorage.setItem(KEYS.disclaimer, "1"); } catch (_) {}
   };
-  if (!localStorage.getItem(KEYS.disclaimer)) open();
+  if (!pref(KEYS.disclaimer)) open();
   document.getElementById("btn-accept-disclaimer")?.addEventListener("click", close);
   document.getElementById("btn-show-disclaimer")?.addEventListener("click", open);
 }
@@ -1081,7 +1091,7 @@ function fmtCountdown(sec) {
 
 function initRealtimePoller() {
   const pill = document.getElementById("rt-status-pill");
-  const savedPoll = localStorage.getItem(KEYS.pollMs);
+  const savedPoll = pref(KEYS.pollMs);
   const initialIntervalMs = savedPoll !== null && VALID_POLL_OPTIONS.includes(savedPoll) ? Number(savedPoll) : 10000;
 
   state.poller = new RealtimePoller({
@@ -1100,6 +1110,7 @@ function initRealtimePoller() {
       state.lastLiveSyncIso = new Date().toISOString();
       updateMetaLine();
       renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
+      desk?.quotes();
       refreshSidePanel();
       redrawTables();
       if (state.activeSymbol) {
@@ -1156,16 +1167,17 @@ function initRealtimePoller() {
 function updateMetaLine() {
   const meta = state.latest?.meta || {};
   const md = meta.market_dates || {};
-  const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, md.US && `美股 ${md.US}`].filter(Boolean).join(" · ");
+  const usClose = state.latest?.global_markets?.find(x => x.id === "SPY")?.as_of || md.US;
+  const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, usClose && `美股代表 SPY ${usClose}`].filter(Boolean).join(" · ");
   const metaLine = document.getElementById("meta-line");
   if (!metaLine) return;
 
   if (state.lastLiveSyncIso) {
-    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 行情核对于 ${fmtRelTime(state.lastLiveSyncIso)}（官方快照 ${fmtRelTime(meta.generated_at)}）`;
-    metaLine.title = `盘中/核对行情同步：${fmtAbsTime(state.lastLiveSyncIso)} ｜ 官方份额/国债快照：${fmtAbsTime(meta.generated_at)}`;
+    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 行情核对于 ${fmtRelTime(state.lastLiveSyncIso)}（数据快照 ${fmtRelTime(meta.generated_at)}）`;
+    metaLine.title = `盘中/核对行情同步：${fmtAbsTime(state.lastLiveSyncIso)} ｜ 份额及国债快照：${fmtAbsTime(meta.generated_at)}`;
   } else {
-    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 官方快照同步于 ${fmtRelTime(meta.generated_at)}`;
-    metaLine.title = `官方份额/国债快照同步时间：${fmtAbsTime(meta.generated_at)}（盘中行情按右侧频率实时轮询）`;
+    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 数据快照同步于 ${fmtRelTime(meta.generated_at)}`;
+    metaLine.title = `份额及国债快照同步时间：${fmtAbsTime(meta.generated_at)}（盘中行情按右侧频率实时轮询）`;
   }
 }
 
@@ -1175,12 +1187,15 @@ function renderHeaderStatus(errorMsg = null) {
   const sources = meta.sources || {};
   updateMetaLine();
 
+  const ageHours = (Date.now() - Date.parse(meta.generated_at)) / 3600000;
+  const overdue = ageHours > 96;
   const pill = document.getElementById("global-status-pill");
   if (pill) {
     if (!state.latest) { pill.textContent = "加载失败"; pill.className = "status-pill status-missing"; }
     else if (state.isOfflineBundle) { pill.textContent = "离线快照"; pill.className = "status-pill status-degraded"; }
+    else if (overdue) { pill.textContent = "快照延迟"; pill.className = "status-pill status-degraded"; }
     else if (meta.global_status === "ok") { pill.textContent = "全部正常"; pill.className = "status-pill status-ok"; }
-    else if (meta.global_status === "degraded") { pill.textContent = "部分降级"; pill.className = "status-pill status-degraded"; }
+    else if (meta.global_status === "degraded") { pill.textContent = Object.values(meta.sources || {}).some(s => s.status === "partial") ? "部分缺失" : "部分受限"; pill.className = "status-pill status-degraded"; }
     else { pill.textContent = "数据暂缺"; pill.className = "status-pill status-missing"; }
   }
 
@@ -1193,7 +1208,10 @@ function renderHeaderStatus(errorMsg = null) {
       msg.textContent = `数据加载失败（${errorMsg}），请点击重试。`;
     } else if (state.isOfflineBundle) {
       bar.className = "alert-bar"; dot.className = "status-dot dot-warn";
-      msg.textContent = `当前使用离线快照（截至 ${fmtAbsTime(meta.generated_at)}），在线 JSON 请求失败。`;
+      msg.textContent = `当前使用离线快照（截至 ${fmtAbsTime(meta.generated_at)}），${errorMsg || "联网更新未完成"}，保留已通过校验的快照。`;
+    } else if (overdue) {
+      bar.className = "alert-bar"; dot.className = "status-dot dot-warn";
+      msg.textContent = `快照已超过 96 小时未更新，最后生成于 ${fmtAbsTime(meta.generated_at)}。请核对采集任务。`;
     } else if (meta.global_status !== "ok") {
       bar.className = meta.global_status === "missing" ? "alert-bar error" : "alert-bar";
       dot.className = `status-dot ${meta.global_status === "missing" ? "dot-err" : "dot-warn"}`;
@@ -1208,7 +1226,7 @@ function renderHeaderStatus(errorMsg = null) {
     const s = sources[key];
     if (el && s) {
       el.className = `src-dot ${sourceDotClass(s.status)}`;
-      el.title = `${s.name} · 状态：${s.status} · 日期：${s.as_of || "—"}`;
+      el.title = `${s.name} · 状态：${sourceStatus(s.status)} · 日期：${s.as_of || "—"}`;
     }
   };
   setDot("dot-overview-global", "global");
@@ -1231,11 +1249,11 @@ function renderHeaderStatus(errorMsg = null) {
 
 function getOverviewSeriesConfig() {
   return [
-    { key: "etf_spy_close", label: "SPY (美股)", color: getCssVar("--s-2") || "#38BDF8" },
-    { key: "etf_qqq_close", label: "QQQ (纳指)", color: getCssVar("--s-3") || "#F6465D" },
-    { key: "etf_510300_close", label: "510300 (A股)", color: getCssVar("--s-4") || "#0ECB81" },
-    { key: "idx_hsi_close", label: "HSI (恒生)", color: getCssVar("--s-5") || "#A78BFA" },
-    { key: "etf_gld_close", label: "GLD (黄金)", color: getCssVar("--s-1") || "#F0B90B" },
+    { key: "etf_spy_close", label: `${getShortName("SPY")} (SPY)`, color: getCssVar("--s-2") || "#38BDF8" },
+    { key: "etf_qqq_close", label: `${getShortName("QQQ")} (QQQ)`, color: getCssVar("--s-3") || "#F6465D" },
+    { key: "etf_510300_close", label: `${getShortName("510300")} (510300)`, color: getCssVar("--s-4") || "#0ECB81" },
+    { key: "idx_hsi_close", label: `${getShortName("HSI")} (HSI)`, color: getCssVar("--s-5") || "#A78BFA" },
+    { key: "etf_gld_close", label: `${getShortName("GLD")} (GLD)`, color: getCssVar("--s-1") || "#F0B90B" },
   ];
 }
 
@@ -1345,7 +1363,8 @@ function redrawChartsOnly() {
   redrawTemperature();
   redrawEquityBond();
   renderYieldCurveChart(document.getElementById("chart-mini-curve"), state.latest.bonds);
-  renderEtfFlowChart(document.getElementById("chart-etf-flow"), recs, state.ranges["etf-flow"]);
+  const cnSessions = recs.filter(r => isValidNum(r.etf_510300_close) || isValidNum(r.etf_512890_close) || isValidNum(r.cn_etf_net_flow_yi));
+  renderEtfFlowChart(document.getElementById("chart-etf-flow"), cnSessions, state.ranges["etf-flow"]);
   renderYieldCurveChart(document.getElementById("chart-bond-curve"), state.latest.bonds);
   renderYieldHistoryChart(document.getElementById("chart-bond-history"), recs, state.ranges["bond-history"], state.bondSpreadMode);
   if (state.detailChart && state.activeSymbol) state.detailChart.render();
@@ -1373,6 +1392,7 @@ function redrawTables() {
 
 function redrawVisuals() {
   if (!state.latest) return;
+  desk?.quotes();
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
   redrawTables();
   redrawChartsOnly();
@@ -1380,7 +1400,13 @@ function redrawVisuals() {
   if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
 }
 
-async function refreshSnapshot() {
+let refreshRun = null;
+function refreshSnapshot() {
+  if (!refreshRun) refreshRun = applySnapshot().finally(() => { refreshRun = null; });
+  return refreshRun;
+}
+
+async function applySnapshot() {
   state.analyticsLoaded = false;
   clearAnalyticsCache();
   const res = await loadMarketData();
@@ -1393,6 +1419,7 @@ async function refreshSnapshot() {
   if (!state.latest) return;
 
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
+  desk?.render();
   renderOverviewKpis(state.latest);
   renderOverviewBottomCards(state.latest);
   renderBondSection(state.latest);
@@ -1449,6 +1476,7 @@ function initWorkerConfigPanel() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  desk = createDesk(state, syncWatch, lookupRtQuote);
   initPreferences();
   startMarketClocks();
   initNavigation();

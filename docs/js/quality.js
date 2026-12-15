@@ -1,0 +1,80 @@
+import { escHtml as esc, fmtNum, fmtSigned, isValidNum } from "./format.js";
+import { exportJson } from "./exporter.js";
+
+const labels = {matched:"双源一致", conflict:"报价冲突", single:"仅单源", invalid:"无效报价",
+  different_day:"日期不同", unchecked:"未交叉核验"};
+const windows = [1, 5, 10, 20, 60];
+const tag = e => e.price_check?.state || "unchecked";
+const blocked = e => ["invalid","conflict"].includes(tag(e));
+
+export function auditView(e) {
+  const a = e.flow_audit;
+  if (!a) return "";
+  const q = e.price_check || {};
+  const num = n => isValidNum(n) ? String(Number(n)) : "—";
+  const gaps = a.missing_dates || [];
+  const calc = isValidNum(e.net_flow_yi)
+    ? `份额差 ${num(e.share_diff_yi)} 亿份 × ${num(a.valuation)} 元 ≈ ${fmtSigned(e.net_flow_yi, 2)} 亿元`
+    : esc(a.stop_detail && !gaps.length ? a.stop_detail : a.reason || "缺连续有效记录");
+  return `<div class="proof">
+    <strong>${calc}</strong>
+    <div>${esc(a.previous || "前一交易日")}　${num(a.start)} 亿份 · ${esc(a.start_source)}</div>
+    <div>${esc(e.flow_as_of)}　${num(a.end)} 亿份 · ${esc(a.end_source)}</div>
+    <div>估值　${esc(a.method || "未采用")} ${esc(a.valuation_date || "")} ${a.method?.includes("净值") ? "· 东方财富净值缓存" : ""} · 上次有效申赎 ${esc(a.last_valid || "暂无")}</div>
+    <div>行情　${esc(e.as_of)} · ${esc(e.data_source)} · ${labels[tag(e)] || "未核验"}</div>
+    ${q.ref_day ? `<div>${esc(q.primary)} ${esc(q.day)} 收盘 ${num(q.price)} ／ ${esc(q.secondary)} ${esc(q.ref_day)} 收盘 ${num(q.ref_price)} · 偏差 ${fmtNum(q.diff_pct, 3, "%")}</div>` : ""}
+    ${e.nav_as_of !== e.as_of ? "<div>净值与收盘不同日，折溢价暂停计算。</div>" : ""}
+    ${a.interrupted && e.valid_sessions > 0 ? `<div>连续记录在 ${esc(a.interrupted)} 中断。${esc(a.stop_detail || "该日记录未通过检查")}。</div>` : ""}
+    ${gaps.length ? `<details><summary>近 ${num(a.sample)} 个交易日缺 ${gaps.length} 日份额</summary>${gaps.map(esc).join("、")}</details>` : ""}
+    <a href="#/symbol/${encodeURIComponent(e.id)}">查看行情和机构核验入口 ›</a>
+  </div>`;
+}
+
+export function renderQuality(latest) {
+  const el = document.getElementById("quality-center");
+  if (!el || !latest?.cn_etfs?.length) return;
+  const rows = latest.cn_etfs;
+  const count = fn => rows.filter(fn).length;
+  const basis = latest.bonds?.spread_basis;
+  const cards = [
+    ["单日申赎", count(e => isValidNum(e.net_flow_yi)), "两日份额与估值齐全"],
+    ["连续 60 日", count(e => e.valid_sessions >= 60), "可计算全部窗口"],
+    ["同日折溢价", count(e => isValidNum(e.premium_pct)), "净值与收盘同日"],
+    ["双源收盘一致", count(e => tag(e) === "matched"), `${count(blocked)} 只冲突或无效，其余见明细`]
+  ];
+  el.innerHTML = `<div class="card-head wrap-head"><div><h3>数据健康中心</h3>
+    <p class="card-sub">申赎日 ${esc(rows[0].flow_as_of)} · 快照生成 ${esc(latest.meta.generated_at?.replace("T"," "))} · 批次 ${esc(latest.batch_id)}</p></div>
+    <button type="button" class="ctrl-btn" id="export-audit">导出核验记录</button></div>
+    <div class="qa-grid">${cards.map(([key,n,info]) => `<div><span>${key}</span><strong>${n}<small> / ${rows.length}</small></strong>
+      <progress max="${rows.length}" value="${n}" aria-label="${key}"></progress><small>${info}</small></div>`).join("")}</div>
+    <div class="qa-basis">中美 10 年期利差　${basis ? `${esc(basis.date)}　美债 ${fmtNum(basis.us,3)}% − 中债 ${fmtNum(basis.cn,3)}% ≈ <b>${fmtSigned(basis.bp,0)} bp</b>` : "近 7 日无共同日期，暂不计算"}</div>
+    <div class="qa-filters" role="group" aria-label="核验范围"></div>
+    <div class="qa-list"></div>
+    <p class="qa-note">展开标的可核对份额、采用的估值和缺失日期。窗口数字表示交易日数，空缺用横线标记。双源仅比对同日收盘，容差为 0.5% 与 0.002 元中的较大值。未核验不代表报价有误。</p>`;
+  const list = el.querySelector(".qa-list");
+  const bar = el.querySelector(".qa-filters");
+  const filters = [["全部", () => true], ["申赎缺失", e => !e.valid_sessions],
+    ["窗口不全", e => e.valid_sessions < 60], ["净值错期", e => e.nav_as_of !== e.as_of], ["报价冲突", blocked]];
+  function display(i) {
+    [...bar.children].forEach((b,j) => { b.classList.toggle("active", i === j); b.setAttribute("aria-pressed", String(i === j)); });
+    list.innerHTML = rows.filter(filters[i][1]).sort((a,b) => Number(blocked(b))-Number(blocked(a)) || a.valid_sessions-b.valid_sessions)
+      .map(e => `<details><summary><span>${esc(e.name)} <small>${esc(e.code)}</small></span>
+        <span class="qa-windows">${windows.map(n => `<span class="${e.valid_sessions >= n ? "ready" : ""}" title="${n} 日${e.valid_sessions >= n ? "可用" : "不可用"}">${e.valid_sessions >= n ? n : "—"}</span>`).join("")}</span>
+        <span class="${e.valid_sessions < 60 ? "qa-alert" : ""}">${e.valid_sessions ? `连续 ${e.valid_sessions} 日` : "缺有效申赎"}</span>
+        <span class="${blocked(e) ? "qa-alert" : ""}">${labels[tag(e)] || "未核验"}　⌄</span></summary>${auditView(e)}</details>`).join("")
+      || '<p class="qa-note">当前筛选没有匹配记录。</p>';
+  }
+  filters.forEach(([name,fn],i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chip";
+    button.textContent = `${name} ${count(fn)}`;
+    button.onclick = () => display(i);
+    bar.appendChild(button);
+  });
+  display(0);
+  el.querySelector("#export-audit").onclick = () => exportJson(`radar-audit-${latest.batch_id}.json`, {
+    batch: latest.batch_id, sources: latest.meta.sources, spread: basis, etfs: rows,
+    isolated_volume: latest.global_markets.filter(e => e.volume_review)
+  });
+}

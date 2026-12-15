@@ -191,14 +191,19 @@ export function resampleOHLCV(bars, granularity = "1D") {
   return Array.from(buckets.values());
 }
 
-export function buildGapPath(points) {
+export function buildGapPath(points, maxGap = 0) {
   let d = "";
   let down = false;
+  let gapCount = 0;
   for (const pt of points) {
     if (!pt) {
-      down = false;
+      if (down) {
+        gapCount += 1;
+        if (gapCount > maxGap) down = false;
+      }
       continue;
     }
+    gapCount = 0;
     d += down ? ` L ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}` : ` M ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`;
     down = true;
   }
@@ -266,4 +271,32 @@ export function renderSparklineSvg(values, changePct) {
       ? getCssVar("--down") || "#0ECB81"
       : getCssVar("--text-sec") || "#848E9C";
   return `<svg class="spark-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" points="${pts}" /></svg>`;
+}
+
+// Missing observations are never assigned an interpolated value.
+// Adjacent observations (including ordinary weekends) share one solid path.
+export function observationPaths(points, dates, mode = "marked") {
+  const solid = [], bridges = [];
+  let previous = -1;
+  points.forEach((pt, i) => {
+    if (!pt) return;
+    if (previous >= 0) {
+      const days = (Date.parse(dates[i]) - Date.parse(dates[previous])) / 86400000;
+      const gap = i - previous - 1;
+      if (days > 10 || gap > 5) solid.push(null);
+      else if (gap || days > 3) {
+        if (mode !== "continuous") solid.push(null);
+        if (mode === "marked") bridges.push(points[previous], pt, null);
+      }
+    }
+    solid.push(pt);
+    previous = i;
+  });
+  return { line: buildGapPath(solid), bridge: buildGapPath(bridges) };
+}
+
+export function observationSvg(points, dates, color, mode = "marked") {
+  const { line, bridge } = observationPaths(points, dates, mode);
+  const path = (d, extra) => d ? `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.9" ${extra} />` : "";
+  return path(line, "") + path(bridge, 'stroke-dasharray="4 4" opacity=".8"');
 }

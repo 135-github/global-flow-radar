@@ -7,7 +7,7 @@
   <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、5因子市场位置温度计、官方交易所多窗口份额净申赎、中美主权国债曲线与股债比值、交互式K线与本地资产配置压力测试沙盒的零服务器数据终端。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v4" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v5.0" />
   <meta property="og:description" content="跨市场准实时行情、5因子位置温度计、官方ETF多窗口资金流、股债相对强弱与主权国债收益率曲线终端。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 5.0</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -42,6 +42,7 @@
             <span>搜索标的...</span>
             <kbd>Ctrl K</kbd>
           </button>
+          <button class="ctrl-btn v5-open-watch" type="button">自选管理</button>
           <span class="rt-pill" id="rt-status-pill" title="盘中准实时轮询状态">等待检测</span>
           <select class="ctrl-select" id="poll-interval-select" aria-label="盘中自动刷新频率" title="切换盘中准实时刷新频率（休市时自动停止网络轮询，开盘自动唤醒）">
             <option value="5000">5秒</option>
@@ -51,7 +52,7 @@
             <option value="300000">5分钟</option>
             <option value="0">手动</option>
           </select>
-          <span class="status-pill status-missing" id="global-status-pill" title="按全部模块字段完整度最差状态判定">检测中</span>
+          <a class="status-pill status-missing" href="#/tab/method" id="global-status-pill" title="查看各模块覆盖率和缺失原因">检测中</a>
           <button class="ctrl-btn" id="btn-refresh" type="button" title="立即刷新行情与快照">刷新</button>
           <button class="ctrl-btn" id="btn-color-scheme" type="button"><span id="color-scheme-label">红涨绿跌</span></button>
           <button class="ctrl-btn" id="btn-theme" type="button"><span id="theme-label">浅色</span></button>
@@ -81,12 +82,12 @@
       <div class="tab-bar-wrap">
         <nav class="tab-bar" role="tablist" aria-label="终端主视图">
           <button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">市场总览</button>
-          <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1">A股ETF资金流</button>
+          <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1">资金与轮动</button>
           <button class="tab-btn" id="tab-bonds" data-tab="bonds" role="tab" aria-selected="false" aria-controls="panel-bonds" tabindex="-1">利率与股债</button>
           <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1">全球与港股</button>
           <button class="tab-btn" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1">研究与回测</button>
           <button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1">持仓与沙盒</button>
-          <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1">方法论与数据源</button>
+          <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1">数据健康与来源</button>
         </nav>
         <button class="ctrl-btn btn-xs subnav-toggle" id="btn-toggle-subnav" type="button" title="展开或收起当前视图的快捷子导航">收起子导航</button>
       </div>
@@ -131,6 +132,7 @@
         </div>
 
         <!-- Official External Links -->
+        <div id="detail-audit"></div>
         <div class="official-links-bar" id="detail-official-links"></div>
 
         <!-- Interactive 5-Year Candlestick Chart with Zoom / Pan / Slider / Granularity -->
@@ -239,7 +241,7 @@
         <div class="panel-card hidden" id="detail-etf-flow-card">
           <div class="card-head">
             <div>
-              <h3>单只 ETF 近期官方份额与净申赎估算</h3>
+              <h3>单只 ETF 近期净申赎估算</h3>
               <p class="card-sub">依据交易所披露每日份额变动测算（仅作客观流量观察）</p>
             </div>
           </div>
@@ -249,6 +251,13 @@
 
       <!-- ==================== TAB 1: MARKET OVERVIEW (12-COL GRID) ==================== -->
       <section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <div id="v5-brief" class="anchor-sec"></div>
+        <div class="v5-desk">
+          <section class="v5-card anchor-sec" id="v5-heat" aria-label="全球资产涨跌热力图"></section>
+          <section class="v5-card anchor-sec" id="v5-watch" aria-label="我的自选"></section>
+        </div>
+        <section class="v5-card anchor-sec" id="v5-flow-preview" aria-label="资金轮动速览"></section>
+        <div class="v5-caption">关键指标</div>
         <div class="kpi-grid anchor-sec" id="overview-kpis">
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
@@ -288,15 +297,15 @@
         </div>
 
         <!-- Objective Daily Facts Digest -->
-        <div class="facts-bar" id="daily-facts-bar"></div>
+        <details class="v5-more"><summary>展开温度、利差与南向资金明细</summary><div class="facts-bar" id="daily-facts-bar"></div></details>
 
         <!-- 12-Col Main Split: Left 8 Cols Interactive Chart + Right 4 Cols Side Panel -->
         <div class="grid-12 anchor-sec" id="sec-ov-norm">
           <div class="col-8 panel-card">
             <div class="card-head wrap-head">
               <div>
-                <h3>跨市场核心资产归一化对比（视口首日=100） <span class="info-icon" title="支持滚轮缩放、按住拖动、底部导航条拖选任意区间、点击图例显隐序列与对数坐标">ⓘ</span></h3>
-                <p class="card-sub">随当前可视区间起点动态重算基准 100；缺失日期断线不插值</p>
+                <h3>跨市场核心资产对比（各自首个有效值 = 100） <span class="info-icon" title="支持滚轮缩放、按住拖动、底部导航条拖选任意区间、点击图例显隐序列与对数坐标">ⓘ</span></h3>
+                <p class="card-sub">随当前可视区间起点动态重算基准 100；跨市场休市日自动连线展示（悬停如实标注“休市”，绝不伪造价格）</p>
               </div>
               <div class="chart-toolbar">
                 <div class="range-group" id="ov-norm-ranges">
@@ -312,6 +321,7 @@
                   <span class="muted">~</span>
                   <input type="date" id="ov-date-end" aria-label="结束日期" />
                 </div>
+                <button class="ctrl-btn btn-xs active" id="btn-ov-gap" type="button" title="点击切换显示缺口、连续走势和原始数据。虚线跨越短缺口，不生成数值。">显示缺口</button>
                 <button class="ctrl-btn btn-xs" id="btn-ov-log" type="button">对数坐标</button>
                 <button class="ctrl-btn btn-xs" id="btn-ov-png" type="button">导出PNG</button>
                 <button class="ctrl-btn btn-xs" id="btn-ov-csv" type="button">导出CSV</button>
@@ -340,7 +350,7 @@
             <div class="card-head">
               <div>
                 <h3>ETF 净申赎排行</h3>
-                <p class="card-sub">按最新交易日净申赎绝对额排序</p>
+                <p class="card-sub"><span id="rank-date">按同一日期净申赎绝对额排序</span></p>
               </div>
               <span class="src-dot" id="dot-mini-etf"></span>
             </div>
@@ -373,11 +383,12 @@
 
       <!-- ==================== TAB 2: A-SHARE ETF FLOW ==================== -->
       <section class="tab-panel" id="panel-etf" role="tabpanel" aria-labelledby="tab-etf">
+        <section class="v5-card anchor-sec" id="v5-rotation" aria-label="资金流向与板块轮动中心"></section>
         <div class="panel-card anchor-sec" id="sec-etf-chart">
           <div class="card-head wrap-head">
             <div>
               <h3>核心宽基 ETF 每日净申赎 &amp; 累计资金流 <span class="info-icon" title="基于上交所/深交所官方每日份额变动测算，份额缺失日期留白不补 0">ⓘ</span></h3>
-              <p class="card-sub">覆盖 17 只 A 股核心宽基、科创、创业、红利、跨境与国债 ETF</p>
+              <p class="card-sub">固定 8 只宽基，全部有值才合计。空白日不计入累计，图下方可查看单只 ETF。</p>
             </div>
             <div class="card-head-right">
               <div class="range-group" data-chart="etf-flow">
@@ -389,6 +400,7 @@
               <span class="src-dot" id="dot-etf-chart"></span>
             </div>
           </div>
+          <div id="flow-coverage" class="coverage-box"></div>
           <div class="chart-stage" id="chart-etf-flow"></div>
           <div class="chart-foot" id="foot-etf-flow"></div>
         </div>
@@ -403,7 +415,8 @@
               <input class="search-input" id="etf-search" type="search" placeholder="搜索代码 / 名称 / 指数..." aria-label="搜索A股ETF" />
               <div class="chip-group" id="etf-filters">
                 <button class="chip active" data-filter="all" type="button">全部</button>
-                <button class="chip" data-filter="broad" type="button">宽基 / 红利</button>
+                <button class="chip" data-filter="broad" type="button">核心宽基</button>
+                <button class="chip" data-filter="style" type="button">成长 / 红利</button>
                 <button class="chip" data-filter="cross" type="button">跨境 / 黄金 / 债</button>
                 <button class="chip" data-filter="volume" type="button">放量 (≥1.5x)</button>
                 <button class="chip" data-filter="inflow" type="button">净流入</button>
@@ -454,6 +467,7 @@
       <!-- ==================== TAB 3: BONDS & EQUITY-BOND ==================== -->
       <section class="tab-panel" id="panel-bonds" role="tabpanel" aria-labelledby="tab-bonds">
         <div class="spread-strip anchor-sec" id="bond-spread-strip"></div>
+        <div class="official-links-bar" id="bond-official-links"></div>
 
         <div class="grid-2 anchor-sec" id="sec-bond-curves">
           <div class="panel-card">
@@ -579,7 +593,7 @@
           <div class="card-head wrap-head">
             <div>
               <h3>多标的叠加归一化对比（5 年真实历史）</h3>
-              <p class="card-sub">最多同图叠加 6 个标的（视口首日 = 100），缩放/拖动时下方收益与回撤统计同步重算</p>
+              <p class="card-sub">最多同图叠加 6 个标的（视口首日 = 100）；跨市场休市日自动连线（悬停标注“休市”），缩放/拖动时下方收益与回撤统计同步重算</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs" data-cmp-preset="core" type="button">股债金经典</button>
@@ -602,6 +616,7 @@
               <button class="range-btn" data-range="5Y" type="button">5Y</button>
               <button class="range-btn" data-range="ALL" type="button">全部</button>
             </div>
+            <button class="ctrl-btn btn-xs active" id="btn-cmp-gap" type="button" title="点击切换显示缺口、连续走势和原始数据。虚线跨越短缺口，不生成数值。">显示缺口</button>
             <button class="ctrl-btn btn-xs" id="btn-cmp-log" type="button">对数坐标</button>
           </div>
           <div class="chart-stage" id="chart-compare"></div>
@@ -929,14 +944,16 @@
 
       <!-- ==================== TAB 6: METHODOLOGY & SOURCES ==================== -->
       <section class="tab-panel" id="panel-method" role="tabpanel" aria-labelledby="tab-method">
+        <div class="panel-card anchor-sec" id="quality-center"></div>
         <div class="grid-2">
           <div class="panel-card">
             <div class="card-head">
               <div>
                 <h3>字段级数据源健康状态</h3>
-                <p class="card-sub">任一关键字段缺失即降级为 partial / degraded，绝不报喜不报忧</p>
+                <p class="card-sub">字段缺失、缓存回退或异常量能会单独标注。</p>
               </div>
             </div>
+            <p class="card-sub">以下列出采集渠道与数据日期。页面下方的机构链接供独立核验，不代表直接从该机构采集。</p>
             <div class="source-list" id="method-sources"></div>
           </div>
 
@@ -959,6 +976,20 @@
           </div>
         </div>
 
+        <div class="panel-card anchor-sec" id="sec-authority-sources">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>交易所与官方机构核验目录</h3>
+              <p class="card-sub">支持直接跳转核验原始份额、净值、法定公告、国债收益率曲线与宏观统计；每个标的详情页也会按代码规则自动匹配对应官方入口</p>
+            </div>
+            <span class="badge badge-ok" id="authority-count"></span>
+          </div>
+          <div class="auth-grid" id="authority-sources-grid"></div>
+          <div class="chart-foot">
+            <strong>如何新添自定义股票 / ETF：</strong>在仓库 <code>config/custom_symbols.json</code> 的 <code>global_tickers</code> 数组中追加 1 条记录（填写 <code>id / symbol / name</code>，市场与行情代码可自动推断，也可手动指定）并推送至 <code>main</code>，GitHub Actions 将自动抓取其 5 年历史日线并联动实时行情与对应交易所/SEC/巨潮/披露易官方核验链接。
+          </div>
+        </div>
+
         <div class="panel-card" id="sec-worker-config">
           <div class="card-head wrap-head">
             <div>
@@ -978,14 +1009,34 @@
       </section>
     </main>
 
+    <dialog id="v5-manager" aria-labelledby="v5-manager-title">
+      <div class="v5-title"><h2 id="v5-manager-title">管理自选</h2><button class="ctrl-btn" id="v5-done" type="button">完成</button></div>
+      <div id="v5-groups"></div>
+      <div class="v5-group-edit">
+        <input id="v5-group-name" maxlength="12" aria-label="自选分组名" placeholder="分组名称">
+        <button type="button" data-manage="new">新建组</button><button type="button" data-manage="rename">改名</button>
+        <button type="button" data-manage="delete">删除组</button>
+      </div>
+      <input id="v5-find" type="search" placeholder="搜索代码、名称或跟踪指数" aria-label="搜索可选标的" autocomplete="off">
+      <div class="v5-sub" id="v5-notice" role="status"></div>
+      <div id="v5-candidates"></div>
+      <div class="v5-file-bar">
+        <button type="button" data-manage="export">导出自选</button>
+        <button type="button" data-manage="import">合并导入</button>
+        <input type="file" hidden id="v5-file" accept=".json,application/json">
+        <small>分组保存在本机浏览器</small>
+      </div>
+    </dialog>
+
     <!-- Mobile Fixed Bottom Navigation (<=768px) -->
     <nav class="mobile-nav" aria-label="移动端底部导航">
       <button class="mnav-btn active" data-tab="overview" type="button">总览</button>
-      <button class="mnav-btn" data-tab="etf" type="button">ETF流</button>
+      <button class="mnav-btn" data-tab="etf" type="button">轮动</button>
       <button class="mnav-btn" data-tab="bonds" type="button">债市</button>
       <button class="mnav-btn" data-tab="global" type="button">全球</button>
       <button class="mnav-btn" data-tab="research" type="button">研究</button>
       <button class="mnav-btn" data-tab="calc" type="button">持仓</button>
+      <button class="mnav-btn v5-open-watch" type="button">自选</button>
     </nav>
 
     <!-- Permanent Compliance Footer -->

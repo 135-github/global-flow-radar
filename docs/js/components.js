@@ -1,3 +1,4 @@
+import { auditView, renderQuality } from "./quality.js";
 /**
  * Global Flow Radar v4 — UI Component Renderers
  */
@@ -9,12 +10,14 @@ import {
   fmtArrowChange,
   fmtNum,
   fmtSigned,
+  getShortName,
+  sourceStatus,
   isValidNum,
   sourceDotClass,
   valClass,
 } from "./format.js";
 import { renderSparklineSvg } from "./chartUtils.js";
-import { getOfficialLinks } from "./links.js";
+import { AUTHORITATIVE_INSTITUTIONS, BOND_OFFICIAL_LINKS, getOfficialLinks } from "./links.js";
 
 export { initCalculator } from "./calculator.js";
 
@@ -23,12 +26,17 @@ export function renderSubNav(activeTab, onAction) {
   if (!inner) return;
   const map = {
     overview: [
+      { label: "每日摘要", target: "v5-brief" },
+      { label: "全球热力图", target: "v5-heat" },
+      { label: "自选", target: "v5-watch" },
+      { label: "资金轮动", target: "v5-flow-preview" },
       { label: "核心指标", target: "overview-kpis" },
       { label: "5因子温度计", target: "sec-temp-gauge" },
       { label: "跨市场对比", target: "sec-ov-norm" },
       { label: "排行与回撤", target: "sec-ov-bottom" },
     ],
     etf: [
+      { label: "资金与轮动", target: "v5-rotation" },
       { label: "资金流趋势", target: "sec-etf-chart" },
       { label: "多窗口监测", target: "sec-etf-table" },
       { label: "切至列表视图", action: "etf-list" },
@@ -59,7 +67,9 @@ export function renderSubNav(activeTab, onAction) {
       { label: "基础知识备忘", target: "sec-calc-memo" },
     ],
     method: [
+      { label: "数据健康中心", target: "quality-center" },
       { label: "字段健康状态", target: "method-sources" },
+      { label: "权威机构佐证", target: "sec-authority-sources" },
       { label: "中转节点配置", target: "sec-worker-config" },
     ],
   };
@@ -183,7 +193,12 @@ export function renderTickerStrip(catalogMap, latest, rtQuotes) {
   const us10 = (latest?.bonds?.us_curve || []).find((x) => x.tenor === "10Y");
   const cn10 = (latest?.bonds?.cn_curve || []).find((x) => x.tenor === "10Y");
 
-  const ids = ["SPY", "QQQ", "510300", "512890", "HSI", "2800", "3033", "511090", "GLD", "TLT", "BRENT", "DXY", "USDCNY", "VIX"];
+  const baseIds = ["SPY", "QQQ", "510300", "512890", "HSI", "2800", "3033", "511090", "GLD", "TLT", "BRENT", "DXY", "USDCNY", "VIX"];
+  const customIds = Array.from(catalogMap.values())
+    .filter((it) => it?.is_custom && !baseIds.includes(it.id))
+    .map((it) => it.id)
+    .slice(0, 6);
+  const ids = [...baseIds, ...customIds];
   const nodes = [];
 
   for (const id of ids) {
@@ -193,10 +208,14 @@ export function renderTickerStrip(catalogMap, latest, rtQuotes) {
     const px = rt?.price ?? item.price;
     const chg = rt?.changePct ?? item.change_pct;
     const dec = isValidNum(px) && Number(px) < 20 ? 3 : 2;
+    const zhName = getShortName(id, item.name);
     const tip = rt ? `${rt.delayLabel} · ${item.name}${rt.quoteTime ? ` (${rt.quoteTime})` : ""}（点击查看详情）` : `收盘快照 · ${item.name}（点击查看详情）`;
     nodes.push(
       `<a class="ticker-item" href="#/symbol/${encodeURIComponent(id)}" title="${escHtml(tip)}">
-        <span class="ticker-sym">${escHtml(id)}</span>
+        <span class="ticker-id-col">
+          <span class="ticker-name">${escHtml(zhName)}</span>
+          <span class="ticker-sym">${escHtml(id)}</span>
+        </span>
         <span class="ticker-val">${fmtNum(px, dec)}</span>
         <span class="${valClass(chg)}">${fmtArrowChange(chg, 2, "%")}</span>
         ${renderSparklineSvg(item.sparkline, chg)}
@@ -209,7 +228,10 @@ export function renderTickerStrip(catalogMap, latest, rtQuotes) {
   if (xau && isValidNum(xau.price)) {
     nodes.push(
       `<a class="ticker-item" href="#/symbol/GLD" title="COMEX 黄金期货实时报价 (${escHtml(xau.quoteTime || "")} · CF中转)">
-        <span class="ticker-sym">GOLD</span>
+        <span class="ticker-id-col">
+          <span class="ticker-name">${escHtml(getShortName("GOLD"))}</span>
+          <span class="ticker-sym">GC=F</span>
+        </span>
         <span class="ticker-val">${fmtNum(xau.price, 1)}</span>
         <span class="${valClass(xau.changePct)}">${fmtArrowChange(xau.changePct, 2, "%")}</span>
       </a>`
@@ -228,14 +250,20 @@ export function renderTickerStrip(catalogMap, latest, rtQuotes) {
 
   nodes.push(
     `<a class="ticker-item" href="#/tab/bonds" title="${escHtml(us10Tip)}">
-      <span class="ticker-sym">US10Y</span>
+      <span class="ticker-id-col">
+        <span class="ticker-name">美国10年国债</span>
+        <span class="ticker-sym">US10Y</span>
+      </span>
       <span class="ticker-val">${isValidNum(us10Val) ? `${us10Val.toFixed(3)}%` : "—"}</span>
       <span class="${valClass(us10Bp)}">${fmtSigned(us10Bp, 1, "bp")}</span>
     </a>`
   );
   nodes.push(
     `<a class="ticker-item" href="#/tab/bonds" title="查看中美主权国债收益率曲线">
-      <span class="ticker-sym">CN10Y</span>
+      <span class="ticker-id-col">
+        <span class="ticker-name">中国10年国债</span>
+        <span class="ticker-sym">CN10Y</span>
+      </span>
       <span class="ticker-val">${cn10 ? `${Number(cn10.yield).toFixed(3)}%` : "—"}</span>
       <span class="${valClass(cn10?.change_bp)}">${fmtSigned(cn10?.change_bp, 1, "bp")}</span>
     </a>`
@@ -268,7 +296,7 @@ export function renderOverviewKpis(latest) {
   if (factsEl) {
     const facts = latest?.daily_facts || [];
     factsEl.innerHTML = facts.length
-      ? `<div class="facts-title">每日客观数据摘要（仅陈述事实，不构成操作建议）</div>` +
+      ? `<div class="facts-title">指标与数据日期</div>` +
         facts.map((f) => `<div>· ${escHtml(f)}</div>`).join("")
       : `<div class="muted">暂无当日自动摘要</div>`;
   }
@@ -409,10 +437,36 @@ export function renderSidePanel({ activeTab, catalogMap, latest, rtQuotes, watch
 }
 
 export function renderOverviewBottomCards(latest) {
+  const funds = latest?.cn_etfs || [];
+  const meta = latest?.meta?.sources?.cn_etf || {};
+  const rankDate = document.getElementById("rank-date");
+  if (rankDate) rankDate.textContent = `${meta.flow_as_of || "日期待核验"} · 按净申赎绝对额排序 · ${meta.flow_count ?? "—"}/${meta.flow_total || funds.length} 只`;
+  const coverage = document.getElementById("flow-coverage");
+  if (coverage) {
+    const groups = [
+      ["核心宽基", f => f.is_broad, 8],
+      ["成长", f => f.category.endsWith("成长"), 2],
+      ["红利", f => f.category === "红利因子", 1],
+      ["跨境", f => f.category.startsWith("跨境"), 3],
+      ["黄金", f => f.category === "商品黄金", 1],
+      ["债券", f => f.category === "利率债", 2],
+    ];
+    coverage.innerHTML = `<div class="coverage-head"><strong>${escHtml(meta.flow_as_of || "—")} · 净申赎估算</strong>
+      <span>单位为亿元 · 行情截至 ${escHtml(meta.as_of || "—")}</span></div>
+      <div class="coverage-grid">${groups.map(([name, matches, total]) => {
+        const subset = funds.filter(matches);
+        const valid = subset.filter(f => isValidNum(f.net_flow_yi) && f.flow_as_of === meta.flow_as_of);
+        const sum = valid.length === total ? valid.reduce((a, f) => a + f.net_flow_yi, 0) : null;
+        const detail = subset.map(f => `<a href="#/symbol/${encodeURIComponent(f.code)}">${escHtml(f.name)} · ${isValidNum(f.net_flow_yi) ? fmtSigned(f.net_flow_yi, 2) : "缺连续份额或估值"}</a>`).join("");
+        return `<details><summary><span>${name} <small>${valid.length}/${total}</small></span>
+          <b class="${sum == null ? "muted" : valClass(sum)}">${sum == null ? "暂缺" : fmtSigned(sum, 2)}</b></summary>${detail}</details>`;
+      }).join("")}</div>
+      <div class="coverage-note">展开分类查看成分与缺失项。三因子评分与申赎日对齐，多日统计仅使用连续交易记录。</div>`;
+  }
   // 1. Mini ETF net flow ranking
   const rankEl = document.getElementById("mini-etf-rank");
   if (rankEl) {
-    const withFlow = (latest?.cn_etfs || []).filter((e) => isValidNum(e.net_flow_yi));
+    const withFlow = (latest?.cn_etfs || []).filter((e) => isValidNum(e.net_flow_yi) && e.flow_as_of === meta.flow_as_of);
     if (!withFlow.length) {
       rankEl.innerHTML = `<div class="chart-empty">当日交易所份额净申赎暂缺。<br/><span class="muted">工作日 21:30 交易所更新份额后自动展示。</span></div>`;
     } else {
@@ -441,7 +495,7 @@ export function renderOverviewBottomCards(latest) {
         return `
           <a class="dd-item" href="#/symbol/${encodeURIComponent(g.id)}">
             <div class="dd-head">
-              <span><strong>${escHtml(g.id)}</strong> <span class="muted">${escHtml(g.region)}</span></span>
+              <span><strong>${escHtml(getShortName(g.id, g.name))}</strong> <span class="muted">${escHtml(g.id)}</span></span>
               <span>${fmtSigned(g.drawdown_52w_pct, 2, "%")} <span class="muted">(分位 ${fmtNum(g.percentile_52w, 0, "%")})</span></span>
             </div>
             <div class="dd-track"><div class="dd-fill" style="width:${w.toFixed(1)}%"></div></div>
@@ -484,6 +538,7 @@ function fmtStreakOrStatus(e) {
     const dt = e.shares_as_of ? e.shares_as_of.slice(5) : "未知";
     return `<span class="badge badge-warn" title="份额滞后 ${e.shares_age_days || ">7"} 天（截至 ${escHtml(e.shares_as_of || "")}），已从当日汇总剔除">过期 ${escHtml(dt)}</span>`;
   }
+  if (!isValidNum(e?.net_flow_yi)) return badgeHtml("待补齐", "warn");
   const frozen = Number(e?.shares_frozen_days || 0);
   if (frozen >= 5 && Number(e?.net_flow_yi || 0) === 0) {
     return `<span class="streak-pill streak-flat" title="交易所份额连续 ${frozen} 个交易日完全未变（QDII 额度受限或暂停申购期间常见）">冻结 ${frozen}日</span>`;
@@ -526,7 +581,8 @@ export function renderEtfTable(
   });
 
   const base = enriched.filter((e) => {
-    if (filter === "broad" && !["大盘宽基", "超大盘", "均衡宽基", "中盘宽基", "小盘宽基", "科创成长", "创业成长", "红利因子"].includes(e.category)) return false;
+    if (filter === "broad" && !e.is_broad) return false;
+    if (filter === "style" && !["科创成长", "创业成长", "红利因子"].includes(e.category)) return false;
     if (filter === "cross" && !["跨境港股", "跨境美股", "商品黄金", "利率债"].includes(e.category)) return false;
     if (filter === "volume" && !(isValidNum(e.volume_ratio) && Number(e.volume_ratio) >= 1.5)) return false;
     if (filter === "inflow" && !(isValidNum(e.net_flow_yi) && Number(e.net_flow_yi) > 0)) return false;
@@ -549,7 +605,7 @@ export function renderEtfTable(
       const volStyle = isValidNum(e.volume_ratio) && Number(e.volume_ratio) >= 1.5 ? 'style="color:var(--accent);font-weight:700"' : "";
       const winVal = e[winKey];
       const navTip = isValidNum(e.nav)
-        ? `${e._delayLabel} · 官方净值 ${Number(e.nav).toFixed(4)} (${e.nav_as_of || "—"}) · 折溢价 ${isValidNum(e.premium_pct) ? fmtSigned(e.premium_pct, 2, "%") : "—"}`
+        ? `${e._delayLabel} · 单位净值 ${Number(e.nav).toFixed(4)} (${e.nav_as_of || "—"}) · 折溢价 ${isValidNum(e.premium_pct) ? fmtSigned(e.premium_pct, 2, "%") : "—"}`
         : e._delayLabel;
       const premSub = isValidNum(e.premium_pct) && Math.abs(Number(e.premium_pct)) >= 3.0
         ? `<div class="cell-code" style="color:var(--st-warn)" title="二级市场价格相对官方单位净值折溢价，净申赎已按净值口径测算">折溢 ${fmtSigned(e.premium_pct, 1, "%")}</div>`
@@ -733,7 +789,7 @@ export function renderBondSection(latest) {
     const cnSlopeLbl = isValidNum(sp.cn_10y_2y_bp) ? "中债 10Y − 2Y 期限利差" : "中债 10Y − 1Y 期限利差 (中债标准节点)";
     const cnSlopeVal = isValidNum(sp.cn_10y_2y_bp) ? sp.cn_10y_2y_bp : sp.cn_10y_1y_bp;
     const items = [
-      { label: "中美 10Y 利差 (US10Y − CN10Y)", val: fmtSigned(sp.us_cn_10y_bp, 0, " bp"), sub: "两国长端无风险利率绝对差" },
+      { label: "中美 10Y 利差 (US10Y − CN10Y)", val: fmtSigned(sp.us_cn_10y_bp, 0, " bp"), sub: bonds.spread_basis ? `${sp.spread_date} · ${fmtNum(bonds.spread_basis.us, 3)}% − ${fmtNum(bonds.spread_basis.cn, 3)}%` : "近 7 日无共同数据" },
       { label: "美债 10Y − 2Y 期限利差", val: fmtSigned(sp.us_10y_2y_bp, 0, " bp"), sub: isValidNum(sp.us_10y_2y_bp) ? (sp.us_10y_2y_bp >= 0 ? "正斜率（美国财政部官方曲线）" : "曲线倒挂") : "缺少美债 2Y 数据" },
       { label: cnSlopeLbl, val: fmtSigned(cnSlopeVal, 0, " bp"), sub: isValidNum(sp.cn_10y_3y_bp) ? `中债 10Y − 3Y：${fmtSigned(sp.cn_10y_3y_bp, 0, " bp")}` : "中债估值曲线官方节点" },
     ];
@@ -769,6 +825,15 @@ export function renderBondSection(latest) {
         </div>`
       )
       .join("");
+  }
+
+  const bondAuthEl = document.getElementById("bond-official-links");
+  if (bondAuthEl) {
+    bondAuthEl.innerHTML =
+      `<span class="muted">权威利率佐证直达：</span>` +
+      BOND_OFFICIAL_LINKS.map(
+        (lk) => `<a class="ext-link-btn ext-link-auth" href="${escHtml(lk.url)}" target="_blank" rel="noopener noreferrer">${escHtml(lk.label)} &#8599;</a>`
+      ).join("");
   }
 }
 
@@ -853,28 +918,40 @@ export function renderDetailHeader(item, rtQuote, isStarred) {
     [item.volume_unit === "HKD" ? "20日成交额比(HKD)" : "20日量能比", isValidNum(item.volume_ratio) ? `${Number(item.volume_ratio).toFixed(2)}x` : "—"],
   ];
 
-  if (item.exchange === "SSE" || item.exchange === "SZSE") {
-    metrics.push(["单位净值 / 折溢价", isValidNum(item.nav) ? `${Number(item.nav).toFixed(4)} (${isValidNum(item.premium_pct) ? fmtSigned(item.premium_pct, 2, "%") : "—"})` : "—"]);
+  metrics.push(["收盘行情来源", item.data_source || "未记录"], ["行情日期", item.as_of || "—"]);
+  if (item.volume_review) metrics.push(["量能核验", item.volume_review.reason + " · 原值 " + item.volume_review.raw]);
+  if (item.shares_as_of || item.flow_as_of) {
+    metrics.push(["份额日期 / 净值日期", `${item.shares_as_of || "—"} / ${item.nav_as_of || "—"}`]);
+    metrics.push(["申赎统计日", item.flow_as_of || "—"], ["连续有效记录", `${item.valid_sessions ?? "—"} 个交易日`]);
+    metrics.push(["申赎估值口径", item.net_flow_method || "缺连续份额或估值"]);
+    metrics.push(["单位净值 / 同日折溢价", isValidNum(item.nav) ? `${Number(item.nav).toFixed(4)} (${isValidNum(item.premium_pct) ? fmtSigned(item.premium_pct, 2, "%") : "—"})` : "—"]);
     metrics.push(["官方总份额", isValidNum(item.shares_yi) ? `${fmtNum(item.shares_yi, 2)} 亿份` : "—"]);
     metrics.push(["份额日变动", isValidNum(item.share_diff_yi) ? `${fmtSigned(item.share_diff_yi, 3)} 亿份` : "—"]);
     metrics.push(["当日 / 5日净申赎", `${isValidNum(item.net_flow_yi) ? fmtSigned(item.net_flow_yi, 2) : "—"} / ${isValidNum(item.flow_5d_yi) ? fmtSigned(item.flow_5d_yi, 2) : "—"} 亿`]);
     metrics.push(["20日累计 / 连流", `${isValidNum(item.flow_20d_yi) ? fmtSigned(item.flow_20d_yi, 2, " 亿") : "—"} · ${item.flow_streak > 0 ? `连入${item.flow_streak}日` : item.flow_streak < 0 ? `连出${Math.abs(item.flow_streak)}日` : "—"}`]);
-    metrics.push(["三因子评分", isValidNum(item.three_factor_score) ? `${item.three_factor_score} (${item.signal})` : item.signal || "—"]);
+    metrics.push(["申赎日三因子评分", isValidNum(item.three_factor_score) ? `${item.three_factor_score} (${item.signal})` : item.signal || "—"]);
   }
 
   document.getElementById("detail-metrics-grid").innerHTML = metrics
     .map(([l, v]) => `<div class="dm-cell"><div class="dm-lbl">${escHtml(l)}</div><div class="dm-val">${escHtml(v)}</div></div>`)
     .join("");
 
+  const audit = document.getElementById("detail-audit");
+  if (audit && audit.dataset.key !== `${item.id}/${item.flow_as_of}/${item.as_of}/${item.net_flow_yi}/${item.price_check?.state}`) {
+    audit.innerHTML = item.flow_audit ? `<details class="audit-drawer"><summary>核对净申赎计算与行情来源</summary>${auditView(item)}</details>` : "";
+    audit.dataset.key = `${item.id}/${item.flow_as_of}/${item.as_of}/${item.net_flow_yi}/${item.price_check?.state}`;
+  }
   const links = getOfficialLinks(item);
+  const authLinks = links.filter((l) => l.tier === "authority");
+  const refLinks = links.filter((l) => l.tier !== "authority");
+  const mkLink = (lk) => `<a class="ext-link-btn ${lk.tier === "authority" ? "ext-link-auth" : ""}" href="${escHtml(lk.url)}" target="_blank" rel="noopener noreferrer">${escHtml(lk.label)} &#8599;</a>`;
   document.getElementById("detail-official-links").innerHTML =
-    `<span class="muted">官方与外部数据源：</span>` +
-    links
-      .map((lk) => `<a class="ext-link-btn" href="${escHtml(lk.url)}" target="_blank" rel="noopener noreferrer">${escHtml(lk.label)} &#8599;</a>`)
-      .join("");
+    (authLinks.length ? `<span class="muted">独立核验入口：</span>` + authLinks.map(mkLink).join("") : "") +
+    (refLinks.length ? `<span class="muted" style="margin-left:${authLinks.length ? "6px" : "0"}">行情参考：</span>` + refLinks.map(mkLink).join("") : "");
 }
 
 export function renderMethodSources(latest) {
+  renderQuality(latest);
   const el = document.getElementById("method-sources");
   if (!el) return;
   const sources = latest?.meta?.sources || {};
@@ -897,10 +974,41 @@ export function renderMethodSources(latest) {
               <strong>${escHtml(title)}</strong>
             </div>
             <div class="muted">${escHtml(s.name)}${escHtml(missStr)}</div>
-            <div class="muted">最新交易日：${escHtml(s.as_of || "—")} · 同步时间：${escHtml(fmtAbsTime(s.fetched_at))}</div>
+            <div class="muted">数据日期 ${escHtml(s.as_of || "—")}${s.flow_as_of ? ` · 申赎 ${escHtml(s.flow_as_of)}（${s.flow_count}/${s.flow_total} 只）` : ""} · 同步时间：${escHtml(fmtAbsTime(s.fetched_at))}</div>
           </div>
-          ${badgeHtml(s.status.toUpperCase(), lvl)}
+          ${badgeHtml(sourceStatus(s.status), lvl)}
         </div>`;
     })
     .join("");
+  const reviews = (latest?.global_markets || []).filter(x => x.volume_review);
+  if (reviews.length) {
+    el.insertAdjacentHTML("beforeend", `<details class="review-list" open><summary>异常量能 · 已隔离</summary>
+      ${reviews.map(e => `<a href="#/symbol/${encodeURIComponent(e.id)}">${escHtml(e.name)} · ${escHtml(e.volume_review.date)} 原值 ${fmtNum(e.volume_review.raw, 0)}，历史中位数 ${fmtNum(e.volume_review.median, 0)}，未计入量比</a>`).join("")}
+    </details>`);
+  }
+  renderAuthoritySources();
+}
+
+export function renderAuthoritySources() {
+  const el = document.getElementById("authority-sources-grid");
+  if (!el) return;
+  const count = document.getElementById("authority-count");
+  if (count) count.textContent = `${AUTHORITATIVE_INSTITUTIONS.reduce((n, g) => n + g.items.length, 0)} 个核验入口`;
+  el.innerHTML = AUTHORITATIVE_INSTITUTIONS.map(
+    (grp) => `<div class="auth-group">
+      <h4>${escHtml(grp.group)}</h4>
+      <div class="auth-links-list">
+        ${grp.items
+          .map(
+            (it) => `<a class="auth-item" href="${escHtml(it.url)}" target="_blank" rel="noopener noreferrer">
+              <div>
+                <strong>${escHtml(it.name)} &#8599;</strong>
+                <div class="muted">${escHtml(it.role)}</div>
+              </div>
+            </a>`
+          )
+          .join("")}
+      </div>
+    </div>`
+  ).join("");
 }
