@@ -46,6 +46,8 @@ SCHEMA_VERSION = 4
 MAX_DAILY_PRICE_CHANGE_PCT = 15.0
 MAX_DAILY_YIELD_CHANGE_BP = 50.0
 MAX_DAILY_SHARE_CHANGE_PCT = 20.0
+MAX_SHARE_STALE_DAYS = 7
+MAX_ADJACENT_SHARE_GAP_DAYS = 14
 MIN_ETF_SHARES_YI = 0.01
 MAX_ETF_SHARES_YI = 5000.0
 
@@ -141,6 +143,32 @@ def normalize_shares_to_yi(raw_value: Any, unit_hint: str = "份") -> Tuple[Opti
     if yi_rounded < MIN_ETF_SHARES_YI or yi_rounded > MAX_ETF_SHARES_YI:
         return None, f"份额超出合理区间 ({yi_rounded:.2f} 亿份，原始单位: {hint})"
     return round(yi_rounded, 3), None
+
+
+def days_between_dates(date_a: Optional[str], date_b: Optional[str]) -> Optional[int]:
+    """Return calendar days (date_b - date_a), or None if unparseable."""
+    if not date_a or not date_b:
+        return None
+    try:
+        da = datetime.strptime(date_a[:10], "%Y-%m-%d").date()
+        db = datetime.strptime(date_b[:10], "%Y-%m-%d").date()
+        return (db - da).days
+    except Exception:
+        return None
+
+
+def compute_shares_frozen_days(share_series: List[float]) -> int:
+    """Count consecutive trailing observations where share count stayed unchanged."""
+    if len(share_series) < 2:
+        return 0
+    latest = share_series[-1]
+    cnt = 0
+    for val in reversed(share_series[:-1]):
+        if abs(val - latest) < 1e-4:
+            cnt += 1
+        else:
+            break
+    return cnt
 
 
 def is_stale_date(as_of_date: Optional[str], ref_dt: Optional[datetime] = None) -> bool:
@@ -574,7 +602,7 @@ def fetch_fred_us_backup(timeout: int = 12) -> Dict[str, Dict[str, float]]:
     return out
 
 
-def fetch_chinabond_chunked(days_back: int = 440) -> Dict[str, Dict[str, float]]:
+def fetch_chinabond_chunked(days_back: int = 460) -> Dict[str, Dict[str, float]]:
     import akshare as ak  # type: ignore
 
     end_dt = now_bjt()
@@ -587,47 +615,93 @@ def fetch_chinabond_chunked(days_back: int = 440) -> Dict[str, Dict[str, float]]
     ]
     cursor_end = end_dt
     while cursor_end > start_limit:
-        cursor_start = max(start_limit, cursor_end - timedelta(days=110))
-        try:
-            df = ak.bond_china_yield(start_date=cursor_start.strftime("%Y%m%d"), end_date=cursor_end.strftime("%Y%m%d"))
-            if df is not None and not df.empty:
-                curve_col = next((c for c in df.columns if "曲线名称" in str(c)), None)
-                date_col = next((c for c in df.columns if "日期" in str(c)), None)
-                if curve_col:
-                    df = df[df[curve_col].astype(str).str.contains("中债国债收益率曲线", na=False)]
-                if date_col is not None and not df.empty:
-                    for _, row in df.iterrows():
-                        dt = str(row[date_col])[:10]
-                        entry = cn_hist.setdefault(dt, {})
-                        for tenor, names in col_map:
-                            for col in df.columns:
-                                if str(col).strip() in names and (v := safe_float(row[col])) is not None:
-                                    entry[tenor] = round(v, 3)
-                                    break
-        except Exception as exc:
-            print(f"[warn] ChinaBond chunk failed: {exc}", file=sys.stderr)
+        cursor_start = max(start_limit, cursor_end - timedelta(days=85))
+        for attempt in range(2):
+            try:
+                df = ak.bond_china_yield(start_date=cursor_start.strftime("%Y%m%d"), end_date=cursor_end.strftime("%Y%m%d"))
+                if df is not None and not df.empty:
+                    curve_col = next((c for c in df.columns if "曲线名称" in str(c)), None)
+                    date_col = next((c for c in df.columns if "日期" in str(c)), None)
+                    if curve_col:
+                        df = df[df[curve_col].astype(str).str.contains("中债国债收益率曲线", na=False)]
+                    if date_col is not None and not df.empty:
+                        for _, row in df.iterrows():
+                            dt = str(row[date_col])[:10]
+                            entry = cn_hist.setdefault(dt, {})
+                            for tenor, names in col_map:
+                                for col in df.columns:
+                                    if str(col).strip() in names and (v := safe_float(row[col])) is not None:
+                                        entry[tenor] = round(v, 3)
+                                        break
+                break
+            except Exception as exc:
+                if attempt == 1:
+                    print(f"[warn] ChinaBond chunk failed: {exc}", file=sys.stderr)
         cursor_end = cursor_start - timedelta(days=1)
     return {d: v for d, v in cn_hist.items() if v}
 
 
-def fetch_cn_2y_supplement() -> Dict[str, float]:
+def fetch_cn_eastmoney_yields(page_size: int = 500) -> Dict[str, Dict[str, float]]:
+    """Fetch ChinaBond 2Y/5Y/10Y/30Y yields from Eastmoney RPTA_WEB_TREASURYYIELD to fill any gaps."""
     import requests  # type: ignore
 
-    out: Dict[str, float] = {}
+    col_map = {
+        "EMM00588704": "2Y",
+        "EMM00166462": "5Y",
+        "EMM00166466": "10Y",
+        "EMM00166469": "30Y",
+    }
+    out: Dict[str, Dict[str, float]] = {}
     try:
         resp = requests.get(
             "https://datacenter-web.eastmoney.com/api/data/v1/get",
-            params={"reportName": "RPTA_WEB_TREASURYYIELD", "columns": "SOLAR_DATE,EMM00588704", "sortColumns": "SOLAR_DATE", "sortTypes": "-1", "pageNumber": "1", "pageSize": "300"},
+            params={
+                "reportName": "RPTA_WEB_TREASURYYIELD",
+                "columns": "SOLAR_DATE,EMM00588704,EMM00166462,EMM00166466,EMM00166469",
+                "sortColumns": "SOLAR_DATE",
+                "sortTypes": "-1",
+                "pageNumber": "1",
+                "pageSize": str(page_size),
+            },
             headers={"User-Agent": "Mozilla/5.0", "Referer": "https://data.eastmoney.com/"},
-            timeout=10,
+            timeout=12,
         )
         resp.raise_for_status()
         for r in (resp.json().get("result") or {}).get("data") or []:
             dt = str(r.get("SOLAR_DATE", ""))[:10]
-            if dt and (v := safe_float(r.get("EMM00588704"))) is not None:
-                out[dt] = round(v, 3)
-    except Exception:
-        pass
+            if not dt:
+                continue
+            for col, tenor in col_map.items():
+                if (v := safe_float(r.get(col))) is not None:
+                    out.setdefault(dt, {})[tenor] = round(v, 3)
+    except Exception as exc:
+        print(f"[warn] Eastmoney CN yield supplement failed: {exc}", file=sys.stderr)
+    return out
+
+
+def fetch_eastmoney_etf_shares_snapshot(etf_metas: List[Dict[str, str]]) -> Dict[str, float]:
+    """Fetch latest total ETF shares (f84, raw 份 -> 亿份) from Eastmoney push2 as fallback."""
+    import requests  # type: ignore
+
+    out: Dict[str, float] = {}
+    headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
+    for meta in etf_metas:
+        code = meta["code"]
+        mkt_id = "1" if meta["exchange"] == "SSE" else "0"
+        try:
+            resp = requests.get(
+                "https://push2.eastmoney.com/api/qt/stock/get",
+                params={"secid": f"{mkt_id}.{code}", "fields": "f57,f84"},
+                headers=headers,
+                timeout=8,
+            )
+            resp.raise_for_status()
+            data = resp.json().get("data") or {}
+            yi, anom = normalize_shares_to_yi(data.get("f84"), unit_hint="份")
+            if yi is not None and not anom:
+                out[code] = yi
+        except Exception as exc:
+            print(f"[warn] Eastmoney share fallback {code} failed: {exc}", file=sys.stderr)
     return out
 
 
@@ -643,14 +717,19 @@ def fetch_bonds_live() -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Dict[s
         if us_hist:
             us_source = "FRED (U.S. Treasury)"
 
-    cn_hist = fetch_chinabond_chunked(days_back=440)
+    cn_hist = fetch_chinabond_chunked(days_back=460)
     cn_source = "中债估值中心 (ChinaBond)" if cn_hist else ""
-    cn_2y_map = fetch_cn_2y_supplement()
-    if cn_2y_map:
-        for d, v in cn_2y_map.items():
-            if d in cn_hist or not cn_hist:
-                cn_hist.setdefault(d, {})["2Y"] = v
-        cn_source = f"{cn_source} + 东财2Y" if cn_source else "东方财富中债"
+    cn_em_map = fetch_cn_eastmoney_yields(page_size=500)
+    if cn_em_map:
+        filled_days = 0
+        for d, tenors in cn_em_map.items():
+            entry = cn_hist.setdefault(d, {})
+            for t, v in tenors.items():
+                if t not in entry:
+                    entry[t] = v
+                    if t == "10Y":
+                        filled_days += 1
+        cn_source = f"{cn_source} + 东财补全({filled_days}日)" if cn_source else "东方财富中债"
 
     us_curve, us_as_of = [], None
     if us_hist:
@@ -740,9 +819,10 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
         if sz_fn is not None:
             sz_params = set(inspect.signature(sz_fn).parameters.keys())
             if "start_date" in sz_params and "end_date" in sz_params:
-                for chunk_idx in range(2):
-                    c_end = end_dt - timedelta(days=chunk_idx * 170)
-                    c_start = c_end - timedelta(days=169)
+                # Use smaller 40-day chunks so a single wide SZSE range failure cannot wipe 6 months
+                for chunk_idx in range(8):
+                    c_end = end_dt - timedelta(days=chunk_idx * 40)
+                    c_start = c_end - timedelta(days=39)
                     try:
                         kw: Dict[str, Any] = {"start_date": c_start.strftime("%Y%m%d"), "end_date": c_end.strftime("%Y%m%d")}
                         if "symbol" in sz_params:
@@ -764,6 +844,29 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                                         sz_ok = True
                     except Exception as exc:
                         print(f"[warn] SZSE chunk {chunk_idx} failed: {exc}", file=sys.stderr)
+            elif "date" in sz_params:
+                for d in target_dates[-30:]:
+                    if all(c in cache_by_date.get(d, {}) for c in tracked_szse) and d != target_dates[-1]:
+                        continue
+                    try:
+                        df_sz = sz_fn(date=d.replace("-", ""))
+                        if df_sz is None or df_sz.empty:
+                            continue
+                        c_col = next((c for c in df_sz.columns if "代码" in str(c)), None)
+                        s_col = next((c for c in df_sz.columns if "份额" in str(c)), None)
+                        if not (c_col and s_col):
+                            continue
+                        unit_hint = "亿份" if "亿" in str(s_col) else ("万份" if "万" in str(s_col) else "份")
+                        for _, r in df_sz.iterrows():
+                            code = str(r[c_col]).strip().zfill(6)
+                            if code not in tracked_szse:
+                                continue
+                            yi, anom = normalize_shares_to_yi(r[s_col], unit_hint=unit_hint)
+                            if yi is not None and not anom:
+                                cache_by_date.setdefault(d, {})[code] = yi
+                                sz_ok = True
+                    except Exception as exc:
+                        print(f"[warn] SZSE {d} failed: {exc}", file=sys.stderr)
         if sz_ok:
             src_tags.append("深交所官方份额")
 
@@ -802,6 +905,25 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
             src_tags.append("上交所官方份额")
     except Exception as exc:
         print(f"[warn] AKShare share sync failed: {exc}", file=sys.stderr)
+
+    # Fallback: for any ETF whose latest cached share is missing or >2 days behind latest_cn_date, pull Eastmoney push2 f84 snapshot
+    if target_dates:
+        latest_cn_date = target_dates[-1]
+        all_cached_dates = sorted(cache_by_date.keys())
+        need_em: List[Dict[str, str]] = []
+        for meta in CORE_CN_ETFS:
+            code = meta["code"]
+            c_dates = [d for d in all_cached_dates if code in cache_by_date[d]]
+            age = days_between_dates(c_dates[-1], latest_cn_date) if c_dates else 999
+            if age is None or age > 2:
+                need_em.append(meta)
+        if need_em:
+            em_snap = fetch_eastmoney_etf_shares_snapshot(need_em)
+            if em_snap:
+                for code, yi in em_snap.items():
+                    cache_by_date.setdefault(latest_cn_date, {})[code] = yi
+                src_tags.append(f"东财份额快照补全({len(em_snap)}只)")
+
     return cache_by_date, " + ".join(src_tags)
 
 
@@ -854,13 +976,16 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
     for code in [m["code"] for m in CORE_CN_ETFS]:
         c_dates = [d for d in share_dates if code in shares_cache[d]]
         if not c_dates:
-            per_code_latest[code] = {"shares_yi": None, "shares_as_of": None, "share_diff_yi": None, "net_flow_yi": None, "anomaly": None, "windows": compute_etf_multi_window_flows([])}
+            per_code_latest[code] = {"shares_yi": None, "shares_as_of": None, "shares_stale": False, "shares_age_days": None, "shares_frozen_days": 0, "share_diff_yi": None, "net_flow_yi": None, "anomaly": None, "windows": compute_etf_multi_window_flows([])}
             continue
 
         code_daily_flows: List[Tuple[str, float]] = []
         flow_series_for_file = []
         for i in range(1, len(c_dates)):
             d_cur, d_prev = c_dates[i], c_dates[i - 1]
+            gap = days_between_dates(d_prev, d_cur)
+            if gap is None or gap <= 0 or gap > MAX_ADJACENT_SHARE_GAP_DAYS:
+                continue  # Never treat a multi-week/month cache gap as a 1-day flow
             s_cur, s_prev = shares_cache[d_cur][code], shares_cache[d_prev][code]
             diff = round(s_cur - s_prev, 3)
             if check_anomaly(share_change_pct=(diff / s_prev) * 100.0 if s_prev > 0 else 0.0):
@@ -878,27 +1003,38 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
 
         d_last = c_dates[-1]
         s_last = shares_cache[d_last][code]
-        diff_last, fl_last, anom_last = None, None, None
-        if len(c_dates) >= 2:
-            s_prev = shares_cache[c_dates[-2]][code]
-            diff_raw = round(s_last - s_prev, 3)
-            anom_last = check_anomaly(share_change_pct=(diff_raw / s_prev) * 100.0 if s_prev > 0 else 0.0)
-            px = price_by_code_date.get(code, {}).get(d_last) or (float(raw_etf_bars[code]["Close"].iloc[-1]) if code in raw_etf_bars else None)
-            if not anom_last:
-                diff_last = diff_raw
-                fl_last = round(diff_raw * px, 2) if px else None
+        age_days = days_between_dates(d_last, latest_bar_date) if latest_bar_date else None
+        is_share_stale = age_days is not None and age_days > MAX_SHARE_STALE_DAYS
+        frozen_days = compute_shares_frozen_days([shares_cache[d][code] for d in c_dates])
 
+        diff_last, fl_last, anom_last = None, None, None
+        if not is_share_stale and len(c_dates) >= 2:
+            d_prev = c_dates[-2]
+            gap_last = days_between_dates(d_prev, d_last)
+            if gap_last is not None and 0 < gap_last <= MAX_ADJACENT_SHARE_GAP_DAYS:
+                s_prev = shares_cache[d_prev][code]
+                diff_raw = round(s_last - s_prev, 3)
+                anom_last = check_anomaly(share_change_pct=(diff_raw / s_prev) * 100.0 if s_prev > 0 else 0.0)
+                px = price_by_code_date.get(code, {}).get(d_last) or (float(raw_etf_bars[code]["Close"].iloc[-1]) if code in raw_etf_bars else None)
+                if not anom_last:
+                    diff_last = diff_raw
+                    fl_last = round(diff_raw * px, 2) if px else None
+
+        windows = compute_etf_multi_window_flows([]) if is_share_stale else compute_etf_multi_window_flows(code_daily_flows)
         per_code_latest[code] = {
             "shares_yi": s_last,
             "shares_as_of": d_last,
+            "shares_stale": is_share_stale,
+            "shares_age_days": age_days,
+            "shares_frozen_days": frozen_days,
             "share_diff_yi": diff_last,
             "net_flow_yi": fl_last,
             "anomaly": anom_last,
-            "windows": compute_etf_multi_window_flows(code_daily_flows),
+            "windows": windows,
         }
 
     results: List[Dict[str, Any]] = []
-    missing_shares, missing_flows = [], []
+    missing_shares, stale_shares, missing_flows = [], [], []
 
     for meta in CORE_CN_ETFS:
         code = meta["code"]
@@ -930,6 +1066,8 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
         sh_info = per_code_latest[code]
         if sh_info["shares_yi"] is None:
             missing_shares.append(code)
+        elif sh_info.get("shares_stale"):
+            stale_shares.append(f"{code}({sh_info['shares_as_of'][5:]})")
         if sh_info["net_flow_yi"] is None:
             missing_flows.append(code)
 
@@ -965,6 +1103,9 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
                 "percentile_52w": pct52,
                 "shares_yi": round(sh_info["shares_yi"], 2) if sh_info["shares_yi"] is not None else None,
                 "shares_as_of": sh_info["shares_as_of"],
+                "shares_stale": bool(sh_info.get("shares_stale")),
+                "shares_age_days": sh_info.get("shares_age_days"),
+                "shares_frozen_days": int(sh_info.get("shares_frozen_days") or 0),
                 "share_diff_yi": sh_info["share_diff_yi"],
                 "net_flow_yi": sh_info["net_flow_yi"],
                 "flow_5d_yi": w["d5"],
@@ -987,6 +1128,8 @@ def fetch_cn_etfs_live(shares_cache: Dict[str, Dict[str, float]]) -> Tuple[List[
     else:
         if missing_shares:
             missing_fields.append(f"份额缺失({len(missing_shares)}/{len(results)}只)")
+        if stale_shares:
+            missing_fields.append(f"份额过期({len(stale_shares)}/{len(results)}只: {','.join(stale_shares[:4])})")
         if missing_flows:
             missing_fields.append(f"净申赎缺失({len(missing_flows)}/{len(results)}只)")
         status = "degraded" if len(missing_flows) == len(results) else ("partial" if missing_fields else ("stale" if is_stale_date(latest_bar_date) else "ok"))

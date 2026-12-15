@@ -4,6 +4,20 @@
 
 const symbolCache = new Map();
 
+function loadOfflineBundleFallback() {
+  if (window.__GLOBAL_FLOW_DATA__?.latest && window.__GLOBAL_FLOW_DATA__?.history) {
+    return Promise.resolve(window.__GLOBAL_FLOW_DATA__);
+  }
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = `./data/bundle.js?t=${Date.now()}`;
+    script.async = true;
+    script.onload = () => resolve(window.__GLOBAL_FLOW_DATA__ || null);
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  });
+}
+
 export async function loadMarketData() {
   const cacheKey = Date.now();
   try {
@@ -21,10 +35,11 @@ export async function loadMarketData() {
     }
     return { latest, history, isOfflineBundle: false, error: null };
   } catch (err) {
-    if (window.__GLOBAL_FLOW_DATA__?.latest && window.__GLOBAL_FLOW_DATA__?.history) {
+    const bundle = await loadOfflineBundleFallback();
+    if (bundle?.latest && bundle?.history) {
       return {
-        latest: window.__GLOBAL_FLOW_DATA__.latest,
-        history: window.__GLOBAL_FLOW_DATA__.history,
+        latest: bundle.latest,
+        history: bundle.history,
         isOfflineBundle: true,
         error: err instanceof Error ? err.message : String(err),
       };

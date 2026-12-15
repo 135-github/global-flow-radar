@@ -114,9 +114,13 @@ export function fetchTencentBatch(qtCodes, timeoutMs = 6000) {
 }
 
 export class RealtimePoller {
-  constructor({ getTargets, isTradingNow, onQuotes, onStatus, intervalMs = DEFAULT_POLL_MS }) {
+  constructor({ getTargets, isTradingNow, getTradingStatus, onQuotes, onStatus, intervalMs = DEFAULT_POLL_MS }) {
     this.getTargets = getTargets;
     this.isTradingNow = isTradingNow;
+    this.getTradingStatus = getTradingStatus || (() => {
+      const open = Boolean(isTradingNow?.());
+      return { equity: open, crossAsset: open, any: open };
+    });
     this.onQuotes = onQuotes;
     this.onStatus = onStatus;
     this.basePollMs = Number.isFinite(Number(intervalMs)) ? Math.max(0, Number(intervalMs)) : DEFAULT_POLL_MS;
@@ -137,7 +141,7 @@ export class RealtimePoller {
       } else if (this.active) {
         if (this.basePollMs === 0) {
           this.emitManualStatus();
-        } else if (this.isTradingNow()) {
+        } else if (this.getTradingStatus().any) {
           this.schedule(800);
         } else {
           this.startWakeWatcher(true);
@@ -175,7 +179,7 @@ export class RealtimePoller {
       return;
     }
     if (document.hidden) return;
-    if (this.isTradingNow()) {
+    if (this.getTradingStatus().any) {
       this.triggerNow(false);
     } else {
       this.startWakeWatcher(true);
@@ -200,11 +204,14 @@ export class RealtimePoller {
   startCountdownTicker() {
     if (this.tickId) clearInterval(this.tickId);
     this.tickId = setInterval(() => {
-      if (!this.nextAt || this.basePollMs === 0 || !this.isTradingNow()) return;
+      if (!this.nextAt || this.basePollMs === 0) return;
+      const st = this.getTradingStatus();
+      if (!st.any) return;
       const sec = Math.max(0, Math.ceil((this.nextAt - Date.now()) / 1000));
       this.onStatus?.({
         mode: "countdown",
         sec,
+        crossOnly: !st.equity && st.crossAsset,
         lastTs: this.lastSuccessTs,
         quoteTime: this.lastQuoteTime,
         count: this.lastCount,
@@ -225,7 +232,7 @@ export class RealtimePoller {
     }
     this.wakeTimerId = setTimeout(() => {
       if (!this.active || document.hidden || this.basePollMs === 0) return;
-      if (this.isTradingNow()) {
+      if (this.getTradingStatus().any) {
         this.triggerNow(false);
       } else {
         this.startWakeWatcher(false);
@@ -240,12 +247,15 @@ export class RealtimePoller {
       this.emitManualStatus();
       return;
     }
-    if (!this.isTradingNow()) {
+    const st = this.getTradingStatus();
+    if (!st.any) {
       this.startWakeWatcher(true);
       return;
     }
-    this.nextAt = Date.now() + delayMs;
-    this.timerId = setTimeout(() => this.triggerNow(false), delayMs);
+    // Gentle cadence when only 24h FX/Gold/Oil is open (equities closed)
+    const effDelay = !st.equity && st.crossAsset ? Math.max(delayMs, 15000) : delayMs;
+    this.nextAt = Date.now() + effDelay;
+    this.timerId = setTimeout(() => this.triggerNow(false), effDelay);
   }
 
   async triggerNow(force = false) {
@@ -254,12 +264,13 @@ export class RealtimePoller {
     if (!targets.length) return;
 
     this.clearTimers();
+    const tradingSt = this.getTradingStatus();
 
     if (!force && this.basePollMs === 0) {
       this.emitManualStatus();
       return;
     }
-    if (!force && !this.isTradingNow()) {
+    if (!force && !tradingSt.any) {
       this.startWakeWatcher(true);
       return;
     }
@@ -268,9 +279,11 @@ export class RealtimePoller {
     try {
       this.onStatus?.({ mode: "fetching", text: "正在同步行情..." });
       const workerEnabled = Boolean(getWorkerBaseUrl());
+      const fetchEquity = force || tradingSt.equity;
+      const fetchCross = workerEnabled && (force || tradingSt.crossAsset);
       const [qtRes, cfRes] = await Promise.allSettled([
-        fetchTencentBatch(targets),
-        workerEnabled ? fetchWorkerQuotes(CROSS_ASSET_WORKER_SYMBOLS) : Promise.resolve({}),
+        fetchEquity ? fetchTencentBatch(targets) : Promise.resolve({}),
+        fetchCross ? fetchWorkerQuotes(CROSS_ASSET_WORKER_SYMBOLS) : Promise.resolve({}),
       ]);
       const qtQuotes = qtRes.status === "fulfilled" ? qtRes.value : {};
       const cfQuotes = cfRes.status === "fulfilled" ? cfRes.value : {};
@@ -287,10 +300,10 @@ export class RealtimePoller {
 
         this.onQuotes?.(quotes);
 
-        const trading = this.isTradingNow();
-        if (trading) {
+        if (tradingSt.any) {
           this.onStatus?.({
             mode: "live",
+            crossOnly: !tradingSt.equity && tradingSt.crossAsset,
             ts: this.lastSuccessTs,
             count,
             cfCount,
@@ -317,7 +330,7 @@ export class RealtimePoller {
     }
 
     if (this.basePollMs === 0) return;
-    if (this.isTradingNow()) {
+    if (this.getTradingStatus().any) {
       this.schedule(this.backoffMs);
     } else {
       // Silently watch market clock so page auto-resumes live polling as soon as market opens

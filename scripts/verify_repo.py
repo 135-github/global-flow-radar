@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Repository-level verification: JS syntax, compliance, zero-CDN, data guard & local HTTP 200."""
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.request
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+
+
+def check_js_syntax() -> None:
+    node = shutil.which("node")
+    if not node:
+        print("[SKIP] node not found; skipping JS syntax check.")
+        return
+    js_files = sorted((DOCS / "js").rglob("*.js"))
+    worker = ROOT / "worker" / "index.js"
+    if worker.exists():
+        js_files.append(worker)
+    for jf in js_files:
+        r = subprocess.run([node, "--check", str(jf)], capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"[FAIL] node --check {jf.relative_to(ROOT)}:\n{r.stderr}", file=sys.stderr)
+            sys.exit(1)
+    print(f"[OK] All {len(js_files)} JS files passed node --check.")
+
+
+def check_compliance_and_cdn() -> None:
+    forbidden_codes = ["006484", "007165", "007171", "270048", "519782", "003376", "007467", "006105", "支付宝"]
+    forbidden_phrases = [
+        "建议买入", "建议卖出", "强烈推荐", "抄底", "逃顶", "加仓", "减仓",
+        "婴儿底", "钻石底", "地球顶", "好股票", "黄金阶段", "定投窗", "类国家队",
+    ]
+    emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\U00002702-\U000027B0]")
+
+    scan_files = [DOCS / "index.html", DOCS / "styles.css"] + sorted((DOCS / "js").rglob("*.js"))
+    errors = []
+    for f in scan_files:
+        txt = f.read_text(encoding="utf-8")
+        for bad in forbidden_codes + forbidden_phrases:
+            if bad in txt:
+                errors.append(f"{f.relative_to(ROOT)} contains forbidden term: {bad}")
+        em = emoji_re.findall(txt)
+        if em:
+            errors.append(f"{f.relative_to(ROOT)} contains emojis: {em[:5]}")
+
+    html_txt = (DOCS / "index.html").read_text(encoding="utf-8")
+    if re.search(r"<(script|link)[^>]+(src|href)=[\"']https?://", html_txt, re.I):
+        errors.append("docs/index.html contains external HTTP CDN script/link!")
+    if '<script src="./data/bundle.js">' in html_txt:
+        errors.append("docs/index.html must not synchronously load bundle.js (use lazy fallback in data.js).")
+
+    if errors:
+        for e in errors:
+            print(f"[FAIL] {e}", file=sys.stderr)
+        sys.exit(1)
+    print("[OK] Compliance, zero-CDN, lazy-bundle & zero-emoji audit passed (0 violations).")
+
+
+def check_data_guard() -> None:
+    latest_path = DOCS / "data" / "latest.json"
+    hist_path = DOCS / "data" / "history.json"
+    if not latest_path.exists() or not hist_path.exists():
+        print("[SKIP] data snapshots not present.")
+        return
+    d = json.loads(latest_path.read_text(encoding="utf-8"))
+    h = json.loads(hist_path.read_text(encoding="utf-8"))
+    assert d.get("schema_version") == 4 and h.get("schema_version") == 4, "schema_version != 4"
+    assert not d["meta"]["is_demo_seed"] and not h["is_demo_seed"], "demo seed flag set"
+    assert len(d.get("temperatures", {})) >= 2, "Expected >= 2 temp gauges"
+    assert len(d.get("equity_bond_ratios", [])) >= 2, "Expected >= 2 eq/bond ratios"
+    for e in d["cn_etfs"]:
+        sh = e.get("shares_yi")
+        if sh is not None:
+            assert 0.01 <= sh <= 5000.0, f"Share out of bounds: {e['code']}={sh}"
+        if e.get("shares_stale"):
+            assert e.get("net_flow_yi") is None, f"Stale ETF {e['code']} leaked non-null net_flow_yi"
+    print(
+        f"[OK] Data guard passed | status={d['meta']['global_status']} | "
+        f"temps={list(d['temperatures'].keys())} | ratios={len(d['equity_bond_ratios'])} | history={len(h['records'])}d"
+    )
+
+
+def check_http_serving() -> None:
+    class QuietHandler(SimpleHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+    handler = partial(QuietHandler, directory=str(DOCS))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg"]
+    for jf in sorted((DOCS / "js").rglob("*.js")):
+        paths.append("/" + jf.relative_to(DOCS).as_posix())
+    for dp in ["/data/latest.json", "/data/history.json", "/data/bundle.js"]:
+        if (DOCS / dp.lstrip("/")).exists():
+            paths.append(dp)
+
+    try:
+        for p in paths:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{p}", timeout=5) as resp:
+                body = resp.read()
+                assert resp.status == 200 and len(body) > 0, f"Bad response for {p}: {resp.status}"
+        print(f"[OK] Local HTTP serving verified 200 OK for all {len(paths)} assets.")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    check_js_syntax()
+    check_compliance_and_cdn()
+    check_data_guard()
+    check_http_serving()

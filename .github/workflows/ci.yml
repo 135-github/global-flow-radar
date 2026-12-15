@@ -1,0 +1,40 @@
+name: CI Quality & Compliance
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - "docs/data/**"
+      - "README.md"
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Compile Python collector
+        run: python -m py_compile scripts/fetch_data.py scripts/verify_repo.py
+
+      - name: Run Python unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run frontend & Worker unit tests
+        run: node --test tests/test_frontend.mjs
+
+      - name: Run compliance, syntax, data guard & HTTP checks
+        run: python scripts/verify_repo.py

@@ -488,8 +488,16 @@ function syncSortHeaders(tableId, sortState) {
   });
 }
 
-function fmtStreakPill(streak) {
-  const n = Number(streak || 0);
+function fmtStreakOrStatus(e) {
+  if (e?.shares_stale) {
+    const dt = e.shares_as_of ? e.shares_as_of.slice(5) : "未知";
+    return `<span class="badge badge-warn" title="份额滞后 ${e.shares_age_days || ">7"} 天（截至 ${escHtml(e.shares_as_of || "")}），已从当日汇总剔除">过期 ${escHtml(dt)}</span>`;
+  }
+  const frozen = Number(e?.shares_frozen_days || 0);
+  if (frozen >= 5 && Number(e?.net_flow_yi || 0) === 0) {
+    return `<span class="streak-pill streak-flat" title="交易所份额连续 ${frozen} 个交易日完全未变（QDII 额度受限或暂停申购期间常见）">冻结 ${frozen}日</span>`;
+  }
+  const n = Number(e?.flow_streak || 0);
   if (!Number.isFinite(n) || n === 0) return `<span class="streak-pill streak-flat">—</span>`;
   if (n > 0) return `<span class="streak-pill streak-in">连入 ${n}日</span>`;
   return `<span class="streak-pill streak-out">连出 ${Math.abs(n)}日</span>`;
@@ -569,7 +577,7 @@ export function renderEtfTable(
           <td class="num" title="${e.shares_as_of ? `份额日期：${e.shares_as_of}` : "交易所份额暂缺，预计工作日 21:30 更新"}">${fmtNum(e.shares_yi, 2)}</td>
           <td class="num ${valClass(e.net_flow_yi)}" title="${escHtml(e.net_flow_method || "需连续两日官方份额")}">${fmtSigned(e.net_flow_yi, 2)}</td>
           <td class="num ${valClass(winVal)}" title="历史不足窗口显示 —">${fmtSigned(winVal, 2)}</td>
-          <td class="num">${fmtStreakPill(e.flow_streak)}</td>
+          <td class="num">${fmtStreakOrStatus(e)}</td>
           <td class="num">${isValidNum(e.three_factor_score) ? e.three_factor_score : "—"}</td>
           <td>${badgeHtml(e.signal, e.signal_level, e.anomaly || "量能40%+净申赎40%+背离20%")}</td>
         </tr>`;
@@ -609,7 +617,7 @@ export function renderEtfTable(
             </div>
             <div class="etf-card-foot">
               <span>份额 ${fmtNum(e.shares_yi, 1)}亿 · 量比 ${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</span>
-              <span style="display:inline-flex;align-items:center;gap:5px">${fmtStreakPill(e.flow_streak)}${badgeHtml(e.signal, e.signal_level)}</span>
+              <span style="display:inline-flex;align-items:center;gap:5px">${fmtStreakOrStatus(e)}${badgeHtml(e.signal, e.signal_level)}</span>
             </div>
           </article>`;
       })

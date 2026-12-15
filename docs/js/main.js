@@ -10,9 +10,9 @@
  */
 
 import { loadMarketData, loadSymbolHistory } from "./data.js";
-import { fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
+import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, isValidNum, sourceDotClass, valClass } from "./format.js";
 import { computePeriodReturns, resampleTo4H } from "./indicators.js";
-import { getMarketSessions } from "./marketClock.js";
+import { getMarketSessions, getTradingStatus } from "./marketClock.js";
 import { RealtimePoller } from "./providers/realtime.js";
 import {
   DEFAULT_WORKER_URL,
@@ -366,7 +366,7 @@ async function loadDetailIntraday(item, gran) {
     return;
   }
 
-  chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${yfSym} (${gran}) 盘中分时 K 线...</div>`;
+  chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${escHtml(yfSym)} (${escHtml(gran)}) 盘中分时 K 线...</div>`;
   try {
     const reqInterval = gran === "4H" ? "60m" : gran;
     const reqRange = gran === "4H" || gran === "60m" ? "1mo" : gran === "1m" ? "1d" : "5d";
@@ -374,7 +374,7 @@ async function loadDetailIntraday(item, gran) {
     if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
     const bars = gran === "4H" ? resampleTo4H(data.bars) : data.bars;
     if (!bars?.length) {
-      chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${gran} 分时 K 线，可尝试切换 5分/15分/1时/4时 或日线。</div>`;
+      chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${escHtml(gran)} 分时 K 线，可尝试切换 5分/15分/1时/4时 或日线。</div>`;
       return;
     }
     state.lastIntradaySyncAt = Date.now();
@@ -394,7 +394,7 @@ async function loadDetailIntraday(item, gran) {
     if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || bars[bars.length - 1][0]}`;
   } catch (err) {
     if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
-    chartBox.innerHTML = `<div class="chart-empty">分时拉取失败（${err?.message || "网络异常"}），请点击“刷新分时”或切回日线视图。</div>`;
+    chartBox.innerHTML = `<div class="chart-empty">分时拉取失败（${escHtml(err?.message || "网络异常")}），请点击“刷新分时”或切回日线视图。</div>`;
   }
 }
 
@@ -652,9 +652,9 @@ function initCommandPalette() {
       ? currentMatches
           .map(
             (m, i) => `
-            <div class="cmd-item ${i === 0 ? "selected" : ""}" data-cid="${m.id}">
-              <div><strong>${m.name}</strong> <span class="cell-code">${m.id}</span></div>
-              <span class="muted">${m.region || m.category || ""}</span>
+            <div class="cmd-item ${i === 0 ? "selected" : ""}" data-cid="${escHtml(m.id)}">
+              <div><strong>${escHtml(m.name)}</strong> <span class="cell-code">${escHtml(m.id)}</span></div>
+              <span class="muted">${escHtml(m.region || m.category || "")}</span>
             </div>`
           )
           .join("")
@@ -909,7 +909,8 @@ function initRealtimePoller() {
   state.poller = new RealtimePoller({
     intervalMs: initialIntervalMs,
     getTargets: () => Array.from(state.catalog.values()).map((x) => x.qt).filter(Boolean),
-    isTradingNow: () => getMarketSessions(new Date()).some((s) => s.isTrading),
+    isTradingNow: () => getTradingStatus(new Date()).any,
+    getTradingStatus: () => getTradingStatus(new Date()),
     onQuotes: (quotes) => {
       // Snapshot previous prices for 350ms tick flash
       state.prevPrices.clear();
@@ -940,11 +941,15 @@ function initRealtimePoller() {
       if (!pill) return;
       const qtHint = st.quoteTime ? ` · 行情时间 ${st.quoteTime}` : "";
       if (st.mode === "countdown") {
-        pill.textContent = st.lastTs ? `准实时 ${st.lastTs} · ${fmtCountdown(st.sec)}` : `准实时 · ${fmtCountdown(st.sec)}后`;
-        pill.title = `开盘自动轮询中（已同步 ${st.count || 0} 只标的${qtHint}）`;
+        const tag = st.crossOnly ? "跨资产实时" : "准实时";
+        pill.textContent = st.lastTs ? `${tag} ${st.lastTs} · ${fmtCountdown(st.sec)}` : `${tag} · ${fmtCountdown(st.sec)}后`;
+        pill.title = st.crossOnly
+          ? `股市休市，黄金/外汇/原油/美债 10Y 24小时连续交易轮询中（已同步 ${st.count || 0} 项${qtHint}）`
+          : `开盘自动轮询中（已同步 ${st.count || 0} 只标的${qtHint}）`;
         pill.className = "rt-pill live";
       } else if (st.mode === "live") {
-        pill.textContent = `准实时 ${st.ts}`;
+        const tag = st.crossOnly ? "跨资产实时" : "准实时";
+        pill.textContent = `${tag} ${st.ts}`;
         pill.title = `刚刚同步 ${st.count || 0} 只盘中行情${qtHint}`;
         pill.className = "rt-pill live";
       } else if (st.mode === "checked_closed") {

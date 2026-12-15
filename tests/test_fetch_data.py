@@ -119,6 +119,18 @@ class TestMultiWindowETFFlowsV4(unittest.TestCase):
         assert w["d5"] is None
 
 
+class TestShareFreshnessAndFrozen(unittest.TestCase):
+    def test_days_between_dates(self):
+        assert fd.days_between_dates("2026-12-10", "2026-12-15") == 5
+        assert fd.days_between_dates("2026-06-25", "2026-12-10") > 160
+        assert fd.days_between_dates(None, "2026-12-10") is None
+
+    def test_frozen_shares_detection(self):
+        assert fd.compute_shares_frozen_days([]) == 0
+        assert fd.compute_shares_frozen_days([10.0, 10.1, 10.2]) == 0
+        assert fd.compute_shares_frozen_days([94.6, 96.846, 96.846, 96.846, 96.846]) == 3
+
+
 class TestEquityBondRatiosV4(unittest.TestCase):
     def test_ratio_percentile_and_normalized_series(self):
         eq_bars = _make_bars(280, start_px=4.0, step=0.01, vol=500000)

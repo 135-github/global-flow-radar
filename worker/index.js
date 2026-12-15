@@ -1,16 +1,18 @@
 /**
- * Global Flow Radar — Scheme B Cloudflare Worker Proxy (v1.0)
+ * Global Flow Radar — Hardened Cloudflare Worker Proxy (v2.0)
+ *
+ * Security & Quota Hardening (Phase 1):
+ *   - D1: Strict Origin/Referer enforcement on /api/quotes & /api/intraday (blocks empty-Origin
+ *         script scraping; /api/health stays open for simple browser health checks). Optional
+ *         env.API_TOKEN bypass via X-Api-Key header or ?token= for trusted server checks.
+ *   - D2: Lightweight per-IP sliding-window rate limiter (120 req / 60s per CF-Connecting-IP).
+ *   - D3: In-isolate short TTL memory cache + in-flight request coalescing (deduplicates concurrent
+ *         calls even on *.workers.dev where caches.default is a no-op) + 5s upstream timeout.
  *
  * Endpoints:
  *   GET /api/health
  *   GET /api/quotes?symbols=DX-Y.NYB,CNY=X,HKD=X,BZ=F,GC=F,^TNX,^VIX,GLD,TLT
  *   GET /api/intraday?symbol=510300.SS&interval=1m&range=1d
- *
- * Features:
- *   - Strict CORS whitelist (135-github.github.io + localhost)
- *   - Strict symbol & parameter validation (no SSRF / open proxy)
- *   - Cloudflare Edge Cache (8s quotes / 15s intraday) to protect free 100k/day quota
- *   - Automatic failover between query1 & query2 Yahoo Finance v8 endpoints
  */
 
 const ALLOWED_ORIGINS = [
@@ -20,35 +22,100 @@ const ALLOWED_ORIGINS = [
 ];
 
 const SYMBOL_RE = /^[A-Za-z0-9._^=-]{1,16}$/;
-const ALLOWED_INTERVALS = new Set(["1m", "5m", "15m", "30m", "60m"]);
-const ALLOWED_RANGES = new Set(["1d", "5d", "1mo"]);
+const ALLOWED_INTERVALS = new Set(["1m", "2m", "5m", "15m", "30m", "60m", "1h"]);
+const ALLOWED_RANGES = new Set(["1d", "5d", "1mo", "3mo", "6mo"]);
 const MAX_BATCH_SYMBOLS = 20;
+const UPSTREAM_TIMEOUT_MS = 5000;
+
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQ = 120;
+const RATE_MAX_KEYS = 2000;
+const MEM_CACHE_MAX_KEYS = 200;
 
 const UPSTREAM_HOSTS = [
   "https://query1.finance.yahoo.com",
   "https://query2.finance.yahoo.com",
 ];
 
-function getCorsOrigin(request) {
-  const origin = request.headers.get("Origin") || "";
-  if (!origin) return "*";
+// Isolate-scoped state (effective even on *.workers.dev where caches.default is a no-op)
+const rateMap = new Map();     // ip -> number[] timestamps
+const memCache = new Map();    // cacheKey -> { expiresAt, body, status }
+const inFlight = new Map();    // cacheKey -> Promise<{ body, status, ttl }>
+
+function matchesAllowedOrigin(origin) {
+  if (!origin) return false;
   for (const prefix of ALLOWED_ORIGINS) {
-    if (origin === prefix || origin.startsWith(`${prefix}:`)) {
-      return origin;
-    }
+    if (origin === prefix || origin.startsWith(`${prefix}:`)) return true;
   }
-  return null;
+  return false;
 }
 
-function makeHeaders(corsOrigin, cacheSec = 0) {
+function resolveAuthorizedOrigin(request, env, url, allowEmpty = false) {
+  // Optional bearer/query token for trusted automated checks
+  const expectedToken = env?.API_TOKEN ? String(env.API_TOKEN).trim() : "";
+  if (expectedToken) {
+    const provided = request.headers.get("X-Api-Key") || url.searchParams.get("token") || "";
+    if (provided && provided === expectedToken) {
+      const origin = request.headers.get("Origin") || "";
+      return matchesAllowedOrigin(origin) ? origin : "*";
+    }
+  }
+
+  const origin = request.headers.get("Origin") || "";
+  if (origin) {
+    return matchesAllowedOrigin(origin) ? origin : null;
+  }
+
+  // Fallback to Referer origin when browser omits Origin on same-site GET
+  const referer = request.headers.get("Referer") || "";
+  if (referer) {
+    try {
+      const refOrigin = new URL(referer).origin;
+      if (matchesAllowedOrigin(refOrigin)) return refOrigin;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  return allowEmpty ? "*" : null;
+}
+
+function checkRateLimit(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown";
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+
+  if (rateMap.size > RATE_MAX_KEYS) {
+    for (const [k, arr] of rateMap.entries()) {
+      const kept = arr.filter((t) => t > cutoff);
+      if (kept.length) rateMap.set(k, kept);
+      else rateMap.delete(k);
+    }
+  }
+
+  const prev = rateMap.get(ip) || [];
+  const recent = prev.filter((t) => t > cutoff);
+  if (recent.length >= RATE_MAX_REQ) {
+    const retryAfterSec = Math.max(1, Math.ceil((recent[0] + RATE_WINDOW_MS - now) / 1000));
+    rateMap.set(ip, recent);
+    return { allowed: false, retryAfterSec };
+  }
+  recent.push(now);
+  rateMap.set(ip, recent);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function makeHeaders(corsOrigin, cacheSec = 0, extra = {}) {
   const h = new Headers({
     "Content-Type": "application/json; charset=utf-8",
     "X-Content-Type-Options": "nosniff",
+    ...extra,
   });
   if (corsOrigin) {
     h.set("Access-Control-Allow-Origin", corsOrigin);
     h.set("Access-Control-Allow-Methods", "GET, OPTIONS");
-    h.set("Access-Control-Allow-Headers", "Content-Type");
+    h.set("Access-Control-Allow-Headers", "Content-Type, X-Api-Key");
     h.set("Vary", "Origin");
   }
   if (cacheSec > 0) {
@@ -59,10 +126,10 @@ function makeHeaders(corsOrigin, cacheSec = 0) {
   return h;
 }
 
-function jsonResp(payload, status, corsOrigin, cacheSec = 0) {
+function jsonResp(payload, status, corsOrigin, cacheSec = 0, extra = {}) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: makeHeaders(corsOrigin, cacheSec),
+    headers: makeHeaders(corsOrigin, cacheSec, extra),
   });
 }
 
@@ -91,8 +158,11 @@ async function fetchYahooChart(symbol, interval, range) {
 
   let lastErr = "upstream failed";
   for (const host of UPSTREAM_HOSTS) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
     try {
       const resp = await fetch(`${host}${path}`, {
+        signal: ctrl.signal,
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
           Accept: "application/json",
@@ -108,7 +178,9 @@ async function fetchYahooChart(symbol, interval, range) {
       if (result && result.meta) return result;
       lastErr = data?.chart?.error?.description || "empty chart result";
     } catch (err) {
-      lastErr = err?.message || String(err);
+      lastErr = err?.name === "AbortError" ? "upstream timeout" : (err?.message || String(err));
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new Error(lastErr);
@@ -203,30 +275,113 @@ function parseIntradayBars(symbol, interval, range, result) {
   };
 }
 
+function getMemCached(key) {
+  const hit = memCache.get(key);
+  if (!hit) return null;
+  if (Date.now() >= hit.expiresAt) {
+    memCache.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function setMemCached(key, body, status, ttlSec) {
+  if (ttlSec <= 0) return;
+  if (memCache.size >= MEM_CACHE_MAX_KEYS) {
+    const firstKey = memCache.keys().next().value;
+    if (firstKey !== undefined) memCache.delete(firstKey);
+  }
+  memCache.set(key, { body, status, expiresAt: Date.now() + ttlSec * 1000 });
+}
+
+async function cachedCoalesced(key, computeFn, corsOrigin, ctx) {
+  const mHit = getMemCached(key);
+  if (mHit) {
+    return new Response(mHit.body, { status: mHit.status, headers: makeHeaders(corsOrigin, 5, { "X-Cache": "MEM-HIT" }) });
+  }
+
+  const edgeCache = typeof caches !== "undefined" ? caches.default : null;
+  const edgeReq = edgeCache ? new Request(key, { method: "GET" }) : null;
+  if (edgeCache && edgeReq) {
+    try {
+      const eHit = await edgeCache.match(edgeReq);
+      if (eHit) {
+        const resp = new Response(eHit.body, eHit);
+        if (corsOrigin) resp.headers.set("Access-Control-Allow-Origin", corsOrigin);
+        resp.headers.set("X-Cache", "EDGE-HIT");
+        return resp;
+      }
+    } catch (_) {}
+  }
+
+  let promise = inFlight.get(key);
+  let coalesced = true;
+  if (!promise) {
+    coalesced = false;
+    promise = computeFn().finally(() => inFlight.delete(key));
+    inFlight.set(key, promise);
+  }
+
+  const { payload, status, ttl } = await promise;
+  const body = JSON.stringify(payload);
+  if (status === 200 && ttl > 0 && !coalesced) {
+    setMemCached(key, body, status, ttl);
+    if (edgeCache && edgeReq) {
+      try {
+        ctx.waitUntil(edgeCache.put(edgeReq, new Response(body, { status, headers: makeHeaders(null, ttl) })));
+      } catch (_) {}
+    }
+  }
+  return new Response(body, {
+    status,
+    headers: makeHeaders(corsOrigin, ttl, { "X-Cache": coalesced ? "COALESCED" : "MISS" }),
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const corsOrigin = getCorsOrigin(request);
+    const isHealth = url.pathname === "/" || url.pathname === "/api/health";
 
     if (request.method === "OPTIONS") {
-      if (!corsOrigin) return new Response("Forbidden Origin", { status: 403 });
-      return new Response(null, { status: 204, headers: makeHeaders(corsOrigin, 0) });
+      const cors = resolveAuthorizedOrigin(request, env, url, false);
+      if (!cors) return new Response("Forbidden Origin", { status: 403 });
+      return new Response(null, { status: 204, headers: makeHeaders(cors, 0) });
     }
 
     if (request.method !== "GET") {
-      return jsonResp({ ok: false, error: "Method Not Allowed" }, 405, corsOrigin);
+      return jsonResp({ ok: false, error: "Method Not Allowed" }, 405, null);
     }
 
+    // D1: Only /api/health allows empty Origin; data endpoints require authorized Origin/Referer or API_TOKEN
+    const corsOrigin = resolveAuthorizedOrigin(request, env, url, isHealth);
     if (corsOrigin === null) {
-      return jsonResp({ ok: false, error: "Origin Not Allowed" }, 403, null);
+      return jsonResp(
+        { ok: false, error: "Origin Not Allowed (data endpoints require authorized Origin/Referer)" },
+        403,
+        null
+      );
     }
 
-    if (url.pathname === "/" || url.pathname === "/api/health") {
+    // D2: Per-IP rate limiting
+    const rl = checkRateLimit(request);
+    if (!rl.allowed) {
+      return jsonResp(
+        { ok: false, error: "Rate limit exceeded" },
+        429,
+        corsOrigin,
+        0,
+        { "Retry-After": String(rl.retryAfterSec) }
+      );
+    }
+
+    if (isHealth) {
       return jsonResp(
         {
           ok: true,
           service: "global-flow-proxy",
-          version: "1.0.0",
+          version: "2.0.0",
+          hardened: true,
           endpoints: ["/api/health", "/api/quotes?symbols=...", "/api/intraday?symbol=...&interval=1m&range=1d"],
           ts: new Date().toISOString(),
         },
@@ -236,28 +391,9 @@ export default {
       );
     }
 
-    // Check Cloudflare Edge Cache first (safe no-op on workers.dev)
-    const cache = typeof caches !== "undefined" ? caches.default : null;
-    const cacheKey = new Request(url.toString(), { method: "GET" });
-    if (cache) {
-      try {
-        const cached = await cache.match(cacheKey);
-        if (cached) {
-          const hit = new Response(cached.body, cached);
-          if (corsOrigin) hit.headers.set("Access-Control-Allow-Origin", corsOrigin);
-          hit.headers.set("X-Edge-Cache", "HIT");
-          return hit;
-        }
-      } catch (_) {}
-    }
-
-    const putCache = (resp) => {
-      if (cache) {
-        try {
-          ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-        } catch (_) {}
-      }
-    };
+    // Strip any ?token= from cache key
+    const cleanUrl = new URL(url.toString());
+    cleanUrl.searchParams.delete("token");
 
     if (url.pathname === "/api/quotes") {
       const raw = (url.searchParams.get("symbols") || "").trim();
@@ -271,37 +407,36 @@ export default {
             .filter((s) => SYMBOL_RE.test(s))
         )
       ).slice(0, MAX_BATCH_SYMBOLS);
-
       if (!list.length) return jsonResp({ ok: false, error: "No valid symbols" }, 400, corsOrigin);
 
-      const settled = await Promise.allSettled(
-        list.map(async (sym) => {
-          const chart = await fetchYahooChart(sym, "5m", "1d");
-          return [sym, parseQuoteFromChart(sym, chart)];
-        })
-      );
-
-      const quotes = {};
-      const failed = [];
-      for (let i = 0; i < settled.length; i++) {
-        const res = settled[i];
-        if (res.status === "fulfilled" && res.value[1]) {
-          quotes[res.value[0]] = res.value[1];
-        } else {
-          failed.push(list[i]);
-        }
-      }
-
-      const response = jsonResp(
-        { ok: true, ts: new Date().toISOString(), count: Object.keys(quotes).length, failed, quotes },
-        200,
+      // Canonical sorted cache key so reordered symbol lists share cache
+      cleanUrl.searchParams.set("symbols", [...list].sort().join(","));
+      return cachedCoalesced(
+        cleanUrl.toString(),
+        async () => {
+          const settled = await Promise.allSettled(
+            list.map(async (sym) => {
+              const chart = await fetchYahooChart(sym, "5m", "1d");
+              return [sym, parseQuoteFromChart(sym, chart)];
+            })
+          );
+          const quotes = {};
+          const failed = [];
+          for (let i = 0; i < settled.length; i++) {
+            const res = settled[i];
+            if (res.status === "fulfilled" && res.value[1]) quotes[res.value[0]] = res.value[1];
+            else failed.push(list[i]);
+          }
+          const count = Object.keys(quotes).length;
+          return {
+            status: 200,
+            ttl: count > 0 ? 8 : 0,
+            payload: { ok: true, ts: new Date().toISOString(), count, failed, quotes },
+          };
+        },
         corsOrigin,
-        8
+        ctx
       );
-      if (Object.keys(quotes).length > 0) {
-        putCache(response);
-      }
-      return response;
     }
 
     if (url.pathname === "/api/intraday") {
@@ -309,28 +444,29 @@ export default {
       const interval = (url.searchParams.get("interval") || "1m").trim();
       const range = (url.searchParams.get("range") || (interval === "1m" ? "1d" : "5d")).trim();
 
-      if (!SYMBOL_RE.test(symbol)) {
-        return jsonResp({ ok: false, error: "Invalid symbol" }, 400, corsOrigin);
-      }
-      if (!ALLOWED_INTERVALS.has(interval)) {
-        return jsonResp({ ok: false, error: "Invalid interval (use 1m/5m/15m/30m/60m)" }, 400, corsOrigin);
-      }
-      if (!ALLOWED_RANGES.has(range)) {
-        return jsonResp({ ok: false, error: "Invalid range (use 1d/5d/1mo)" }, 400, corsOrigin);
-      }
+      if (!SYMBOL_RE.test(symbol)) return jsonResp({ ok: false, error: "Invalid symbol" }, 400, corsOrigin);
+      if (!ALLOWED_INTERVALS.has(interval)) return jsonResp({ ok: false, error: "Invalid interval" }, 400, corsOrigin);
+      if (!ALLOWED_RANGES.has(range)) return jsonResp({ ok: false, error: "Invalid range" }, 400, corsOrigin);
 
-      try {
-        const chart = await fetchYahooChart(symbol, interval, range);
-        const payload = parseIntradayBars(symbol, interval, range, chart);
-        const ttl = interval === "1m" ? 10 : 20;
-        const response = jsonResp(payload, 200, corsOrigin, ttl);
-        if (payload.bars.length > 0) {
-          putCache(response);
-        }
-        return response;
-      } catch (err) {
-        return jsonResp({ ok: false, symbol, error: err?.message || "Upstream fetch failed" }, 502, corsOrigin, 0);
-      }
+      cleanUrl.searchParams.set("symbol", symbol);
+      cleanUrl.searchParams.set("interval", interval);
+      cleanUrl.searchParams.set("range", range);
+
+      return cachedCoalesced(
+        cleanUrl.toString(),
+        async () => {
+          try {
+            const chart = await fetchYahooChart(symbol, interval, range);
+            const payload = parseIntradayBars(symbol, interval, range, chart);
+            const ttl = payload.bars.length > 0 ? (interval === "1m" ? 10 : 20) : 0;
+            return { status: 200, ttl, payload };
+          } catch (err) {
+            return { status: 502, ttl: 0, payload: { ok: false, symbol, error: err?.message || "Upstream fetch failed" } };
+          }
+        },
+        corsOrigin,
+        ctx
+      );
     }
 
     return jsonResp({ ok: false, error: "Not Found" }, 404, corsOrigin);
