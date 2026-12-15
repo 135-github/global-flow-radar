@@ -1,7 +1,7 @@
 {
   "schema_version": 4,
   "is_demo_seed": false,
-  "updated_at": "2026-12-15T18:47:37+08:00",
+  "updated_at": "2026-12-15T19:00:00+08:00",
   "records": [
     {
       "date": "2025-07-14",
@@ -6840,8 +6840,8 @@
       "idx_hsi_close": 22126.36,
       "etf_gld_close": null,
       "etf_tlt_close": null,
-      "dxy_close": 105.97,
-      "usdcny_close": 6.697
+      "dxy_close": 105.93,
+      "usdcny_close": 6.686
     }
   ]
 }

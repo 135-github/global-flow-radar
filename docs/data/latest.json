@@ -1,7 +1,7 @@
 {
   "schema_version": 4,
   "meta": {
-    "generated_at": "2026-12-15T18:47:37+08:00",
+    "generated_at": "2026-12-15T19:00:00+08:00",
     "trade_date": "2026-12-15",
     "market_dates": {
       "US": "2026-12-15",
@@ -10,20 +10,19 @@
     },
     "is_demo_seed": false,
     "global_status": "degraded",
-    "status_summary": "部分字段降级：A股ETF资金流（份额过期(1/17只: 159338(11-05))、净申赎缺失(3/17只)）",
+    "status_summary": "部分字段降级：A股ETF资金流（净申赎缺失(3/17只)）",
     "degraded_modules": [
-      "A股ETF资金流（份额过期(1/17只: 159338(11-05))、净申赎缺失(3/17只)）"
+      "A股ETF资金流（净申赎缺失(3/17只)）"
     ],
     "sources": {
       "cn_etf": {
-        "name": "Yahoo Finance 行情 + 深交所官方份额 + 上交所官方份额 + 东财份额快照补全(2只)",
+        "name": "Yahoo Finance 行情 + 深交所官方份额 + 上交所官方份额 + 东财份额快照补全(1只)",
         "status": "partial",
         "missing_fields": [
-          "份额过期(1/17只: 159338(11-05))",
           "净申赎缺失(3/17只)"
         ],
         "as_of": "2026-12-15",
-        "fetched_at": "2026-12-15T18:46:01+08:00"
+        "fetched_at": "2026-12-15T18:58:40+08:00"
       },
       "bonds": {
         "name": "中债估值中心 (ChinaBond) + 东财补全(155日) + 美国财政部官方收益率曲线",
@@ -32,7 +31,7 @@
         "as_of": "2026-12-15",
         "cn_as_of": "2026-12-15",
         "us_as_of": "2026-12-14",
-        "fetched_at": "2026-12-15T18:46:52+08:00"
+        "fetched_at": "2026-12-15T18:59:16+08:00"
       },
       "global": {
         "name": "Yahoo Finance (5Y 日线与收盘快照)",
@@ -44,14 +43,14 @@
           "CN": "2026-12-15",
           "HK": "2026-12-15"
         },
-        "fetched_at": "2026-12-15T18:47:20+08:00"
+        "fetched_at": "2026-12-15T18:59:44+08:00"
       },
       "southbound": {
         "name": "港股通南向资金 (东方财富/港交所口径)",
         "status": "ok",
         "missing_fields": [],
         "as_of": "2026-12-15",
-        "fetched_at": "2026-12-15T18:47:24+08:00"
+        "fetched_at": "2026-12-15T18:59:47+08:00"
       }
     }
   },
@@ -8645,16 +8644,6 @@
       "reasons": [
         "量能放大 1055.72x"
       ]
-    },
-    {
-      "id": "USDCNY",
-      "name": "美元兑人民币 (USD/CNY)",
-      "market": "外汇",
-      "price": 6.697,
-      "change_pct": 0.28,
-      "reasons": [
-        "单日变动超2σ (+0.28%)"
-      ]
     }
   ],
   "cn_etfs": [
@@ -9008,18 +8997,18 @@
       "low_52w": 0.987,
       "drawdown_52w_pct": -23.65,
       "percentile_52w": 12.6,
-      "shares_yi": 306.05,
-      "shares_as_of": "2026-11-05",
-      "shares_stale": true,
-      "shares_age_days": 40,
+      "shares_yi": 254.33,
+      "shares_as_of": "2026-12-15",
+      "shares_stale": false,
+      "shares_age_days": 0,
       "shares_frozen_days": 0,
       "share_diff_yi": null,
       "net_flow_yi": null,
-      "flow_5d_yi": null,
-      "flow_10d_yi": null,
-      "flow_20d_yi": null,
-      "flow_60d_yi": null,
-      "flow_streak": 0,
+      "flow_5d_yi": 43.55,
+      "flow_10d_yi": 88.4,
+      "flow_20d_yi": 99.69,
+      "flow_60d_yi": 76.08,
+      "flow_streak": 12,
       "net_flow_method": null,
       "three_factor_score": null,
       "signal": "数据不足",
@@ -10220,22 +10209,22 @@
       "market": "US",
       "tracked_index": "标普500隐含波动率",
       "as_of": "2026-12-15",
-      "price": 23.85,
+      "price": 24.1,
       "prev_close": 24.61,
       "open": 23.74,
-      "high": 24.03,
+      "high": 24.1,
       "low": 23.56,
-      "amplitude_pct": 1.91,
-      "change_pct": -3.09,
-      "z_score_20d": -0.23,
+      "amplitude_pct": 2.19,
+      "change_pct": -2.07,
+      "z_score_20d": -0.16,
       "high_52w": 35.89,
       "low_52w": 13.47,
-      "drawdown_52w_pct": -33.55,
-      "percentile_52w": 46.3,
+      "drawdown_52w_pct": -32.85,
+      "percentile_52w": 47.4,
       "volume_ratio": null,
       "state_label": "深度回撤 (>20%)",
       "state_level": "low",
-      "state_desc": "较 52 周高点回撤 33.5%（52周分位 46%）",
+      "state_desc": "较 52 周高点回撤 32.9%（52周分位 47%）",
       "anomaly": null,
       "sparkline": [
         24.56,
@@ -10257,7 +10246,7 @@
         26.23,
         23.25,
         24.61,
-        23.85
+        24.1
       ]
     },
     {
@@ -10759,22 +10748,22 @@
       "market": "US",
       "tracked_index": "ICE Brent Crude",
       "as_of": "2026-12-15",
-      "price": 82.09,
+      "price": 82.25,
       "prev_close": 84.78,
       "open": 84.44,
       "high": 83.72,
       "low": 82.03,
       "amplitude_pct": 1.99,
-      "change_pct": -3.17,
-      "z_score_20d": -1.47,
+      "change_pct": -2.98,
+      "z_score_20d": -1.39,
       "high_52w": 118.35,
       "low_52w": 58.92,
-      "drawdown_52w_pct": -30.64,
-      "percentile_52w": 39.0,
+      "drawdown_52w_pct": -30.5,
+      "percentile_52w": 39.3,
       "volume_ratio": null,
       "state_label": "深度回撤 (>20%)",
       "state_level": "low",
-      "state_desc": "较 52 周高点回撤 30.6%（52周分位 39%）",
+      "state_desc": "较 52 周高点回撤 30.5%（52周分位 39%）",
       "anomaly": null,
       "sparkline": [
         93.14,
@@ -10796,7 +10785,7 @@
         90.18,
         84.77,
         84.78,
-        82.09
+        82.25
       ]
     },
     {
@@ -10857,17 +10846,17 @@
       "market": "US",
       "tracked_index": "ICE 美元指数",
       "as_of": "2026-12-15",
-      "price": 105.97,
+      "price": 105.93,
       "prev_close": 105.92,
       "open": 105.96,
       "high": 106.08,
       "low": 105.89,
       "amplitude_pct": 0.18,
-      "change_pct": 0.05,
-      "z_score_20d": 0.16,
-      "high_52w": 105.97,
+      "change_pct": 0.01,
+      "z_score_20d": 0.03,
+      "high_52w": 105.93,
       "low_52w": 96.22,
-      "drawdown_52w_pct": 0.0,
+      "drawdown_52w_pct": -0.0,
       "percentile_52w": 100.0,
       "volume_ratio": null,
       "state_label": "接近 52 周高点",
@@ -10894,7 +10883,7 @@
         105.67,
         105.51,
         105.92,
-        105.97
+        105.93
       ]
     },
     {
@@ -10906,22 +10895,22 @@
       "market": "CN",
       "tracked_index": "在岸即期汇率参考",
       "as_of": "2026-12-15",
-      "price": 6.697,
+      "price": 6.686,
       "prev_close": 6.678,
       "open": 6.694,
       "high": 6.703,
       "low": 6.678,
       "amplitude_pct": 0.37,
-      "change_pct": 0.28,
-      "z_score_20d": 2.8,
+      "change_pct": 0.12,
+      "z_score_20d": 1.5,
       "high_52w": 7.028,
       "low_52w": 6.648,
-      "drawdown_52w_pct": -4.71,
-      "percentile_52w": 12.9,
+      "drawdown_52w_pct": -4.86,
+      "percentile_52w": 10.0,
       "volume_ratio": null,
       "state_label": "高位区间 (<5%)",
       "state_level": "mid",
-      "state_desc": "较 52 周高点回撤 4.7%（52周分位 13%）",
+      "state_desc": "较 52 周高点回撤 4.9%（52周分位 10%）",
       "anomaly": null,
       "sparkline": [
         6.666,
@@ -10943,7 +10932,7 @@
         6.674,
         6.678,
         6.678,
-        6.697
+        6.686
       ]
     },
     {
@@ -10966,7 +10955,7 @@
       "high_52w": 7.848,
       "low_52w": 7.771,
       "drawdown_52w_pct": -0.19,
-      "percentile_52w": 80.5,
+      "percentile_52w": 80.3,
       "volume_ratio": null,
       "state_label": "接近 52 周高点",
       "state_level": "high",
