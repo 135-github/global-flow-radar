@@ -468,7 +468,7 @@ export function renderOverviewBottomCards(latest) {
   if (rankEl) {
     const withFlow = (latest?.cn_etfs || []).filter((e) => isValidNum(e.net_flow_yi) && e.flow_as_of === meta.flow_as_of);
     if (!withFlow.length) {
-      rankEl.innerHTML = `<div class="chart-empty">当日交易所份额净申赎暂缺。<br/><span class="muted">工作日 21:30 交易所更新份额后自动展示。</span></div>`;
+      rankEl.innerHTML = `<div class="chart-empty">当日净申赎暂缺。<br/><span class="muted">待交易所披露并完成采集后更新。</span></div>`;
     } else {
       const top = [...withFlow].sort((a, b) => Math.abs(b.net_flow_yi) - Math.abs(a.net_flow_yi)).slice(0, 6);
       rankEl.innerHTML = top
@@ -531,6 +531,11 @@ function syncSortHeaders(tableId, sortState) {
       th.classList.add(sortState.dir === "asc" ? "sort-asc" : "sort-desc");
     }
   });
+}
+
+function shareDateNote(e) {
+  return e.shares_as_of && e.shares_as_of !== e.as_of
+    ? ` <small class="qa-alert">截至 ${escHtml(e.shares_as_of.slice(5))}</small>` : "";
 }
 
 function fmtStreakOrStatus(e) {
@@ -627,7 +632,7 @@ export function renderEtfTable(
           <td>${renderSparklineSvg(e.sparkline, e._liveChg)}</td>
           <td class="num">${fmtNum(e.turnover_yi, 2)}</td>
           <td class="num" ${volStyle}>${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</td>
-          <td class="num" title="${e.shares_as_of ? `份额日期：${e.shares_as_of}` : "交易所份额暂缺，预计工作日 21:30 更新"}">${fmtNum(e.shares_yi, 2)}</td>
+          <td class="num" title="${e.shares_as_of ? `份额日期：${escHtml(e.shares_as_of)}` : "交易所份额暂缺"}">${fmtNum(e.shares_yi, 2)}${shareDateNote(e)}</td>
           <td class="num ${valClass(e.net_flow_yi)}" title="${escHtml(e.net_flow_method || "需连续两日官方份额")}">${fmtSigned(e.net_flow_yi, 2)}</td>
           <td class="num ${valClass(winVal)}" title="历史不足窗口显示 —">${fmtSigned(winVal, 2)}</td>
           <td class="num">${fmtStreakOrStatus(e)}</td>
@@ -669,7 +674,7 @@ export function renderEtfTable(
               ${fCell("60D", e.flow_60d_yi)}
             </div>
             <div class="etf-card-foot">
-              <span>份额 ${fmtNum(e.shares_yi, 1)}亿 · 量比 ${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</span>
+              <span>份额 ${fmtNum(e.shares_yi, 1)}亿${shareDateNote(e)} · 量比 ${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</span>
               <span style="display:inline-flex;align-items:center;gap:5px">${fmtStreakOrStatus(e)}${badgeHtml(e.signal, e.signal_level)}</span>
             </div>
           </article>`;

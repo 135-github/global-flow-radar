@@ -70,6 +70,7 @@ from ohlcv_providers import (  # noqa: E402,F401
     fetch_daily_bars_with_fallback,
     fetch_eastmoney_etf_nav_history,
     fetch_szse_direct_etf_shares,
+    repair_szse_day,
     fetch_tencent_fqkline_daily,
     resolve_etf_valuation_price,
 )
@@ -618,15 +619,43 @@ def missing_share_windows(dates, cache, codes, max_days=5):
         yield start, end
 
 
-def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Dict[str, Dict[str, float]], origins) -> Tuple[Dict[str, Dict[str, float]], str]:
+def share_coverage(day, cache, received=None, repaired=()):
+    """Separate valid responses for any date from dated coverage including cached values."""
+    report = {"date": day, "repaired": sorted(repaired)}
+    for exchange in ("SSE", "SZSE"):
+        codes = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == exchange}
+        missing = sorted(codes.difference(cache.get(day, {})))
+        report[exchange] = {
+            "received": len(codes.intersection(received)) if received is not None else None,
+            "covered": len(codes) - len(missing), "total": len(codes), "missing": missing,
+        }
+    return report
+
+
+def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Dict[str, Dict[str, float]],
+                                      origins, *, stats=None) -> Tuple[Dict[str, Dict[str, float]], str]:
     tracked_sse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SSE"}
     tracked_szse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SZSE"}
     src_tags: List[str] = []
 
     # Primary for SZSE: official fund.szse.cn per-code API (fast, exact size_date, avoids 30k-row timeout)
-    cache_by_date, sz_direct_ok = fetch_szse_direct_etf_shares(sorted(tracked_szse), cache_by_date, days_back=170, origins=origins)
+    received = set()
+    cache_by_date, sz_direct_ok = fetch_szse_direct_etf_shares(
+        sorted(tracked_szse), cache_by_date, days_back=170, origins=origins, received=received)
     if sz_direct_ok > 0:
-        src_tags.append(f"深交所官网份额({sz_direct_ok}/{len(tracked_szse)}只)")
+        src_tags.append("深交所官网份额")
+
+    # Use the last closed bar, including on weekends and after midnight.
+    target = target_dates[-1] if target_dates else None
+    repaired = set()
+    if target:
+        now = now_bjt()
+        delayed = target < now.date().isoformat() or now.hour >= 20
+        repaired = repair_szse_day(tracked_szse, target, cache_by_date, origins,
+                                   delays=(0, 15, 45) if delayed else (0,))
+        received.update(repaired)
+        if repaired:
+            src_tags.append(f"深交所单日补采 {len(repaired)} 只")
 
     try:
         import akshare as ak  # type: ignore
@@ -666,6 +695,7 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                                             continue
                                         cache_by_date.setdefault(day, {})[code] = yi
                                         origins.setdefault(day, {})[code] = "深交所 · AKShare"
+                                        received.add(code)
                                         sz_ok = True
                     except Exception as exc:
                         print(f"[warn] SZSE {c_start.date()}..{c_end.date()} failed: {exc}", file=sys.stderr)
@@ -680,12 +710,13 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                             continue
                         c_col = next((c for c in df_sz.columns if "代码" in str(c)), None)
                         s_col = next((c for c in df_sz.columns if "份额" in str(c)), None)
-                        if not (c_col and s_col):
+                        d_col = next((c for c in df_sz.columns if "日期" in str(c) and "成立" not in str(c)), None)
+                        if not (c_col and s_col and d_col):
                             continue
                         unit_hint = "亿份" if "亿" in str(s_col) else ("万份" if "万" in str(s_col) else "份")
                         for _, r in df_sz.iterrows():
                             code = str(r[c_col]).strip().zfill(6)
-                            if code not in tracked_szse:
+                            if code not in tracked_szse or str(r[d_col])[:10] != d:
                                 continue
                             yi, anom = normalize_shares_to_yi(r[s_col], unit_hint=unit_hint)
                             if yi is not None and not anom:
@@ -693,6 +724,7 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                                     continue
                                 cache_by_date.setdefault(d, {})[code] = yi
                                 origins.setdefault(d, {})[code] = "深交所 · AKShare"
+                                received.add(code)
                                 sz_ok = True
                     except Exception as exc:
                         print(f"[warn] SZSE {d} failed: {exc}", file=sys.stderr)
@@ -730,6 +762,7 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                             if yi is not None and not anom:
                                 cache_by_date.setdefault(d, {})[code] = yi
                                 origins.setdefault(d, {})[code] = "上交所 · AKShare"
+                                received.add(code)
                                 sse_ok = True
                     except Exception as exc:
                         print(f"[warn] SSE {d} failed: {exc}", file=sys.stderr)
@@ -741,6 +774,9 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
     for code in sorted(tracked_szse):
         missing = [d for d in target_dates[-65:] if code not in cache_by_date.get(d, {})]
         print(f"[coverage] SZSE {code} missing={len(missing)} latest_gap={missing[-1:]}")
+    if stats is not None:
+        stats.update(share_coverage(target, cache_by_date, received, repaired))
+        print(f"[shares] {stats}")
     # Undated snapshots cannot establish daily changes. Keep gaps explicit.
     return cache_by_date, " + ".join(src_tags)
 
@@ -830,9 +866,13 @@ def fetch_cn_etfs_live(
             latest_bar_date = ohlcv_rows[-1][0]
 
     share_src = "历史份额缓存"
+    share_stats = {}
     if not cache_only:
-        shares_cache, share_src = fetch_official_etf_shares_history(sorted(all_cn_dates), shares_cache, origins)
+        shares_cache, share_src = fetch_official_etf_shares_history(
+            sorted(all_cn_dates), shares_cache, origins, stats=share_stats)
         save_shares_cache(shares_cache, origins)
+    if not share_stats:
+        share_stats = share_coverage(latest_bar_date, shares_cache)
 
     # A4: Sync official unit NAV (DWJZ) history to eliminate secondary-market premium distortion
     share_dates = sorted(shares_cache.keys())
@@ -1129,7 +1169,9 @@ def fetch_cn_etfs_live(
 
     return (
         results,
-        {"name": " + ".join(src_parts), "status": status, "missing_fields": missing_fields, "as_of": latest_bar_date, "flow_as_of": anchor, "flow_count": len(results)-len(missing_flows), "flow_total": len(tracked), "fetched_at": fetched_at},
+        {"name": " + ".join(src_parts), "status": status, "missing_fields": missing_fields,
+         "as_of": latest_bar_date, "share_coverage": share_stats, "flow_as_of": anchor,
+         "flow_count": len(results)-len(missing_flows), "flow_total": len(tracked), "fetched_at": fetched_at},
         daily_agg_flow,
         per_symbol_ohlcv,
     )
@@ -1520,7 +1562,7 @@ def _collect(strict: bool) -> int:
     sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta}
     global_status, summary_text, degraded = compute_global_health(sources)
 
-    print("=== v5.1 Module Sync Summary ===")
+    print("=== v5.1.1 Module Sync Summary ===")
     for k, m in sources.items():
         print(f"  - {k:10s} | status={m['status']:8s} | as_of={m['as_of']} | missing={m.get('missing_fields')} | {m['name']}")
     print(f"  => global_status={global_status} | {summary_text}")
@@ -1572,7 +1614,7 @@ def _collect(strict: bool) -> int:
     }
 
     latest["meta"]["collection_started_at"] = collected_at.isoformat()
-    latest["meta"]["release"] = "5.1"
+    latest["meta"]["release"] = "5.1.1"
     # A missing built-in symbol should not silently shrink the monitored universe.
     wanted = {x["id"] for x in GLOBAL_TICKERS}
     if wanted.difference(g["id"] for g in global_markets):
@@ -1586,14 +1628,30 @@ def _collect(strict: bool) -> int:
     save_json(ANALYTICS_PATH, analytics, compact=True)
     save_json(HISTORY_PATH, history, compact=True)
     save_bundle_js(latest, history, analytics)
-    print(f"[done] v5.1 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files.")
+    print(f"[done] v5.1.1 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files.")
     return 0
+
+
+def etf_catchup_needed(snapshot, at):
+    """A late scheduled run may start on the next calendar day."""
+    target = closed_through("CN", "510300", at)
+    ready = {row["code"] for row in (snapshot or {}).get("cn_etfs", [])
+             if row.get("shares_as_of") == row.get("flow_as_of") == target
+             and quality.valid_value(row.get("flow_shares_yi")) and row["flow_shares_yi"] > 0
+             and quality.valid_value(row.get("net_flow_yi"))}
+    missing = sorted({m["code"] for m in CORE_CN_ETFS} - ready)
+    print(f"[catchup] target={target} missing={missing}")
+    return bool(missing)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Global Flow Radar v5 collector")
     parser.add_argument("--strict", action="store_true", help="CI guard")
+    parser.add_argument("--catch-up", action="store_true", help="Skip when the last closed ETF day is complete")
     args = parser.parse_args()
+    if args.catch_up and not etf_catchup_needed(load_json(LATEST_PATH), now_bjt()):
+        print("[catchup] All tracked ETF shares and flows already published.")
+        return
     sys.exit(run_live_sync(strict=args.strict))
 
 

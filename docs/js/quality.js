@@ -31,6 +31,27 @@ export function auditView(e) {
   </div>`;
 }
 
+export function shareCoverageHTML(latest) {
+  const source = latest.meta?.sources?.cn_etf || {};
+  const stats = source.share_coverage;
+  const date = stats?.date || source.as_of;
+  if (!date) return "";
+  const groups = [["SSE", "上交所"], ["SZSE", "深交所"]];
+  return `<div class="qa-shares">${groups.map(([key, label]) => {
+    const rows = latest.cn_etfs.filter(e => e.exchange === key);
+    const s = stats?.[key];
+    const missing = s?.missing ?? rows.filter(e => e.shares_as_of !== date).map(e => e.code);
+    const covered = s?.covered ?? rows.length - missing.length;
+    const total = s?.total ?? rows.length;
+    const received = s?.received == null ? "未记录" : `${s.received}/${total}`;
+    const filled = (stats?.repaired || []).filter(id => rows.some(e => e.code === id));
+    return `<div><strong>${label}份额</strong> · ${esc(date)}
+      <div>本次取得（含历史） ${esc(received)}　<span class="${missing.length ? "qa-alert" : ""}">当日覆盖（含缓存） <b>${esc(String(covered))}/${esc(String(total))}</b></span></div>
+      ${missing.length ? `<small class="qa-alert">待补齐　${missing.map(esc).join("、")}</small>` : ""}
+      ${filled.length ? `<small>单日补采　${filled.map(esc).join("、")}</small>` : ""}</div>`;
+  }).join("")}</div>`;
+}
+
 export function renderQuality(latest) {
   const el = document.getElementById("quality-center");
   if (!el || !latest?.cn_etfs?.length) return;
@@ -48,6 +69,7 @@ export function renderQuality(latest) {
     <button type="button" class="ctrl-btn" id="export-audit">导出核验记录</button></div>
     <div class="qa-grid">${cards.map(([key,n,info]) => `<div><span>${key}</span><strong>${n}<small> / ${rows.length}</small></strong>
       <progress max="${rows.length}" value="${n}" aria-label="${key}"></progress><small>${info}</small></div>`).join("")}</div>
+    ${shareCoverageHTML(latest)}
     <div class="qa-basis">中美 10 年期利差　${basis ? `${esc(basis.date)}　美债 ${fmtNum(basis.us,3)}% − 中债 ${fmtNum(basis.cn,3)}% ≈ <b>${fmtSigned(basis.bp,0)} bp</b>` : "近 7 日无共同日期，暂不计算"}</div>
     <div class="qa-filters" role="group" aria-label="核验范围"></div>
     <div class="qa-list"></div>

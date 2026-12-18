@@ -934,6 +934,11 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
 .qa-grid strong { font-size: 25px; line-height: 1.25; }
 .qa-grid small, .qa-list small, .qa-note { color: var(--text-sec); font-size: 12px; font-weight: 400; }
 .qa-grid progress { accent-color: var(--s-2); display: block; width: 100%; height: 5px; }
+.qa-shares { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); margin: 14px 16px; gap: 12px; font-size: 13px; line-height: 1.75; color: var(--text-sec); }
+.qa-shares > div { padding: 10px 16px; border: 1px solid var(--border); border-radius: 8px; }
+.qa-shares strong, .qa-shares span:not(.qa-alert) b { color: var(--text); }
+.qa-shares span { display: inline-block; }
+.qa-shares small { display: block; font-size: 12px; }
 .qa-basis, .qa-filters, .qa-note { margin: 14px 16px; line-height: 1.65; }
 .qa-basis { border-left: 3px solid var(--s-2); padding-left: 10px; font-size: 13px; }
 .qa-filters { display:flex; gap: 6px; flex-wrap: wrap; }
@@ -1096,7 +1101,7 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }
  .topbar-controls .rt-pill, .topbar-controls .status-pill { order:-1; }
  .topbar-controls #poll-interval-select { order:-1; }
- .brand-title::after { content:"V5.1"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
+ .brand-title::after { content:"V5.1.1"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
  .topbar-controls .v5-open-watch { display:none; }
  .brand-meta { white-space:normal; font-size:11px; }
  .clock-bar { display:none; }

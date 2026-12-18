@@ -1,6 +1,12 @@
-# 全球资金雷达 V5.1
+# 全球资金雷达 V5.1.1
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method) · [查看采集状态](https://github.com/135-github/global-flow-radar/actions/workflows/update-data.yml)
+
+## V5.1.1 更新说明
+
+- 深交所区间查询缺少最近收盘日时，按代码和交易日单独查询。北京时间 20 点后或跨日仍有缺口时，依次等待 15 秒和 45 秒，仅重试尚缺的代码。份额记录必须匹配目标日期和代码。异常、冲突或空响应不参与补采计算。
+- 数据健康中心分开列出各交易所本次取得过有效记录的基金数（含历史）与目标日有份额的基金数（含缓存）。申赎仍需连续两日份额和有效估值，缺少任一成分的分类不合计。份额日期与行情不同时，列表直接标示份额日期。
+- GitHub Actions 在周一至周五北京时间 23:47 增加一次检查。最近已收盘交易日的 17 只份额和单日申赎全部齐全时跳过采集，否则执行完整校验和更新。排队后读取分支最新快照，实际开始时间取决于 GitHub 调度。也可本地执行 `python scripts/fetch_data.py --strict --catch-up`。
 
 ## V5.1 更新说明
 
@@ -13,11 +19,11 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-5.1.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史和汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-5.1.1.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史和汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 
-## V5.1 使用方法
+## V5.1.1 使用方法
 
 - 首页以已发布的日线快照生成摘要。涨跌家数只统计全球观察池内有可用收盘价的标的，包含波动率、商品等不同类型资产，不表示整个股票市场的涨跌家数。单击摘要中的行可进入相应模块。
 - 热力图在全球、境内 ETF 和当前自选组之间切换。选择 1、5、20、60 个交易日、年初至今或近 1 年。每格显示代码和收盘日期，悬停可查看起始日期。星号可操作当前分组。正负号不随涨跌配色偏好改变。图例两端表示饱和阈值。
@@ -83,7 +89,7 @@
 
 | 模块 | 主数据源 | 备用源 | 更新频率与延迟说明 |
 | :--- | :--- | :--- | :--- |
-| A股 ETF 官方份额 | 上交所 `fund_etf_scale_sse` / 深交所 `fund_scale_daily_szse` | 本地 verified cache 增量合并 | 交易所晚间披露，工作日 21:37 同步 |
+| A股 ETF 官方份额 | 上交所 `fund_etf_scale_sse` / 深交所 `fund_scale_daily_szse` | 本地 verified cache 增量合并 | 交易所晚间披露，工作日 21:37 采集，23:47 检查缺口 |
 | 美国国债收益率 | 美国财政部官方 Daily Par Yield Curve CSV | FRED CSV / Yahoo Finance | 交易日收盘后更新（北京时间次日 06:23，09:17 盘前补漏） |
 | 中国国债收益率 | 中债估值中心 (`bond_china_yield` 分段拉取) | 东方财富中债 2Y 补充 | 交易日日终估值（16:27 / 21:37 同步） |
 | 5年 OHLCV 日线 | Yahoo Finance (`docs/data/history/{id}.json`) | 腾讯、FRED、东方财富和已发布历史 | 收盘后日频同步（按需懒加载） |
