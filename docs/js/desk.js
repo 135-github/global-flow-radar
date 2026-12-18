@@ -215,7 +215,7 @@ export function createDesk(state,sync,quote) {
     render() {
       const data=state.latest;
       if(!data?.dashboard) return;
-      if(state.isOfflineBundle) $("rt-status-pill").textContent="收盘快照";
+      if(state.isOfflineBundle && globalThis.location?.protocol === "file:") $("rt-status-pill").textContent="收盘快照";
       $("v5-brief").innerHTML=briefHTML(data);
       $("v5-flow-preview").innerHTML=flowPreview(data);
       heat(); flow(); quotes();

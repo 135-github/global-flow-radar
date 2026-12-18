@@ -97,6 +97,33 @@ test("Hong Kong closes after the half-day auction",()=>{
   assert.equal(hk("15:00:00").isTrading,false);
 });
 
+test("Offline invalidates in-flight quotes even if the old response arrives after recovery", async ()=>{
+  const before={document:globalThis.document,fetch:globalThis.fetch};
+  let poller, finish;
+  const seen=[], statuses=[];
+  try {
+    globalThis.document={hidden:false,addEventListener(){}};
+    poller=new RealtimePoller({getTargets:()=>["usSPY"],
+      getTradingStatus:()=>({any:true,equity:false,crossAsset:true}),
+      onStatus:s=>statuses.push(s.mode),onQuotes:q=>seen.push(q.GLD.price)});
+    const response=price=>({ok:true,json:async()=>({ok:true,quotes:
+      Object.fromEntries(CROSS_ASSET_WORKER_SYMBOLS.map(k=>[k,{price}]))})});
+    globalThis.fetch=()=>new Promise(resolve=>{finish=resolve});
+    const old=poller.triggerNow();
+    poller.disconnect();
+    assert.equal(statuses.at(-1),"fallback");
+    globalThis.fetch=async()=>response(12);
+    await poller.triggerNow();
+    finish(response(11));
+    await old;
+    assert.deepEqual(seen,[12]);
+    assert.equal(statuses.at(-1),"live");
+  } finally {
+    poller?.clearTimers();
+    Object.assign(globalThis,before);
+  }
+});
+
 test("escHtml neutralizes script tags and quotes", () => {
   const out = escHtml(`<img src=x onerror="alert('xss')">`);
   assert.ok(!out.includes("<") && !out.includes(">") && !out.includes('"'));

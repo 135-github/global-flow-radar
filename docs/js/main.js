@@ -1515,6 +1515,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   initWorkerConfigPanel();
   await refreshSnapshot();
   initRealtimePoller();
+  window.addEventListener("online", () => {
+    if (state.isOfflineBundle && window.location.protocol !== "file:") refreshSnapshot();
+  });
 });
 
 if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
