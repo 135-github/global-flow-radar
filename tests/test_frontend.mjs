@@ -26,6 +26,7 @@ import * as simpleCharts from "../docs/js/simpleCharts.js";
 import { initCalculator } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
+import { shareCoverageHTML } from "../docs/js/quality.js";
 import { renderDrawingsSvg, resolveAnchorX } from "../docs/js/drawings.js";
 import { alignCompareSeries, computeCompareStats, computeCorrelationMatrix, runPortfolioBacktest } from "../docs/js/quant.js";
 import { BASE_MACRO_EVENTS, filterMacroEvents } from "../docs/js/macroCalendar.js";
@@ -53,6 +54,27 @@ import { parseTencentQuoteString, RealtimePoller } from "../docs/js/providers/re
 import { CROSS_ASSET_WORKER_SYMBOLS } from "../docs/js/providers/worker.js";
 import { getYahooSymbolForItem } from "../docs/js/providers/worker.js";
 import workerHandler from "../worker/index.js";
+
+test("Historical SZSE responses never imply full target-day coverage", () => {
+  const date = "2026-12-18";
+  const source = {as_of: date, share_coverage: {date, SZSE: {
+    total: 3, received: 3, covered: 2, missing: ["159915"]
+  }, repaired: ["159919"]}};
+  const latest = {meta: {sources: {cn_etf: source}}, cn_etfs:
+    ["159915", "159919", "159338"].map(code => ({
+      code, exchange: "SZSE", shares_as_of: code === "159915" ? "2026-12-17" : date
+    }))};
+  const html = shareCoverageHTML(latest);
+  assert.match(html, /本次取得（含历史） 3\/3/);
+  assert.match(html, /当日覆盖（含缓存） <b>2\/3/);
+  assert.match(html, /待补齐　159915/);
+  assert.match(html, /单日补采　159919/);
+  delete source.share_coverage;
+  const legacy = shareCoverageHTML(latest);
+  assert.match(legacy, /未记录/);
+  assert.match(legacy, /当日覆盖（含缓存） <b>2\/3/);
+  assert.doesNotMatch(legacy, /单日补采/);
+});
 
 test("Failed or empty quotes stay on snapshot until a valid batch arrives", async () => {
   const before = {document:globalThis.document, fetch:globalThis.fetch, setInterval:globalThis.setInterval};

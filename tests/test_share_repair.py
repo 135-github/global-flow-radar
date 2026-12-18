@@ -30,6 +30,7 @@ class ShareRepairTests(unittest.TestCase):
         cache = {dates[0]: {"159915": 175}}
         origins = {}
         with patch.dict(sys.modules, akshare=SimpleNamespace(fund_scale_daily_szse=fetch)), \
+             patch.object(fd, "repair_szse_day", return_value=set()), \
              patch.object(fd, "fetch_szse_direct_etf_shares", return_value=(cache, 0)):
             result, _ = fd.fetch_official_etf_shares_history(dates, cache, origins)
         self.assertEqual(len(calls), 3)

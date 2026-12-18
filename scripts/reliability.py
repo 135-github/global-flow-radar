@@ -141,6 +141,20 @@ def check_snapshot(latest, history, analytics, previous=None):
     etfs = latest["cn_etfs"]
     if len(set(e["code"] for e in etfs)) != 17 or len({e["flow_as_of"] for e in etfs}) != 1:
         raise ValueError("Inconsistent ETF universe")
+    source = latest["meta"]["sources"]["cn_etf"]
+    coverage = source.get("share_coverage")
+    if coverage:
+        if coverage["date"] != source["as_of"] or source["flow_count"] != sum(
+                e["net_flow_yi"] is not None for e in etfs):
+            raise ValueError("Invalid ETF coverage date or flow count")
+        for exchange in ("SSE", "SZSE"):
+            tracked = [e for e in etfs if e["exchange"] == exchange]
+            missing = sorted(e["code"] for e in tracked if e["shares_as_of"] != coverage["date"])
+            stat = coverage[exchange]
+            if (missing != stat["missing"] or stat["total"] != len(tracked)
+                    or stat["covered"] + len(missing) != len(tracked)
+                    or (stat["received"] is not None and not 0 <= stat["received"] <= len(tracked))):
+                raise ValueError("Invalid ETF share coverage " + exchange)
     for e in etfs:
         if e["premium_pct"] is not None and e["nav_as_of"] != e["as_of"]:
             raise ValueError("Mixed-date premium")

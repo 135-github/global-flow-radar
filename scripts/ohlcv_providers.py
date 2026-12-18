@@ -489,6 +489,65 @@ def resolve_etf_valuation_price(
 # OFFICIAL SZSE DIRECT ETF DAILY SHARES (CATALOGID=scsj_fund_jjgm, per-code)
 # ============================================================================
 
+def _szse_page(code, start, end, page, timeout, http_get):
+    query = urllib.parse.urlencode({
+        "SHOWTYPE": "JSON", "CATALOGID": "scsj_fund_jjgm", "TABKEY": "tab1",
+        "txtDm": code, "txtStart": start, "txtEnd": end, "jjlb": "ETF",
+        "PAGENO": page, "PAGESIZE": 20,
+    })
+    headers = {"Referer": "https://fund.szse.cn/market/fundscale/index.html"}
+    if start == end:
+        headers["Cache-Control"] = "no-cache"
+    url = "https://fund.szse.cn/api/report/ShowReport/data?" + query
+    payload = json.loads(http_get(url, headers=headers, timeout=timeout))
+    if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict):
+        return {}, []
+    meta, rows = payload[0].get("metadata"), payload[0].get("data")
+    return meta if isinstance(meta, dict) else {}, rows if isinstance(rows, list) else []
+
+
+def _szse_values(rows, code, start, end):
+    for row in rows:
+        if not isinstance(row, dict) or str(row.get("fund_code") or "").strip() != code:
+            continue
+        day = str(row.get("size_date") or "").strip()[:10]
+        try:
+            day = datetime.strptime(day, "%Y-%m-%d").date().isoformat()
+        except ValueError:
+            continue
+        size = _safe_float(row.get("current_size"))
+        if start <= day <= end and size is not None and size > 0:
+            yi = round(size / 10000.0, 4)
+            if 0.01 <= yi <= 5000.0:
+                yield day, yi
+
+
+def repair_szse_day(codes, day, cache, origins, *, delays=(0, 15, 45),
+                    http_get=_http_get_text, sleep=time.sleep):
+    """Retry only absent codes. A historical response does not confirm the target day."""
+    filled = set()
+    for attempt, delay in enumerate(delays, 1):
+        missing = sorted(set(codes).difference(cache.get(day, {})))
+        if not missing:
+            break
+        print(f"[shares] SZSE day={day} attempt={attempt} wait={delay}s missing={missing}", flush=True)
+        if delay:
+            sleep(delay)
+        for code in missing:
+            try:
+                _, rows = _szse_page(code, day, day, 1, 8, http_get)
+            except Exception as exc:
+                print(f"[warn] SZSE {code} {day} attempt {attempt}: {type(exc).__name__}", file=sys.stderr)
+                continue
+            values = {value for _, value in _szse_values(rows, code, day, day)}
+            if len(values) != 1:
+                continue
+            cache.setdefault(day, {})[code] = values.pop()
+            origins.setdefault(day, {})[code] = "深交所 · 单日补采"
+            filled.add(code)
+    return filled
+
+
 def fetch_szse_direct_etf_shares(
     codes: List[str],
     cache_by_date: Dict[str, Dict[str, float]],
@@ -497,6 +556,7 @@ def fetch_szse_direct_etf_shares(
     now_dt: Optional[datetime] = None,
     http_get: Callable[..., str] = _http_get_text,
     origins=None,
+    received=None,
 ) -> Tuple[Dict[str, Dict[str, float]], int]:
     """
     Fetch official daily ETF shares directly from Shenzhen Stock Exchange (`fund.szse.cn`,
@@ -509,7 +569,6 @@ def fetch_szse_direct_etf_shares(
         return cache_by_date, 0
     cur = now_dt or datetime.now(BJT)
     end_str = cur.strftime("%Y-%m-%d")
-    headers = {"Referer": "https://fund.szse.cn/market/fundscale/index.html"}
     updated_codes = 0
 
     for raw_code in codes:
@@ -534,48 +593,26 @@ def fetch_szse_direct_etf_shares(
         newest_official_yi: Optional[float] = None
         page = 1
         while page <= 12:
-            url = (
-                "https://fund.szse.cn/api/report/ShowReport/data"
-                f"?SHOWTYPE=JSON&CATALOGID=scsj_fund_jjgm&TABKEY=tab1"
-                f"&txtDm={urllib.parse.quote(code)}&txtStart={start_str}&txtEnd={end_str}"
-                f"&jjlb=ETF&PAGENO={page}&PAGESIZE=20"
-            )
-            payload = None
+            rows = []
             for attempt in range(2):
                 try:
-                    payload = json.loads(http_get(url, headers=headers, timeout=timeout))
+                    meta, rows = _szse_page(code, start_str, end_str, page, timeout, http_get)
                     break
                 except Exception as exc:
                     if attempt == 0:
                         time.sleep(0.4)
                     else:
                         print(f"[warn] SZSE direct {code} p{page} failed: {exc}", file=sys.stderr)
-            if not isinstance(payload, list) or not payload:
-                break
-            if not isinstance(payload[0], dict):
-                break
-            meta = payload[0].get("metadata") or {}
-            rows = payload[0].get("data") or []
             if not rows:
                 break
-            for r in rows:
-                dt = str(r.get("size_date") or "").strip()[:10]
-                rc = str(r.get("fund_code") or "").strip().zfill(6)
-                sz_wan = _safe_float(r.get("current_size"))
-                try:
-                    dt = datetime.strptime(dt, "%Y-%m-%d").date().isoformat()
-                except ValueError:
-                    continue
-                if start_str <= dt <= end_str and rc == code and sz_wan is not None and sz_wan > 0:
-                    yi = round(sz_wan / 10000.0, 4)
-                    if 0.01 <= yi <= 5000.0:
-                        cache_by_date.setdefault(dt, {})[code] = yi
-                        if origins is not None:
-                            origins.setdefault(dt, {})[code] = "深交所 · 直接采集"
-                        code_ok = True
-                        if newest_official_date is None or dt > newest_official_date:
-                            newest_official_date = dt
-                            newest_official_yi = yi
+            for dt, yi in _szse_values(rows, code, start_str, end_str):
+                cache_by_date.setdefault(dt, {})[code] = yi
+                if origins is not None:
+                    origins.setdefault(dt, {})[code] = "深交所 · 直接采集"
+                code_ok = True
+                if newest_official_date is None or dt > newest_official_date:
+                    newest_official_date = dt
+                    newest_official_yi = yi
             total_pages = int(_safe_float(meta.get("pagecount")) or 0)
             if (total_pages and page >= total_pages) or (not total_pages and len(rows) < 20):
                 break
@@ -590,5 +627,7 @@ def fetch_szse_direct_etf_shares(
                         if not cache_by_date[d]:
                             del cache_by_date[d]
             updated_codes += 1
+            if received is not None:
+                received.add(code)
 
     return cache_by_date, updated_codes
