@@ -98,7 +98,8 @@ export async function fetchWorkerQuotes(symbols = CROSS_ASSET_WORKER_SYMBOLS, ti
 
   const out = {};
   for (const [sym, q] of Object.entries(data.quotes)) {
-    if (!q || !Number.isFinite(Number(q.price))) continue;
+    if (!list.includes(sym) || !q || !["string", "number"].includes(typeof q.price) ||
+        !Number.isFinite(Number(q.price)) || Number(q.price) <= 0) continue;
     out[sym] = {
       symbol: sym,
       price: Number(q.price),

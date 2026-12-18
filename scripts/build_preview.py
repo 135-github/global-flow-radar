@@ -54,8 +54,8 @@ export async function loadAnalyticsData() { return window.snapshot.analytics; }
                '<script type="importmap">' + json.dumps({"imports": imports}) + '</script>'
                '<script type="module">import "radar/js/main.js";</script>')
     html = html.replace('<script type="module" src="./js/main.js"></script>', scripts)
-    html = html.replace("跨市场准实时数据与资金流终端", "V5.0 离线快照")
-    (ROOT / "Global-Flow-Radar-5.0.html").write_text(html, encoding="utf-8")
+    html = html.replace("跨市场准实时数据与资金流终端", "离线快照").replace("等待检测", "离线快照")
+    (ROOT / "Global-Flow-Radar-5.1.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,8 @@ import math
 import os
 import shutil
 import uuid
-from datetime import date
+from datetime import date, datetime
+from sessions import closed_through
 from pathlib import Path
 
 
@@ -157,6 +158,9 @@ def check_snapshot(latest, history, analytics, previous=None):
     if total != latest["overview"]["cn_etf_total_net_flow_yi"]:
         raise ValueError("Basket mismatch")
     for row in etfs + latest["global_markets"]:
+        start = latest["meta"].get("collection_started_at")
+        if start and row["as_of"] > closed_through(row["market"], row["id"], datetime.fromisoformat(start)):
+            raise ValueError("Incomplete session " + row["id"])
         if not valid_value(row["price"]) or row["price"] <= 0:
             raise ValueError("Invalid price " + row["id"])
         if row.get("volume_review") and row.get("volume_ratio") is not None:
@@ -167,7 +171,7 @@ def check_snapshot(latest, history, analytics, previous=None):
             new = latest["meta"]["sources"].get(key, {})
             for field in ("as_of", "us_as_of", "cn_as_of", "flow_as_of"):
                 if old.get(field) and (new.get(field) or "") < old[field]:
-                    raise ValueError(f"Date regression: {key}.{field}")
+                    raise ValueError(f"Date regression: {key}.{field} {old[field]} -> {new.get(field)}")
         if not any(e["net_flow_yi"] is not None for e in etfs) and any(
                 e["net_flow_yi"] is not None for e in previous["cn_etfs"]):
             raise ValueError("All daily flows lost")
@@ -175,7 +179,7 @@ def check_snapshot(latest, history, analytics, previous=None):
             old = {e["id"]: e["as_of"] for e in previous[key]}
             for e in latest[key]:
                 if e["as_of"] < old.get(e["id"], ""):
-                    raise ValueError("Symbol date regression " + e["id"])
+                    raise ValueError(f"Symbol date regression {e['id']} {old[e['id']]} -> {e['as_of']}")
 
 
 def publish(files, commit_path):

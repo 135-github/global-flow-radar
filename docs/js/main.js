@@ -1034,7 +1034,7 @@ function initControls() {
     try {
       await refreshSnapshot();
       await state.poller?.triggerNow(true);
-      btn.textContent = "已同步";
+      btn.textContent = state.poller?.quoteState === "live" ? "已同步" : "已检查";
       setTimeout(() => { btn.textContent = "刷新"; }, 1200);
     } finally {
       btn.disabled = false;
@@ -1106,7 +1106,7 @@ function initRealtimePoller() {
         const cur = lookupRtQuote(item, state.rtQuotes)?.price ?? item.price;
         if (isValidNum(cur)) state.prevPrices.set(id, cur);
       }
-      state.rtQuotes = { ...state.rtQuotes, ...quotes };
+      state.rtQuotes = quotes;
       state.lastLiveSyncIso = new Date().toISOString();
       updateMetaLine();
       renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
@@ -1129,6 +1129,19 @@ function initRealtimePoller() {
     },
     onStatus: (st) => {
       if (!pill) return;
+      if (st.mode === "fallback" && state.lastLiveSyncIso) {
+        state.rtQuotes = {};
+        state.lastLiveSyncIso = null;
+        state.prevPrices.clear();
+        updateMetaLine();
+        redrawVisuals();
+        refreshSidePanel();
+        const item = state.catalog.get(state.activeSymbol);
+        if (item) {
+          renderDetailHeader(item, null, state.watchlist.includes(item.id));
+          if (state.detailDailyBars) renderDetailPeriodReturns(state.detailDailyBars, item, null);
+        }
+      }
       const qtHint = st.quoteTime ? ` · 行情时间 ${st.quoteTime}` : "";
       if (st.mode === "countdown") {
         const tag = st.crossOnly ? "跨资产实时" : "准实时";
@@ -1157,7 +1170,7 @@ function initRealtimePoller() {
       } else {
         pill.textContent = st.text || "快照模式";
         pill.title = st.text || "盘中准实时轮询状态";
-        pill.className = "rt-pill";
+        pill.className = ["fallback", "partial"].includes(st.mode) ? "rt-pill delayed" : "rt-pill";
       }
     },
   });
@@ -1189,11 +1202,15 @@ function renderHeaderStatus(errorMsg = null) {
 
   const ageHours = (Date.now() - Date.parse(meta.generated_at)) / 3600000;
   const overdue = ageHours > 96;
+  const pending = sources.cn_etf?.missing_fields?.length === 1 &&
+    sources.cn_etf.missing_fields[0].startsWith("份额披露未齐") &&
+    Object.entries(sources).every(([key,s]) => key === "cn_etf" || s.status === "ok");
   const pill = document.getElementById("global-status-pill");
   if (pill) {
     if (!state.latest) { pill.textContent = "加载失败"; pill.className = "status-pill status-missing"; }
     else if (state.isOfflineBundle) { pill.textContent = "离线快照"; pill.className = "status-pill status-degraded"; }
     else if (overdue) { pill.textContent = "快照延迟"; pill.className = "status-pill status-degraded"; }
+    else if (pending) { pill.textContent = "份额待披露"; pill.className = "status-pill status-degraded"; }
     else if (meta.global_status === "ok") { pill.textContent = "全部正常"; pill.className = "status-pill status-ok"; }
     else if (meta.global_status === "degraded") { pill.textContent = Object.values(meta.sources || {}).some(s => s.status === "partial") ? "部分缺失" : "部分受限"; pill.className = "status-pill status-degraded"; }
     else { pill.textContent = "数据暂缺"; pill.className = "status-pill status-missing"; }
@@ -1212,6 +1229,10 @@ function renderHeaderStatus(errorMsg = null) {
     } else if (overdue) {
       bar.className = "alert-bar"; dot.className = "status-dot dot-warn";
       msg.textContent = `快照已超过 96 小时未更新，最后生成于 ${fmtAbsTime(meta.generated_at)}。请核对采集任务。`;
+    } else if (pending) {
+      bar.className = "alert-bar";
+      dot.className = "status-dot dot-warn";
+      msg.textContent = `境内行情截至 ${sources.cn_etf.as_of}，基金份额尚未披露齐全。申赎统计沿用 ${sources.cn_etf.flow_as_of} 的数据。`;
     } else if (meta.global_status !== "ok") {
       bar.className = meta.global_status === "missing" ? "alert-bar error" : "alert-bar";
       dot.className = `status-dot ${meta.global_status === "missing" ? "dot-err" : "dot-warn"}`;

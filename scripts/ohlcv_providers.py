@@ -281,6 +281,7 @@ def fetch_daily_bars_with_fallback(
     em_secid: Optional[str] = None,
     hist_dir: Optional[Path] = None,
     min_bars: int = 2,
+    closed_through: Optional[str] = None,
     yf_fn: Callable[..., List[List[Any]]] = fetch_yfinance_daily,
     yf_direct_fn: Callable[..., List[List[Any]]] = fetch_yahoo_direct_chart_daily,
     qt_fn: Callable[..., List[List[Any]]] = fetch_tencent_fqkline_daily,
@@ -303,18 +304,37 @@ def fetch_daily_bars_with_fallback(
     if em_secid:
         attempts.append(("东方财富 (push2his)", True, lambda: em_fn(em_secid, years=5, vol_mult=vol_mult, has_volume=has_volume)))
 
+    cached = load_cached_symbol_bars(hist_dir, symbol_id) if hist_dir is not None else []
+    if closed_through:
+        cached = [b for b in cached if b[0] <= closed_through]
+    floor = cached[-1][0] if len(cached) >= min_bars else ""
+    candidate = None
     for label, is_fb, fn in attempts:
         try:
             bars = fn()
+            if closed_through:
+                bars = [b for b in bars if b[0] <= closed_through]
             if bars and len(bars) >= min_bars:
+                last = bars[-1][0]
+                if floor and last >= floor and (len(bars) < len(cached) * .90 or
+                        not {b[0] for b in cached[-2:]}.issubset(b[0] for b in bars)):
+                    print(f"[date] {symbol_id} {label} incomplete history, checking next source", file=sys.stderr)
+                    continue
+                if last < floor or (closed_through and last < closed_through):
+                    print(f"[date] {symbol_id} {label} last={last} prior={floor} expected={closed_through}",
+                          file=sys.stderr)
+                    if last >= floor and (candidate is None or last > candidate[0][-1][0]):
+                        candidate = (bars, label, is_fb, False)
+                    continue
                 return bars, label, is_fb, False
         except Exception as exc:
             print(f"[warn] {symbol_id} ({label}) failed: {exc}", file=sys.stderr)
 
-    if hist_dir is not None:
-        cached = load_cached_symbol_bars(hist_dir, symbol_id)
-        if cached and len(cached) >= min_bars:
-            return cached, "本地历史缓存(降级)", True, True
+    if candidate:
+        return candidate
+    if len(cached) >= min_bars:
+        print(f"[date] {symbol_id} retaining published bars through {floor}", file=sys.stderr)
+        return cached, "本地历史缓存(降级)", True, True
 
     return [], "不可达", True, False
 
@@ -564,7 +584,7 @@ def fetch_szse_direct_etf_shares(
         # Clean up any mis-stamped later snapshot date (e.g. Eastmoney T-1 snapshot stamped on T)
         if code_ok and newest_official_date and newest_official_yi is not None:
             for d in list(cache_by_date.keys()):
-                if d > newest_official_date and code in cache_by_date[d]:
+                if d > newest_official_date and code in cache_by_date[d] and not (origins or {}).get(d, {}).get(code):
                     if abs(float(cache_by_date[d][code]) - newest_official_yi) < 0.002:
                         del cache_by_date[d][code]
                         if not cache_by_date[d]:
