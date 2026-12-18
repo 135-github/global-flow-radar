@@ -49,9 +49,53 @@ import {
   resampleTo4H,
 } from "../docs/js/indicators.js";
 import { getMarketSessions, getTradingStatus } from "../docs/js/marketClock.js";
-import { parseTencentQuoteString } from "../docs/js/providers/realtime.js";
+import { parseTencentQuoteString, RealtimePoller } from "../docs/js/providers/realtime.js";
+import { CROSS_ASSET_WORKER_SYMBOLS } from "../docs/js/providers/worker.js";
 import { getYahooSymbolForItem } from "../docs/js/providers/worker.js";
 import workerHandler from "../worker/index.js";
+
+test("Failed or empty quotes stay on snapshot until a valid batch arrives", async () => {
+  const before = {document:globalThis.document, fetch:globalThis.fetch, setInterval:globalThis.setInterval};
+  const states = [];
+  let tick, poller;
+  try {
+    globalThis.document = {hidden:false, addEventListener(){}};
+    globalThis.setInterval = fn => { tick = fn; return 1; };
+    let quotes = {GLD:{price:null}, TLT:{price:0}, OTHER:{price:123}};
+    globalThis.fetch = async () => ({ok:true, json:async()=>({ok:true,quotes})});
+    poller = new RealtimePoller({getTargets:()=>["usSPY"],
+      getTradingStatus:()=>({any:true,equity:false,crossAsset:true}),
+      onStatus:st=>states.push(st)});
+    poller.active = true;
+    poller.startCountdownTicker();
+    await poller.triggerNow();
+    tick();
+    assert.equal(states.at(-1).mode,"fallback");
+    assert.match(states.at(-1).text,/使用快照/);
+    quotes = {GLD:{price:123}};
+    await poller.triggerNow();
+    tick();
+    assert.equal(states.at(-1).mode,"partial");
+    quotes = Object.fromEntries(CROSS_ASSET_WORKER_SYMBOLS.map(k=>[k,{price:10}]));
+    await poller.triggerNow();
+    assert.equal(states.at(-1).mode,"live");
+    globalThis.fetch = async () => {throw Error("no network")};
+    await poller.triggerNow();
+    tick();
+    assert.equal(states.at(-1).mode,"fallback");
+    assert.equal(poller.lastSuccessTs,null);
+  } finally {
+    poller?.clearTimers();
+    Object.assign(globalThis,before);
+  }
+});
+
+test("Hong Kong closes after the half-day auction",()=>{
+  const hk = t => getMarketSessions(new Date("2026-12-24T"+t+"+08:00")).find(x=>x.market==="HK");
+  assert.equal(hk("12:05:00").isTrading,true);
+  assert.equal(hk("12:11:00").isTrading,false);
+  assert.equal(hk("15:00:00").isTrading,false);
+});
 
 test("escHtml neutralizes script tags and quotes", () => {
   const out = escHtml(`<img src=x onerror="alert('xss')">`);

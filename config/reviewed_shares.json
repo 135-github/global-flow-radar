@@ -1,0 +1,16 @@
+{
+  "checked_on": "2026-12-18",
+  "unit": "份",
+  "sources": {
+    "SSE": "https://www.sse.com.cn/assortment/fund/etf/list/scale/",
+    "SZSE": "https://fund.szse.cn/market/fundscale/index.html"
+  },
+  "records": [
+    {"code":"510310","exchange":"SSE","previous":"2026-10-14","date":"2026-10-15","start":12156944000,"end":16726244000},
+    {"code":"159919","exchange":"SZSE","previous":"2026-10-21","date":"2026-10-22","start":7565620000,"end":9767920000},
+    {"code":"512100","exchange":"SSE","previous":"2026-10-30","date":"2026-11-02","start":11435217600,"end":14247217600},
+    {"code":"510050","exchange":"SSE","previous":"2026-11-02","date":"2026-11-03","start":12866166800,"end":16460766800},
+    {"code":"510050","exchange":"SSE","previous":"2026-11-19","date":"2026-11-20","start":16660566800,"end":24134166800},
+    {"code":"159919","exchange":"SZSE","previous":"2026-11-19","date":"2026-11-20","start":16186720000,"end":21567820000}
+  ]
+}

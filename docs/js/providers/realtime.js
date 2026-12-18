@@ -69,6 +69,8 @@ export function fetchTencentBatch(qtCodes, timeoutMs = 6000) {
   if (!unique.length) return Promise.resolve({});
 
   return new Promise((resolve, reject) => {
+    // An omitted symbol in this response must not inherit yesterday's JSONP value.
+    for (const code of unique) window[`v_${code}`] = undefined;
     const script = document.createElement("script");
     script.charset = "gbk";
     script.async = true;
@@ -134,6 +136,7 @@ export class RealtimePoller {
     this.lastSuccessTs = null;
     this.lastQuoteTime = null;
     this.lastCount = 0;
+    this.quoteState = "waiting";
 
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
@@ -160,7 +163,8 @@ export class RealtimePoller {
 
   emitManualStatus() {
     this.onStatus?.({
-      mode: "manual",
+      mode: this.quoteState === "fallback" ? "fallback" : "manual",
+      text: "使用快照 · 手动重试",
       lastTs: this.lastSuccessTs,
       quoteTime: this.lastQuoteTime,
       count: this.lastCount,
@@ -208,6 +212,12 @@ export class RealtimePoller {
       const st = this.getTradingStatus();
       if (!st.any) return;
       const sec = Math.max(0, Math.ceil((this.nextAt - Date.now()) / 1000));
+      if (this.quoteState !== "live") {
+        const text = this.quoteState === "partial" ? "部分行情可用" :
+          this.quoteState === "fallback" ? "使用快照" : "等待行情";
+        this.onStatus?.({ mode: this.quoteState, text: `${text} · ${sec}秒后重试` });
+        return;
+      }
       this.onStatus?.({
         mode: "countdown",
         sec,
@@ -277,7 +287,7 @@ export class RealtimePoller {
 
     this.inFlight = true;
     try {
-      this.onStatus?.({ mode: "fetching", text: "正在同步行情..." });
+      this.onStatus?.({ mode: "fetching", text: this.quoteState === "fallback" ? "使用快照 · 重试中" : "正在同步行情..." });
       const workerEnabled = Boolean(getWorkerBaseUrl());
       const fetchEquity = force || tradingSt.equity;
       const fetchCross = workerEnabled && (force || tradingSt.crossAsset);
@@ -292,15 +302,20 @@ export class RealtimePoller {
       const count = list.length;
       const cfCount = Object.keys(cfQuotes).length;
       if (count > 0) {
+        const partial = (fetchEquity && Object.keys(qtQuotes).length < new Set(targets).size) ||
+          (fetchCross && cfCount < CROSS_ASSET_WORKER_SYMBOLS.length);
+        this.quoteState = partial ? "partial" : "live";
         this.backoffMs = Math.max(5000, this.basePollMs || DEFAULT_POLL_MS);
         this.lastSuccessTs = new Date().toLocaleTimeString("zh-CN", { hour12: false });
         this.lastCount = count;
         const times = list.map((q) => q.quoteTime).filter(Boolean).sort();
-        if (times.length) this.lastQuoteTime = times[times.length - 1];
+        this.lastQuoteTime = times.at(-1) || null;
 
         this.onQuotes?.(quotes);
 
-        if (tradingSt.any) {
+        if (partial) {
+          this.onStatus?.({ mode: "partial", text: `部分行情可用 · ${count} 项` });
+        } else if (tradingSt.any) {
           this.onStatus?.({
             mode: "live",
             crossOnly: !tradingSt.equity && tradingSt.crossAsset,
@@ -324,7 +339,10 @@ export class RealtimePoller {
       }
     } catch (err) {
       this.backoffMs = Math.min(MAX_BACKOFF_MS, this.backoffMs * 2);
-      this.onStatus?.({ mode: "fallback", text: `实时层回退快照 (${err.message})` });
+      this.quoteState = "fallback";
+      this.lastSuccessTs = this.lastQuoteTime = null;
+      this.lastCount = 0;
+      this.onStatus?.({ mode: "fallback", text: this.basePollMs ? "使用快照 · 等待重试" : "使用快照 · 手动重试" });
     } finally {
       this.inFlight = false;
     }

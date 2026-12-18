@@ -22,6 +22,7 @@ export function auditView(e) {
     <div>${esc(e.flow_as_of)}　${num(a.end)} 亿份 · ${esc(a.end_source)}</div>
     <div>估值　${esc(a.method || "未采用")} ${esc(a.valuation_date || "")} ${a.method?.includes("净值") ? "· 东方财富净值缓存" : ""} · 上次有效申赎 ${esc(a.last_valid || "暂无")}</div>
     <div>行情　${esc(e.as_of)} · ${esc(e.data_source)} · ${labels[tag(e)] || "未核验"}</div>
+    ${(a.reviewed_changes || []).map(r => `<div>大额变化已复核 · ${r.exchange === "SSE" ? "上交所" : "深交所"} · ${esc(r.previous)} 至 ${esc(r.date)} · ${num(r.start / 1e8)} → ${num(r.end / 1e8)} 亿份（${esc(r.checked_on)} 核验）</div>`).join("")}
     ${q.ref_day ? `<div>${esc(q.primary)} ${esc(q.day)} 收盘 ${num(q.price)} ／ ${esc(q.secondary)} ${esc(q.ref_day)} 收盘 ${num(q.ref_price)} · 偏差 ${fmtNum(q.diff_pct, 3, "%")}</div>` : ""}
     ${e.nav_as_of !== e.as_of ? "<div>净值与收盘不同日，折溢价暂停计算。</div>" : ""}
     ${a.interrupted && e.valid_sessions > 0 ? `<div>连续记录在 ${esc(a.interrupted)} 中断。${esc(a.stop_detail || "该日记录未通过检查")}。</div>` : ""}

@@ -22,6 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
+        assert "V5.1" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -35,6 +36,7 @@ def check(browser, url, width, height):
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
         overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
+        assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         assert not errors, errors
         print(f"Verified {width}x{height}: brief, heatmap, period, watchlist, page width")
     finally:

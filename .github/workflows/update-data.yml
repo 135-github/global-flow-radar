@@ -12,10 +12,13 @@ on:
     # Tue-Sat 06:23 BJT (22:23 UTC Mon-Fri) - After US market & U.S. Treasury yield curve close
     - cron: "23 22 * * 1-5"
   push:
-    branches: [ main, 'release/v5.0' ]
+    branches: [ main ]
     paths:
       - "scripts/fetch_data.py"
       - "scripts/reliability.py"
+      - "scripts/sessions.py"
+      - "docs/js/tradingDates.js"
+      - "config/reviewed_shares.json"
       - "scripts/dashboard.py"
       - "scripts/analytics.py"
       - "scripts/ohlcv_providers.py"
@@ -77,6 +80,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v5 verified snapshots & 5Y histories"
+            git commit -m "chore(data): update v5.1 verified snapshots & 5Y histories"
             git push
           fi
