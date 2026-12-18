@@ -137,6 +137,11 @@ export class RealtimePoller {
     this.lastQuoteTime = null;
     this.lastCount = 0;
     this.quoteState = "waiting";
+    this.networkEpoch = 0;
+    globalThis.addEventListener?.("offline", () => this.disconnect());
+    globalThis.addEventListener?.("online", () => {
+      if (this.active && !document.hidden) this.triggerNow(false);
+    });
 
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
@@ -159,6 +164,18 @@ export class RealtimePoller {
     this.timerId = null;
     this.wakeTimerId = null;
     this.nextAt = 0;
+  }
+
+  disconnect() {
+    // An outstanding response may finish after the offline event, even after
+    // reconnection. Do not let it replace a newer quote or restart its timer.
+    this.networkEpoch++;
+    this.inFlight = false;
+    this.clearTimers();
+    this.quoteState = "fallback";
+    this.lastSuccessTs = this.lastQuoteTime = null;
+    this.lastCount = 0;
+    this.onStatus?.({mode: "fallback", text: "网络已断开 · 使用快照"});
   }
 
   emitManualStatus() {
@@ -269,6 +286,10 @@ export class RealtimePoller {
   }
 
   async triggerNow(force = false) {
+    if (globalThis.navigator?.onLine === false) {
+      this.disconnect();
+      return;
+    }
     if (this.inFlight) return;
     const targets = this.getTargets();
     if (!targets.length) return;
@@ -285,6 +306,7 @@ export class RealtimePoller {
       return;
     }
 
+    const epoch = this.networkEpoch;
     this.inFlight = true;
     try {
       this.onStatus?.({ mode: "fetching", text: this.quoteState === "fallback" ? "使用快照 · 重试中" : "正在同步行情..." });
@@ -295,6 +317,7 @@ export class RealtimePoller {
         fetchEquity ? fetchTencentBatch(targets) : Promise.resolve({}),
         fetchCross ? fetchWorkerQuotes(CROSS_ASSET_WORKER_SYMBOLS) : Promise.resolve({}),
       ]);
+      if (epoch !== this.networkEpoch) return;
       const qtQuotes = qtRes.status === "fulfilled" ? qtRes.value : {};
       const cfQuotes = cfRes.status === "fulfilled" ? cfRes.value : {};
       const quotes = { ...cfQuotes, ...qtQuotes };
@@ -344,7 +367,7 @@ export class RealtimePoller {
       this.lastCount = 0;
       this.onStatus?.({ mode: "fallback", text: this.basePollMs ? "使用快照 · 等待重试" : "使用快照 · 手动重试" });
     } finally {
-      this.inFlight = false;
+      if (epoch === this.networkEpoch) this.inFlight = false;
     }
 
     if (this.basePollMs === 0) return;
