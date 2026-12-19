@@ -52,6 +52,23 @@ export function shareCoverageHTML(latest) {
   }).join("")}</div>`;
 }
 
+// Only narrow a partial warning if the reported gap is precisely the same-day cache.
+export function cacheNotice(latest) {
+  const sources = latest?.meta?.sources;
+  const g = sources?.global;
+  const rows = latest?.global_markets || [];
+  if (g?.status !== "partial" || g.missing_fields?.length !== 1 ||
+      !rows.every(e => e.expected_close && e.as_of === e.expected_close && isValidNum(e.price) && e.price > 0)) return {};
+  const cached = rows.filter(e => e.data_source?.includes("缓存"));
+  if (!cached.length || g.missing_fields[0] !== `缓存降级(${cached.map(e => e.id).join(",")})`) return {};
+  const detail = cached.map(e => `${e.id} 沿用 ${e.as_of} 收盘记录`).join("、");
+  const onlyCache = latest.meta.global_status === "degraded" &&
+    ["cn_etf", "bonds", "southbound"].every(key =>
+      ["ok", "fallback"].includes(sources[key]?.status) && !sources[key].missing_fields?.length);
+  const backup = Object.values(sources).some(s => s.status === "fallback") ? "部分行情使用备用源。" : "";
+  return { detail, summary: onlyCache ? `${backup}${detail}，本次未重新取得报价。` : "" };
+}
+
 export function closeDatesHTML(latest) {
   const names = {BRENT:"布伦特原油", DXY:"美元指数", USDCNY:"美元兑人民币", USDHKD:"美元兑港元"};
   const rows = (latest.global_markets || []).filter(e => Object.hasOwn(names, e.id));
