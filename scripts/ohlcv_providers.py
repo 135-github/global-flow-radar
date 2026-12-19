@@ -270,8 +270,19 @@ def fetch_sina_etf_closes(symbol, *, timeout=5, http_get=_http_get_text):
     rows = json.loads(http_get(url, headers={"Referer": "https://finance.sina.com.cn/"}, timeout=timeout))
     if not isinstance(rows, list):
         return []
-    return _normalize_bars([[r.get("day"), None, None, None, r.get("close")]
-                            for r in rows if isinstance(r, dict)], has_volume=False)
+    return _normalize_bars([[r.get("day"), r.get("open"), r.get("high"), r.get("low"),
+                             r.get("close"), r.get("volume")] for r in rows if isinstance(r, dict)])
+
+
+def traded_etf_bars(rows):
+    """Drop untraded trailing prices (e.g. NAV placeholders) without rewriting history."""
+    end = len(rows)
+    while end:
+        row = rows[end - 1]
+        if len(row) > 5 and (_safe_float(row[5]) or 0) > 0:
+            break
+        end -= 1
+    return rows[:end] if end < len(rows) else rows
 
 
 def load_cached_symbol_bars(hist_dir: Path, symbol_id: str) -> List[List[Any]]:
@@ -301,6 +312,7 @@ def fetch_daily_bars_with_fallback(
     hist_dir: Optional[Path] = None,
     min_bars: int = 2,
     closed_through: Optional[str] = None,
+    require_traded_close: bool = False,
     yf_fn: Callable[..., List[List[Any]]] = fetch_yfinance_daily,
     yf_direct_fn: Callable[..., List[List[Any]]] = fetch_yahoo_direct_chart_daily,
     qt_fn: Callable[..., List[List[Any]]] = fetch_tencent_fqkline_daily,
@@ -324,16 +336,22 @@ def fetch_daily_bars_with_fallback(
     if em_secid:
         attempts.append(("东方财富 (push2his)", True, lambda: em_fn(em_secid, years=5, vol_mult=vol_mult, has_volume=has_volume)))
 
-    def settled(rows):
-        return [b for b in rows if (not closed_through or b[0] <= closed_through)
-                and (symbol_id not in OVERNIGHT or overnight_session(b[0]))]
+    def settled(rows, source):
+        eligible = [b for b in rows if (not closed_through or b[0] <= closed_through)
+                    and (symbol_id not in OVERNIGHT or overnight_session(b[0]))]
+        if require_traded_close:
+            traded = traded_etf_bars(eligible)
+            if len(traded) < len(eligible):
+                print(f"[volume] {symbol_id} {source} excluded untraded close {eligible[-1][0]}", file=sys.stderr)
+            return traded
+        return eligible
 
-    cached = settled(load_cached_symbol_bars(hist_dir, symbol_id)) if hist_dir is not None else []
+    cached = settled(load_cached_symbol_bars(hist_dir, symbol_id), "cache") if hist_dir is not None else []
     floor = cached[-1][0] if len(cached) >= min_bars else ""
     candidate = None
     for label, is_fb, fn in attempts:
         try:
-            bars = settled(fn() or [])
+            bars = settled(fn() or [], label)
             if bars and len(bars) >= min_bars:
                 last = bars[-1][0]
                 if floor and last >= floor and (len(bars) < len(cached) * .90 or
