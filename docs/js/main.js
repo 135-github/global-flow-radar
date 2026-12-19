@@ -1,4 +1,5 @@
 import { createDesk } from "./desk.js";
+import { cacheNotice } from "./quality.js";
 /**
  * Global Flow Radar v4 — Main Terminal Controller
  * - Hash routing (#/tab/:name?params & #/symbol/:id) with Back/Forward & shareable URLs
@@ -1202,6 +1203,7 @@ function renderHeaderStatus(errorMsg = null) {
 
   const ageHours = (Date.now() - Date.parse(meta.generated_at)) / 3600000;
   const overdue = ageHours > 96;
+  const cache = cacheNotice(state.latest);
   const backupOnly = Object.values(sources).some(s => s.status === "fallback") &&
     Object.values(sources).every(s => ["ok", "fallback"].includes(s.status) && !s.missing_fields?.length);
   const pending = sources.cn_etf?.missing_fields?.length === 1 &&
@@ -1213,6 +1215,7 @@ function renderHeaderStatus(errorMsg = null) {
     else if (state.isOfflineBundle) { pill.textContent = "离线快照"; pill.className = "status-pill status-degraded"; }
     else if (overdue) { pill.textContent = "快照延迟"; pill.className = "status-pill status-degraded"; }
     else if (pending) { pill.textContent = "份额待披露"; pill.className = "status-pill status-degraded"; }
+    else if (cache.summary) { pill.textContent = "同日缓存"; pill.className = "status-pill status-degraded"; }
     else if (backupOnly) { pill.textContent = "使用备用源"; pill.className = "status-pill status-degraded"; }
     else if (meta.global_status === "ok") { pill.textContent = "全部正常"; pill.className = "status-pill status-ok"; }
     else if (meta.global_status === "degraded") { pill.textContent = Object.values(meta.sources || {}).some(s => s.status === "partial") ? "部分缺失" : "部分受限"; pill.className = "status-pill status-degraded"; }
@@ -1239,7 +1242,7 @@ function renderHeaderStatus(errorMsg = null) {
     } else if (meta.global_status !== "ok") {
       bar.className = meta.global_status === "missing" ? "alert-bar error" : "alert-bar";
       dot.className = `status-dot ${meta.global_status === "missing" ? "dot-err" : "dot-warn"}`;
-      msg.textContent = meta.status_summary || "部分字段处于降级状态。";
+      msg.textContent = cache.summary || meta.status_summary || "部分字段处于降级状态。";
     } else {
       bar.className = "alert-bar hidden";
     }
@@ -1250,7 +1253,8 @@ function renderHeaderStatus(errorMsg = null) {
     const s = sources[key];
     if (el && s) {
       el.className = `src-dot ${sourceDotClass(s.status)}`;
-      el.title = `${s.name} · 状态：${sourceStatus(s.status)} · 日期：${s.as_of || "—"}`;
+      const status = key === "global" && cache.detail ? cache.detail : sourceStatus(s.status);
+      el.title = `${s.name} · 状态：${status} · 日期：${s.as_of || "—"}`;
     }
   };
   setDot("dot-overview-global", "global");

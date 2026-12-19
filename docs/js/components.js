@@ -1,4 +1,4 @@
-import { auditView, renderQuality } from "./quality.js";
+import { auditView, cacheNotice, renderQuality } from "./quality.js";
 /**
  * Global Flow Radar v4 — UI Component Renderers
  */
@@ -973,7 +973,8 @@ export function renderMethodSources(latest) {
     .map(([k, title]) => {
       const s = sources[k] || { name: "未知", status: "missing", missing_fields: [], as_of: null, fetched_at: null };
       const lvl = s.status === "ok" ? "ok" : s.status === "missing" ? "err" : "warn";
-      const missStr = (s.missing_fields || []).length ? ` · 缺失项：${s.missing_fields.join("、")}` : "";
+      const cache = k === "global" && cacheNotice(latest).detail;
+      const missStr = cache ? ` · ${cache}` : (s.missing_fields || []).length ? ` · 缺失项：${s.missing_fields.join("、")}` : "";
       return `
         <div class="source-item">
           <div>
@@ -984,7 +985,7 @@ export function renderMethodSources(latest) {
             <div class="muted">${escHtml(s.name)}${escHtml(missStr)}</div>
             <div class="muted">数据日期 ${escHtml(s.as_of || "—")}${s.flow_as_of ? ` · 申赎 ${escHtml(s.flow_as_of)}（${s.flow_count}/${s.flow_total} 只）` : ""} · 同步时间：${escHtml(fmtAbsTime(s.fetched_at))}</div>
           </div>
-          ${badgeHtml(sourceStatus(s.status), lvl)}
+          ${badgeHtml(cache ? "同日缓存" : sourceStatus(s.status), lvl)}
         </div>`;
     })
     .join("");

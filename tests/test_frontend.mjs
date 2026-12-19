@@ -26,7 +26,23 @@ import * as simpleCharts from "../docs/js/simpleCharts.js";
 import { initCalculator } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
-import { shareCoverageHTML, closeDatesHTML } from "../docs/js/quality.js";
+import { shareCoverageHTML, closeDatesHTML, cacheNotice } from "../docs/js/quality.js";
+
+test("Same-day cache is distinct from a missing or stale close", () => {
+  const row = {id:"2828",price:77.22,as_of:"2026-12-18",expected_close:"2026-12-18",data_source:"本地历史缓存(降级)"};
+  const sources = {global:{status:"partial", missing_fields:["缓存降级(2828)"]},
+    bonds:{status:"ok"}, southbound:{status:"ok"}, cn_etf:{status:"fallback"}};
+  const pack = {meta:{sources,global_status:"degraded"},global_markets:[row]};
+  assert.match(cacheNotice(pack).summary, /备用源.*2828.*2026-12-18.*未重新取得报价/);
+  for (const change of [{price:null},{as_of:"2026-12-17"},{expected_close:null},{data_source:"Yahoo"},{id:"0001"}]) {
+    assert.deepEqual(cacheNotice({...pack,global_markets:[{...row,...change}]}), {});
+  }
+  sources.bonds.status = "stale";
+  assert.equal(cacheNotice(pack).summary, "");
+  assert.match(cacheNotice(pack).detail, /2828/);
+  sources.global.missing_fields.push("日线延迟 DXY");
+  assert.deepEqual(cacheNotice(pack), {});
+});
 import { renderDrawingsSvg, resolveAnchorX } from "../docs/js/drawings.js";
 import { alignCompareSeries, computeCompareStats, computeCorrelationMatrix, runPortfolioBacktest } from "../docs/js/quant.js";
 import { BASE_MACRO_EVENTS, filterMacroEvents } from "../docs/js/macroCalendar.js";
