@@ -92,6 +92,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v5.1.1 verified snapshots & 5Y histories"
+            git commit -m "chore(data): update v5.1.2 verified snapshots & 5Y histories"
             git push
           fi

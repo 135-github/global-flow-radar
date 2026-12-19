@@ -11,10 +11,7 @@ import dates from "./tradingDates.js";
 const { CN: CN_HOLIDAYS, HK: HK_HOLIDAYS, US: US_HOLIDAYS } = dates;
 const US_EARLY_CLOSE = new Set(dates.US_EARLY);
 
-const GLOBAL_CLOSED_DATES = new Set([
-  "2026-01-01", "2026-12-25",
-  "2027-01-01", "2027-12-25",
-]);
+const GLOBAL_CLOSED_DATES = new Set(dates.GLOBAL);
 
 function getPartsInTz(date, timeZone) {
   const fmt = new Intl.DateTimeFormat("en-GB", {
@@ -97,19 +94,19 @@ export function getMarketSessions(now = new Date()) {
     return { state: "closed", label: "已收盘", countdown: "下交易日 09:30 ET", isTrading: false, isExtended: false };
   };
 
-  // Global FX / Gold / Crude futures: Mon 06:00 BJT -> Sat 05:00 BJT continuously (except New Year & Christmas)
+  // Combined polling window. Actual trading breaks vary by instrument.
   const evalGlobal24h = () => {
-    if (GLOBAL_CLOSED_DATES.has(cn.dateStr) || GLOBAL_CLOSED_DATES.has(us.dateStr)) {
+    if (GLOBAL_CLOSED_DATES.has(us.dateStr)) {
       return { state: "closed", label: "全球休市", countdown: "节后恢复连续交易", isTrading: false };
     }
     const open =
-      (cn.dow === 1 && cn.mins >= 6 * 60) ||
-      (cn.dow >= 2 && cn.dow <= 5) ||
-      (cn.dow === 6 && cn.mins < 5 * 60);
+      (us.dow === 0 && us.mins >= 17 * 60) ||
+      (us.dow >= 1 && us.dow <= 4) ||
+      (us.dow === 5 && us.mins < 17 * 60);
     if (open) {
-      return { state: "open", label: "连续交易中", countdown: "至周六 05:00", isTrading: true };
+      return { state: "open", label: "行情监听中", countdown: "至周五 17:00 ET", isTrading: true };
     }
-    return { state: "closed", label: "周末休市", countdown: "周一 06:00 恢复", isTrading: false };
+    return { state: "closed", label: "周末休市", countdown: "周日 17:00 ET 恢复", isTrading: false };
   };
 
   return [

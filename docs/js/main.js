@@ -1202,6 +1202,8 @@ function renderHeaderStatus(errorMsg = null) {
 
   const ageHours = (Date.now() - Date.parse(meta.generated_at)) / 3600000;
   const overdue = ageHours > 96;
+  const backupOnly = Object.values(sources).some(s => s.status === "fallback") &&
+    Object.values(sources).every(s => ["ok", "fallback"].includes(s.status) && !s.missing_fields?.length);
   const pending = sources.cn_etf?.missing_fields?.length === 1 &&
     sources.cn_etf.missing_fields[0].startsWith("份额披露未齐") &&
     Object.entries(sources).every(([key,s]) => key === "cn_etf" || s.status === "ok");
@@ -1211,6 +1213,7 @@ function renderHeaderStatus(errorMsg = null) {
     else if (state.isOfflineBundle) { pill.textContent = "离线快照"; pill.className = "status-pill status-degraded"; }
     else if (overdue) { pill.textContent = "快照延迟"; pill.className = "status-pill status-degraded"; }
     else if (pending) { pill.textContent = "份额待披露"; pill.className = "status-pill status-degraded"; }
+    else if (backupOnly) { pill.textContent = "使用备用源"; pill.className = "status-pill status-degraded"; }
     else if (meta.global_status === "ok") { pill.textContent = "全部正常"; pill.className = "status-pill status-ok"; }
     else if (meta.global_status === "degraded") { pill.textContent = Object.values(meta.sources || {}).some(s => s.status === "partial") ? "部分缺失" : "部分受限"; pill.className = "status-pill status-degraded"; }
     else { pill.textContent = "数据暂缺"; pill.className = "status-pill status-missing"; }

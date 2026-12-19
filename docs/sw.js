@@ -6,7 +6,7 @@
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v511-coverage-1";
+const SHELL_CACHE = "gfr-shell-v512-close-1";
 const DATA_CACHE = "gfr-data-v51-close-1";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 

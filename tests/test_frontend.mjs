@@ -26,7 +26,7 @@ import * as simpleCharts from "../docs/js/simpleCharts.js";
 import { initCalculator } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
-import { shareCoverageHTML } from "../docs/js/quality.js";
+import { shareCoverageHTML, closeDatesHTML } from "../docs/js/quality.js";
 import { renderDrawingsSvg, resolveAnchorX } from "../docs/js/drawings.js";
 import { alignCompareSeries, computeCompareStats, computeCorrelationMatrix, runPortfolioBacktest } from "../docs/js/quant.js";
 import { BASE_MACRO_EVENTS, filterMacroEvents } from "../docs/js/macroCalendar.js";
@@ -211,6 +211,38 @@ test("resampleTo4H stays strictly within each trading day (never merges overnigh
   assert.equal(out[2][0], "2026-12-15 12:30");
   assert.equal(out[2][1], 200);
   assert.equal(out[3][0], "2026-12-15 15:30");
+});
+
+test("FX polling window follows New York in winter and summer", () => {
+  const active = t => getTradingStatus(new Date(t)).crossAsset;
+  assert.equal(active("2026-12-18T21:59:00Z"), true);
+  assert.equal(active("2026-12-18T22:00:00Z"), false);
+  assert.equal(active("2026-12-20T21:59:00Z"), false);
+  assert.equal(active("2026-12-20T22:00:00Z"), true);
+  assert.equal(active("2026-07-10T20:59:00Z"), true);
+  assert.equal(active("2026-07-10T21:00:00Z"), false);
+});
+
+test("Market summary and overnight checks use observation dates, not generation date", () => {
+  const latest = {meta:{generated_at:"2026-12-19T09:27:01+08:00"},
+    dashboard:{returns:{},anchor:"2026-12-18"},cn_etfs:[],
+    global_markets:[{id:"DXY",as_of:"2026-12-17",expected_close:"2026-12-18"},
+      {id:"USDHKD",as_of:"2026-12-18",expected_close:"2026-12-18",data_source:"<quote>"}]};
+  assert.match(briefHTML(latest), /收盘日 2026-12-17 至 2026-12-18/);
+  const dates = closeDatesHTML(latest);
+  assert.match(dates, /待更新至 2026-12-18/);
+  assert.match(dates, /&lt;quote&gt;/);
+  latest.global_markets[0].as_of="2026-12-18";
+  assert.doesNotMatch(briefHTML(latest), /2026-12-19|2026-12-17/);
+  assert.doesNotMatch(closeDatesHTML(latest), /待更新至/);
+});
+
+test("ETF audit renders the two actual fallback channels", () => {
+  const day="2026-12-18";
+  const html=auditView({id:"510300",flow_audit:{},as_of:day,flow_as_of:day,price_check:{
+    state:"matched",primary:"腾讯行情",secondary:"东方财富日线",day,ref_day:day,
+    price:4.078,ref_price:4.078,diff_pct:0}});
+  assert.match(html,/腾讯行情 2026-12-18 收盘 4.078 ／ 东方财富日线 2026-12-18 收盘 4.078/);
 });
 
 test("marketClock respects holidays, US half-days and 24h global market", () => {
@@ -550,11 +582,16 @@ test("Health center renders, filters and exposes the two observations", () => {
   try {
     globalThis.document = {getElementById:()=>el,createElement:()=>({classList:{toggle(){}},setAttribute(){}})};
     renderQuality(latest);
-    assert.equal(bar.children.length,5);
+    assert.equal(bar.children.length,6);
     assert.ok(el.innerHTML.includes(latest.batch_id));
     for(const row of latest.cn_etfs) assert.ok(list.innerHTML.includes(row.code));
     bar.children[1].onclick();
     for(const row of latest.cn_etfs) assert.equal(list.innerHTML.includes("symbol/"+row.code), !row.valid_sessions);
+    bar.children[4].onclick();
+    for (const row of latest.cn_etfs) {
+      const pending = ["single","different_day","unchecked"].includes(row.price_check?.state || "unchecked");
+      assert.equal(list.innerHTML.includes("symbol/"+row.code), pending);
+    }
     const valid = latest.cn_etfs.find(e=>e.valid_sessions);
     if(valid) {
       const html = auditView(valid);
