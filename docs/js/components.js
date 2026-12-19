@@ -924,6 +924,9 @@ export function renderDetailHeader(item, rtQuote, isStarred) {
   ];
 
   metrics.push(["收盘行情来源", item.data_source || "未记录"], ["行情日期", item.as_of || "—"]);
+  if (item.expected_close && item.expected_close !== item.as_of) {
+    metrics.push(["待更新至", item.expected_close]);
+  }
   if (item.volume_review) metrics.push(["量能核验", item.volume_review.reason + " · 原值 " + item.volume_review.raw]);
   if (item.shares_as_of || item.flow_as_of) {
     metrics.push(["份额日期 / 净值日期", `${item.shares_as_of || "—"} / ${item.nav_as_of || "—"}`]);

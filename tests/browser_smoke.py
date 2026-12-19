@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V5.1.1" in page.title(), "Old dashboard still served"
+        assert "V5.1.2" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -34,6 +34,10 @@ def check(browser, url, width, height):
         star.click(timeout=5000)
         assert star.get_attribute("aria-pressed") != before, "Watchlist unchanged"
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
+        page.locator("#global-status-pill").click()
+        page.locator(".qa-close-dates a").first.wait_for(timeout=6000)
+        assert page.locator(".qa-close-dates a").count() == 4
+        assert "双源收盘一致" in page.locator(".qa-grid").inner_text()
         overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
         assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")

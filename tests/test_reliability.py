@@ -100,6 +100,8 @@ class TestQuality(unittest.TestCase):
                  for r in self.history["records"]}
         with patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
              patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=second_source), \
+             patch.object(fd, "fetch_eastmoney_daily", return_value=[]), \
+             patch.object(fd, "fetch_sina_etf_closes", return_value=[]), \
              patch.object(fd, "fetch_eastmoney_etf_nav_history", side_effect=lambda codes, cache, **kw:(cache, 0)), \
              patch.object(fd, "fetch_official_etf_shares_history", side_effect=lambda days, cache, origins, **kw:(cache, "")), \
              patch.object(fd, "fetch_bonds_live", return_value=(self.latest["bonds"], self.latest["meta"]["sources"]["bonds"], daily)), \

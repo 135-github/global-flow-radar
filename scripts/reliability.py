@@ -8,7 +8,7 @@ import os
 import shutil
 import uuid
 from datetime import date, datetime
-from sessions import closed_through
+from sessions import OVERNIGHT, closed_through, overnight_session
 from pathlib import Path
 
 
@@ -16,17 +16,24 @@ def valid_value(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def compare_close(primary, source, other):
+def quote_provider(label):
+    if not label or "缓存" in label:
+        return None
+    return next((p for p in ("Yahoo", "腾讯", "东方财富", "新浪") if label.startswith(p)), None)
+
+
+def compare_close(primary, source, other, secondary="腾讯日线"):
     """Compare two latest daily closes only when their session dates match."""
     day, close = primary[0], primary[4]
-    review = {"day": day, "primary": source, "price": close, "secondary": "腾讯日线"}
-    if "腾讯" in source or "缓存" in source or not other:
+    review = {"day": day, "primary": source, "price": close}
+    if (not other or not quote_provider(source) or not quote_provider(secondary)
+            or quote_provider(source) == quote_provider(secondary)):
         return dict(review, state="single")
     ref = other[-1]
-    review.update(ref_day=ref[0], ref_price=ref[4])
+    review.update(secondary=secondary, ref_day=ref[0], ref_price=ref[4])
     if ref[0] != day:
         return dict(review, state="different_day")
-    if not valid_value(ref[4]) or ref[4] <= 0 or close <= 0:
+    if not valid_value(ref[4]) or ref[4] <= 0 or not valid_value(close) or close <= 0:
         return dict(review, state="invalid", ref_price=None)
     diff = abs(close - ref[4])
     return dict(review, diff_pct=round(100 * diff / close, 4),
@@ -156,6 +163,15 @@ def check_snapshot(latest, history, analytics, previous=None):
                     or (stat["received"] is not None and not 0 <= stat["received"] <= len(tracked))):
                 raise ValueError("Invalid ETF share coverage " + exchange)
     for e in etfs:
+        check = e.get("price_check") or {}
+        if check.get("state") == "matched":
+            primary = [e["as_of"], None, None, None, check.get("price")]
+            ref = [check.get("ref_day"), None, None, None, check.get("ref_price")]
+            verified = compare_close(primary, e["data_source"], [ref], check.get("secondary"))
+            if (verified["state"] != "matched" or check.get("day") != e["as_of"]
+                    or check.get("primary") != e["data_source"] or check["price"] != e["price"]
+                    or verified["diff_pct"] != check.get("diff_pct")):
+                raise ValueError("Unverified dual-source close " + e["code"])
         if e["premium_pct"] is not None and e["nav_as_of"] != e["as_of"]:
             raise ValueError("Mixed-date premium")
         for n in [1, 5, 10, 20, 60]:
@@ -173,8 +189,12 @@ def check_snapshot(latest, history, analytics, previous=None):
         raise ValueError("Basket mismatch")
     for row in etfs + latest["global_markets"]:
         start = latest["meta"].get("collection_started_at")
-        if start and row["as_of"] > closed_through(row["market"], row["id"], datetime.fromisoformat(start)):
-            raise ValueError("Incomplete session " + row["id"])
+        if start:
+            target = closed_through(row["market"], row["id"], datetime.fromisoformat(start))
+            if row["as_of"] > target or (row["id"] in OVERNIGHT and not overnight_session(row["as_of"])):
+                raise ValueError("Incomplete session " + row["id"])
+            if row.get("expected_close", target) != target:
+                raise ValueError("Inconsistent close cutoff " + row["id"])
         if not valid_value(row["price"]) or row["price"] <= 0:
             raise ValueError("Invalid price " + row["id"])
         if row.get("volume_review") and row.get("volume_ratio") is not None:

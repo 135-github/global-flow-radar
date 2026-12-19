@@ -39,7 +39,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 
 import dashboard
 import reliability as quality
-from sessions import closed_through, flow_day
+from sessions import OVERNIGHT, closed_through, flow_day
 from analytics import (  # noqa: E402,F401
     BJT,
     MAX_ADJACENT_SHARE_GAP_DAYS,
@@ -68,7 +68,9 @@ from analytics import (  # noqa: E402,F401
 from ohlcv_providers import (  # noqa: E402,F401
     apply_uniform_volume_supplement,
     fetch_daily_bars_with_fallback,
+    fetch_eastmoney_daily,
     fetch_eastmoney_etf_nav_history,
+    fetch_sina_etf_closes,
     fetch_szse_direct_etf_shares,
     repair_szse_day,
     fetch_tencent_fqkline_daily,
@@ -124,11 +126,11 @@ GLOBAL_TICKERS: List[Dict[str, Any]] = [
     {"id": "2828", "symbol": "2828.HK", "qt": "hk02828", "qt_kline": "hk02828", "vol_mult": 1.0, "em_secid": "116.02828", "name": "恒生中国企业 (2828.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生中国企业指数", "has_volume": True, "history_key": None},
     {"id": "3033", "symbol": "3033.HK", "qt": "hk03033", "qt_kline": "hk03033", "vol_mult": 1.0, "em_secid": "116.03033", "name": "南方恒生科技 (3033.HK)", "region": "港股", "market": "HK", "tracked_index": "恒生科技指数", "has_volume": True, "history_key": None},
     {"id": "GLD", "symbol": "GLD", "qt": "usGLD", "qt_kline": "usGLD.AM", "vol_mult": 1.0, "em_secid": "107.GLD", "name": "黄金现货 ETF (GLD)", "region": "商品", "market": "US", "tracked_index": "伦敦现货黄金", "has_volume": True, "history_key": "etf_gld_close"},
-    {"id": "BRENT", "symbol": "BZ=F", "qt": "", "fred_id": "DCOILBRENTEU", "name": "布伦特原油期货", "region": "商品", "market": "US", "tracked_index": "ICE Brent Crude", "has_volume": False, "history_key": None},
+    {"id": "BRENT", "symbol": "BZ=F", "qt": "", "name": "布伦特原油期货", "region": "商品", "market": "US", "tracked_index": "NYMEX Brent BZ", "has_volume": False, "history_key": None},
     {"id": "TLT", "symbol": "TLT", "qt": "usTLT", "qt_kline": "usTLT.OQ", "vol_mult": 1.0, "em_secid": "105.TLT", "name": "美债 20年+ ETF (TLT)", "region": "美债", "market": "US", "tracked_index": "ICE 美国20年+国债", "has_volume": True, "history_key": "etf_tlt_close"},
     {"id": "DXY", "symbol": "DX-Y.NYB", "qt": "", "em_secid": "100.UDI", "name": "美元指数 (DXY)", "region": "外汇", "market": "US", "tracked_index": "ICE 美元指数", "has_volume": False, "history_key": "dxy_close"},
-    {"id": "USDCNY", "symbol": "CNY=X", "qt": "", "fred_id": "DEXCHUS", "name": "美元兑人民币 (USD/CNY)", "region": "外汇", "market": "CN", "tracked_index": "在岸即期汇率参考", "has_volume": False, "history_key": "usdcny_close"},
-    {"id": "USDHKD", "symbol": "HKD=X", "qt": "", "fred_id": "DEXHKUS", "name": "美元兑港元 (USD/HKD)", "region": "外汇", "market": "HK", "tracked_index": "港币汇率参考", "has_volume": False, "history_key": None},
+    {"id": "USDCNY", "symbol": "CNY=X", "qt": "", "name": "美元兑人民币 (USD/CNY)", "region": "外汇", "market": "CN", "tracked_index": "在岸即期汇率参考", "has_volume": False, "history_key": "usdcny_close"},
+    {"id": "USDHKD", "symbol": "HKD=X", "qt": "", "name": "美元兑港元 (USD/HKD)", "region": "外汇", "market": "HK", "tracked_index": "港币汇率参考", "has_volume": False, "history_key": None},
 ]
 
 FRED_US_SERIES: List[Tuple[str, str, str]] = [
@@ -781,6 +783,37 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
     return cache_by_date, " + ".join(src_tags)
 
 
+def crosscheck_etf_close(meta, primary, source, through):
+    """One independent same-day reference. Never shop for a match after a conflict."""
+    code, qt = meta["code"], meta["qt"]
+    secid = ("1." if meta["exchange"] == "SSE" else "0.") + code
+    candidates = [
+        ("腾讯日线", lambda: fetch_tencent_fqkline_daily(qt, years=1, vol_mult=100, timeout=5)),
+        ("东方财富日线", lambda: fetch_eastmoney_daily(secid, years=1, timeout=5)),
+        ("新浪日线", lambda: fetch_sina_etf_closes(qt, timeout=5)),
+    ]
+    provider = quality.quote_provider(source)
+    check = quality.compare_close(primary, source, [])
+    if not provider or primary[0] > through:
+        return check
+    for label, fetch in candidates:
+        if provider == quality.quote_provider(label):
+            continue
+        try:
+            rows = [r for r in fetch() if r[0] <= through]
+        except Exception as exc:
+            print(f"[warn] {code} {label} unavailable: {type(exc).__name__}", file=sys.stderr)
+            continue
+        if not rows:
+            continue
+        result = quality.compare_close(primary, source, rows, label)
+        if result["state"] != "different_day":
+            return result
+        if result["ref_day"] > check.get("ref_day", ""):
+            check = result
+    return check
+
+
 def fetch_cn_etfs_live(
     shares_cache: Dict[str, Dict[str, float]],
     nav_cache: Optional[Dict[str, Dict[str, float]]] = None,
@@ -820,13 +853,7 @@ def fetch_cn_etfs_live(
         if cache_only:
             check = cached.get("price_check") or {"state": "unchecked"}
         else:
-            other = []
-            if src_label.startswith("Yahoo") and meta.get("qt"):
-                try:
-                    other = fetch_tencent_fqkline_daily(meta["qt"], years=1, vol_mult=100, timeout=5)
-                except Exception as exc:
-                    print(f"[warn] {code} close cross-check unavailable: {type(exc).__name__}", file=sys.stderr)
-            check = quality.compare_close(ohlcv_rows[-1], src_label, [b for b in other if b[0] <= through])
+            check = crosscheck_etf_close(meta, ohlcv_rows[-1], src_label, through)
             if check["state"] in ("conflict", "invalid"):
                 cached = load_json(HIST_DIR / f"{code}.json") or {}
                 eligible = [b for b in cached.get("bars", []) if b[0] <= through]
@@ -1126,6 +1153,8 @@ def fetch_cn_etfs_live(
 
     missing_fields = []
     blocked = [r["code"] for r in results if r["price_check"]["state"] in ("conflict", "invalid")]
+    matched = sum(c["state"] == "matched" for c in checks.values())
+    print(f"[closes] ETF matched={matched}/{len(checks)} blocked={blocked}")
     if blocked:
         missing_fields.append("报价冲突，沿用上次发布 " + "、".join(blocked))
     review = [r["code"] for r in results if r["volume_review"]]
@@ -1282,6 +1311,8 @@ def fetch_global_markets_live(
         last_b, prev_b = bars[-1], bars[-2]
         bar_date = last_b[0]
         mkt = meta["market"]
+        if sid in OVERNIGHT:
+            print(f"[close] {sid} expected={through} actual={bar_date} provider={src_label}")
         if bar_date < through:
             delayed.append(sid)
         if mkt not in latest_by_market or bar_date > latest_by_market[mkt]:
@@ -1318,6 +1349,7 @@ def fetch_global_markets_live(
             {
                 "id": sid, "symbol": sym, "qt": meta["qt"], "name": meta["name"], "region": meta["region"], "market": mkt,
                 "tracked_index": meta["tracked_index"], "as_of": bar_date, "price": p_r, "prev_close": pr_r, "open": o_r, "high": h_r, "low": l_r,
+                "expected_close": through,
                 "amplitude_pct": amp, "change_pct": chg, "z_score_20d": z_score, "high_52w": h52, "low_52w": l52,
                 "drawdown_52w_pct": dd52, "percentile_52w": pct52, "volume_ratio": vol_ratio, "volume_unit": volume_unit,
                 "data_source": src_label, "is_custom": bool(meta.get("is_custom")), "state_label": st_lbl, "state_level": st_lvl, "state_desc": st_desc, "anomaly": anomaly,
@@ -1375,6 +1407,10 @@ def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str,
             degraded.append(f"{title}（{'、'.join(miss)}）" if miss else f"{title}({st})")
     if worst == "ok":
         return "ok", "全部核心模块字段完整且同步正常", []
+    if worst == "fallback" and all(s.get("status") in ("ok", "fallback") and not s.get("missing_fields")
+                                  for s in sources.values()):
+        names = [labels[k] for k, s in sources.items() if s["status"] == "fallback"]
+        return "degraded", "、".join(names) + "使用备用来源。可在数据健康中心核对日期与收盘价。", names
     if all((sources.get(k) or {}).get("status") == "missing" for k in ("cn_etf", "bonds", "global")):
         return "missing", "全部核心上游数据源暂不可达", degraded
     return "degraded", f"部分字段降级：{'；'.join(degraded)}", degraded
@@ -1562,7 +1598,7 @@ def _collect(strict: bool) -> int:
     sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta}
     global_status, summary_text, degraded = compute_global_health(sources)
 
-    print("=== v5.1.1 Module Sync Summary ===")
+    print("=== v5.1.2 Module Sync Summary ===")
     for k, m in sources.items():
         print(f"  - {k:10s} | status={m['status']:8s} | as_of={m['as_of']} | missing={m.get('missing_fields')} | {m['name']}")
     print(f"  => global_status={global_status} | {summary_text}")
@@ -1614,7 +1650,7 @@ def _collect(strict: bool) -> int:
     }
 
     latest["meta"]["collection_started_at"] = collected_at.isoformat()
-    latest["meta"]["release"] = "5.1.1"
+    latest["meta"]["release"] = "5.1.2"
     # A missing built-in symbol should not silently shrink the monitored universe.
     wanted = {x["id"] for x in GLOBAL_TICKERS}
     if wanted.difference(g["id"] for g in global_markets):
@@ -1628,7 +1664,7 @@ def _collect(strict: bool) -> int:
     save_json(ANALYTICS_PATH, analytics, compact=True)
     save_json(HISTORY_PATH, history, compact=True)
     save_bundle_js(latest, history, analytics)
-    print(f"[done] v5.1.1 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files.")
+    print(f"[done] v5.1.2 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files.")
     return 0
 
 

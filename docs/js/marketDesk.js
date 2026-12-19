@@ -45,8 +45,10 @@ export function briefing(latest) {
 
 export function briefHTML(latest) {
   const {headline,lines,stats:s}=briefing(latest);
+  const dates = [...new Set(latest.global_markets.map(e=>e.as_of).filter(Boolean))].sort();
+  const range = dates.length > 1 ? dates[0] + " 至 " + dates.at(-1) : dates[0] || "待核验";
   return `<div class="v5-lead">
-    <div class="v5-super"><span class="v5-signal"></span>每日市场摘要　/　${h(latest.meta.generated_at.slice(0,10))}</div>
+    <div class="v5-super"><span class="v5-signal"></span>每日市场摘要　/　收盘日 ${h(range)}</div>
     <h1>${h(headline)}</h1>
     <div class="v5-breadth" aria-hidden="true"><i style="flex:${s.up};background:var(--up)"></i><i style="flex:${s.flat};background:var(--text-dim)"></i><i style="flex:${s.down};background:var(--down)"></i></div>
     <div class="v5-sub">全球观察池 · 按各自最近收盘计算　<a href="#/tab/method">核验数据 ↗</a></div>

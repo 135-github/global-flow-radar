@@ -52,6 +52,18 @@ export function shareCoverageHTML(latest) {
   }).join("")}</div>`;
 }
 
+export function closeDatesHTML(latest) {
+  const names = {BRENT:"布伦特原油", DXY:"美元指数", USDCNY:"美元兑人民币", USDHKD:"美元兑港元"};
+  const rows = (latest.global_markets || []).filter(e => Object.hasOwn(names, e.id));
+  if (!rows.length) return "";
+  return `<div class="qa-close-dates" aria-label="跨时区日线核验">${rows.map(e => {
+    const lag = e.expected_close && e.as_of < e.expected_close;
+    return `<a href="#/symbol/${e.id}"><span>${names[e.id]}</span>
+      <strong class="${lag ? "qa-alert" : ""}">${esc(e.as_of || "—")}</strong>
+      <small>${lag ? "待更新至 " + esc(e.expected_close) : esc(e.data_source || "来源未记录")}</small></a>`;
+  }).join("")}</div>`;
+}
+
 export function renderQuality(latest) {
   const el = document.getElementById("quality-center");
   if (!el || !latest?.cn_etfs?.length) return;
@@ -62,7 +74,7 @@ export function renderQuality(latest) {
     ["单日申赎", count(e => isValidNum(e.net_flow_yi)), "两日份额与估值齐全"],
     ["连续 60 日", count(e => e.valid_sessions >= 60), "可计算全部窗口"],
     ["同日折溢价", count(e => isValidNum(e.premium_pct)), "净值与收盘同日"],
-    ["双源收盘一致", count(e => tag(e) === "matched"), `${count(blocked)} 只冲突或无效，其余见明细`]
+    ["双源收盘一致", count(e => tag(e) === "matched"), `单源 ${count(e => tag(e) === "single")} · 错期 ${count(e => tag(e) === "different_day")} · 冲突或无效 ${count(blocked)}`]
   ];
   el.innerHTML = `<div class="card-head wrap-head"><div><h3>数据健康中心</h3>
     <p class="card-sub">申赎日 ${esc(rows[0].flow_as_of)} · 快照生成 ${esc(latest.meta.generated_at?.replace("T"," "))} · 批次 ${esc(latest.batch_id)}</p></div>
@@ -70,14 +82,16 @@ export function renderQuality(latest) {
     <div class="qa-grid">${cards.map(([key,n,info]) => `<div><span>${key}</span><strong>${n}<small> / ${rows.length}</small></strong>
       <progress max="${rows.length}" value="${n}" aria-label="${key}"></progress><small>${info}</small></div>`).join("")}</div>
     ${shareCoverageHTML(latest)}
+    ${closeDatesHTML(latest)}
     <div class="qa-basis">中美 10 年期利差　${basis ? `${esc(basis.date)}　美债 ${fmtNum(basis.us,3)}% − 中债 ${fmtNum(basis.cn,3)}% ≈ <b>${fmtSigned(basis.bp,0)} bp</b>` : "近 7 日无共同日期，暂不计算"}</div>
     <div class="qa-filters" role="group" aria-label="核验范围"></div>
     <div class="qa-list"></div>
-    <p class="qa-note">展开标的可核对份额、采用的估值和缺失日期。窗口数字表示交易日数，空缺用横线标记。双源仅比对同日收盘，容差为 0.5% 与 0.002 元中的较大值。未核验不代表报价有误。</p>`;
+    <p class="qa-note">展开标的可核对份额、估值和两个行情渠道的收盘价。双源仅比对同日收盘，容差为 0.5% 与 0.002 元中的较大值。同一供应商的不同接口只算一个来源。窗口数字表示交易日数。</p>`;
   const list = el.querySelector(".qa-list");
   const bar = el.querySelector(".qa-filters");
   const filters = [["全部", () => true], ["申赎缺失", e => !e.valid_sessions],
-    ["窗口不全", e => e.valid_sessions < 60], ["净值错期", e => e.nav_as_of !== e.as_of], ["报价冲突", blocked]];
+    ["窗口不全", e => e.valid_sessions < 60], ["净值错期", e => e.nav_as_of !== e.as_of],
+    ["未获同日复核", e => ["single", "different_day", "unchecked"].includes(tag(e))], ["报价冲突", blocked]];
   function display(i) {
     [...bar.children].forEach((b,j) => { b.classList.toggle("active", i === j); b.setAttribute("aria-pressed", String(i === j)); });
     list.innerHTML = rows.filter(filters[i][1]).sort((a,b) => Number(blocked(b))-Number(blocked(a)) || a.valid_sessions-b.valid_sessions)

@@ -19,6 +19,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sessions import OVERNIGHT, overnight_session
 
 BJT = timezone(timedelta(hours=8))
 BROWSER_UA = (
@@ -121,7 +124,11 @@ def fetch_yahoo_direct_chart_daily(
     res = results[0]
     ts_list = res.get("timestamp") or []
     meta = res.get("meta") or {}
-    gmtoff = int(meta.get("gmtoffset") or 0)
+    # Current gmtoffset must not be applied to timestamps from a different DST period.
+    try:
+        zone = ZoneInfo(meta["exchangeTimezoneName"])
+    except (KeyError, ValueError, TypeError, ZoneInfoNotFoundError):
+        zone = timezone(timedelta(seconds=int(meta.get("gmtoffset") or 0)))
     quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
     opens = quote.get("open") or []
     highs = quote.get("high") or []
@@ -143,7 +150,7 @@ def fetch_yahoo_direct_chart_daily(
         h = _safe_float(highs[i] if i < len(highs) else None)
         l = _safe_float(lows[i] if i < len(lows) else None)
         v = _safe_float(vols[i] if i < len(vols) else None) or 0.0
-        dt = datetime.fromtimestamp(int(ts) + gmtoff, tz=timezone.utc).strftime("%Y-%m-%d")
+        dt = datetime.fromtimestamp(int(ts), tz=zone).strftime("%Y-%m-%d")
         raw.append([
             dt,
             (o * ratio) if o is not None else c * ratio,
@@ -205,7 +212,7 @@ def fetch_fred_series_daily(
     now_dt: Optional[datetime] = None,
     http_get: Callable[..., str] = _http_get_text,
 ) -> List[List[Any]]:
-    """Fetch official FRED daily close-only CSV (used as fallback for VIX, Brent, USD/CNY, USD/HKD)."""
+    """Fetch FRED daily observations for series with a matching definition, such as VIX."""
     if not series_id:
         return []
     cur = now_dt or datetime.now(BJT)
@@ -255,6 +262,18 @@ def fetch_eastmoney_daily(
     return _normalize_bars(raw, has_volume=has_volume)
 
 
+def fetch_sina_etf_closes(symbol, *, timeout=5, http_get=_http_get_text):
+    """Small unadjusted reference for the latest ETF close only. Never splice into history."""
+    url = ("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+           "CN_MarketData.getKLineData?" + urllib.parse.urlencode(
+               {"symbol": symbol, "scale": 240, "ma": "no", "datalen": 10}))
+    rows = json.loads(http_get(url, headers={"Referer": "https://finance.sina.com.cn/"}, timeout=timeout))
+    if not isinstance(rows, list):
+        return []
+    return _normalize_bars([[r.get("day"), None, None, None, r.get("close")]
+                            for r in rows if isinstance(r, dict)], has_volume=False)
+
+
 def load_cached_symbol_bars(hist_dir: Path, symbol_id: str) -> List[List[Any]]:
     safe_id = "".join(ch for ch in str(symbol_id) if ch.isalnum() or ch in ("_", "-"))
     if not safe_id:
@@ -299,21 +318,22 @@ def fetch_daily_bars_with_fallback(
     ]
     if qt_kline:
         attempts.append(("腾讯行情 (fqkline)", True, lambda: qt_fn(qt_kline, years=5, vol_mult=vol_mult, has_volume=has_volume)))
-    if fred_id:
+    # A spot price or a noon fixing cannot replace a futures/FX daily bar.
+    if fred_id and symbol_id not in OVERNIGHT:
         attempts.append((f"FRED ({fred_id})", True, lambda: fred_fn(fred_id, years=5)))
     if em_secid:
         attempts.append(("东方财富 (push2his)", True, lambda: em_fn(em_secid, years=5, vol_mult=vol_mult, has_volume=has_volume)))
 
-    cached = load_cached_symbol_bars(hist_dir, symbol_id) if hist_dir is not None else []
-    if closed_through:
-        cached = [b for b in cached if b[0] <= closed_through]
+    def settled(rows):
+        return [b for b in rows if (not closed_through or b[0] <= closed_through)
+                and (symbol_id not in OVERNIGHT or overnight_session(b[0]))]
+
+    cached = settled(load_cached_symbol_bars(hist_dir, symbol_id)) if hist_dir is not None else []
     floor = cached[-1][0] if len(cached) >= min_bars else ""
     candidate = None
     for label, is_fb, fn in attempts:
         try:
-            bars = fn()
-            if closed_through:
-                bars = [b for b in bars if b[0] <= closed_through]
+            bars = settled(fn() or [])
             if bars and len(bars) >= min_bars:
                 last = bars[-1][0]
                 if floor and last >= floor and (len(bars) < len(cached) * .90 or
