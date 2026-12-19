@@ -74,9 +74,39 @@ class TestETFReference(unittest.TestCase):
             s.assert_not_called()
 
     def test_sina_latest_price_rejects_invalid_rows(self):
-        rows = [None, {"close": "0", "day": "2026-12-21"}, {"day": DAY, "close": "2.352"}]
+        rows = [None, {"close": "0", "day": "2026-12-21"}, {"day": DAY, "close": "2.352", "volume": "1400"}]
         got = providers.fetch_sina_etf_closes("sz159915", http_get=lambda *a, **kw: json.dumps(rows))
         self.assertEqual([(b[0], b[4]) for b in got], [(DAY, 2.352)])
+        self.assertEqual(got[0][5], 1400)
+
+    def test_no_volume_nav_tail_cannot_replace_traded_quote(self):
+        traded = [bar("2026-12-16"), bar(PREV), bar()]
+        nav = traded[:-1] + [[DAY, 2.355, 2.355, 2.355, 2.355, 0]]
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "159915.json").write_text(json.dumps({"bars": nav}))
+            for qt in (traded, []):
+                data, label, _, _ = providers.fetch_daily_bars_with_fallback(
+                    symbol_id="159915", yf_symbol="159915.SZ", hist_dir=Path(tmp),
+                    closed_through=DAY, require_traded_close=True, qt_kline="sz159915",
+                    yf_fn=lambda *a, **k: nav, yf_direct_fn=lambda *a, **k: nav,
+                    qt_fn=lambda *a, **k: qt)
+                self.assertEqual(data[-1], traded[-1] if qt else traded[-2])
+                if qt:
+                    self.assertIn("腾讯", label)
+
+    def test_untraded_reference_is_not_a_match_even_within_tolerance(self):
+        untraded = [DAY, 2.355, 2.355, 2.355, 2.355, 0]
+        out, _ = self.check("腾讯行情", em=[untraded], sina=[bar()])
+        self.assertEqual((out["state"], out["secondary"]), ("matched", "新浪日线"))
+        out, _ = self.check("腾讯行情", em=[untraded])
+        self.assertEqual(out["state"], "single")
+
+    def test_fx_close_without_exchange_volume_is_eligible(self):
+        fx = [bar(PREV), [DAY, 6.705, 6.705, 6.705, 6.705, 0]]
+        data, *_ = providers.fetch_daily_bars_with_fallback(
+            symbol_id="USDCNY", yf_symbol="CNY=X", has_volume=False,
+            closed_through=DAY, yf_fn=lambda *a, **k: fx)
+        self.assertEqual(data, fx)
 
     def test_published_double_check_must_be_reproducible(self):
         a, h, b = [fd.load_json(p) for p in (fd.LATEST_PATH, fd.HISTORY_PATH, fd.ANALYTICS_PATH)]

@@ -87,18 +87,27 @@ class TestQuality(unittest.TestCase):
         self.assertIsNone(fd._pending)
 
     def test_live_sync_with_simulated_conflict_and_lost_southbound(self):
+        # The conflict scenario requires an eligible prior trade, independent of the checked-in feed.
+        read = fd.load_json
+        def with_prior_trade(path, *args, **kwargs):
+            data = read(path, *args, **kwargs)
+            if path == fd.HIST_DIR / "510300.json":
+                data["bars"][-1][5] = 100
+            return data
+
         def from_disk(symbol_id, **kw):
             bars = fd.load_json(fd.HIST_DIR / f"{symbol_id}.json")["bars"]
             return bars, "Yahoo Finance", False, False
 
         def second_source(symbol, **kw):
             if symbol == "sh510300":
-                return [[self.latest["cn_etfs"][0]["as_of"], 0, 0, 0, 88]]
+                return [[self.latest["cn_etfs"][0]["as_of"], 88, 88, 88, 88, 100]]
             return []
 
         daily = {r["date"]: {k:v for k,v in r.items() if k.endswith("_yield") and v is not None}
                  for r in self.history["records"]}
-        with patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
+        with patch.object(fd, "load_json", side_effect=with_prior_trade), \
+             patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
              patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=second_source), \
              patch.object(fd, "fetch_eastmoney_daily", return_value=[]), \
              patch.object(fd, "fetch_sina_etf_closes", return_value=[]), \

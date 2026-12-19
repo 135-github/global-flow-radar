@@ -71,6 +71,7 @@ from ohlcv_providers import (  # noqa: E402,F401
     fetch_eastmoney_daily,
     fetch_eastmoney_etf_nav_history,
     fetch_sina_etf_closes,
+    traded_etf_bars,
     fetch_szse_direct_etf_shares,
     repair_szse_day,
     fetch_tencent_fqkline_daily,
@@ -800,7 +801,7 @@ def crosscheck_etf_close(meta, primary, source, through):
         if provider == quality.quote_provider(label):
             continue
         try:
-            rows = [r for r in fetch() if r[0] <= through]
+            rows = traded_etf_bars([r for r in fetch() if r[0] <= through])
         except Exception as exc:
             print(f"[warn] {code} {label} unavailable: {type(exc).__name__}", file=sys.stderr)
             continue
@@ -847,7 +848,7 @@ def fetch_cn_etfs_live(
             ohlcv_rows, src_label, used_fb, is_cached = fetch_daily_bars_with_fallback(
                 symbol_id=code, yf_symbol=meta["yf"], has_volume=True,
                 qt_kline=meta.get("qt"), vol_mult=100.0, em_secid=f"{mkt_id}.{code}", hist_dir=HIST_DIR,
-                closed_through=through)
+                closed_through=through, require_traded_close=True)
         if not ohlcv_rows or len(ohlcv_rows) < 2:
             continue
         if cache_only:
@@ -856,7 +857,7 @@ def fetch_cn_etfs_live(
             check = crosscheck_etf_close(meta, ohlcv_rows[-1], src_label, through)
             if check["state"] in ("conflict", "invalid"):
                 cached = load_json(HIST_DIR / f"{code}.json") or {}
-                eligible = [b for b in cached.get("bars", []) if b[0] <= through]
+                eligible = traded_etf_bars([b for b in cached.get("bars", []) if b[0] <= through])
                 if len(eligible) < 2:
                     raise ValueError(f"{code} conflict without prior history")
                 ohlcv_rows = eligible
