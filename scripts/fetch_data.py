@@ -1270,6 +1270,7 @@ def fetch_global_markets_live(
                 em_secid=meta.get("em_secid"),
                 hist_dir=HIST_DIR,
                 closed_through=through,
+                require_traded_close=bool(meta.get("has_volume")) and sid not in {"000001", "399001", "HSI"},
             )
 
         if not bars or len(bars) < 2:

@@ -52,17 +52,26 @@ export function createDesk(state,sync,quote) {
   state.watchlist=group().ids;
   let period="1", scope="world", windowKey="5", sector="", rank="in", sort="manual";
   const manager=$("v5-manager"), query=$("v5-find"), nameInput=$("v5-group-name"), notice=$("v5-notice");
+  const doneBtn=$("v5-done"), fileInput=$("v5-file");
+  const panels=["v5-heat","v5-watch","v5-rotation"].map(id=>[id,$(id)]);
+  if(!manager||!query||!nameInput||!notice||!doneBtn||!fileInput||panels.some(([,el])=>!el)) {
+    return { toggle() {}, quotes() {}, setFlow() {}, render() {}, legacyShell: true };
+  }
   function switcher() {
     return `<select data-group-select aria-label="当前自选组">${groups.map((g,i)=>`<option value="${i}" ${i===current?"selected":""}>${h(g.name)} · ${g.ids.length}</option>`).join("")}</select>`;
   }
   function heat() {
-    if(state.latest?.dashboard) $("v5-heat").innerHTML=heatHTML(state.latest,scope,period,group().ids);
+    const el=$("v5-heat");
+    if(el && state.latest?.dashboard) el.innerHTML=heatHTML(state.latest,scope,period,group().ids);
   }
   function flow() {
-    if(state.latest?.dashboard) $("v5-rotation").innerHTML=rotationHTML(state.latest,windowKey,sector,rank);
+    const el=$("v5-rotation");
+    if(el && state.latest?.dashboard) el.innerHTML=rotationHTML(state.latest,windowKey,sector,rank);
   }
   function quotes() {
     if(!state.latest) return;
+    const host=$("v5-watch");
+    if(!host) return;
     const items=group().ids.map(id=>state.catalog.get(id)).filter(Boolean).map(x=>{
       const rt=quote(x,state.rtQuotes);
       return {...x,px:rt?.price??x.price,chg:rt?.changePct??x.change_pct,delay:rt?.delayLabel||"收盘"};
@@ -71,7 +80,6 @@ export function createDesk(state,sync,quote) {
     if(sort==="down") items.sort((a,b)=>a.chg-b.chg);
     const old=$("v5-watch-rows")?.scrollTop || 0;
     const focusRow=document.activeElement?.closest?.(".v5-watch-row")?.getAttribute("href");
-    const host=$("v5-watch");
     if(!host.querySelector("#v5-watch-rows")) {
       host.innerHTML=`<div class="v5-title"><h2>我的自选</h2><button class="v5-link" type="button" data-edit>管理分组 ↗</button></div>
         <div class="v5-toolbar"><div id="v5-watch-switch"></div><button type="button" class="v5-link" data-sort-watch></button></div>
@@ -135,9 +143,9 @@ export function createDesk(state,sync,quote) {
     query.focus();
   }
   document.querySelectorAll(".v5-open-watch").forEach(b=>b.addEventListener("click",edit));
-  $("v5-done").onclick=()=>manager.close();
-  query.oninput=()=>{candidates();$("v5-candidates").scrollTop=0;};
-  $("v5-file").onchange=async e=>{
+  doneBtn.onclick=()=>manager.close();
+  query.oninput=()=>{candidates();const c=$("v5-candidates");if(c)c.scrollTop=0;};
+  fileInput.onchange=async e=>{
     const file=e.target.files[0];
     if(!file) return;
     try {
@@ -183,7 +191,7 @@ export function createDesk(state,sync,quote) {
       commit();
     }
   });
-  for(const id of ["v5-heat","v5-watch","v5-rotation"]) $(id).addEventListener("click",e=>{
+  for(const [id,panel] of panels) panel.addEventListener("click",e=>{
     const b=e.target.closest("button");
     if(!b) return;
     const a=b.dataset;
@@ -215,9 +223,12 @@ export function createDesk(state,sync,quote) {
     render() {
       const data=state.latest;
       if(!data?.dashboard) return;
-      if(state.isOfflineBundle && globalThis.location?.protocol === "file:") $("rt-status-pill").textContent="收盘快照";
-      $("v5-brief").innerHTML=briefHTML(data);
-      $("v5-flow-preview").innerHTML=flowPreview(data);
+      const rtPill=$("rt-status-pill");
+      if(rtPill && state.isOfflineBundle && globalThis.location?.protocol === "file:") rtPill.textContent="收盘快照";
+      const brief=$("v5-brief");
+      if(brief) brief.innerHTML=briefHTML(data);
+      const preview=$("v5-flow-preview");
+      if(preview) preview.innerHTML=flowPreview(data);
       heat(); flow(); quotes();
     }
   };

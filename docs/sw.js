@@ -1,12 +1,13 @@
 /**
- * Global Flow Radar — Lightweight PWA Service Worker (Phase 3 C5)
- * - App shell (HTML/CSS/JS/SVG/manifest): Stale-While-Revalidate
+ * Global Flow Radar — Lightweight PWA Service Worker (Phase 3 C5 / V5.1.2)
+ * - App shell (HTML/JS/CSS): Network-First with cache fallback so HTML and ES modules stay version-matched across releases
+ * - Other static assets (SVG/manifest/icons): Stale-While-Revalidate
  * - Snapshot data (/data/*.json, /data/bundle.js): Network-First with cache fallback
  *   (ignores cache-busting query string `?t=...` so offline hits match cleanly)
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v512-close-2";
+const SHELL_CACHE = "gfr-shell-v512-close-3";
 const DATA_CACHE = "gfr-data-v51-close-1";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 
@@ -74,10 +75,31 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Stale-While-Revalidate for same-origin static app shell
+  // Network-First for HTML navigation and core JS/CSS so upgrades never mix old HTML with new modules
+  const isNav = req.mode === "navigate" || url.pathname === "/" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
+  const isCoreShell = isNav || url.pathname.endsWith(".js") || url.pathname.endsWith(".css");
+  if (isCoreShell) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        try {
+          const fresh = await fetch(req);
+          if (fresh && fresh.ok && fresh.type === "basic") {
+            cache.put(cleanKey, fresh.clone()).catch(() => {});
+          }
+          return fresh;
+        } catch (_) {
+          const cached = (await cache.match(cleanKey)) || (isNav ? await cache.match("./index.html") : null);
+          return cached || Response.error();
+        }
+      })
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate for remaining same-origin static assets (icons, manifest, SVG)
   event.respondWith(
     caches.open(SHELL_CACHE).then(async (cache) => {
-      const cached = (await cache.match(cleanKey)) || (req.mode === "navigate" ? await cache.match("./index.html") : null);
+      const cached = await cache.match(cleanKey);
       const networkPromise = fetch(req)
         .then((resp) => {
           if (resp && resp.ok && resp.type === "basic") {

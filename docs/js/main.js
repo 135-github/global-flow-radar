@@ -1528,7 +1528,24 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+  const reloadKey = "gfr_sw_shell_reload";
+  const recoverLegacyShell = () => {
+    if (!desk?.legacyShell) return;
+    try {
+      if (sessionStorage.getItem(reloadKey)) return;
+      sessionStorage.setItem(reloadKey, "1");
+    } catch (_) {
+      return;
+    }
+    window.location.reload();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", recoverLegacyShell);
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((reg) => {
+        if (desk?.legacyShell) reg.update().catch(() => {});
+      })
+      .catch(() => {});
   });
 }

@@ -191,8 +191,17 @@ def fetch_tencent_fqkline_daily(
     enc = urllib.parse.quote(qt_kline_sym, safe=".")
     for beg, end in chunks:
         url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={enc},day,{beg},{end},640,qfq"
-        payload = json.loads(http_get(url, headers={"Referer": "https://gu.qq.com/"}, timeout=timeout))
-        node = (payload.get("data") or {}).get(qt_kline_sym) or {}
+        payload = None
+        for attempt in range(2):
+            try:
+                payload = json.loads(http_get(url, headers={"Referer": "https://gu.qq.com/"}, timeout=timeout))
+                break
+            except Exception:
+                if attempt == 0:
+                    time.sleep(0.5)
+                else:
+                    raise
+        node = ((payload or {}).get("data") or {}).get(qt_kline_sym) or {}
         rows = node.get("qfqday") or node.get("day") or []
         for r in rows:
             if not isinstance(r, list) or len(r) < 5:

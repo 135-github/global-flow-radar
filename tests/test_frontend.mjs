@@ -709,3 +709,105 @@ test("Desk controller: switch period, star, group, reorder, remove and deep link
     assert.match(node("v5-rotation").innerHTML,/data-flow="20" aria-pressed="true"/);
   } finally { Object.assign(globalThis,original); }
 });
+
+test("Legacy HTML shell without V5 nodes degrades safely without crashing createDesk", () => {
+  const { latest } = dataPack();
+  const catalog = new Map([...latest.global_markets, ...latest.cn_etfs].map((x) => [x.id, x]));
+  const state = { latest, catalog, rtQuotes: {}, watchlist: ["SPY"], isOfflineBundle: false };
+  const original = { document: globalThis.document, localStorage: globalThis.localStorage };
+  const store = new Map();
+  try {
+    // Simulate stale v4 index.html where #v5-manager / #v5-done / #v5-heat are absent
+    globalThis.document = {
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    };
+    globalThis.localStorage = { getItem: (k) => store.get(k), setItem: (k, v) => store.set(k, v) };
+    const desk = createDesk(state, (ids) => { state.watchlist = ids; }, () => null);
+    assert.equal(desk.legacyShell, true);
+    assert.doesNotThrow(() => {
+      desk.render();
+      desk.quotes();
+      desk.toggle("QQQ");
+      desk.setFlow("20", "黄金");
+    });
+  } finally {
+    Object.assign(globalThis, original);
+  }
+});
+
+test("Service Worker uses Network-First for HTML navigation and JS/CSS with offline cache fallback", async () => {
+  const vm = await import("node:vm");
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const swText = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
+  const listeners = {};
+  const cacheMap = new Map();
+  const makeResp = (body, ok = true, type = "basic") => ({
+    body, ok, type,
+    clone() { return makeResp(body, ok, type); },
+  });
+  const getCache = (name) => {
+    if (!cacheMap.has(name)) cacheMap.set(name, new Map());
+    const m = cacheMap.get(name);
+    return {
+      async match(k) { return m.get(typeof k === "string" ? k : k.url) || null; },
+      async put(k, v) { m.set(typeof k === "string" ? k : k.url, v); },
+      async addAll() {},
+    };
+  };
+  let onlineMode = true;
+  const ctx = {
+    URL,
+    Request: class FakeReq { constructor(url, opts = {}) { this.url = url; this.method = opts.method || "GET"; this.mode = opts.mode || "cors"; } },
+    Response: { error: () => ({ error: true }) },
+    caches: {
+      open: async (name) => getCache(name),
+      keys: async () => [...cacheMap.keys()],
+      delete: async (k) => cacheMap.delete(k),
+    },
+    fetch: async (req) => {
+      if (!onlineMode) throw new TypeError("offline");
+      return makeResp(`fresh:${req.url}`);
+    },
+    self: {
+      location: { origin: "https://135-github.github.io" },
+      addEventListener(name, fn) { listeners[name] = fn; },
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+    },
+  };
+  vm.runInNewContext(swText, ctx);
+  assert.equal(typeof listeners.fetch, "function");
+
+  const shellName = swText.match(/SHELL_CACHE\s*=\s*"([^"]+)"/)[1];
+  const shell = getCache(shellName);
+  const pageUrl = "https://135-github.github.io/global-flow-radar/";
+  const jsUrl = "https://135-github.github.io/global-flow-radar/js/desk.js";
+  await shell.put(pageUrl, makeResp("stale:v4-html"));
+  await shell.put(jsUrl, makeResp("stale:v4-js"));
+
+  const dispatch = async (url, mode = "cors") => {
+    let result;
+    listeners.fetch({
+      request: new ctx.Request(url, { mode }),
+      respondWith(p) { result = p; },
+      waitUntil() {},
+    });
+    return result ? await result : null;
+  };
+
+  // Online: HTML navigation & JS modules must return fresh network response and update cache
+  const navOnline = await dispatch(pageUrl, "navigate");
+  assert.equal(navOnline.body, `fresh:${pageUrl}`);
+  const jsOnline = await dispatch(jsUrl, "cors");
+  assert.equal(jsOnline.body, `fresh:${jsUrl}`);
+  assert.equal((await shell.match(pageUrl)).body, `fresh:${pageUrl}`);
+
+  // Offline: gracefully serves previously cached shell response
+  onlineMode = false;
+  const navOffline = await dispatch(pageUrl, "navigate");
+  assert.equal(navOffline.body, `fresh:${pageUrl}`);
+  const jsOffline = await dispatch(jsUrl, "cors");
+  assert.equal(jsOffline.body, `fresh:${jsUrl}`);
+});

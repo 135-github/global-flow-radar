@@ -163,3 +163,54 @@ class TestCrossMarketDates(unittest.TestCase):
         got = providers.fetch_yahoo_direct_chart_daily("DX-Y.NYB", http_get=lambda *a, **k:
             json.dumps({"chart": {"result": [raw]}}))
         self.assertEqual(got[0][0], "2026-07-08")
+
+    def test_global_hk_etfs_exclude_zero_volume_nav_while_indices_stay_eligible(self):
+        hist_2800 = [[f"2026-11-{i + 1:02d}", 22.0, 22.2, 21.8, 22.0, 500_000_000] for i in range(25)]
+        y_2800 = hist_2800 + [[DAY, 22.19, 22.19, 22.19, 22.19, 0]]
+        t_2800 = hist_2800 + [[DAY, 22.22, 22.40, 22.10, 22.20, 750_000_000]]
+        hsi_bars = [[f"2026-11-{i + 1:02d}", 22000.0, 22100.0, 21900.0, 22000.0, 2_000_000_000] for i in range(25)] + [[DAY, 22040.0, 22190.0, 21920.0, 22006.64, 0]]
+        subset = [dict(x) for x in fd.GLOBAL_TICKERS if x["id"] in ("2800", "HSI")]
+        seen_flags = {}
+
+        def fake_fetch(**kw):
+            seen_flags[kw["symbol_id"]] = kw.get("require_traded_close")
+            if kw["symbol_id"] == "2800":
+                return providers.fetch_daily_bars_with_fallback(
+                    symbol_id="2800", yf_symbol="2800.HK", has_volume=True, qt_kline="hk02800",
+                    closed_through=DAY, require_traded_close=kw["require_traded_close"],
+                    yf_fn=lambda *a, **k: y_2800, yf_direct_fn=lambda *a, **k: y_2800,
+                    qt_fn=lambda *a, **k: t_2800,
+                )
+            return providers.fetch_daily_bars_with_fallback(
+                symbol_id="HSI", yf_symbol="^HSI", has_volume=True, qt_kline="hkHSI",
+                closed_through=DAY, require_traded_close=kw["require_traded_close"],
+                yf_fn=lambda *a, **k: hsi_bars, yf_direct_fn=lambda *a, **k: [],
+            )
+
+        with patch.object(fd, "load_effective_global_tickers", return_value=subset), \
+             patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=fake_fetch), \
+             patch.object(fd, "fetch_tencent_fqkline_daily", return_value=[]):
+            items, *_ = fd.fetch_global_markets_live(collected_at=datetime.fromisoformat("2026-12-20T00:15:00+08:00"))
+
+        self.assertEqual(seen_flags, {"2800": True, "HSI": False})
+        by_id = {x["id"]: x for x in items}
+        self.assertEqual(by_id["2800"]["price"], 22.2)
+        self.assertEqual(by_id["2800"]["volume_ratio"], 1.5)
+        self.assertIn("腾讯", by_id["2800"]["data_source"])
+        self.assertEqual(by_id["HSI"]["as_of"], DAY)
+
+    def test_tencent_fqkline_retries_once_on_transient_reset(self):
+        attempts = {"n": 0}
+
+        def flaky_get(url, **_kw):
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                raise ConnectionResetError("transient reset")
+            if "2026-12-31" in url:
+                return json.dumps({"data": {"hk02828": {"qfqday": [[DAY, "77.5", "77.22", "78.16", "77.1", "122306700"]]}}})
+            return json.dumps({"data": {"hk02828": {"qfqday": []}}})
+
+        with patch.object(providers.time, "sleep"):
+            bars = providers.fetch_tencent_fqkline_daily("hk02828", years=1, vol_mult=1.0, now_dt=datetime(2026, 12, 20), http_get=flaky_get)
+        self.assertGreaterEqual(attempts["n"], 2)
+        self.assertEqual(bars, [[DAY, 77.5, 78.16, 77.1, 77.22, 122306700]])
