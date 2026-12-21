@@ -28,7 +28,7 @@ jobs:
           node-version: "20"
 
       - name: Compile Python collector
-        run: python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/fetch_data.py scripts/verify_repo.py
+        run: python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/fetch_data.py scripts/verify_repo.py
 
       - name: Run Python unit tests
         run: python -m unittest discover -s tests -v

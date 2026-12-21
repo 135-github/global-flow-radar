@@ -139,11 +139,22 @@ def stamp_macro(latest, macro):
     macro["batch_id"] = latest["batch_id"]
 
 
-def check_snapshot(latest, history, analytics, previous=None, macro=None):
+def stamp_positioning(latest, positioning):
+    if positioning is None:
+        return
+    if (positioning.get("schema_version") != 4 or not isinstance(positioning.get("cot"), dict)
+            or not isinstance(positioning.get("regimes"), dict) or not isinstance(positioning.get("resonance"), list)):
+        raise ValueError("Invalid positioning snapshot structure")
+    positioning["batch_id"] = latest["batch_id"]
+
+
+def check_snapshot(latest, history, analytics, previous=None, macro=None, positioning=None):
     if not latest.get("batch_id") or len({x.get("batch_id") for x in (latest, history, analytics)}) != 1:
         raise ValueError("Snapshot batch mismatch")
     if macro is not None and macro.get("batch_id") != latest["batch_id"]:
         raise ValueError("Macro snapshot batch mismatch")
+    if positioning is not None and positioning.get("batch_id") != latest["batch_id"]:
+        raise ValueError("Positioning snapshot batch mismatch")
     expected = latest["batch_id"]
     if seal(dict(latest), dict(history), dict(analytics)) != expected:
         raise ValueError("Snapshot digest mismatch")

@@ -1,6 +1,13 @@
-# 全球资金雷达 V6.0
+# 全球资金雷达 V7.0
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头](https://135-github.github.io/global-flow-radar/#/tab/macro) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method) · [查看采集状态](https://github.com/135-github/global-flow-radar/actions/workflows/update-data.yml)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method) · [查看采集状态](https://github.com/135-github/global-flow-radar/actions/workflows/update-data.yml)
+
+## V7.0 更新说明（Era 2：三维资金流、CFTC 官方期货持仓、宏观四象限与全市场即时探索）
+
+- **CFTC 官方期货机构持仓雷达（COT）**：新增 `scripts/collectors/cot_positioning.py` 与封存快照 `docs/data/positioning.json`（与主快照共享同一 `batch_id`，按需懒加载并嵌入离线单文件 `Global-Flow-Radar-7.0.html`），直连美国商品期货交易委员会 (CFTC) 官方 Socrata Open Data API（TFF 金融期货 + Disaggregated 商品期货），追踪 **标普500 / 纳指100 / 美债10Y / 日元 / 美元指数 / 黄金 / 原油 / 铜** 共 8 大核心合约的资管机构、杠杆基金与管理基金净持仓、总持仓占比（% OI）、周度变动及 3 年历史分位。
+- **宏观四象限「时间机器」（Macro Regime Phase Portrait）**：新增纯数学确定性引擎 `scripts/engines/macro_regime.py` 与原生交互式 2D 相空间 SVG 轨迹图（`docs/js/views/regimeCotView.js`），基于近 5 年真实宏观观测绘制 **美国（TIPS 10Y × 通胀预期 Breakeven）** 与 **中国（制造业 PMI × M1−M2 剪刀差）** 周期轨迹，并客观统计各历史象限内核心股/债/金资产的真实折年收益、区间累计收益与正收益月占比（自动剔除未复权拆分跳变，样本不足 3 个月留白，绝不做预测）。
+- **三维跨市场资金流共振矩阵**：将美元净流动性（4周）、A股宽基 ETF 申赎（5日）、沪深两融杠杆（20日）、港股通南向（5日）与 CFTC 黄金/美债持仓分位同屏对照。
+- **任意代码即时探索（Ad-hoc Global Explorer）**：升级 `Ctrl+K` 全局搜索，支持输入任意未预设的 A 股（如 `600519` / `511360`）、港股（如 `00700`）与美股/ETF（如 `NVDA` / `BRK-B` / `VOO`）直达 `#/explore/:code`（`docs/js/views/explorerView.js`），通过现有 Cloudflare Worker 按需拉取即时报价与多周期走势图、自动匹配交易所/SEC EDGAR/巨潮/港交所披露易法定公告入口，并生成一键可复制的 `config/custom_symbols.json` 永久跟踪配置片段。
 
 ## V6.0 更新说明（Era 1：全球宏观流动性水龙头与架构模块化）
 
@@ -40,7 +47,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-6.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性快照与汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-7.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照及汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 

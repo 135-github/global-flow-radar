@@ -126,10 +126,19 @@ def check_data_guard() -> None:
         assert isinstance(m.get("series"), dict) and isinstance(m.get("sources"), list), "Invalid macro.json structure"
         cov = m.get("coverage") or {}
         macro_info = f" | macro={macro_path.stat().st_size / 1024:.1f}KB({cov.get('ok', 0)}/{cov.get('total', 0)})"
+    pos_path = DOCS / "data" / "positioning.json"
+    pos_info = ""
+    if pos_path.exists():
+        p = json.loads(pos_path.read_text(encoding="utf-8"))
+        assert p.get("schema_version") == 4, "positioning.json schema_version != 4"
+        assert p.get("batch_id") == d["batch_id"], "positioning.json batch_id mismatch"
+        assert isinstance(p.get("cot"), dict) and isinstance(p.get("regimes"), dict), "Invalid positioning.json structure"
+        ccov = (p.get("cot") or {}).get("coverage") or {}
+        pos_info = f" | cot={pos_path.stat().st_size / 1024:.1f}KB({ccov.get('ok', 0)}/{ccov.get('total', 0)})"
     sym_count = len(list((DOCS / "data" / "history").glob("*.json"))) if (DOCS / "data" / "history").exists() else 0
     print(
         f"[OK] Data guard passed | status={d['meta']['global_status']} | "
-        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info}{macro_info} | "
+        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info}{macro_info}{pos_info} | "
         f"temps={list(d['temperatures'].keys())} | ratios={len(d['equity_bond_ratios'])} | "
         f"history={len(h['records'])}d | 5Y_files={sym_count}"
     )
@@ -168,7 +177,7 @@ def check_http_serving() -> None:
     paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/bundle.js"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/bundle.js"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
 

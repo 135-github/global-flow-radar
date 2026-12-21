@@ -750,14 +750,11 @@ export function initMacroView() {
     document.getElementById("btn-export-macro-liq-csv")?.addEventListener("click", () => {
       const s = ui.macro?.series?.us_net_liquidity;
       if (!s?.rows?.length) return;
-      const rows = s.rows.map((r) => ({ date: r[0], soma_t: r[1], tga_b: r[2], rrp_b: r[3], net_liq_t: r[4] }));
-      exportCsv("us-net-liquidity.csv", rows, [
-        { key: "date", label: "日期" },
-        { key: "soma_t", label: "美联储SOMA持仓($T)" },
-        { key: "tga_b", label: "财政部TGA($B)" },
-        { key: "rrp_b", label: "隔夜逆回购RRP($B)" },
-        { key: "net_liq_t", label: "美元净流动性($T)" },
-      ]);
+      exportCsv(
+        "us-net-liquidity.csv",
+        ["日期", "美联储SOMA持仓($T)", "财政部TGA($B)", "隔夜逆回购RRP($B)", "美元净流动性($T)"],
+        s.rows.map((r) => [r[0], r[1], r[2], r[3], r[4]])
+      );
     });
     document.getElementById("btn-export-macro-liq-png")?.addEventListener("click", () => {
       exportContainerSvgToPng(document.getElementById("chart-macro-us-liq"), "us-net-liquidity.png");

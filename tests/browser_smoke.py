@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V6.0" in page.title(), "Old dashboard still served"
+        assert "V7.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -34,7 +34,7 @@ def check(browser, url, width, height):
         star.click(timeout=5000)
         assert star.get_attribute("aria-pressed") != before, "Watchlist unchanged"
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
-        # Verify V6.0 Macro Liquidity tab renders KPIs & native SVG charts cleanly
+        # Verify V6.0 + V7.0 Macro Liquidity, CFTC COT & Macro Regime Time Machine
         macro_btn = page.locator("#tab-macro") if width > 768 else page.locator('.mnav-btn[data-tab="macro"]')
         macro_btn.click(timeout=5000)
         page.locator("#macro-kpi-grid .macro-kpi-card").first.wait_for(timeout=8000)
@@ -42,10 +42,22 @@ def check(browser, url, width, height):
         assert page.locator("#chart-macro-us-liq svg").count() == 1, "US Net Liquidity SVG missing"
         assert page.locator("#chart-macro-real-yield svg").count() == 1, "US Real Yield SVG missing"
         assert page.locator("#chart-macro-cn-reserves svg").count() == 1, "CN Reserves SVG missing"
+        page.locator("#v7-cot-grid .cot-card").first.wait_for(timeout=8000)
+        assert page.locator("#v7-cot-grid .cot-card").count() == 8, "CFTC COT cards missing"
+        assert page.locator("#chart-v7-cot svg").count() == 1, "CFTC COT SVG missing"
+        assert page.locator("#chart-v7-regime svg").count() == 1, "Macro Regime SVG missing"
+        page.locator('[data-cot-id="UST10Y"]').click(timeout=5000)
+        page.locator('[data-regime-mkt="cn"]').click(timeout=5000)
+        assert page.locator("#v7-regime-table tbody tr").count() >= 4, "CN Regime table missing"
         page.locator('[data-macro-liq-ov="COMPONENTS"]').click(timeout=5000)
         page.locator('[data-macro-cn="lpr"]').click(timeout=5000)
         macro_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert macro_overflow <= 1, f"Macro tab horizontal overflow: {macro_overflow}px at {width}px"
+        # Verify V7.0 Ctrl+K Ad-hoc Explorer entry
+        page.locator("#btn-open-cmd").click(timeout=5000)
+        page.locator("#cmd-input").fill("NVDA")
+        assert page.locator(".cmd-item-explore").is_visible(), "Ad-hoc Explorer entry missing in Cmd+K"
+        page.keyboard.press("Escape")
         page.locator("#global-status-pill").click()
         page.locator(".qa-close-dates a").first.wait_for(timeout=6000)
         assert page.locator(".qa-close-dates a").count() == 4
@@ -54,7 +66,7 @@ def check(browser, url, width, height):
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
         assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         assert not errors, errors
-        print(f"Verified {width}x{height}: brief, heatmap, macro plumbing, watchlist, page width")
+        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, Cmd+K explorer, page width")
     finally:
         if errors:
             print("Browser errors:", errors)

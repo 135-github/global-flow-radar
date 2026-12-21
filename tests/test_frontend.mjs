@@ -28,6 +28,8 @@ import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
 import { shareCoverageHTML, closeDatesHTML, cacheNotice } from "../docs/js/quality.js";
 import { buildMacroKpisHtml, buildMacroSourcesHtml, buildMacroChartSvg } from "../docs/js/views/macroView.js";
+import { buildResonanceHtml, buildCotCardsHtml, buildRegimePhaseSvg, buildRegimeTableHtml } from "../docs/js/views/regimeCotView.js";
+import { parseAdhocSymbol, buildCustomSymbolSnippet } from "../docs/js/views/explorerView.js";
 
 test("Same-day cache is distinct from a missing or stale close", () => {
   const row = {id:"2828",price:77.22,as_of:"2026-12-18",expected_close:"2026-12-18",data_source:"本地历史缓存(降级)"};
@@ -812,9 +814,11 @@ test("Service Worker uses Network-First for HTML navigation and JS/CSS with offl
   const jsOffline = await dispatch(jsUrl, "cors");
   assert.equal(jsOffline.body, `fresh:${jsUrl}`);
 
-  // V6.0: macro.json must bypass SW cache just like latest/history/analytics.json
+  // V6.0/V7.0: macro.json and positioning.json must bypass SW cache just like latest/history/analytics.json
   const macroBypass = await dispatch("https://135-github.github.io/global-flow-radar/data/macro.json?t=123", "cors");
   assert.equal(macroBypass, null);
+  const posBypass = await dispatch("https://135-github.github.io/global-flow-radar/data/positioning.json?t=456", "cors");
+  assert.equal(posBypass, null);
 });
 
 test("V6.0 macroView KPIs and sources escape HTML and render frequency badges", () => {
@@ -879,4 +883,79 @@ test("V6.0 buildMacroChartSvg renders dual-axis, bars, and handles short series"
   assert.match(built.html, /<rect /);
   assert.match(built.html, /PMI 50/);
   assert.equal(built.xPos.length, 4);
+});
+
+test("V7.0 parseAdhocSymbol normalizes A-share, HK, US symbols and rejects invalid input", () => {
+  const cnSse = parseAdhocSymbol("600519");
+  assert.equal(cnSse.symbol, "600519.SS");
+  assert.equal(cnSse.qt, "sh600519");
+  assert.equal(cnSse.exchange, "SSE");
+
+  const cnSzse = parseAdhocSymbol("sz000858");
+  assert.equal(cnSzse.symbol, "000858.SZ");
+  assert.equal(cnSzse.exchange, "SZSE");
+
+  const cnBse = parseAdhocSymbol("430047");
+  assert.equal(cnBse.symbol, "430047.BJ");
+  assert.equal(cnBse.exchange, "BSE");
+
+  const hk = parseAdhocSymbol("00700");
+  assert.equal(hk.symbol, "0700.HK");
+  assert.equal(hk.qt, "hk00700");
+  assert.equal(hk.market, "HK");
+
+  const us = parseAdhocSymbol("brk-b");
+  assert.equal(us.symbol, "BRK-B");
+  assert.equal(us.market, "US");
+
+  assert.equal(parseAdhocSymbol("<script>"), null);
+  assert.equal(parseAdhocSymbol("   "), null);
+
+  const snippet = JSON.parse(buildCustomSymbolSnippet(us, "Berkshire"));
+  assert.equal(snippet.symbol, "BRK-B");
+  assert.equal(snippet.name, "Berkshire");
+});
+
+test("V7.0 regimeCotView renders COT cards, 2D regime SVG and escapes XSS payloads", () => {
+  const resHtml = buildResonanceHtml([
+    { dim: "美元水龙头 <script>1</script>", metric: "-37.6B", state: "平稳", level: "neutral", as_of: "2026-12-16", source: "NY Fed" },
+  ]);
+  assert.match(resHtml, /res-card/);
+  assert.doesNotMatch(resHtml, /<script>/);
+
+  const cotHtml = buildCotCardsHtml({
+    contracts: [
+      {
+        id: "GOLD", name: "COMEX 黄金 <img src=x>", exchange: "COMEX", report_type: "Disaggregated",
+        primary_label: "管理基金",
+        latest: { primary_net: 106910, net_oi_pct: 29.26, chg_1w: -719, percentile_3y: 48.7, zone_label: "3年中性分位 (35–65%)", zone_level: "neutral" },
+      },
+    ],
+  }, "GOLD");
+  assert.match(cotHtml, /cot-card active/);
+  assert.doesNotMatch(cotHtml, /<img/);
+  assert.match(cotHtml, /\+106\.9K/);
+
+  const regime = {
+    title: "US Regime",
+    x_label: "Breakeven",
+    y_label: "Real 10Y",
+    x_anchor: 2.25,
+    y_anchor: 1.5,
+    trajectory: [
+      { month: "2024-01", x: 2.3, y: 1.8, q: "Q1" },
+      { month: "2025-01", x: 2.1, y: 2.2, q: "Q2" },
+      { month: "2026-12", x: 2.14, y: 2.84, q: "Q2" },
+    ],
+    quadrants: [
+      { id: "Q1", name: "紧缩", short: "紧缩", desc: "desc", months: 1, sample_range: "2024-01..2024-01", assets: [{ id: "SPY", label: "SPY", months: 1, ann_ret_pct: null, cum_ret_pct: null, win_rate_pct: null }] },
+      { id: "Q2", name: "高利率", short: "高利率", desc: "desc", months: 4, sample_range: "2025-01..2026-12", assets: [{ id: "SPY", label: "SPY", months: 4, ann_ret_pct: 9.4, cum_ret_pct: 3.1, win_rate_pct: 75 }] },
+    ],
+  };
+  const svg = buildRegimePhaseSvg(regime);
+  assert.match(svg.html, /<svg class="regime-svg"/);
+  assert.equal(svg.points.length, 3);
+  const tbl = buildRegimeTableHtml(regime, "Q2");
+  assert.match(tbl, /regime-table/);
+  assert.match(tbl, /\+9\.4%/);
 });

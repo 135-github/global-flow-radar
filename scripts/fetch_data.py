@@ -39,7 +39,9 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 
 import dashboard
 import reliability as quality
+from collectors.cot_positioning import collect_cftc_cot
 from collectors.macro_liquidity import collect_macro_liquidity
+from engines.macro_regime import build_macro_regimes, build_resonance_matrix
 from sessions import OVERNIGHT, closed_through, flow_day
 from analytics import (  # noqa: E402,F401
     BJT,
@@ -86,6 +88,7 @@ LATEST_PATH = DATA_DIR / "latest.json"
 ANALYTICS_PATH = DATA_DIR / "analytics.json"
 HISTORY_PATH = DATA_DIR / "history.json"
 MACRO_PATH = DATA_DIR / "macro.json"
+POSITIONING_PATH = DATA_DIR / "positioning.json"
 SHARES_CACHE_PATH = DATA_DIR / "etf_shares_cache.json"
 NAV_CACHE_PATH = DATA_DIR / "etf_nav_cache.json"
 CUSTOM_SYMBOLS_PATH = ROOT_DIR / "config" / "custom_symbols.json"
@@ -214,12 +217,15 @@ def save_bundle_js(
     history: Dict[str, Any],
     analytics: Optional[Dict[str, Any]] = None,
     macro: Optional[Dict[str, Any]] = None,
+    positioning: Optional[Dict[str, Any]] = None,
 ) -> bool:
     payload_obj: Dict[str, Any] = {"latest": latest, "history": history}
     if analytics is not None:
         payload_obj["analytics"] = analytics
     if macro is not None:
         payload_obj["macro"] = macro
+    if positioning is not None:
+        payload_obj["positioning"] = positioning
     payload = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":"))
     content = "// Auto-generated offline snapshot bundle\nwindow.__GLOBAL_FLOW_DATA__ = " + payload + ";\n"
     return _write_if_changed(BUNDLE_JS_PATH, content)
@@ -1409,6 +1415,7 @@ def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str,
         "global": "全球市场行情",
         "southbound": "港股通南向",
         "macro": "全球宏观流动性",
+        "cot": "CFTC期货持仓",
     }
     rank = {"ok": 0, "stale": 1, "partial": 2, "degraded": 3, "fallback": 3, "missing": 4}
     worst, degraded = "ok", []
@@ -1581,6 +1588,13 @@ def fetch_macro_liquidity_live(
     return collect_macro_liquidity(previous_macro=previous_macro, collected_at=collected_at)
 
 
+def fetch_cftc_cot_live(
+    previous_cot: Optional[Dict[str, Any]] = None,
+    collected_at: Optional[datetime] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    return collect_cftc_cot(previous_cot=previous_cot, collected_at=collected_at)
+
+
 def run_live_sync(strict: bool = False) -> int:
     return guarded_update(lambda: _collect(strict))
 
@@ -1590,6 +1604,7 @@ def _collect(strict: bool) -> int:
     previous = load_json(LATEST_PATH)
     prev_history = load_json(HISTORY_PATH)
     prev_macro = load_json(MACRO_PATH)
+    prev_positioning = load_json(POSITIONING_PATH)
     shares_cache = load_shares_cache()
     nav_cache = load_nav_cache()
 
@@ -1609,6 +1624,7 @@ def _collect(strict: bool) -> int:
         prefetched_ohlcv=etf_ohlcv, collected_at=collected_at)
     southbound, sb_meta = fetch_southbound_flow()
     macro_payload, macro_meta = fetch_macro_liquidity_live(prev_macro, collected_at=collected_at)
+    cot_payload, cot_meta = fetch_cftc_cot_live((prev_positioning or {}).get("cot"), collected_at=collected_at)
 
     last_southbound = (previous or {}).get("southbound")
     if last_southbound and (not southbound or southbound["as_of"] < last_southbound["as_of"]):
@@ -1621,10 +1637,10 @@ def _collect(strict: bool) -> int:
         bond_meta["status"] = "partial"
         bond_meta["missing_fields"].append("近7日缺同日中美利率")
     review_volumes(global_markets, global_ohlcv, global_meta)
-    sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta, "macro": macro_meta}
+    sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta, "macro": macro_meta, "cot": cot_meta}
     global_status, summary_text, degraded = compute_global_health(sources)
 
-    print("=== v6.0 Module Sync Summary ===")
+    print("=== v7.0 Module Sync Summary ===")
     for k, m in sources.items():
         print(f"  - {k:10s} | status={m['status']:8s} | as_of={m['as_of']} | missing={m.get('missing_fields')} | {m['name']}")
     print(f"  => global_status={global_status} | {summary_text}")
@@ -1676,24 +1692,37 @@ def _collect(strict: bool) -> int:
     }
 
     latest["meta"]["collection_started_at"] = collected_at.isoformat()
-    latest["meta"]["release"] = "6.0.0"
+    latest["meta"]["release"] = "7.0.0"
     # A missing built-in symbol should not silently shrink the monitored universe.
     wanted = {x["id"] for x in GLOBAL_TICKERS}
     if wanted.difference(g["id"] for g in global_markets):
         raise ValueError("Missing configured market history")
     dashboard.build(latest, merged_ohlcv)
+    regimes = build_macro_regimes(macro_payload, merged_ohlcv)
+    resonance = build_resonance_matrix(latest, macro_payload, cot_payload)
+    positioning_payload = {
+        "schema_version": SCHEMA_VERSION,
+        "updated_at": gen_iso,
+        "as_of": cot_payload.get("as_of"),
+        "cot": cot_payload,
+        "regimes": regimes,
+        "resonance": resonance,
+    }
     quality.seal(latest, history, analytics)
     quality.stamp_macro(latest, macro_payload)
-    quality.check_snapshot(latest, history, analytics, previous, macro=macro_payload)
+    quality.stamp_positioning(latest, positioning_payload)
+    quality.check_snapshot(latest, history, analytics, previous, macro=macro_payload, positioning=positioning_payload)
     quality.stamp_histories(latest, merged_ohlcv)
     sym_changed = write_per_symbol_histories(merged_ohlcv)
     save_json(LATEST_PATH, latest, compact=True)
     save_json(ANALYTICS_PATH, analytics, compact=True)
     save_json(HISTORY_PATH, history, compact=True)
     save_json(MACRO_PATH, macro_payload, compact=True)
-    save_bundle_js(latest, history, analytics, macro_payload)
+    save_json(POSITIONING_PATH, positioning_payload, compact=True)
+    save_bundle_js(latest, history, analytics, macro_payload, positioning_payload)
     cov = macro_payload.get("coverage") or {}
-    print(f"[done] v6.0 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files, macro {cov.get('ok', 0)}/{cov.get('total', 0)} ok.")
+    cot_cov = cot_payload.get("coverage") or {}
+    print(f"[done] v7.0 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files, macro {cov.get('ok', 0)}/{cov.get('total', 0)} ok, cot {cot_cov.get('ok', 0)}/{cot_cov.get('total', 0)} ok.")
     return 0
 
 
@@ -1710,7 +1739,7 @@ def etf_catchup_needed(snapshot, at):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Global Flow Radar v6.0 collector")
+    parser = argparse.ArgumentParser(description="Global Flow Radar v7.0 collector")
     parser.add_argument("--strict", action="store_true", help="CI guard")
     parser.add_argument("--catch-up", action="store_true", help="Skip when the last closed ETF day is complete")
     args = parser.parse_args()

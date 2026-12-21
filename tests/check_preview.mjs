@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-6.0.html", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-7.0.html", import.meta.url), "utf8");
 const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
 const window = {snapshot, location: {protocol:"file:"}};
@@ -30,6 +30,16 @@ assert.ok(Array.isArray(macro.kpis) && macro.kpis.length >= 4, "macro KPIs missi
 const macroView = modules.get("radar/js/views/macroView.js").namespace;
 assert.ok(macroView.buildMacroKpisHtml(macro).includes("macro-kpi-card"));
 assert.ok(macroView.buildMacroSourcesHtml(macro).includes("macro-source-item"));
+const pos = await loader.loadPositioningData();
+assert.ok(pos && pos.batch_id === latest.batch_id, "positioning.json batch_id mismatch");
+assert.ok((pos.cot?.contracts || []).length >= 6, "CFTC COT contracts missing");
+const rcView = modules.get("radar/js/views/regimeCotView.js").namespace;
+assert.ok(rcView.buildCotCardsHtml(pos.cot, "GOLD").includes("cot-card"));
+assert.ok(rcView.buildRegimePhaseSvg(pos.regimes.us).html.includes("regime-svg"));
+const expView = modules.get("radar/js/views/explorerView.js").namespace;
+assert.equal(expView.parseAdhocSymbol("600519").symbol, "600519.SS");
+assert.equal(expView.parseAdhocSymbol("00700").symbol, "0700.HK");
+assert.equal(expView.parseAdhocSymbol("NVDA").symbol, "NVDA");
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

@@ -50,6 +50,7 @@ export const AUTHORITATIVE_INSTITUTIONS = [
       { name: "恒生指数有限公司 (HSI)", role: "恒生指数 / 恒生科技指数官方资料", url: "https://www.hsi.com.hk/schi" },
       { name: "上海黄金交易所 (SGE)", role: "Au99.99 现货黄金官方基准价", url: "https://www.sge.com.cn/" },
       { name: "美国能源信息署 (EIA)", role: "布伦特/WTI 现货原油与库存统计", url: "https://www.eia.gov/dnav/pet/pet_pri_spt_s1_d.htm" },
+      { name: "美国商品期货交易委员会 (CFTC COT)", role: "每周官方期货机构持仓报告 (TFF 与 Disaggregated)", url: "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm" },
       { name: "芝加哥期权交易所 (CBOE)", role: "VIX 波动率指数官方页面", url: "https://www.cboe.com/tradable_products/vix/" },
     ],
   },

@@ -31,11 +31,17 @@ def main():
     history["updated_at"] = old["updated_at"]
     analytics = fd.load_json(fd.ANALYTICS_PATH)
     macro = fd.load_json(fd.MACRO_PATH)
+    positioning = fd.load_json(fd.POSITIONING_PATH)
     fd.dashboard.build(latest, histories)
+    if positioning is not None:
+        positioning["regimes"] = fd.build_macro_regimes(macro, histories)
+        positioning["resonance"] = fd.build_resonance_matrix(latest, macro, positioning.get("cot"))
     fd.quality.seal(latest, history, analytics)
     if macro is not None:
         fd.quality.stamp_macro(latest, macro)
-    fd.quality.check_snapshot(latest, history, analytics, macro=macro)
+    if positioning is not None:
+        fd.quality.stamp_positioning(latest, positioning)
+    fd.quality.check_snapshot(latest, history, analytics, macro=macro, positioning=positioning)
     fd.save_json(fd.ANALYTICS_PATH, analytics)
     fd.quality.stamp_histories(latest, histories)
     for sid, payload in histories.items():
@@ -43,9 +49,11 @@ def main():
             fd.save_json(fd.HIST_DIR / f"{sid}.json", payload)
     if macro is not None:
         fd.save_json(fd.MACRO_PATH, macro)
+    if positioning is not None:
+        fd.save_json(fd.POSITIONING_PATH, positioning)
     fd.save_json(fd.LATEST_PATH, latest)
     fd.save_json(fd.HISTORY_PATH, history)
-    fd.save_bundle_js(latest, history, analytics, macro)
+    fd.save_bundle_js(latest, history, analytics, macro, positioning)
     print(meta["status_summary"], latest["batch_id"])
 
 

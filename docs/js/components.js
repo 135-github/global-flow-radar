@@ -40,6 +40,9 @@ export function renderSubNav(activeTab, onAction) {
       { label: "美元净流动性", target: "sec-macro-us-liq" },
       { label: "实际利率与资金面", target: "sec-macro-rates" },
       { label: "中国货币与储备", target: "sec-macro-cn" },
+      { label: "三维资金共振", target: "sec-v7-resonance" },
+      { label: "CFTC机构持仓", target: "sec-v7-cot" },
+      { label: "宏观四象限", target: "sec-v7-regime" },
       { label: "官方口径核验", target: "sec-macro-sources" },
     ],
     etf: [
@@ -978,6 +981,9 @@ export function renderMethodSources(latest) {
   ];
   if (sources.macro) {
     map.push(["macro", "全球宏观流动性水龙头（纽约联储 + 美国财政部 + 央行/外管局/统计局）"]);
+  }
+  if (sources.cot) {
+    map.push(["cot", "CFTC 官方期货机构持仓报告（TFF + Disaggregated 周频）"]);
   }
   el.innerHTML = map
     .map(([k, title]) => {

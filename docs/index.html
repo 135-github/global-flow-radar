@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V6.0 · 跨市场准实时数据、资金流与宏观流动性终端</title>
-  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头(SOMA-TGA-RRP/TIPS/SOFR/M1-M2/央行储备)、5因子市场位置温度计、官方交易所多窗口份额净申赎、中美主权国债曲线与股债比值、交互式K线与本地资产配置压力测试沙盒的零服务器数据终端。" />
+  <title>全球资金雷达 V7.0 · 跨市场资金流、宏观流动性与机构持仓终端</title>
+  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头(SOMA-TGA-RRP/TIPS/SOFR/M1-M2/央行储备)、CFTC官方期货持仓(COT)、宏观四象限时间机器、任意代码即时查图与本地配置沙盒的零服务器数据终端。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v6.0" />
-  <meta property="og:description" content="跨市场准实时行情、全球宏观流动性水龙头、5因子位置温度计、官方ETF多窗口资金流、股债相对强弱与主权国债收益率曲线终端。" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v7.0" />
+  <meta property="og:description" content="跨市场准实时行情、全球宏观流动性水龙头、CFTC 官方机构持仓、宏观四象限历史轨迹与任意标的即时探索终端。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.json" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 6.0</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 7.0</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -108,6 +108,54 @@
 
     <!-- Main 1600px Workspace -->
     <main class="main-wrap">
+      <!-- ==================== AD-HOC GLOBAL EXPLORER VIEW (#/explore/:code) ==================== -->
+      <section class="detail-view hidden" id="explorer-view" aria-label="任意标的即时探索">
+        <div class="detail-topbar">
+          <button class="ctrl-btn" id="btn-explorer-back" type="button">&larr; 返回</button>
+          <div class="detail-title-group">
+            <h2 id="explorer-name">—</h2>
+            <span class="cell-code" id="explorer-sub">—</span>
+          </div>
+          <div class="detail-actions">
+            <div class="range-group" role="group" aria-label="探索图表周期">
+              <button class="range-btn active" data-exp-gran="60m" data-exp-range="6mo" type="button">60分/6月</button>
+              <button class="range-btn" data-exp-gran="15m" data-exp-range="1mo" type="button">15分/1月</button>
+              <button class="range-btn" data-exp-gran="5m" data-exp-range="5d" type="button">5分/5日</button>
+              <button class="range-btn" data-exp-gran="1m" data-exp-range="1d" type="button">1分/当日</button>
+            </div>
+          </div>
+        </div>
+        <div class="detail-hero">
+          <div class="detail-price-block">
+            <div class="detail-price" id="explorer-price">—</div>
+            <div class="detail-change" id="explorer-change">—</div>
+            <div class="muted" id="explorer-freshness">—</div>
+          </div>
+          <div class="detail-metrics-grid" id="explorer-metrics"></div>
+        </div>
+        <div class="official-links-bar" id="explorer-official-links"></div>
+        <div class="panel-card">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>即时行情与 EMA20 走势（边缘中转按需拉取）</h3>
+              <p class="card-sub">支持任意 A 股（如 600519 / 511360）、港股（如 00700）与美股/ETF（如 NVDA / BRK-B / VOO）即时探索</p>
+            </div>
+          </div>
+          <div class="chart-stage" id="chart-explorer"></div>
+          <div class="chart-foot" id="foot-explorer"></div>
+        </div>
+        <div class="panel-card">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>一键纳入永久跟踪（config/custom_symbols.json）</h3>
+              <p class="card-sub">将以下 JSON 追加到仓库 <code>config/custom_symbols.json</code> 的 <code>global_tickers</code> 数组后推送，GitHub Actions 将自动采集 5 年完整日线</p>
+            </div>
+            <button class="ctrl-btn btn-xs" id="btn-explorer-copy" type="button">复制配置片段</button>
+          </div>
+          <pre class="explorer-snippet" id="explorer-config-snippet"></pre>
+        </div>
+      </section>
+
       <!-- ==================== SYMBOL DETAIL VIEW (#/symbol/:id) ==================== -->
       <section class="detail-view hidden" id="symbol-detail-view" aria-label="标的详情页">
         <div class="detail-topbar">
@@ -489,6 +537,65 @@
             </div>
             <div class="chart-stage" id="chart-macro-cn-reserves"></div>
             <div class="chart-foot" id="foot-macro-cn-reserves"></div>
+          </div>
+        </div>
+
+        <!-- V7.0: 3D Cross-Market Flow Resonance Strip -->
+        <div class="panel-card anchor-sec" id="sec-v7-resonance">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>三维跨市场资金流共振矩阵（流动性 × 场内资金 × 期货持仓）</h3>
+              <p class="card-sub">同屏对照美元水龙头、A股宽基ETF申赎、沪深两融杠杆、港股通南向与 CFTC 黄金/美债期货机构持仓，纯粹呈现客观口径</p>
+            </div>
+          </div>
+          <div class="res-grid" id="v7-resonance-grid"></div>
+        </div>
+
+        <!-- V7.0: Official CFTC Commitments of Traders (COT) Institutional Positioning -->
+        <div class="panel-card anchor-sec" id="sec-v7-cot">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>CFTC 官方期货机构持仓雷达（COT 3年历史分位）</h3>
+              <p class="card-sub">直连美国商品期货交易委员会 (CFTC) 官方周报：点击任一合约查看近 3–5 年资管机构 / 杠杆基金 / 管理基金净持仓与总持仓占比</p>
+            </div>
+            <div class="toolbar">
+              <span class="badge badge-neutral" id="v7-cot-badge">等待加载</span>
+              <div class="range-group" role="group" aria-label="CFTC 持仓时间窗口">
+                <button class="range-btn" data-cot-range="1Y" type="button">1Y</button>
+                <button class="range-btn active" data-cot-range="3Y" type="button">3Y</button>
+                <button class="range-btn" data-cot-range="ALL" type="button">5Y</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-export-cot-csv" type="button">导出 CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-export-cot-png" type="button">导出 PNG</button>
+            </div>
+          </div>
+          <div class="cot-grid" id="v7-cot-grid"></div>
+          <div class="chart-stage" id="chart-v7-cot" style="margin-top:12px"></div>
+          <div class="chart-foot" id="foot-v7-cot"></div>
+        </div>
+
+        <!-- V7.0: Macro Regime Phase Portrait ("Time Machine") -->
+        <div class="panel-card anchor-sec" id="sec-v7-regime">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>宏观四象限「时间机器」（近 5 年真实相空间轨迹与历史资产统计）</h3>
+              <p class="card-sub">以真实宏观读数为坐标绘制中美周期轨迹，点击任意象限或圆点查看各核心股/债/金资产在该象限内的真实历史折年收益（客观统计，非预测）</p>
+            </div>
+            <div class="toolbar">
+              <span class="badge badge-ok" id="v7-regime-current">—</span>
+              <div class="range-group" role="group" aria-label="宏观四象限市场切换">
+                <button class="range-btn active" data-regime-mkt="us" type="button">美国 (TIPS × Breakeven)</button>
+                <button class="range-btn" data-regime-mkt="cn" type="button">中国 (PMI × M1−M2)</button>
+              </div>
+            </div>
+          </div>
+          <div class="regime-layout">
+            <div class="chart-stage" id="chart-v7-regime"></div>
+            <div class="regime-side">
+              <div class="chip-group" id="v7-regime-quad-tabs"></div>
+              <div id="v7-regime-table"></div>
+              <p class="muted" style="font-size:11px;margin:8px 0 0">注：统计严格采用真实月度收盘序列并自动剔除未复权拆分跳变，样本不足 3 个月留白显示 <code>—</code>，仅供历史周期复盘，不构成未来收益预测。</p>
+            </div>
           </div>
         </div>
 
@@ -1097,6 +1204,7 @@
               <li><strong>【5 因子市场位置温度计】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【净申赎净值口径与恒指成交额】</strong>：ETF 净申赎优先采用 <code>Δ份额 × 当日官方单位净值 (NAV)</code> 测算（QDII 净值 T+1 滞后且二级市场折溢价 &ge;5% 时自动采用近期净值，避免高溢价失真；净值暂缺时回退收盘价并如实标注）。恒生指数 <code>HSI</code> 统一采用腾讯恒指全历史港元成交额补全（不混用股数与金额单位），使港股温度计同步启用 5 因子；现汇与 <code>DXY</code> / <code>VIX</code> 本身无集中交易所成交量，故保持留空。</li>
+              <li><strong>【CFTC 官方期货持仓与宏观四象限 (V7.0)】</strong>：新增模块化 <code>scripts/collectors/cot_positioning.py</code> 与 <code>scripts/engines/macro_regime.py</code>，封存输出 <code>docs/data/positioning.json</code>（与主快照共用同一 <code>batch_id</code>），直连美国商品期货交易委员会 (CFTC) 官方周度 TFF 与 Disaggregated API 追踪 8 大核心合约 3 年机构持仓分位；同时基于近 5 年真实宏观读数绘制中美宏观四象限轨迹与真实历史资产表现统计，并在 <code>Ctrl+K</code> 中新增任意代码即时探索（<code>#/explore/:code</code>）与官方公告直通。</li>
               <li><strong>【全球宏观流动性水龙头 (V6.0)】</strong>：新增模块化 <code>scripts/collectors/macro_liquidity.py</code> 与独立封存快照 <code>docs/data/macro.json</code>（与主快照共用同一 <code>batch_id</code>，按需懒加载），直连纽约联储 SOMA / ON RRP / SOFR / EFFR、美国财政部 Fiscal Data TGA 与每日 TIPS 实际收益率曲线、中国人民银行 M1/M2 与 LPR、国家外汇管理局黄金与外汇储备、国家统计局 CPI/PPI/PMI 及沪深两融余额与 SHIBOR；严格标注日频/周频/月频与发布日期，上游异常时保留上次核验值并明确标记。</li>
               <li><strong>【港股通与北向口径】</strong>：仅展示港交所/沪深交易所官方公布的南向资金净买额；北向资金已停止盘中实时净流入披露，本站绝不编造或估算。</li>
             </ul>
@@ -1173,7 +1281,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar v6.0</span>
+        <span>Global Flow Radar v7.0</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -1184,7 +1292,7 @@
   <div class="modal-backdrop hidden" id="cmd-modal" role="dialog" aria-modal="true" aria-label="全局标的搜索">
     <div class="cmd-box">
       <div class="cmd-head">
-        <input id="cmd-input" type="search" placeholder="输入代码、中文名或跟踪指数（如 510300 / SPY / 恒生 / 30年国债）..." autocomplete="off" />
+        <input id="cmd-input" type="search" placeholder="输入预设标的（510300 / SPY），或任意代码（NVDA / 00700 / 600519）即时探索..." autocomplete="off" />
         <kbd>ESC</kbd>
       </div>
       <div class="cmd-results" id="cmd-results"></div>
@@ -1195,7 +1303,7 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v6.0）</strong>。本站为开源静态跨市场数据与宏观流动性研究终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v7.0）</strong>。本站为开源静态跨市场数据、宏观流动性与机构持仓研究终端。</p>
       <ul>
         <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>

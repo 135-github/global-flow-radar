@@ -16,6 +16,8 @@ import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { initPortfolioTracker } from "./portfolio.js";
 import { initResearchView } from "./research.js";
 import { initMacroView } from "./views/macroView.js";
+import { initRegimeCotView } from "./views/regimeCotView.js";
+import { initExplorerView, parseAdhocSymbol } from "./views/explorerView.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -120,6 +122,8 @@ const state = {
   portfolioCtrl: null,
   researchCtrl: null,
   macroCtrl: null,
+  regimeCotCtrl: null,
+  explorerCtrl: null,
 };
 
 function pref(key) {
@@ -226,15 +230,29 @@ function handleRoute(event) {
   const [pathPart, queryPart] = hash.split("?");
   const params = new URLSearchParams(queryPart || "");
   const symMatch = pathPart.match(/^#\/symbol\/([^?]+)/);
+  const expMatch = pathPart.match(/^#\/explore\/([^?]+)/);
   const tabMatch = pathPart.match(/^#\/tab\/([a-z]+)/);
 
   const detailView = document.getElementById("symbol-detail-view");
+  const explorerView = document.getElementById("explorer-view");
   const panels = document.querySelectorAll(".tab-panel");
+
+  if (expMatch) {
+    const rawCode = decodeURIComponent(expMatch[1]);
+    state.activeSymbol = null;
+    panels.forEach((p) => p.classList.remove("active"));
+    detailView?.classList.add("hidden");
+    explorerView?.classList.remove("hidden");
+    state.explorerCtrl?.open(rawCode);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
 
   if (symMatch) {
     const symId = decodeURIComponent(symMatch[1]);
     state.activeSymbol = symId;
     panels.forEach((p) => p.classList.remove("active"));
+    explorerView?.classList.add("hidden");
     detailView?.classList.remove("hidden");
     openSymbolDetail(symId);
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -257,6 +275,7 @@ function handleRoute(event) {
 
   state.activeSymbol = null;
   detailView?.classList.add("hidden");
+  explorerView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
   switchTabUI(tab);
   if (tab === "etf" && params.has("flow")) desk?.setFlow(params.get("flow"),params.get("sector"));
@@ -294,7 +313,10 @@ function switchTabUI(tabName) {
   renderSubNav(target, handleSubNavAction);
   redrawTables();
   redrawChartsOnly();
-  if (target === "macro") state.macroCtrl?.activate();
+  if (target === "macro") {
+    state.macroCtrl?.activate();
+    state.regimeCotCtrl?.activate();
+  }
   if (target === "research") state.researchCtrl?.activate();
   if (target === "calc") state.portfolioCtrl?.refresh();
 }
@@ -799,23 +821,34 @@ function initCommandPalette() {
     currentMatches = all
       .filter((x) => !needle || `${x.id} ${x.name} ${x.index_tracked || ""} ${x.tracked_index || ""} ${x.region || ""}`.toLowerCase().includes(needle))
       .slice(0, 12);
+    const adhoc = needle ? parseAdhocSymbol(q) : null;
+    const exactInCatalog = adhoc && state.catalog.has(adhoc.id);
+    if (adhoc && !exactInCatalog) {
+      currentMatches.push({
+        id: adhoc.symbol,
+        name: `即时探索：${adhoc.symbol}`,
+        region: `${adhoc.region} · 实时行情与官方公告`,
+        _explore: true,
+      });
+    }
     selIdx = 0;
     results.innerHTML = currentMatches.length
       ? currentMatches
           .map(
             (m, i) => `
-            <div class="cmd-item ${i === 0 ? "selected" : ""}" data-cid="${escHtml(m.id)}">
+            <div class="cmd-item ${i === 0 ? "selected" : ""} ${m._explore ? "cmd-item-explore" : ""}" data-cid="${escHtml(m.id)}" data-explore="${m._explore ? "1" : ""}">
               <div><strong>${escHtml(m.name)}</strong> <span class="cell-code">${escHtml(m.id)}</span></div>
               <span class="muted">${escHtml(m.region || m.category || "")}</span>
             </div>`
           )
           .join("")
-      : `<div class="muted" style="padding:16px;text-align:center">未找到匹配标的</div>`;
+      : `<div class="muted" style="padding:16px;text-align:center">未找到匹配标的，可直接输入 A股/港股/美股代码（如 NVDA / 00700 / 600519）即时探索</div>`;
 
     results.querySelectorAll(".cmd-item").forEach((row) => {
       row.addEventListener("click", () => {
         close();
-        window.location.hash = `#/symbol/${encodeURIComponent(row.dataset.cid)}`;
+        const prefix = row.dataset.explore === "1" ? "#/explore/" : "#/symbol/";
+        window.location.hash = `${prefix}${encodeURIComponent(row.dataset.cid)}`;
       });
     });
   };
@@ -843,9 +876,9 @@ function initCommandPalette() {
       results.querySelectorAll(".cmd-item").forEach((n, i) => n.classList.toggle("selected", i === selIdx));
     } else if (e.key === "Enter" && currentMatches[selIdx]) {
       e.preventDefault();
-      const target = currentMatches[selIdx].id;
+      const target = currentMatches[selIdx];
       close();
-      window.location.hash = `#/symbol/${encodeURIComponent(target)}`;
+      window.location.hash = `${target._explore ? "#/explore/" : "#/symbol/"}${encodeURIComponent(target.id)}`;
     }
   });
 
@@ -1430,6 +1463,7 @@ function redrawVisuals() {
   redrawChartsOnly();
   state.researchCtrl?.redrawTheme();
   state.macroCtrl?.redrawTheme();
+  state.regimeCotCtrl?.redrawTheme();
   if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
 }
 
@@ -1443,6 +1477,7 @@ async function applySnapshot() {
   state.analyticsLoaded = false;
   clearAnalyticsCache();
   state.macroCtrl?.reset();
+  state.regimeCotCtrl?.reset();
   const res = await loadMarketData();
   state.latest = res.latest;
   state.history = res.history;
@@ -1526,6 +1561,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
   state.macroCtrl = initMacroView();
+  state.regimeCotCtrl = initRegimeCotView();
+  state.explorerCtrl = initExplorerView();
   initWorkerConfigPanel();
   await refreshSnapshot();
   initRealtimePoller();
