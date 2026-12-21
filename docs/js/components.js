@@ -27,6 +27,7 @@ export function renderSubNav(activeTab, onAction) {
   const map = {
     overview: [
       { label: "每日摘要", target: "v5-brief" },
+      { label: "条件观察雷达", target: "v12-overview-strip" },
       { label: "全球热力图", target: "v5-heat" },
       { label: "自选", target: "v5-watch" },
       { label: "资金轮动", target: "v5-flow-preview" },
@@ -34,6 +35,11 @@ export function renderSubNav(activeTab, onAction) {
       { label: "5因子温度计", target: "sec-temp-gauge" },
       { label: "跨市场对比", target: "sec-ov-norm" },
       { label: "排行与回撤", target: "sec-ov-bottom" },
+    ],
+    radar: [
+      { label: "一键观察预设", target: "sec-v12-presets" },
+      { label: "全市场33只扫描榜", target: "sec-v12-matrix" },
+      { label: "具体价格阶梯与历史胜率", target: "sec-v12-spotlight" },
     ],
     macro: [
       { label: "核心指标", target: "macro-kpi-grid" },
@@ -1052,4 +1058,51 @@ export function renderAuthoritySources() {
       </div>
     </div>`
   ).join("");
+}
+
+export function renderOverviewRadarStrip(latest) {
+  const host = document.getElementById("v12-overview-strip");
+  if (!host || !latest) return;
+  const macroSkip = new Set(["VIX", "DXY", "USDCNY", "USDHKD"]);
+  const pool = new Map();
+  for (const g of latest.global_markets || []) {
+    if (g?.id && !macroSkip.has(g.id)) pool.set(g.id, g);
+  }
+  for (const e of latest.cn_etfs || []) {
+    if (e?.id) pool.set(e.id, { ...(pool.get(e.id) || {}), ...e });
+  }
+  const items = Array.from(pool.values());
+  const dipHits = items
+    .filter((x) => isValidNum(x.drawdown_52w_pct) && x.drawdown_52w_pct <= -8)
+    .sort((a, b) => a.drawdown_52w_pct - b.drawdown_52w_pct);
+  const lowPctHits = items.filter((x) => isValidNum(x.percentile_52w) && x.percentile_52w <= 30);
+  const highHits = items
+    .filter((x) => isValidNum(x.percentile_52w) && x.percentile_52w >= 90)
+    .sort((a, b) => b.percentile_52w - a.percentile_52w);
+
+  const chips = [
+    ...dipHits.slice(0, 3).map(
+      (x) =>
+        `<a class="v12-ov-chip" href="#/tab/radar?sym=${encodeURIComponent(x.id)}"><strong>${escHtml(getShortName(x.id, x.name))}</strong> <span class="val-up">回撤 ${x.drawdown_52w_pct.toFixed(1)}%</span></a>`
+    ),
+    ...highHits.slice(0, 2).map(
+      (x) =>
+        `<a class="v12-ov-chip" href="#/tab/radar?sym=${encodeURIComponent(x.id)}"><strong>${escHtml(getShortName(x.id, x.name))}</strong> <span class="val-down">52周 ${x.percentile_52w.toFixed(0)}%分位</span></a>`
+    ),
+  ].join("");
+
+  host.innerHTML = `
+    <div class="v12-ov-left">
+      <div class="v12-ov-title">
+        <span>条件雷达速览</span>
+        <span class="badge badge-ok">回调 &ge;8%：${dipHits.length} 只</span>
+        <span class="badge badge-neutral">低分位 &le;30%：${lowPctHits.length} 只</span>
+        <span class="badge badge-warn">高位 &ge;90%：${highHits.length} 只</span>
+      </div>
+      <div class="v12-ov-chips">
+        ${chips || '<span class="muted" style="font-size:12px">当前多数标的处于中间区间，点击右侧进入查看具体三档观察价位与历史胜率</span>'}
+      </div>
+    </div>
+    <a class="ctrl-btn active v12-ov-cta" href="#/tab/radar">打开条件雷达（看价格触发位与 5 年胜率） &rarr;</a>
+  `;
 }

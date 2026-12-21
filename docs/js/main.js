@@ -47,6 +47,7 @@ import {
   renderMethodSources,
   renderOverviewBottomCards,
   renderOverviewKpis,
+  renderOverviewRadarStrip,
   renderSidePanel,
   renderSubNav,
   renderTemperatureGauge,
@@ -97,6 +98,7 @@ const state = {
   activeTab: "overview",
   activeSymbol: null,
   activeExplorer: null,
+  pendingRadarSym: null,
   detailLoadSeq: 0,
   renderedTabs: new Set(),
   overviewDataDirty: false,
@@ -129,6 +131,7 @@ const state = {
   quantLabCtrl: null,
   wealthOsCtrl: null,
   sentinelCtrl: null,
+  radarCtrl: null,
   lazyPromises: new Map(),
 };
 
@@ -215,6 +218,21 @@ function activateTabLazy(target) {
       });
     }).then(() => {
       state.sentinelCtrl?.activate();
+    });
+  } else if (target === "radar") {
+    ensureLazyModule("radar", async () => {
+      const { initSignalRadarView } = await import("./views/signalRadarView.js");
+      state.radarCtrl = initSignalRadarView({
+        getLatest: () => state.latest,
+        getCatalog: () => state.catalog,
+        getRtQuotes: () => state.rtQuotes,
+        getWatchlist: () => state.watchlist,
+        onAddAlert: addAlert,
+        onToggleWatch: toggleWatchlist,
+      });
+    }).then(() => {
+      state.radarCtrl?.activate(state.pendingRadarSym || null);
+      state.pendingRadarSym = null;
     });
   } else if (target === "method") {
     loadAuditLog().then((doc) => renderSlaAuditMatrix(doc)).catch(() => {});
@@ -382,6 +400,9 @@ function handleRoute(event) {
   detailView?.classList.add("hidden");
   explorerView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
+  if (tab === "radar" && params.has("sym")) {
+    state.pendingRadarSym = params.get("sym");
+  }
   switchTabUI(tab);
   if (tab === "etf" && params.has("flow")) desk?.setFlow(params.get("flow"),params.get("sector"));
   if (event?.type === "hashchange") window.scrollTo({top:0, behavior:"instant"});
@@ -408,6 +429,7 @@ function renderTabStaticContent(target) {
   if (target === "overview") {
     renderOverviewKpis(state.latest);
     renderOverviewBottomCards(state.latest);
+    renderOverviewRadarStrip(state.latest);
   } else if (target === "bonds") {
     renderBondSection(state.latest);
   } else if (target === "method") {
@@ -416,7 +438,7 @@ function renderTabStaticContent(target) {
 }
 
 function switchTabUI(tabName) {
-  const valid = ["overview", "macro", "etf", "bonds", "global", "research", "calc", "sentinel", "method"];
+  const valid = ["overview", "radar", "macro", "etf", "bonds", "global", "research", "calc", "sentinel", "method"];
   const target = valid.includes(tabName) ? tabName : "overview";
   state.activeTab = target;
 
@@ -596,6 +618,8 @@ async function openSymbolDetail(symId) {
   const seq = ++state.detailLoadSeq;
   const rt = lookupRtQuote(item, state.rtQuotes);
   renderDetailHeader(item, rt, state.watchlist.includes(item.id));
+  const radarLink = document.getElementById("btn-detail-radar");
+  if (radarLink) radarLink.href = `#/tab/radar?sym=${encodeURIComponent(item.id)}`;
 
   const chartBox = document.getElementById("chart-detail-kline");
   const flowCard = document.getElementById("detail-etf-flow-card");
@@ -1285,6 +1309,7 @@ function initRealtimePoller() {
     state.wealthOsCtrl?.redrawTheme();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
+  if (state.activeTab === "radar") state.radarCtrl?.refresh();
     },
     onStatus: (st) => {
       if (!pill) return;
@@ -1611,6 +1636,7 @@ function redrawVisuals() {
     state.wealthOsCtrl?.redrawTheme();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
+  if (state.activeTab === "radar") state.radarCtrl?.redrawTheme();
 }
 
 let refreshRun = null;
@@ -1625,6 +1651,7 @@ async function applySnapshot() {
   state.macroCtrl?.reset();
   state.regimeCotCtrl?.reset();
   state.sentinelCtrl?.reset();
+  state.radarCtrl?.reset();
   const res = await loadMarketData();
   state.latest = res.latest;
   state.history = res.history;

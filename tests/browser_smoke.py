@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V11.0.0" in page.title(), "Old dashboard still served"
+        assert "V12.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -34,6 +34,16 @@ def check(browser, url, width, height):
         star.click(timeout=5000)
         assert star.get_attribute("aria-pressed") != before, "Watchlist unchanged"
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
+        # Verify V12.0 Rule-Based Setup, Price-Level & 5Y Evidence Radar
+        if width > 768:
+            page.locator("#tab-radar").click(timeout=5000)
+        else:
+            page.locator("#v12-overview-strip .v12-ov-cta").click(timeout=5000)
+        page.locator("#v12-radar-tbody tr").first.wait_for(timeout=8000)
+        assert page.locator("#v12-radar-tbody tr").count() >= 15, "V12 Radar scan rows missing"
+        assert page.locator("#v12-spotlight .v12-ladder-svg").count() == 1, "V12 Price Ladder SVG missing"
+        radar_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert radar_overflow <= 1, f"Radar tab horizontal overflow: {radar_overflow}px at {width}px"
         # Verify V6.0 + V7.0 Macro Liquidity, CFTC COT & Macro Regime Time Machine
         macro_btn = page.locator("#tab-macro") if width > 768 else page.locator('.mnav-btn[data-tab="macro"]')
         macro_btn.click(timeout=5000)

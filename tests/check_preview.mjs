@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "11.0.0";
+const RELEASE = "12.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -107,6 +107,16 @@ const auditLog = await loader.loadAuditLog();
 assert.ok(auditLog && auditLog.sla && auditLog.runs.length >= 1, "audit_log.json missing");
 const qWorker = modules.get("radar/js/workers/quant.worker.js").namespace;
 assert.equal(typeof qWorker.executeQuantJob, "function");
+const scanner = modules.get("radar/js/signalScanner.js").namespace;
+const scanRes = scanner.scanAllInstruments([...latest.cn_etfs, ...latest.global_markets], Object.fromEntries(Object.entries(snapshot.series).map(([k, v]) => [k, v.bars])), { latest, macro, positioning: pos });
+assert.ok(scanRes.results.length >= 25 && scanRes.summary.deepCount >= 25, "V12 signal scanner offline scan failed");
+const topRow = scanRes.results[0];
+assert.ok(topRow.ladder && topRow.ladder.tier3.price < topRow.ladder.tier2.price && topRow.ladder.tier2.price < topRow.ladder.tier1.price);
+const spyStudy = scanner.runSetupEventStudy(snapshot.series.SPY.bars, "balanced", {}, latest.global_markets.find((x) => x.id === "SPY"));
+assert.equal(typeof spyStudy.triggerCount, "number");
+const radarView = modules.get("radar/js/views/signalRadarView.js").namespace;
+assert.ok(radarView.buildPriceLadderSvg(topRow.ladder).includes("v12-ladder-svg"));
+assert.ok(radarView.buildEventStudyHtml(spyStudy).length > 40);
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

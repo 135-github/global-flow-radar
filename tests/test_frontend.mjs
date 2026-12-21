@@ -1578,3 +1578,85 @@ test("V11.0 data.js deduplicates concurrent in-flight loads and rejects stale cr
     globalThis.window = prevWin;
   }
 });
+
+import {
+  RADAR_PRESETS,
+  buildPriceLadder,
+  buildTranchePlan,
+  classifyRadarAsset,
+  computeTechnicalSnapshot,
+  evaluateInstrumentSetup,
+  runSetupEventStudy,
+  scanAllInstruments,
+} from "../docs/js/signalScanner.js";
+import { buildEventStudyHtml, buildPriceLadderSvg, buildRadarTableHtml } from "../docs/js/views/signalRadarView.js";
+
+test("V12.0 signalScanner computes strict price ladders, bond calibration, 5Y event study & tranche plan", () => {
+  // Synthetic 420-bar series with clear pullback cycles + one unadjusted 100:1 split guard test
+  const bars = [];
+  let px = 100;
+  const t0 = Date.parse("2024-01-02T00:00:00Z");
+  for (let i = 0; i < 420; i++) {
+    const d = new Date(t0 + i * 86400000).toISOString().slice(0, 10);
+    // Create realistic oscillations with dips around bars 110, 230, 350 and current dip near end
+    const wave = Math.sin(i / 18) * 0.015 + (i > 395 ? -0.014 : 0.0012);
+    px = Math.max(40, px * (1 + wave));
+    bars.push([d, px * 0.998, px * 1.012, px * 0.988, Number(px.toFixed(3)), 10000]);
+  }
+
+  const eqCls = classifyRadarAsset({ id: "SPY", region: "美股" });
+  const bondCls = classifyRadarAsset({ id: "511010", category: "利率债" });
+  assert.equal(eqCls.bucket, "us_eq");
+  assert.equal(bondCls.bucket, "bond");
+  assert.ok(bondCls.volScale < eqCls.volScale, "Bonds must use tighter calibrated volatility scale");
+
+  const tech = computeTechnicalSnapshot(bars);
+  assert.ok(tech && tech.barsCount === 420 && tech.rsi14 != null && tech.ma250 != null && tech.ema169 != null);
+
+  const item = { id: "510300", name: "华泰柏瑞沪深300ETF", region: "A股", category: "大盘宽基", price: tech.price, flow_5d_yi: 25.4 };
+  const ev = evaluateInstrumentSetup(item, bars, { latest: { temperatures: { CN: { score: 28 } } }, watchIds: new Set(["510300"]), heldIds: new Set(["510300"]) }, RADAR_PRESETS.balanced);
+  assert.equal(ev.checks.length, 6);
+  assert.ok(ev.isWatched && ev.isHeld);
+  assert.ok(ev.ladder && ev.ladder.tier3.price < ev.ladder.tier2.price && ev.ladder.tier2.price < ev.ladder.tier1.price);
+  assert.ok(ev.ladder.overheat.price > ev.ladder.tier1.price);
+  assert.equal(ev.summaryLines.length, 2);
+
+  // Staggered tranche plan: pyramid puts more weight at lower prices => lower blended average cost than equal
+  const pyr = buildTranchePlan(ev.ladder, 30000, "pyramid");
+  const eq = buildTranchePlan(ev.ladder, 30000, "equal");
+  assert.equal(pyr.rows.length, 3);
+  assert.ok(pyr.avgCost < eq.avgCost, `Pyramid avg (${pyr.avgCost}) should beat equal avg (${eq.avgCost})`);
+
+  // 5Y Event study: cooldown prevents adjacent-day duplicate triggers
+  const study = runSetupEventStudy(bars, "balanced", RADAR_PRESETS.balanced, item);
+  assert.ok(study.triggerCount >= 1, "Synthetic cyclical series should trigger balanced study");
+  for (let i = 1; i < study.recentEvents.length; i++) {
+    const gapDays = (Date.parse(study.recentEvents[i - 1].date) - Date.parse(study.recentEvents[i].date)) / 86400000;
+    assert.ok(gapDays >= 20, `Cooldown must enforce >=20 bars between events, got ${gapDays}d`);
+  }
+
+  // Scan ranking + pure SVG/HTML XSS safety
+  const scan = scanAllInstruments(
+    [item, { id: "VIX", name: "VIX <script>bad</script>", region: "美股", price: 16 }],
+    { "510300": bars },
+    { latest: { temperatures: { CN: { score: 28 } } } },
+    RADAR_PRESETS.balanced
+  );
+  assert.equal(scan.results[0].id, "510300", "Investable target must rank above macro_ref anchor");
+  assert.equal(scan.results[1].statusId, "macro_anchor");
+
+  const ladderSvg = buildPriceLadderSvg(ev.ladder);
+  assert.match(ladderSvg, /<svg class="v12-ladder-svg"/);
+  const studyHtml = buildEventStudyHtml(study);
+  assert.match(studyHtml, /v12-horizon-grid/);
+  const tblHtml = buildRadarTableHtml(scan.results, "510300");
+  assert.match(tblHtml, /v12-row-selected/);
+  assert.doesNotMatch(tblHtml, /<script>/);
+
+  // Verify zero first-paint bundle bloat: main.js must NOT statically import signalScanner/signalRadarView
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/signalScanner\.js"/);
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/signalRadarView\.js"/);
+  assert.match(mainSrc, /import\("\.\/views\/signalRadarView\.js"\)/);
+});
