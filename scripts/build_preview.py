@@ -1,34 +1,52 @@
-"""Build a self-contained, offline HTML snapshot with native ES modules."""
+"""Build a self-contained, gzip-compressed offline HTML snapshot with native ES modules."""
 import base64
+import gzip
 import json
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
+RELEASE = "11.0.0"
 
 
 def read(path):
     return path.read_text(encoding="utf-8")
 
 
-def build():
+def minify_css(css):
+    """Safely strip CSS block comments and redundant line indentation/blank lines."""
+    css = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    lines = [line.strip() for line in css.splitlines() if line.strip()]
+    return "\n".join(lines)
+
+
+def build(output_path=None):
     html = read(DOCS / "index.html")
-    html = re.sub(r'<link rel="(icon|manifest)"[^>]*>', '', html)
-    html = html.replace('<link rel="stylesheet" href="./styles.css" />',
-                        "<style>" + read(DOCS / "styles.css") + "</style>")
-    html = html.replace("</head>", """
+    html = re.sub(r'<link rel="(icon|manifest)"[^>]*>', "", html)
+    html = html.replace(
+        '<link rel="stylesheet" href="./styles.css" />',
+        "<style>" + minify_css(read(DOCS / "styles.css")) + "</style>",
+    )
+    html = html.replace(
+        "</head>",
+        """
 <style>
 #poll-interval-select, #btn-alert-retry, #btn-refresh, #sec-worker-config, #btn-detail-intraday-refresh,
 [data-gran="1m"], [data-gran="5m"], [data-gran="15m"], [data-gran="60m"], [data-gran="4H"]
 { display: none !important; }
-</style></head>""")
+</style></head>""",
+    )
+
     imports = {}
     for path in sorted((DOCS / "js").rglob("*.js")):
         source = read(path)
         if path.name == "data.js":
             source = """
 export function clearAnalyticsCache() {}
+export function validateBatch(latest, history) {
+  return Boolean(latest?.batch_id && history?.batch_id && latest.batch_id === history.batch_id);
+}
 export async function loadMarketData() {
   const { latest, history } = window.snapshot;
   return { latest, history, isOfflineBundle: true, error: null };
@@ -44,38 +62,60 @@ export async function loadAuditLog() { return window.snapshot.audit_log || null;
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
             source = source.replace("const yfSym = getYahooSymbolForItem(item);", "const yfSym = null;")
-            source = source.replace('${errorMsg || "联网更新未完成"}，保留已通过校验的快照。', "仅供离线查看，实时行情与分钟线已停用。")
+            source = source.replace(
+                '${errorMsg || "联网更新未完成"}，保留已通过校验的快照。',
+                "仅供离线查看，实时行情与分钟线已停用。",
+            )
+
         def resolve(match):
             target = (path.parent / match[1]).resolve().relative_to(DOCS)
             return 'from "radar/' + target.as_posix() + '"'
+
         def resolve_dyn(match):
             target = (path.parent / match[1]).resolve().relative_to(DOCS)
             return 'import("radar/' + target.as_posix() + '")'
+
         source = re.sub(r'from "([.][^"]+[.]js)"', resolve, source)
         source = re.sub(r'import\("([.][^"]+[.]js)"\)', resolve_dyn, source)
         imports["radar/" + path.relative_to(DOCS).as_posix()] = (
-            "data:text/javascript;base64," + base64.b64encode(source.encode()).decode())
+            "data:text/javascript;base64," + base64.b64encode(source.encode("utf-8")).decode("ascii")
+        )
+
     data = DOCS / "data"
     snapshot = {key: json.loads(read(data / (key + ".json"))) for key in ("latest", "history", "analytics")}
-    if (data / "macro.json").exists():
-        snapshot["macro"] = json.loads(read(data / "macro.json"))
-    if (data / "positioning.json").exists():
-        snapshot["positioning"] = json.loads(read(data / "positioning.json"))
-    if (data / "sentinel.json").exists():
-        snapshot["sentinel"] = json.loads(read(data / "sentinel.json"))
-    if (data / "audit_log.json").exists():
-        snapshot["audit_log"] = json.loads(read(data / "audit_log.json"))
+    for extra in ("macro", "positioning", "sentinel", "audit_log"):
+        f = data / f"{extra}.json"
+        if f.exists():
+            snapshot[extra] = json.loads(read(f))
     briefs_idx = DOCS / "briefs" / "index.json"
     if briefs_idx.exists():
         snapshot["briefs"] = json.loads(read(briefs_idx))
-    snapshot["series"] = {f.stem: json.loads(read(f)) for f in (data / "history").glob("*.json")}
-    payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
-    scripts = ('<script>window.snapshot=' + payload + ';</script>'
-               '<script type="importmap">' + json.dumps({"imports": imports}) + '</script>'
-               '<script type="module">import "radar/js/main.js";</script>')
-    html = html.replace('<script type="module" src="./js/main.js"></script>', scripts)
+    snapshot["series"] = {f.stem: json.loads(read(f)) for f in sorted((data / "history").glob("*.json"))}
+
+    payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
+    gz_b64 = base64.b64encode(gzip.compress(payload.encode("utf-8"), compresslevel=9)).decode("ascii")
+
+    bootstrap = (
+        '<script>window.__SNAP_GZ__="' + gz_b64 + '";</script>'
+        '<script type="importmap">' + json.dumps({"imports": imports}, separators=(",", ":")) + "</script>"
+        '<script type="module">'
+        'async function _u(b){const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);'
+        'if(typeof DecompressionStream==="undefined")throw new Error("请使用支持 DecompressionStream 的现代浏览器打开离线快照");'
+        'const t=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream("gzip"))).text();return JSON.parse(t);}'
+        'window.snapshot=await _u(window.__SNAP_GZ__);delete window.__SNAP_GZ__;'
+        'await import("radar/js/main.js");'
+        "</script>"
+    )
+    html = html.replace('<script type="module" src="./js/main.js"></script>', bootstrap)
     html = html.replace("Global Flow Radar OS 全栈跨市场研究与个人财富终端", "离线快照").replace("等待检测", "离线快照")
-    (ROOT / "Global-Flow-Radar-10.5.1.html").write_text(html, encoding="utf-8")
+
+    out = Path(output_path) if output_path else (ROOT / f"Global-Flow-Radar-{RELEASE}.html")
+    out.write_text(html, encoding="utf-8")
+    raw_kb = len(payload.encode("utf-8")) / 1024
+    gz_kb = len(gz_b64) / 1024
+    out_kb = out.stat().st_size / 1024
+    print(f"Built {out.name}: {out_kb:.1f} KB (snapshot JSON {raw_kb:.1f} KB -> gzip+b64 {gz_kb:.1f} KB, -{100 * (1 - gz_kb / raw_kb):.1f}%)")
+    return out
 
 
 if __name__ == "__main__":

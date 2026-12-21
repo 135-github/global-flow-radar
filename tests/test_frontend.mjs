@@ -1487,3 +1487,94 @@ test("V10.5 Service Worker activate purges stale legacy v4/v5/v9/v100 caches cle
   assert.ok(existingCaches.has("unrelated-user-cache"), "Non-GFR caches untouched");
   assert.ok(!existingCaches.has("gfr-shell-v40") && !existingCaches.has("gfr-shell-v100-os-1"), "Legacy GFR caches purged");
 });
+
+import { parseAdhocSymbol as parseSymbolPure, buildCustomSymbolSnippet as buildSnippetPure } from "../docs/js/symbol.js";
+import { clearAnalyticsCache as clearDataCacheV11, loadMacroData as loadMacroV11, loadMarketData as loadMarketV11 } from "../docs/js/data.js";
+
+test("V11.0 symbol.js is decoupled from explorerView/macroView and main.js enforces lean static imports + race guards", () => {
+  assert.equal(parseSymbolPure("600519").symbol, "600519.SS");
+  assert.equal(parseSymbolPure("00700").symbol, "0700.HK");
+  assert.equal(JSON.parse(buildSnippetPure(parseSymbolPure("NVDA"), "NVIDIA")).symbol, "NVDA");
+
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/explorerView\.js"/, "main.js must not statically import explorerView.js");
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/macroView\.js"/, "main.js must not statically import macroView.js");
+  assert.match(mainSrc, /import\("\.\/views\/explorerView\.js"\)/, "explorerView.js must be dynamically lazy-loaded");
+  assert.match(mainSrc, /detailLoadSeq/, "main.js must guard symbol detail loads with detailLoadSeq");
+});
+
+test("V11.0 data.js deduplicates concurrent in-flight loads and rejects stale cross-batch responses", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevWin = globalThis.window;
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const baseLatest = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "latest.json"), "utf8"));
+  const baseHistory = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "history.json"), "utf8"));
+  const baseAnalytics = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "analytics.json"), "utf8"));
+  let macroFetchCount = 0;
+  let posFetchCount = 0;
+  let resolveMacro = null;
+  let resolvePos = null;
+  let activeBatch = "b-v11-1";
+  let activeTs = "2099-01-01T10:00:00+08:00";
+  const makeResp = (obj) => ({ ok: true, status: 200, async json() { return obj; } });
+
+  globalThis.window = { location: { protocol: "https:" } };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("latest.json")) {
+      return makeResp({ ...baseLatest, batch_id: activeBatch, meta: { ...baseLatest.meta, generated_at: activeTs } });
+    }
+    if (u.includes("history.json")) {
+      return makeResp({ ...baseHistory, batch_id: activeBatch });
+    }
+    if (u.includes("analytics.json")) {
+      return makeResp({ ...baseAnalytics, batch_id: activeBatch });
+    }
+    if (u.includes("macro.json")) {
+      macroFetchCount += 1;
+      const myBatch = activeBatch;
+      return await new Promise((resolve) => {
+        resolveMacro = () => resolve(makeResp({ batch_id: myBatch, kpis: [{ id: "net_liq" }], series: {}, sources: [] }));
+      });
+    }
+    if (u.includes("positioning.json")) {
+      posFetchCount += 1;
+      const myBatch = activeBatch;
+      return await new Promise((resolve) => {
+        resolvePos = () => resolve(makeResp({ batch_id: myBatch, cot: { contracts: [] }, regimes: {} }));
+      });
+    }
+    return { ok: false, status: 404, async json() { return {}; } };
+  };
+
+  const { loadPositioningData: loadPosV11 } = await import("../docs/js/data.js");
+  try {
+    const res1 = await loadMarketV11();
+    assert.equal(res1.latest.batch_id, "b-v11-1");
+
+    // 1. Two concurrent loadMacroData() calls share a single in-flight fetch
+    const pA = loadMacroV11();
+    const pB = loadMacroV11();
+    assert.equal(macroFetchCount, 1, "Concurrent loadMacroData calls must be deduplicated");
+    resolveMacro();
+    const [mA, mB] = await Promise.all([pA, pB]);
+    assert.equal(mA.batch_id, "b-v11-1");
+    assert.equal(mB.batch_id, "b-v11-1");
+
+    // 2. If batch advances while a slow positioning fetch is in flight, stale response is discarded
+    const pStale = loadPosV11();
+    assert.equal(posFetchCount, 1);
+    activeBatch = "b-v11-2";
+    activeTs = "2099-01-02T10:00:00+08:00";
+    const res2 = await loadMarketV11();
+    assert.equal(res2.latest.batch_id, "b-v11-2");
+    resolvePos(); // resolves with b-v11-1 after batch moved to b-v11-2
+    const staleVal = await pStale;
+    assert.equal(staleVal, null, "Stale cross-batch response must be rejected");
+  } finally {
+    clearDataCacheV11();
+    globalThis.fetch = prevFetch;
+    globalThis.window = prevWin;
+  }
+});

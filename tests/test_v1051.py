@@ -106,7 +106,14 @@ class ScheduleChecks(unittest.TestCase):
                 self.assertTrue(plan(cron, self.pack, at)[0])
 
     def test_release_surfaces_match(self):
-        self.assertEqual(fd.RELEASE, "10.5.1")
-        for path in ("docs/index.html","docs/styles.css","README.md","scripts/build_preview.py",
-                     ".github/workflows/update-data.yml","tests/check_preview.mjs"):
+        self.assertEqual(fd.RELEASE, "11.0.0")
+        for path in ("docs/index.html","docs/styles.css","docs/sw.js","README.md","scripts/build_preview.py",
+                     "scripts/engines/weekly_brief.py",".github/workflows/update-data.yml","tests/check_preview.mjs"):
             self.assertIn(fd.RELEASE, (ROOT / path).read_text(encoding="utf-8"), path)
+
+    def test_start_radar_launcher_check(self):
+        sys.path.insert(0, str(ROOT))
+        import start_radar
+        port = start_radar.pick_port("127.0.0.1", 18788)
+        self.assertGreaterEqual(port, 18788)
+        self.assertEqual(start_radar.main(["--check", "--port", str(port)]), 0)

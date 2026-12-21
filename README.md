@@ -1,6 +1,13 @@
-# 全球资金雷达 V10.5.1（Global Flow Radar OS）
+# 全球资金雷达 V11.0.0（Global Flow Radar OS）
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V11.0.0 更新说明（首屏精简渲染、统一请求去重、高压缩离线包与一键本地启动器）
+
+- **统一数据加载器与并发/跨批次竞态防护（`docs/js/data.js`）**：将 6 组重复的辅助 JSON 加载逻辑收敛为单一的 `loadResource()`，内置在途并发请求去重（`inflight` Map，避免重复发起同一请求）与跨批次旧响应拦截（主批次刷新后自动丢弃旧批次慢响应）。
+- **彻底移出首屏无关模块（`docs/js/symbol.js` + `docs/js/main.js`）**：将 `parseAdhocSymbol` / `buildCustomSymbolSnippet` 抽离至 2 KB 纯模块 `docs/js/symbol.js`，`explorerView.js`（及其静态依赖的 `macroView.js`，合计约 45 KB）改为进入 `#/explore/:code` 时按需动态 `import()`，进一步减轻首屏解析开销。
+- **消除启动双倍重绘与隐藏页签无效渲染（`docs/js/main.js`）**：`redrawTables()` 与 `redrawChartsOnly()` 按当前可见页签精确分发，启动首屏与盘中 10 秒轮询不再重绘隐藏的 ETF/全球大表及 4 张隐藏 SVG 图表；在标的详情页与盘中分时切换中加入请求序号防护（`detailLoadSeq`），快速切换标的时旧请求绝不会覆盖新标的图表。
+- **离线单文件高压缩与一键本地服务（`scripts/build_preview.py` · `start_radar.py` · `Start-Radar.cmd`）**：离线单文件 `Global-Flow-Radar-11.0.0.html` 采用 `gzip (level=9)` 压缩快照 + 浏览器原生 `DecompressionStream("gzip")` 秒级解压与 CSS 注释清理，总文件体积较此前缩减超 **50%**；新增零依赖一键启动器 `start_radar.py`（Windows 双击 `Start-Radar.cmd`），在 `http://127.0.0.1:8788/` 完整启用 Web Crypto 加密保险箱、Web Worker 与实时行情。
 
 ## V10.5.1 更新说明
 
@@ -75,9 +82,9 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-10.5.1.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-11.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
-联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
+联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 
 ## V5.1.2 使用方法
 

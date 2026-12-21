@@ -81,13 +81,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v10.5.1 unit test suite
+      - name: Run v11.0.0 unit test suite
         if: steps.plan.outputs.collect == 'true'
         run: |
           pytest tests/ -v
           node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v10.5.1 market, macro liquidity, CFTC COT, official shares & yield data
+      - name: Fetch verified v11.0.0 market, macro liquidity, CFTC COT, official shares & yield data
         if: steps.plan.outputs.collect == 'true'
         run: python scripts/fetch_data.py --strict
 
@@ -103,7 +103,7 @@ jobs:
       - name: CI Data Quality & Bounds Guard
         if: steps.plan.outputs.collect == 'true'
         run: |
-          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py
+          python -m py_compile start_radar.py scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py scripts/build_preview.py
           python scripts/verify_repo.py
           python scripts/build_preview.py
           node --experimental-vm-modules tests/check_preview.mjs
@@ -117,6 +117,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v10.5.1 verified snapshots, sentinel & 5Y histories"
+            git commit -m "chore(data): update v11.0.0 verified snapshots, sentinel & 5Y histories"
             git push
           fi

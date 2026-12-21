@@ -13,7 +13,7 @@ import { cacheNotice, disclosureNotice } from "./quality.js";
 
 import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadMarketData, loadSymbolHistory } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
-import { initExplorerView, parseAdhocSymbol } from "./views/explorerView.js";
+import { parseAdhocSymbol } from "./symbol.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
@@ -96,6 +96,10 @@ const state = {
   prevPrices: new Map(),
   activeTab: "overview",
   activeSymbol: null,
+  activeExplorer: null,
+  detailLoadSeq: 0,
+  renderedTabs: new Set(),
+  overviewDataDirty: false,
   sideTab: "watch",
   tempMarket: "CN",
   watchlist: loadList(KEYS.watchlist, ["510300", "512890", "SPY", "QQQ", "GLD", "2800"]),
@@ -180,6 +184,7 @@ function activateTabLazy(target) {
         import("./portfolio.js"),
         import("./views/wealthOsView.js"),
       ]);
+      state.calcCtrl = initCalculator();
       state.portfolioCtrl = initPortfolioTracker({
         getCatalog: () => state.catalog,
         getRtQuotes: () => state.rtQuotes,
@@ -329,17 +334,25 @@ function handleRoute(event) {
 
   if (expMatch) {
     const rawCode = decodeURIComponent(expMatch[1]);
+    state.detailLoadSeq += 1;
     state.activeSymbol = null;
+    state.activeExplorer = rawCode;
     panels.forEach((p) => p.classList.remove("active"));
     detailView?.classList.add("hidden");
     explorerView?.classList.remove("hidden");
-    state.explorerCtrl?.open(rawCode);
+    ensureLazyModule("explorer", async () => {
+      const { initExplorerView } = await import("./views/explorerView.js");
+      state.explorerCtrl = initExplorerView();
+    }).then(() => {
+      if (state.activeExplorer === rawCode) state.explorerCtrl?.open(rawCode);
+    });
     window.scrollTo({ top: 0, behavior: "instant" });
     return;
   }
 
   if (symMatch) {
     const symId = decodeURIComponent(symMatch[1]);
+    state.activeExplorer = null;
     state.activeSymbol = symId;
     panels.forEach((p) => p.classList.remove("active"));
     explorerView?.classList.add("hidden");
@@ -363,7 +376,9 @@ function handleRoute(event) {
     document.querySelectorAll("#etf-view-switch .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === pView));
   }
 
+  state.detailLoadSeq += 1;
   state.activeSymbol = null;
+  state.activeExplorer = null;
   detailView?.classList.add("hidden");
   explorerView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
@@ -387,6 +402,19 @@ function handleSubNavAction(action) {
   }
 }
 
+function renderTabStaticContent(target) {
+  if (!state.latest || state.renderedTabs.has(target)) return;
+  state.renderedTabs.add(target);
+  if (target === "overview") {
+    renderOverviewKpis(state.latest);
+    renderOverviewBottomCards(state.latest);
+  } else if (target === "bonds") {
+    renderBondSection(state.latest);
+  } else if (target === "method") {
+    renderMethodSources(state.latest);
+  }
+}
+
 function switchTabUI(tabName) {
   const valid = ["overview", "macro", "etf", "bonds", "global", "research", "calc", "sentinel", "method"];
   const target = valid.includes(tabName) ? tabName : "overview";
@@ -401,6 +429,7 @@ function switchTabUI(tabName) {
   document.querySelectorAll(".mnav-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${target}`));
   renderSubNav(target, handleSubNavAction);
+  renderTabStaticContent(target);
   redrawTables();
   redrawChartsOnly();
   activateTabLazy(target);
@@ -518,12 +547,13 @@ async function loadDetailIntraday(item, gran) {
     return;
   }
 
+  const seq = ++state.detailLoadSeq;
   chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${escHtml(yfSym)} (${escHtml(gran)}) 盘中分时 K 线...</div>`;
   try {
     const reqInterval = gran === "4H" ? "60m" : gran;
     const reqRange = gran === "4H" || gran === "60m" ? "6mo" : gran === "1m" ? "5d" : "1mo";
     const data = await fetchWorkerIntraday(yfSym, reqInterval, reqRange);
-    if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
+    if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || state.detailGran !== gran) return;
     const bars = gran === "4H" ? resampleTo4H(data.bars) : data.bars;
     if (!bars?.length) {
       chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${escHtml(gran)} 分时 K 线，可尝试切换 5分/15分/1时/4时 或日线。</div>`;
@@ -551,7 +581,7 @@ async function loadDetailIntraday(item, gran) {
     if (subEl) subEl.textContent = `盘中 ${gran} K 线（已载入 ${bars.length} 根 · 指标按全量计算 · 支持拖动/双指缩放查看更早数据）`;
     if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || bars[bars.length - 1][0]}`;
   } catch (err) {
-    if (state.activeSymbol !== item.id || state.detailGran !== gran) return;
+    if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || state.detailGran !== gran) return;
     chartBox.innerHTML = `<div class="chart-empty">分时拉取失败（${escHtml(err?.message || "网络异常")}），请点击“刷新分时”或切回日线视图。</div>`;
   }
 }
@@ -563,6 +593,7 @@ async function openSymbolDetail(symId) {
     return;
   }
 
+  const seq = ++state.detailLoadSeq;
   const rt = lookupRtQuote(item, state.rtQuotes);
   renderDetailHeader(item, rt, state.watchlist.includes(item.id));
 
@@ -577,6 +608,7 @@ async function openSymbolDetail(symId) {
   if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/60分 盘中分时 K 线";
 
   const histData = await loadSymbolHistory(item.id);
+  if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id) return;
   const foot = document.getElementById("foot-detail-kline");
   state.detailDataSource = histData?.data_source || item.data_source || "Yahoo Finance";
   state.detailVolUnit = histData?.volume_unit || item.volume_unit || null;
@@ -668,6 +700,7 @@ function initDetailControls() {
     if (gran.endsWith("m") || gran === "4H") {
       loadDetailIntraday(item, gran);
     } else {
+      state.detailLoadSeq += 1;
       toggleDetailRangeControls(false);
       const subEl = document.getElementById("detail-chart-sub");
       const foot = document.getElementById("foot-detail-kline");
@@ -1494,34 +1527,49 @@ function redrawEquityBond() {
 
 function redrawChartsOnly() {
   if (!state.latest || !state.history) return;
-  const recs = state.history.records || [];
-
-  const ovEl = document.getElementById("chart-overview-norm");
-  if (ovEl && !state.overviewChart) {
-    state.overviewChart = new InteractiveTimeSeriesChart(ovEl, {
-      mode: "normalized",
-      seriesConfig: getOverviewSeriesConfig(),
-      onRangeChanged: (s, e) => {
-        const sIn = document.getElementById("ov-date-start");
-        const eIn = document.getElementById("ov-date-end");
-        if (sIn) sIn.value = s;
-        if (eIn) eIn.value = e;
-      },
-    });
-    state.overviewChart.setData(recs, { resetRange: true, defaultRange: "3M", seriesConfig: getOverviewSeriesConfig() });
-  } else if (state.overviewChart) {
-    state.overviewChart.seriesConfig = getOverviewSeriesConfig();
-    state.overviewChart.render();
+  if (state.activeSymbol) {
+    if (state.detailChart) state.detailChart.render();
+    return;
   }
+  if (state.activeExplorer) return;
 
-  redrawTemperature();
-  redrawEquityBond();
-  renderYieldCurveChart(document.getElementById("chart-mini-curve"), state.latest.bonds);
-  const cnSessions = recs.filter(r => isValidNum(r.etf_510300_close) || isValidNum(r.etf_512890_close) || isValidNum(r.cn_etf_net_flow_yi));
-  renderEtfFlowChart(document.getElementById("chart-etf-flow"), cnSessions, state.ranges["etf-flow"]);
-  renderYieldCurveChart(document.getElementById("chart-bond-curve"), state.latest.bonds);
-  renderYieldHistoryChart(document.getElementById("chart-bond-history"), recs, state.ranges["bond-history"], state.bondSpreadMode);
-  if (state.detailChart && state.activeSymbol) state.detailChart.render();
+  const recs = state.history.records || [];
+  const tab = state.activeTab;
+
+  if (tab === "overview") {
+    const ovEl = document.getElementById("chart-overview-norm");
+    if (ovEl && !state.overviewChart) {
+      state.overviewChart = new InteractiveTimeSeriesChart(ovEl, {
+        mode: "normalized",
+        seriesConfig: getOverviewSeriesConfig(),
+        onRangeChanged: (s, e) => {
+          const sIn = document.getElementById("ov-date-start");
+          const eIn = document.getElementById("ov-date-end");
+          if (sIn) sIn.value = s;
+          if (eIn) eIn.value = e;
+        },
+      });
+      state.overviewChart.setData(recs, { resetRange: true, defaultRange: "3M", seriesConfig: getOverviewSeriesConfig() });
+      state.overviewDataDirty = false;
+    } else if (state.overviewChart) {
+      if (state.overviewDataDirty) {
+        state.overviewChart.setData(recs, { resetRange: false, seriesConfig: getOverviewSeriesConfig() });
+        state.overviewDataDirty = false;
+      } else {
+        state.overviewChart.seriesConfig = getOverviewSeriesConfig();
+        state.overviewChart.render();
+      }
+    }
+    redrawTemperature();
+    renderYieldCurveChart(document.getElementById("chart-mini-curve"), state.latest.bonds);
+  } else if (tab === "etf") {
+    const cnSessions = recs.filter((r) => isValidNum(r.etf_510300_close) || isValidNum(r.etf_512890_close) || isValidNum(r.cn_etf_net_flow_yi));
+    renderEtfFlowChart(document.getElementById("chart-etf-flow"), cnSessions, state.ranges["etf-flow"]);
+  } else if (tab === "bonds") {
+    redrawEquityBond();
+    renderYieldCurveChart(document.getElementById("chart-bond-curve"), state.latest.bonds);
+    renderYieldHistoryChart(document.getElementById("chart-bond-history"), recs, state.ranges["bond-history"], state.bondSpreadMode);
+  }
 }
 
 function refreshSidePanel() {
@@ -1539,9 +1587,12 @@ function refreshSidePanel() {
 }
 
 function redrawTables() {
-  if (!state.latest) return;
-  renderEtfTable(state.latest, { ...state.etf, rtQuotes: state.rtQuotes, prevPrices: state.prevPrices, watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
-  renderGlobalTable(state.latest, { ...state.global, rtQuotes: state.rtQuotes, prevPrices: state.prevPrices, watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
+  if (!state.latest || state.activeSymbol || state.activeExplorer) return;
+  if (state.activeTab === "etf") {
+    renderEtfTable(state.latest, { ...state.etf, rtQuotes: state.rtQuotes, prevPrices: state.prevPrices, watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
+  } else if (state.activeTab === "global") {
+    renderGlobalTable(state.latest, { ...state.global, rtQuotes: state.rtQuotes, prevPrices: state.prevPrices, watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
+  }
 }
 
 function redrawVisuals() {
@@ -1583,21 +1634,11 @@ async function applySnapshot() {
   renderHeaderStatus(res.error);
   if (!state.latest) return;
 
+  state.renderedTabs.clear();
+  state.overviewDataDirty = true;
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
   desk?.render();
-  renderOverviewKpis(state.latest);
-  renderOverviewBottomCards(state.latest);
-  renderBondSection(state.latest);
-  renderMethodSources(state.latest);
   refreshSidePanel();
-  redrawTables();
-
-  if (state.overviewChart) {
-    state.overviewChart.setData(state.history.records || [], { resetRange: false, seriesConfig: getOverviewSeriesConfig() });
-  }
-  redrawChartsOnly();
-  state.portfolioCtrl?.refresh();
-  state.wealthOsCtrl?.refresh();
   handleRoute();
   evaluateAlerts();
 }
@@ -1641,7 +1682,7 @@ function initWorkerConfigPanel() {
   runHealth(getWorkerBaseUrl());
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
+async function bootApp() {
   desk = createDesk(state, syncWatch, lookupRtQuote);
   initPreferences();
   startMarketClocks();
@@ -1650,15 +1691,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   initCommandPalette();
   initControls();
   initDisclaimerModal();
-  state.calcCtrl = initCalculator();
-  state.explorerCtrl = initExplorerView();
   initWorkerConfigPanel();
   await refreshSnapshot();
   initRealtimePoller();
   window.addEventListener("online", () => {
     if (state.isOfflineBundle && window.location.protocol !== "file:") refreshSnapshot();
   });
-});
+}
+
+if (document.readyState === "interactive" || document.readyState === "complete") {
+  bootApp();
+} else {
+  document.addEventListener("DOMContentLoaded", bootApp, { once: true });
+}
 
 if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
   const reloadKey = "gfr_sw_shell_reload";

@@ -1,12 +1,24 @@
 // Run after scripts/build_preview.py with node --experimental-vm-modules tests/check_preview.mjs.
 import fs from "node:fs";
 import vm from "node:vm";
+import zlib from "node:zlib";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-10.5.1.html", import.meta.url), "utf8");
-const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
+
+const RELEASE = "11.0.0";
+const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
+
+let snapshot;
+const gzMatch = html.match(/<script>window\.__SNAP_GZ__="([^"]+)";<\/script>/s);
+if (gzMatch) {
+  const raw = zlib.gunzipSync(Buffer.from(gzMatch[1], "base64")).toString("utf8");
+  snapshot = JSON.parse(raw);
+} else {
+  snapshot = JSON.parse(html.match(/<script>window\.snapshot=(.*?);<\/script>/s)[1]);
+}
+
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
-const window = {snapshot, location: {protocol:"file:"}};
-const context = vm.createContext({window, console, navigator:{}, document:{addEventListener(){}}});
+const window = { snapshot, location: { protocol: "file:" } };
+const context = vm.createContext({ window, console, navigator: {}, document: { addEventListener() {} } });
 const modules = new Map();
 const linkModule = async (mod) => {
   if (mod.status === "unlinked") {
@@ -37,8 +49,9 @@ for (const [id, uri] of Object.entries(moduleMap)) {
 for (const mod of modules.values()) {
   await linkModule(mod);
 }
+
 const loader = modules.get("radar/js/data.js").namespace;
-const {latest,history} = await loader.loadMarketData();
+const { latest, history } = await loader.loadMarketData();
 assert.ok(history.records.length > 0);
 assert.ok(latest.batch_id && latest.batch_id === history.batch_id);
 assert.equal((await loader.loadAnalyticsData()).batch_id, latest.batch_id);
@@ -55,6 +68,8 @@ assert.ok((pos.cot?.contracts || []).length >= 6, "CFTC COT contracts missing");
 const rcView = modules.get("radar/js/views/regimeCotView.js").namespace;
 assert.ok(rcView.buildCotCardsHtml(pos.cot, "GOLD").includes("cot-card"));
 assert.ok(rcView.buildRegimePhaseSvg(pos.regimes.us).html.includes("regime-svg"));
+const symMod = modules.get("radar/js/symbol.js").namespace;
+assert.equal(symMod.parseAdhocSymbol("600519").symbol, "600519.SS");
 const expView = modules.get("radar/js/views/explorerView.js").namespace;
 assert.equal(expView.parseAdhocSymbol("600519").symbol, "600519.SS");
 assert.equal(expView.parseAdhocSymbol("00700").symbol, "0700.HK");
@@ -99,11 +114,11 @@ for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
 }
 const desk = modules.get("radar/js/marketDesk.js").namespace;
 assert.ok(desk.briefHTML(latest).includes("每日市场摘要"));
-for(const [period] of desk.spans) {
-  const heat=desk.heatHTML(latest,"world",period,[]);
-  assert.equal((heat.match(/data-fav=/g)||[]).length,latest.global_markets.length);
+for (const [period] of desk.spans) {
+  const heat = desk.heatHTML(latest, "world", period, []);
+  assert.equal((heat.match(/data-fav=/g) || []).length, latest.global_markets.length);
 }
-for(const [period] of desk.flowSpans) {
-  assert.ok(desk.rotationHTML(latest,period,"","in").includes("资金流向与板块轮动"));
+for (const [period] of desk.flowSpans) {
+  assert.ok(desk.rotationHTML(latest, period, "", "in").includes("资金流向与板块轮动"));
 }
-console.log("Offline imports and snapshot validated",modules.size, Object.keys(snapshot.series).length);
+console.log("Offline gzip snapshot & imports validated", modules.size, Object.keys(snapshot.series).length);
