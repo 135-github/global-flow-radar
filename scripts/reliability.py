@@ -175,6 +175,12 @@ def check_snapshot(latest, history, analytics, previous=None, macro=None, positi
         if coverage["date"] != source["as_of"] or source["flow_count"] != sum(
                 e["net_flow_yi"] is not None for e in etfs):
             raise ValueError("Invalid ETF coverage date or flow count")
+        target_count = sum(e["flow_as_of"] == coverage["date"] and e["net_flow_yi"] is not None for e in etfs)
+        if source.get("target_flow_count", target_count) != target_count:
+            raise ValueError("Invalid target-date ETF flow count")
+        gaps = {e["code"] for e in etfs if e["shares_as_of"] != coverage["date"]}
+        if source.get("disclosure_state") == "pending" and (not gaps or set(coverage.get("pending", [])) != gaps):
+            raise ValueError("Invalid pending ETF shares")
         for exchange in ("SSE", "SZSE"):
             tracked = [e for e in etfs if e["exchange"] == exchange]
             missing = sorted(e["code"] for e in tracked if e["shares_as_of"] != coverage["date"])

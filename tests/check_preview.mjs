@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-10.0.html", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-10.5.1.html", import.meta.url), "utf8");
 const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
 const window = {snapshot, location: {protocol:"file:"}};

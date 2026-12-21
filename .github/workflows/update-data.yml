@@ -5,12 +5,18 @@ on:
     # Off-hour minutes reduce contention. GitHub schedules can still run late.
     # Mon-Fri 09:17 BJT (01:17 UTC) - Pre-market catch-up before A-share & HKEX open
     - cron: "17 1 * * 1-5"
+    # 09:53 BJT - backstop if the morning job has not published
+    - cron: "53 1 * * 1-5"
     # Mon-Fri 16:27 BJT (08:27 UTC) - After A-share & HKEX close
     - cron: "27 8 * * 1-5"
+    # 17:13 BJT - backstop for the post-close job
+    - cron: "13 9 * * 1-5"
     # Mon-Fri 21:37 BJT (13:37 UTC) - Evening ETF disclosures
     - cron: "37 13 * * 1-5"
-    # Mon-Fri 23:47 BJT - Retry missing shares/flows, including delayed Friday runs
+    # 22:43, 23:47 and next day 00:37 BJT - retry only if ETF data are incomplete
+    - cron: "43 14 * * 1-5"
     - cron: "47 15 * * 1-5"
+    - cron: "37 16 * * 1-5"
     # Tue-Sat 06:23 BJT (22:23 UTC Mon-Fri) - After US market & U.S. Treasury yield curve close
     - cron: "23 22 * * 1-5"
   push:
@@ -19,6 +25,8 @@ on:
       - "scripts/fetch_data.py"
       - "scripts/reliability.py"
       - "scripts/sessions.py"
+      - "scripts/schedule_check.py"
+      - "package.json"
       - "docs/js/tradingDates.js"
       - "config/reviewed_shares.json"
       - "scripts/dashboard.py"
@@ -56,31 +64,35 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
+      - name: Check scheduled window and ETF gaps before installing dependencies
+        id: plan
+        env:
+          CRON: ${{ github.event.schedule }}
+        run: python scripts/schedule_check.py
+
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.collect == 'true'
         with:
           node-version: '22'
 
       - name: Install dependencies
+        if: steps.plan.outputs.collect == 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v10.0 unit test suite
+      - name: Run v10.5.1 unit test suite
+        if: steps.plan.outputs.collect == 'true'
         run: |
           pytest tests/ -v
           node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v10.0 market, macro liquidity, CFTC COT, official shares & yield data
-        env:
-          CRON: ${{ github.event.schedule }}
-        run: |
-          if [[ "$CRON" == "47 15 * * 1-5" ]]; then
-            python scripts/fetch_data.py --strict --catch-up
-          else
-            python scripts/fetch_data.py --strict
-          fi
+      - name: Fetch verified v10.5.1 market, macro liquidity, CFTC COT, official shares & yield data
+        if: steps.plan.outputs.collect == 'true'
+        run: python scripts/fetch_data.py --strict
 
       - name: Optional Active Sentinel Webhook Notification
+        if: steps.plan.outputs.collect == 'true' && github.event_name != 'push'
         env:
           SENTINEL_WEBHOOK_URL: ${{ secrets.SENTINEL_WEBHOOK_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -89,6 +101,7 @@ jobs:
           python scripts/engines/sentinel.py --notify
 
       - name: CI Data Quality & Bounds Guard
+        if: steps.plan.outputs.collect == 'true'
         run: |
           python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py
           python scripts/verify_repo.py
@@ -96,6 +109,7 @@ jobs:
           node --experimental-vm-modules tests/check_preview.mjs
 
       - name: Commit updated snapshots and 5Y symbol histories
+        if: steps.plan.outputs.collect == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -103,6 +117,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v10.0 verified snapshots, sentinel & 5Y histories"
+            git commit -m "chore(data): update v10.5.1 verified snapshots, sentinel & 5Y histories"
             git push
           fi

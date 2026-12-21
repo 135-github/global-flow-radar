@@ -1,6 +1,14 @@
-# 全球资金雷达 V10.0（Global Flow Radar OS）
+# 全球资金雷达 V10.5.1（Global Flow Radar OS）
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V10.5.1 更新说明
+
+- 健康中心按行情日显示实际份额覆盖和当日可计算申赎数。申赎沿用上个交易日时，卡片明确列出对应日期。行情备用源完整可用时，份额待披露提示仍可显示。
+- 上交所目标日查询和最新一期报告均校验代码、统计日期与份额单位。深交所按缺口单独查询。只有交易所返回有效空报告时才标记待披露。接口报错、数据冲突、其他模块异常以及次日北京时间 09:30 后仍存在的缺口保留警告。
+- GitHub Actions 保留原有采集时段，增加北京时间 09:53 和 17:13 两次备用检查。22:43、23:47、次日 00:37 按最近收盘日检查，17 只 ETF 的份额和净申赎都齐全时跳过安装依赖、采集、通知和发布。零申赎是有效值。代码合并与手动运行仍会采集全量数据，代码推送不触发外部哨兵通知。
+- 日志中的 `[schedule]` 记录计划时点、实际启动时间、延迟分钟数与采集决定。时间均为北京时间，实际运行受 [GitHub Actions 排队](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)影响。无需修改 Cloudflare Worker。
+- 项目版本由 `package.json` 提供，采集器写入 `latest.json` 的 `meta.release`。历史变更说明、功能首次上线版本和已归档周报保留原值。
 
 ## V10.0 更新说明（Era 5：主动哨兵规则引擎、每周自动 IC 周报与可核验防幻觉投研副驾驶）
 
@@ -67,7 +75,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-10.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-10.5.1.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 

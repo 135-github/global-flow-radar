@@ -1,5 +1,5 @@
 import { createDesk } from "./desk.js";
-import { cacheNotice } from "./quality.js";
+import { cacheNotice, disclosureNotice } from "./quality.js";
 /**
  * Global Flow Radar v4 — Main Terminal Controller
  * - Hash routing (#/tab/:name?params & #/symbol/:id) with Back/Forward & shareable URLs
@@ -1331,9 +1331,8 @@ function renderHeaderStatus(errorMsg = null) {
   const cache = cacheNotice(state.latest);
   const backupOnly = Object.values(sources).some(s => s.status === "fallback") &&
     Object.values(sources).every(s => ["ok", "fallback"].includes(s.status) && !s.missing_fields?.length);
-  const pending = sources.cn_etf?.missing_fields?.length === 1 &&
-    sources.cn_etf.missing_fields[0].startsWith("份额披露未齐") &&
-    Object.entries(sources).every(([key,s]) => key === "cn_etf" || s.status === "ok");
+  const disclosure = disclosureNotice(state.latest);
+  const pending = disclosure.summary;
   const pill = document.getElementById("global-status-pill");
   if (pill) {
     if (!state.latest) { pill.textContent = "加载失败"; pill.className = "status-pill status-missing"; }
@@ -1363,7 +1362,7 @@ function renderHeaderStatus(errorMsg = null) {
     } else if (pending) {
       bar.className = "alert-bar";
       dot.className = "status-dot dot-warn";
-      msg.textContent = `境内行情截至 ${sources.cn_etf.as_of}，基金份额尚未披露齐全。申赎统计沿用 ${sources.cn_etf.flow_as_of} 的数据。`;
+      msg.textContent = pending;
     } else if (meta.global_status !== "ok") {
       bar.className = meta.global_status === "missing" ? "alert-bar error" : "alert-bar";
       dot.className = `status-dot ${meta.global_status === "missing" ? "dot-err" : "dot-warn"}`;
@@ -1378,7 +1377,8 @@ function renderHeaderStatus(errorMsg = null) {
     const s = sources[key];
     if (el && s) {
       el.className = `src-dot ${sourceDotClass(s.status)}`;
-      const status = key === "global" && cache.detail ? cache.detail : sourceStatus(s.status);
+      const status = key === "cn_etf" && disclosure.pending ? "份额待披露" :
+        key === "global" && cache.detail ? cache.detail : sourceStatus(s.status);
       el.title = `${s.name} · 状态：${status} · 日期：${s.as_of || "—"}`;
     }
   };
