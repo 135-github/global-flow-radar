@@ -39,6 +39,7 @@ export async function loadMacroData() { return window.snapshot.macro || null; }
 export async function loadPositioningData() { return window.snapshot.positioning || null; }
 export async function loadSentinelData() { return window.snapshot.sentinel || null; }
 export async function loadBriefsIndex() { return window.snapshot.briefs || { schema_version: 1, count: 0, items: [] }; }
+export async function loadAuditLog() { return window.snapshot.audit_log || null; }
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
@@ -47,7 +48,11 @@ export async function loadBriefsIndex() { return window.snapshot.briefs || { sch
         def resolve(match):
             target = (path.parent / match[1]).resolve().relative_to(DOCS)
             return 'from "radar/' + target.as_posix() + '"'
+        def resolve_dyn(match):
+            target = (path.parent / match[1]).resolve().relative_to(DOCS)
+            return 'import("radar/' + target.as_posix() + '")'
         source = re.sub(r'from "([.][^"]+[.]js)"', resolve, source)
+        source = re.sub(r'import\("([.][^"]+[.]js)"\)', resolve_dyn, source)
         imports["radar/" + path.relative_to(DOCS).as_posix()] = (
             "data:text/javascript;base64," + base64.b64encode(source.encode()).decode())
     data = DOCS / "data"
@@ -58,6 +63,8 @@ export async function loadBriefsIndex() { return window.snapshot.briefs || { sch
         snapshot["positioning"] = json.loads(read(data / "positioning.json"))
     if (data / "sentinel.json").exists():
         snapshot["sentinel"] = json.loads(read(data / "sentinel.json"))
+    if (data / "audit_log.json").exists():
+        snapshot["audit_log"] = json.loads(read(data / "audit_log.json"))
     briefs_idx = DOCS / "briefs" / "index.json"
     if briefs_idx.exists():
         snapshot["briefs"] = json.loads(read(briefs_idx))

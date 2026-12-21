@@ -132,3 +132,66 @@ export function renderQuality(latest) {
     isolated_volume: latest.global_markets.filter(e => e.volume_review)
   });
 }
+
+/**
+ * Pure HTML builder for Data Health Center 2.0 (30-Day Source SLA Matrix).
+ */
+export function buildSlaMatrixHtml(auditDoc) {
+  const sla = auditDoc?.sla;
+  const mods = Array.isArray(sla?.modules) ? sla.modules : [];
+  if (!mods.length) {
+    return `<div class="chart-empty" style="min-height:84px">暂无 30 日上游源审计记录，待下一次数据同步写入。</div>`;
+  }
+  const dotClass = (st) =>
+    st === "ok" ? "sla-dot-ok" : st === "fallback" ? "sla-dot-fb" : st === "missing" ? "sla-dot-err" : "sla-dot-warn";
+  const statusZh = (st) =>
+    st === "ok" ? "主源正常" : st === "fallback" ? "备用源完整" : st === "partial" ? "部分字段降级" : st === "stale" ? "保留上次核验" : "缺失";
+
+  const rows = mods
+    .map((m) => {
+      const dots = (m.recent_statuses || [])
+        .map((st) => `<i class="sla-dot ${dotClass(st)}" title="${esc(statusZh(st))}"></i>`)
+        .join("");
+      const pct = isValidNum(m.usable_sla_pct) ? `${Number(m.usable_sla_pct).toFixed(1)}%` : "—";
+      const strictPct = isValidNum(m.strict_ok_pct) ? `${Number(m.strict_ok_pct).toFixed(1)}%` : "—";
+      return `
+        <tr>
+          <td class="sticky-col"><strong>${esc(m.label)}</strong></td>
+          <td class="num"><strong>${pct}</strong></td>
+          <td class="num muted">${strictPct}</td>
+          <td><span class="sla-dots" aria-label="近期批次状态序列">${dots}</span></td>
+          <td><span class="muted">${esc(statusZh(m.latest_status))}</span></td>
+          <td>${esc(m.latest_as_of || "—")}</td>
+        </tr>`;
+    })
+    .join("");
+
+  const dualAvg = isValidNum(sla.avg_dual_match_pct) ? `${Number(sla.avg_dual_match_pct).toFixed(1)}%` : "—";
+  return `
+    <div class="v9-kpi-grid" style="margin-bottom:10px">
+      <div class="v9-kpi-box"><span class="muted">滚动审计窗口</span><strong>近 ${esc(sla.window_days || 30)} 日</strong><span class="muted">累计记录 ${esc(sla.total_runs)} 个不可变批次</span></div>
+      <div class="v9-kpi-box"><span class="muted">ETF 双源收盘平均一致率</span><strong>${dualAvg}</strong><span class="muted">跨供应商独立交叉核验</span></div>
+      <div class="v9-kpi-box"><span class="muted">最新归档批次</span><strong>${esc(auditDoc.latest_batch_id || "—")}</strong><span class="muted">${esc(String(auditDoc.updated_at || "").replace("T", " "))}</span></div>
+      <div class="v9-kpi-box"><span class="muted">图例说明</span><strong style="font-size:12px"><span class="sla-dot sla-dot-ok"></span> 正常 · <span class="sla-dot sla-dot-fb"></span> 备源 · <span class="sla-dot sla-dot-warn"></span> 降级</strong><span class="muted">每次 CI 采集自动追加去重</span></div>
+    </div>
+    <div class="table-scroll">
+      <table class="market-table">
+        <thead>
+          <tr>
+            <th class="sticky-col">上游数据源模块</th>
+            <th class="num">可用 SLA (含备源)</th>
+            <th class="num">主源全绿率</th>
+            <th>近期批次状态轨迹</th>
+            <th>最新状态</th>
+            <th>数据日期</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+export function renderSlaAuditMatrix(auditDoc) {
+  const el = document.getElementById("v105-sla-body");
+  if (el) el.innerHTML = buildSlaMatrixHtml(auditDoc);
+}

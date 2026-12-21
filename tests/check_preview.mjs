@@ -8,16 +8,35 @@ const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script
 const window = {snapshot, location: {protocol:"file:"}};
 const context = vm.createContext({window, console, navigator:{}, document:{addEventListener(){}}});
 const modules = new Map();
+const linkModule = async (mod) => {
+  if (mod.status === "unlinked") {
+    await mod.link(async (id) => {
+      assert.ok(modules.has(id), id);
+      return modules.get(id);
+    });
+  }
+  if (mod.status === "linked") {
+    await mod.evaluate();
+  }
+  return mod;
+};
 for (const [id, uri] of Object.entries(moduleMap)) {
-  const js = Buffer.from(uri.split(",")[1],"base64").toString();
-  modules.set(id, new vm.SourceTextModule(js, { context, identifier:id }));
+  const js = Buffer.from(uri.split(",")[1], "base64").toString();
+  modules.set(
+    id,
+    new vm.SourceTextModule(js, {
+      context,
+      identifier: id,
+      importModuleDynamically: async (spec) => {
+        assert.ok(modules.has(spec), `Dynamic import missing: ${spec}`);
+        return linkModule(modules.get(spec));
+      },
+    })
+  );
 }
-const main = modules.get("radar/js/main.js");
-await main.link(id => {
-  assert.ok(modules.has(id), id);
-  return modules.get(id);
-});
-await main.evaluate();
+for (const mod of modules.values()) {
+  await linkModule(mod);
+}
 const loader = modules.get("radar/js/data.js").namespace;
 const {latest,history} = await loader.loadMarketData();
 assert.ok(history.records.length > 0);
@@ -69,6 +88,10 @@ const aud = copilot.auditCopilotResponse(briefTxt, pkt);
 assert.ok(aud.verifiedCount >= 3 && aud.compliant, "copilot audit failed");
 const scView = modules.get("radar/js/views/sentinelCopilotView.js").namespace;
 assert.ok(scView.buildBriefArchiveHtml(briefs).includes("v10-brief-card"));
+const auditLog = await loader.loadAuditLog();
+assert.ok(auditLog && auditLog.sla && auditLog.runs.length >= 1, "audit_log.json missing");
+const qWorker = modules.get("radar/js/workers/quant.worker.js").namespace;
+assert.equal(typeof qWorker.executeQuantJob, "function");
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

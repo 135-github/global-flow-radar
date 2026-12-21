@@ -7,6 +7,7 @@ let macroCache = null;
 let positioningCache = null;
 let sentinelCache = null;
 let briefsCache = null;
+let auditLogCache = null;
 let current = null;
 const storageKey = "gfr_50_snapshot:" + (globalThis.location?.pathname || "default");
 
@@ -206,4 +207,24 @@ export async function loadBriefsIndex() {
     return offline;
   }
   return { schema_version: 1, count: 0, items: [] };
+}
+
+export async function loadAuditLog() {
+  if (auditLogCache) return auditLogCache;
+  try {
+    const res = await fetch(`./data/audit_log.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.sla && Array.isArray(data.runs)) {
+        auditLogCache = data;
+        return data;
+      }
+    }
+  } catch (_) {}
+  const offline = globalThis.window?.__GLOBAL_FLOW_DATA__?.audit_log || null;
+  if (offline && offline.sla) {
+    auditLogCache = offline;
+    return offline;
+  }
+  return null;
 }

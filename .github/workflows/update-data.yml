@@ -90,7 +90,7 @@ jobs:
 
       - name: CI Data Quality & Bounds Guard
         run: |
-          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/fetch_data.py scripts/verify_repo.py
+          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py
           python scripts/verify_repo.py
           python scripts/build_preview.py
           node --experimental-vm-modules tests/check_preview.mjs

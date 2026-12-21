@@ -1352,3 +1352,110 @@ test("V10.0 Citation-Grounded Copilot synthesizes 3 deterministic modes and audi
   });
   assert.equal(mockOllama.text, "本地回复 [D2]");
 });
+
+import { executeQuantJob } from "../docs/js/workers/quant.worker.js";
+import { computeJournalHindsight, estimateAssetDuration, parseTransactionsCsv } from "../docs/js/wealthOs.js";
+import { buildSlaMatrixHtml } from "../docs/js/quality.js";
+
+test("V10.5 Web Worker quant job, Portfolio Weighted Duration, CSV batch import, Journal hindsight & SLA Matrix", () => {
+  // 1. Web Worker quant job execution
+  const bars = [];
+  let px = 100;
+  const t0 = Date.parse("2025-01-02T00:00:00Z");
+  for (let i = 0; i < 160; i++) {
+    const d = new Date(t0 + i * 86400000).toISOString().slice(0, 10);
+    px *= 1 + (i % 4 === 0 ? -0.008 : 0.005);
+    bars.push([d, px, px, px, Number(px.toFixed(3)), 1000]);
+  }
+  const job = executeQuantJob("risk_crisis_mc", {
+    seriesMap: { SPY: bars },
+    holdings: [{ id: "SPY", weight: 100 }],
+    windowDays: 120,
+    horizonYears: 2,
+    simulations: 100,
+    seed: 7,
+  });
+  assert.equal(job.engine, "worker");
+  assert.equal(job.risk.error, null);
+  assert.equal(job.mc.error, null);
+  assert.equal(job.episodes.length, 5);
+
+  // 2. Portfolio Weighted Modified Duration & CSV round-trip import
+  assert.equal(estimateAssetDuration({ symbol: "511090", category: "bond_mid" }), 20.5);
+  assert.equal(estimateAssetDuration({ symbol: "511010", category: "bond_short" }), 4.5);
+  assert.equal(estimateAssetDuration({ symbol: "SPY", category: "us_eq" }), 0);
+
+  const csvText = [
+    "\uFEFF日期,类型,代码,名称,分类,币种,份额,单价,费用,费率模板,备注",
+    "2026-01-10,买入,511090,鹏扬30年国债ETF,中长利率 / 纯债,CNY,100,120.5,5,etf_exchange,导入测试1",
+    "2026-06-15,买入,SPY,标普500ETF,海外权益指数,USD,2,600,1,etf_exchange,导入测试2",
+    "坏日期行,买入,ERR,跳过,other,CNY,1,1,0,bond_a,bad",
+  ].join("\n");
+  const parsed = parseTransactionsCsv(csvText);
+  assert.equal(parsed.transactions.length, 2);
+  assert.equal(parsed.skipped, 1);
+  const ledger = computeFifoLedger(parsed.transactions, { refDateIso: "2026-12-21" });
+  assert.ok(ledger.summary.portfolioWeightedDuration > 5, "Weighted duration should reflect 30Y bond");
+  assert.ok(ledger.summary.rateShock50bpPct < 0 && ledger.summary.rateShock50bpCny < 0);
+
+  // 3. Decision Journal Time-Travel Hindsight Backfill
+  const hs = computeJournalHindsight(
+    { date: "2025-01-10", assetRef: "SPY", snapshot: { cn_temp: 20.0, cn_10y: 1.8 } },
+    { temperatures: { CN: { score: 25.5 } }, bonds: { cn_curve: [{ tenor: "10Y", yield: 1.55 }] } },
+    bars,
+    "2025-06-01"
+  );
+  assert.equal(hs.cnTempDelta, 5.5);
+  assert.equal(hs.cn10yDeltaBp, -25);
+  assert.ok(hs.retToDatePct !== null && hs.ret30dPct !== null && hs.ret90dPct !== null);
+  assert.equal(hs.ret180dPct, null); // only ~142 days elapsed, never fabricates 180D!
+
+  // 4. Data Health Center 2.0 SLA Matrix
+  const slaHtml = buildSlaMatrixHtml({
+    latest_batch_id: "b105",
+    updated_at: "2026-12-21T17:35:00+08:00",
+    sla: {
+      total_runs: 12,
+      window_days: 30,
+      avg_dual_match_pct: 100.0,
+      modules: [{ id: "bonds", label: "中美国债曲线", usable_sla_pct: 100, strict_ok_pct: 100, latest_status: "ok", latest_as_of: "2026-12-21", recent_statuses: ["ok", "ok", "fallback"] }],
+    },
+  });
+  assert.ok(slaHtml.includes("sla-dot-ok") && slaHtml.includes("sla-dot-fb") && slaHtml.includes("100.0%"));
+});
+
+test("V10.5 Service Worker activate purges stale legacy v4/v5/v9/v100 caches cleanly", async () => {
+  const vm = await import("node:vm");
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const swText = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
+  const listeners = {};
+  const existingCaches = new Set(["gfr-shell-v40", "gfr-data-v51", "gfr-shell-v90-wealth-1", "gfr-shell-v100-os-1", "unrelated-user-cache"]);
+  const shellName = swText.match(/SHELL_CACHE\s*=\s*"([^"]+)"/)[1];
+  const dataName = swText.match(/DATA_CACHE\s*=\s*"([^"]+)"/)[1];
+  existingCaches.add(shellName);
+  existingCaches.add(dataName);
+
+  const ctx = {
+    URL,
+    Request: class FakeReq { constructor(u) { this.url = u; } },
+    Response: { error: () => ({ error: true }) },
+    caches: {
+      keys: async () => [...existingCaches],
+      delete: async (k) => existingCaches.delete(k),
+      open: async () => ({ addAll: async () => {}, match: async () => null, put: async () => {} }),
+    },
+    self: {
+      location: { origin: "https://135-github.github.io" },
+      addEventListener(name, fn) { listeners[name] = fn; },
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+    },
+  };
+  vm.runInNewContext(swText, ctx);
+  let waitPromise = null;
+  listeners.activate({ waitUntil(p) { waitPromise = p; } });
+  await waitPromise;
+  assert.ok(existingCaches.has(shellName) && existingCaches.has(dataName), "Current caches retained");
+  assert.ok(existingCaches.has("unrelated-user-cache"), "Non-GFR caches untouched");
+  assert.ok(!existingCaches.has("gfr-shell-v40") && !existingCaches.has("gfr-shell-v100-os-1"), "Legacy GFR caches purged");
+});

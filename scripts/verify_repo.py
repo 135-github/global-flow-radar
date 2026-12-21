@@ -189,7 +189,7 @@ def check_http_serving() -> None:
     paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/sentinel.json", "/data/bundle.js", "/briefs/index.json"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/sentinel.json", "/data/audit_log.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
     if (DOCS / "briefs").exists():

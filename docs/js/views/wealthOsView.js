@@ -9,6 +9,7 @@
 
 import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
 import { exportCsv, exportJson } from "../exporter.js";
+import { loadSymbolHistory } from "../data.js";
 import {
   ASSET_CATEGORIES,
   CATEGORY_MAP,
@@ -19,8 +20,10 @@ import {
   buildDemoTransactions,
   buildSealedJournalEntry,
   computeFifoLedger,
+  computeJournalHindsight,
   evaluateIpsGuardrails,
   loadLocalJson,
+  parseTransactionsCsv,
   planFifoWithdrawal,
   sanitizeTransaction,
   saveLocalJson,
@@ -317,7 +320,7 @@ export function buildIpsChecklistHtml(ipsResult) {
 /**
  * Pure HTML builder for sealed-snapshot decision journal cards.
  */
-export function buildJournalListHtml(entries, activeTag = "ALL") {
+export function buildJournalListHtml(entries, activeTag = "ALL", hindsightMap = null) {
   const list = (Array.isArray(entries) ? entries : []).filter((e) =>
     activeTag === "ALL" ? true : e.tag === activeTag
   );
@@ -338,6 +341,22 @@ export function buildJournalListHtml(entries, activeTag = "ALL") {
         isValidNum(snap.us_net_liq_t) ? `美元净流动性 $${Number(snap.us_net_liq_t).toFixed(2)}T` : null,
       ].filter(Boolean);
 
+      const hs = hindsightMap?.[e.id] || null;
+      const hsPills = hs
+        ? [
+            `已过 ${hs.elapsedDays} 天`,
+            isValidNum(hs.retToDatePct) ? `标的至今 ${fmtSigned(hs.retToDatePct, 2, "%")}` : null,
+            isValidNum(hs.ret30dPct) ? `T+30日 ${fmtSigned(hs.ret30dPct, 2, "%")}` : null,
+            isValidNum(hs.ret90dPct) ? `T+90日 ${fmtSigned(hs.ret90dPct, 2, "%")}` : null,
+            isValidNum(hs.ret180dPct) ? `T+180日 ${fmtSigned(hs.ret180dPct, 2, "%")}` : null,
+            isValidNum(hs.cnTempDelta) ? `A股温度变动 ${fmtSigned(hs.cnTempDelta, 1)}` : null,
+            isValidNum(hs.cn10yDeltaBp) ? `中债10Y变动 ${fmtSigned(hs.cn10yDeltaBp, 0, "bp")}` : null,
+          ].filter(Boolean)
+        : [];
+      const hsHtml = hsPills.length
+        ? `<div class="v9-snap-strip v105-hindsight-strip"><span class="muted">后验复盘回填：</span>${hsPills.map((p) => `<span class="v9-snap-chip">${escHtml(p)}</span>`).join("")}</div>`
+        : "";
+
       return `
         <article class="v9-journal-card">
           <div class="v9-journal-top">
@@ -357,6 +376,7 @@ export function buildJournalListHtml(entries, activeTag = "ALL") {
             <span class="muted">封印市场快照：</span>
             ${chips.map((c) => `<span class="v9-snap-chip">${escHtml(c)}</span>`).join("")}
           </div>
+          ${hsHtml}
         </article>`;
     })
     .join("");
@@ -382,6 +402,7 @@ export function initWealthOsView({
   let activeSubTab = "lots"; // "lots" | "txs"
   let activeJournalTag = "ALL";
   let lastLedger = null;
+  const journalBarsCache = new Map();
 
   function loadTransactions() {
     const raw = loadLocalJson(STORAGE_KEYS.lots, []);
@@ -577,6 +598,16 @@ export function initWealthOsView({
     if (catBox) catBox.innerHTML = buildXrayBarSvg(ledger.categoryXray, "录入定投流水后自动穿透各类资产占比");
     if (curBox) curBox.innerHTML = buildXrayBarSvg(ledger.currencyXray, "录入定投流水后自动穿透 CNY / USD / HKD 币种敞口");
 
+    const durEl = document.getElementById("v105-xray-duration");
+    if (durEl) {
+      const s = ledger.summary;
+      if (s.totalMarketValueCny > 0) {
+        durEl.innerHTML = `组合加权利率久期：<strong>${s.portfolioWeightedDuration.toFixed(2)} 年</strong>（其中固收部分加权久期 <strong>${s.bondWeightedDuration.toFixed(2)} 年</strong>）· 若利率平行上行 +50bp，估算组合债券端静态冲击 <strong class="${valClass(s.rateShock50bpPct)}">${fmtSigned(s.rateShock50bpPct, 2, "%")} (${fmtSignedCny(s.rateShock50bpCny, 0)})</strong>`;
+      } else {
+        durEl.textContent = "录入定投批次后自动测算组合加权修正久期与利率 +50bp 静态敏感度。";
+      }
+    }
+
     const ipsRes = evaluateIpsGuardrails(ledger.summary, ipsConfig);
     const badge = document.getElementById("v9-ips-badge");
     if (badge) {
@@ -632,7 +663,18 @@ export function initWealthOsView({
 
     const listEl = document.getElementById("v9-journal-list");
     if (listEl) {
-      listEl.innerHTML = buildJournalListHtml(journalEntries, activeJournalTag);
+      const hsMap = {};
+      const catalog = getCatalog?.() || new Map();
+      const pendingRefs = [];
+      for (const e of journalEntries) {
+        const refId = String(e.assetRef || "").trim().toUpperCase();
+        const bars = refId && journalBarsCache.get(refId) ? journalBarsCache.get(refId) : null;
+        if (refId && catalog.has(refId) && !journalBarsCache.has(refId)) {
+          pendingRefs.push(refId);
+        }
+        hsMap[e.id] = computeJournalHindsight(e, latest, bars);
+      }
+      listEl.innerHTML = buildJournalListHtml(journalEntries, activeJournalTag, hsMap);
       listEl.querySelectorAll("[data-del-journal]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const id = btn.dataset.delJournal;
@@ -642,6 +684,14 @@ export function initWealthOsView({
           renderVaultStatus();
         });
       });
+      if (pendingRefs.length) {
+        Promise.all(
+          [...new Set(pendingRefs)].map(async (sid) => {
+            const hist = await loadSymbolHistory(sid);
+            journalBarsCache.set(sid, hist?.bars || []);
+          })
+        ).then(() => renderJournal()).catch(() => {});
+      }
     }
   }
 
@@ -769,6 +819,30 @@ export function initWealthOsView({
       t.note,
     ]);
     exportCsv(`wealth_fifo_ledger_${todayIsoLocal()}.csv`, headers, rows);
+  });
+
+  // Import ledger CSV batch
+  document.getElementById("btn-v9-import-csv")?.addEventListener("click", () => {
+    document.getElementById("v9-import-csv-file")?.click();
+  });
+  document.getElementById("v9-import-csv-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const { transactions: imported, skipped } = parseTransactionsCsv(txt);
+      if (imported.length) {
+        transactions.push(...imported);
+        persistTransactions();
+        renderAll();
+      }
+      const warnEl = document.getElementById("v9-fifo-warnings");
+      if (warnEl) {
+        warnEl.innerHTML = `<div class="v9-alert-banner v9-alert-ok">CSV 批量导入完成：成功记入 ${imported.length} 条流水${skipped ? `（跳过 ${skipped} 行格式不符记录）` : ""}。</div>`;
+      }
+    } finally {
+      e.target.value = "";
+    }
   });
 
   // Clear ledger

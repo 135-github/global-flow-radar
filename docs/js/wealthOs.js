@@ -511,6 +511,23 @@ export function computeFifoLedger(transactions, options = {}) {
   const totalPnlCny = totalUnrealizedPnlCny + realizedPnlCny + realizedDividendCny;
   const simpleReturnPct = totalOpenCostCny > 0 ? (totalUnrealizedPnlCny / totalOpenCostCny) * 100 : null;
 
+  // Portfolio weighted modified duration & +50bp parallel rate shock exposure
+  let weightedDurNum = 0;
+  let bondDurNum = 0;
+  let bondValTotal = 0;
+  for (const p of positions) {
+    const d = estimateAssetDuration(p);
+    weightedDurNum += p.marketValueCny * d;
+    if (p.category === "bond_short" || p.category === "bond_mid" || p.category === "cash") {
+      bondDurNum += p.marketValueCny * d;
+      bondValTotal += p.marketValueCny;
+    }
+  }
+  const portfolioWeightedDuration = totalMarketValueCny > 0 ? weightedDurNum / totalMarketValueCny : 0;
+  const bondWeightedDuration = bondValTotal > 0 ? bondDurNum / bondValTotal : 0;
+  const rateShock50bpPct = -portfolioWeightedDuration * 0.5;
+  const rateShock50bpCny = (rateShock50bpPct / 100) * totalMarketValueCny;
+
   return {
     refDateIso,
     activeLots,
@@ -536,6 +553,10 @@ export function computeFifoLedger(transactions, options = {}) {
       xirrPct,
       penaltyLotsCount,
       penaltyValueCny,
+      portfolioWeightedDuration,
+      bondWeightedDuration,
+      rateShock50bpPct,
+      rateShock50bpCny,
       equityValueCny: (catTotals.cn_eq || 0) + (catTotals.us_eq || 0),
       bondValueCny: (catTotals.bond_short || 0) + (catTotals.bond_mid || 0),
       goldValueCny: catTotals.gold || 0,
@@ -546,6 +567,153 @@ export function computeFifoLedger(transactions, options = {}) {
       topAssetPct: positions.length ? positions[0].weightPct : 0,
       topAssetName: positions.length ? positions[0].name : "—",
     },
+  };
+}
+
+export function estimateAssetDuration(pos) {
+  const sym = String(pos?.symbol || pos?.assetKey || "").toUpperCase();
+  const known = { "511090": 20.5, TLT: 16.5, "511260": 8.2, IEF: 7.4, "511010": 4.5, SHY: 1.9 };
+  if (sym in known) return known[sym];
+  if (pos?.category === "bond_short") return 2.0;
+  if (pos?.category === "bond_mid") return 5.5;
+  return 0.0;
+}
+
+/**
+ * Parse a UTF-8 CSV file (matches exported ledger CSV format) into sanitized transactions.
+ */
+export function parseTransactionsCsv(csvText) {
+  const cleanText = String(csvText || "").replace(/^\uFEFF/, "").trim();
+  if (!cleanText) return { transactions: [], skipped: 0 };
+
+  const parseRow = (line) => {
+    const out = [];
+    let cur = "";
+    let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQ) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+        else if (ch === '"') inQ = false;
+        else cur += ch;
+      } else if (ch === '"') {
+        inQ = true;
+      } else if (ch === ",") {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
+
+  const typeMap = { 买入: "buy", buy: "buy", 红利再投: "reinvest", 红利再投资: "reinvest", reinvest: "reinvest", 卖出: "sell", sell: "sell", 现金分红: "dividend", dividend: "dividend" };
+  const catLabelMap = Object.fromEntries(ASSET_CATEGORIES.map((c) => [c.label, c.id]));
+
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim());
+  const transactions = [];
+  let skipped = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const cols = parseRow(lines[i]);
+    if (i === 0 && (cols[0] === "日期" || cols[0].toLowerCase() === "date")) continue;
+    const date = cols[0] || "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { skipped += 1; continue; }
+    const type = typeMap[cols[1]] || typeMap[String(cols[1] || "").toLowerCase()] || "buy";
+    const assetKey = cols[2] || "";
+    const name = cols[3] || assetKey || "导入标的";
+    const rawCat = cols[4] || "other";
+    const category = CATEGORY_MAP[rawCat] ? rawCat : (catLabelMap[rawCat] || "other");
+    const currency = ["CNY", "USD", "HKD"].includes(String(cols[5] || "").toUpperCase()) ? String(cols[5]).toUpperCase() : "CNY";
+    const shares = toNum(cols[6], 0);
+    const unitPrice = toNum(cols[7], 0);
+    const fee = toNum(cols[8], 0);
+    const scheduleId = REDEMPTION_SCHEDULES[cols[9]] ? cols[9] : "bond_a";
+    const note = cols[10] || "";
+    if (type !== "dividend" && (shares <= 0 || unitPrice <= 0)) { skipped += 1; continue; }
+    transactions.push(sanitizeTransaction({
+      id: `csv_${date}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+      date,
+      type,
+      assetKey,
+      symbol: /^[A-Z0-9._-]{2,12}$/.test(assetKey) && !assetKey.startsWith("DEMO_") ? assetKey : "",
+      name,
+      category,
+      currency,
+      shares,
+      unitPrice,
+      fee,
+      scheduleId,
+      note,
+    }, i));
+  }
+  return { transactions, skipped };
+}
+
+/**
+ * Compute Time-Travel Hindsight Backfill for a sealed decision journal entry.
+ * Compares sealed snapshot vs live market snapshot and computes T+30/90/180D & To-Date return when bars exist.
+ */
+export function computeJournalHindsight(entry, latestSnapshot, symbolBars = null, refDateIso = todayIsoLocal()) {
+  const snap = entry?.snapshot || {};
+  const elapsedDays = daysBetweenIso(entry?.date || snap.as_of || refDateIso, refDateIso);
+  const liveTemps = latestSnapshot?.temperatures || {};
+  const liveCn10 = (latestSnapshot?.bonds?.cn_curve || []).find((x) => x.tenor === "10Y");
+  const liveUs10 = (latestSnapshot?.bonds?.us_curve || []).find((x) => x.tenor === "10Y");
+
+  const cnTempDelta = validFinite(snap.cn_temp) !== null && validFinite(liveTemps.CN?.score) !== null
+    ? Number((Number(liveTemps.CN.score) - Number(snap.cn_temp)).toFixed(1))
+    : null;
+  const usTempDelta = validFinite(snap.us_temp) !== null && validFinite(liveTemps.US?.score) !== null
+    ? Number((Number(liveTemps.US.score) - Number(snap.us_temp)).toFixed(1))
+    : null;
+  const cn10yDeltaBp = validFinite(snap.cn_10y) !== null && validFinite(liveCn10?.yield) !== null
+    ? Math.round((Number(liveCn10.yield) - Number(snap.cn_10y)) * 100)
+    : null;
+  const us10yDeltaBp = validFinite(snap.us_10y) !== null && validFinite(liveUs10?.yield) !== null
+    ? Math.round((Number(liveUs10.yield) - Number(snap.us_10y)) * 100)
+    : null;
+
+  let retToDatePct = null;
+  let ret30dPct = null;
+  let ret90dPct = null;
+  let ret180dPct = null;
+  let baseDate = null;
+
+  if (Array.isArray(symbolBars) && symbolBars.length >= 2 && entry?.date) {
+    const startIdx = symbolBars.findIndex((b) => String(b?.[0] || "") >= entry.date && validFinite(b?.[4]) > 0);
+    if (startIdx >= 0) {
+      const baseClose = Number(symbolBars[startIdx][4]);
+      baseDate = symbolBars[startIdx][0];
+      const lastClose = validFinite(symbolBars[symbolBars.length - 1]?.[4]);
+      if (lastClose && baseClose > 0) {
+        retToDatePct = Number((((lastClose - baseClose) / baseClose) * 100).toFixed(2));
+      }
+      const lookupHorizon = (days) => {
+        if (elapsedDays < days) return null;
+        const target = addDaysIso(baseDate, days);
+        const hit = symbolBars.find((b) => String(b?.[0] || "") >= target && validFinite(b?.[4]) > 0);
+        if (!hit) return null;
+        return Number((((Number(hit[4]) - baseClose) / baseClose) * 100).toFixed(2));
+      };
+      ret30dPct = lookupHorizon(30);
+      ret90dPct = lookupHorizon(90);
+      ret180dPct = lookupHorizon(180);
+    }
+  }
+
+  return {
+    elapsedDays,
+    cnTempDelta,
+    usTempDelta,
+    cn10yDeltaBp,
+    us10yDeltaBp,
+    baseDate,
+    retToDatePct,
+    ret30dPct,
+    ret90dPct,
+    ret180dPct,
   };
 }
 

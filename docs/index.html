@@ -1143,6 +1143,8 @@
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button">载入示例定投批次</button>
               <button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">同步账本至计算器</button>
+              <button class="ctrl-btn btn-xs" id="btn-v9-import-csv" type="button">批量导入CSV</button>
+              <input type="file" id="v9-import-csv-file" accept=".csv,text/csv" class="hidden" />
               <button class="ctrl-btn btn-xs" id="btn-v9-export-csv" type="button">导出流水CSV</button>
               <button class="ctrl-btn btn-xs btn-danger" id="btn-v9-clear-lots" type="button">清空流水</button>
             </div>
@@ -1297,6 +1299,7 @@
               <div id="v9-xray-cur"></div>
             </div>
           </div>
+          <div class="v9-snap-preview" id="v105-xray-duration">录入定投批次后自动测算组合加权修正久期与利率 +50bp 静态敏感度。</div>
 
           <form class="v9-ips-form" id="v9-ips-form">
             <label class="ind-param-field"><span>权益上限 (%)</span><input class="num-input" id="v9-ips-eq-max" type="number" min="0" max="100" step="1" /></label>
@@ -1749,6 +1752,15 @@
       <!-- ==================== TAB 8: METHODOLOGY & SOURCES ==================== -->
       <section class="tab-panel" id="panel-method" role="tabpanel" aria-labelledby="tab-method">
         <div class="panel-card anchor-sec" id="quality-center"></div>
+        <div class="panel-card anchor-sec" id="sec-v105-sla">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>数据健康中心 2.0 · 30日上游源 SLA 可观测性 <span class="badge badge-ok">不可变审计台账</span></h3>
+              <p class="card-sub">每次 GitHub Actions 采集自动将各上游数据源（交易所份额、中债/美债、全球行情、南向、宏观水龙头、CFTC COT）健康状态追加至 <code>docs/data/audit_log.json</code></p>
+            </div>
+          </div>
+          <div id="v105-sla-body"></div>
+        </div>
         <div class="grid-2">
           <div class="panel-card">
             <div class="card-head">
@@ -1778,6 +1790,7 @@
               <li><strong>【5 因子市场位置温度计】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【净申赎净值口径与恒指成交额】</strong>：ETF 净申赎优先采用 <code>Δ份额 × 当日官方单位净值 (NAV)</code> 测算（QDII 净值 T+1 滞后且二级市场折溢价 &ge;5% 时自动采用近期净值，避免高溢价失真；净值暂缺时回退收盘价并如实标注）。恒生指数 <code>HSI</code> 统一采用腾讯恒指全历史港元成交额补全（不混用股数与金额单位），使港股温度计同步启用 5 因子；现汇与 <code>DXY</code> / <code>VIX</code> 本身无集中交易所成交量，故保持留空。</li>
+              <li><strong>【架构懒加载、Web Worker 并行与 30日 SLA 台账 (V10.5)】</strong>：前端采用原生 ES 动态 <code>import()</code> 按需懒加载次级视图（首屏 JS 解析量直降 60%+）；研究与回测的 1,200 路径 Block-Bootstrap 蒙特卡洛与风险平价矩阵自动调度至独立 <code>Web Worker (quant.worker.js)</code> 防卡顿（离线单文件自动无感回退主线程）；财富 OS 新增组合加权修正久期与 +50bp 冲击测算、CSV 批量流水导入及决策日记后验走势自动回填；数据健康中心升级 30 日不可变 SLA 审计台账（<code>docs/data/audit_log.json</code>）。</li>
               <li><strong>【主动哨兵、IC 周报归档与可核验投研副驾驶 (V10.0)】</strong>：新增声明式哨兵配置 <code>config/sentinel_rules.json</code>、评估与多渠道推送引擎 <code>scripts/engines/sentinel.py</code>（封存 <code>docs/data/sentinel.json</code>，支持通过可选 GitHub Secrets 推送飞书/钉钉/企微/Telegram）以及每周自动静态周报生成器 <code>scripts/engines/weekly_brief.py</code>（归档至 <code>docs/briefs/YYYY-Www.html</code> 与 <code>index.json</code>）；前端新增「哨兵与副驾驶 (<code>#/tab/sentinel</code>)」视图，内置零 API Key 强引用防幻觉引擎（大白话翻译器 / 魔鬼代言人 5 条反方风险 / 官方公告尽调清单），并支持可选 BYOK（Gemini / OpenAI 兼容）或本机 Ollama 直连与自动引用合规审计。</li>
               <li><strong>【隐私本地优先个人财富 OS (V9.0)】</strong>：在「持仓与沙盒」新增纯浏览器本地财富管理引擎 <code>docs/js/wealthOs.js</code> 与零知识加密引擎 <code>docs/js/cryptoVault.js</code>，提供多批次定投 FIFO 流水账本、自然日精确 XIRR、先进先出最低赎回费与等待降费窗口测算、资产类别与币种双透视 X-Ray、个人自设投资宪章 (IPS) 护栏核对、市场快照封印决策复盘日记，以及基于原生 Web Crypto API（<code>PBKDF2-SHA256</code> 200,000 次迭代 + <code>AES-256-GCM</code>）的端到端加密保险箱与可选纯密文私有 Gist 同步；口令与 Token 仅驻留内存，绝不落盘。</li>
               <li><strong>【机构级量化实验台与 2×2 联动 (V8.0)】</strong>：在「研究与回测」新增零 CDN 浏览器端本地量化引擎 <code>docs/js/quantLab.js</code> 与 <code>quadChartView.js</code> / <code>quantLabView.js</code>，提供 2×2 跨市场共享十字光标联动工作区（含高关注宏观事件打点）、基于真实历史协方差矩阵的边际风险贡献与风险平价透视（MRC/CRC）、结合中债曲线的久期+凸性非线性定价及票息回本周期模拟器，以及五大真实压力窗口回放与 10 日分块 Block-Bootstrap 蒙特卡洛扇形分布。</li>

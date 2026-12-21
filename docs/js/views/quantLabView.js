@@ -308,9 +308,85 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
     mcYears: 3,
     mcInit: 100000,
     mcMonthly: 2000,
+    mcSimulations: 1200,
     barsCache: new Map(),
     activated: false,
+    worker: null,
+    workerBroken: false,
+    workerReqId: 0,
+    pendingReqs: new Map(),
   };
+
+  function getQuantWorker() {
+    if (ui.workerBroken) return null;
+    if (ui.worker) return ui.worker;
+    if (
+      typeof Worker === "undefined" ||
+      typeof window === "undefined" ||
+      !window.location?.protocol?.startsWith("http")
+    ) {
+      return null;
+    }
+    try {
+      const w = new Worker(new URL("../workers/quant.worker.js", import.meta.url), { type: "module" });
+      w.onmessage = (ev) => {
+        const { reqId, ok, result, error } = ev?.data || {};
+        const pending = ui.pendingReqs.get(reqId);
+        if (!pending) return;
+        ui.pendingReqs.delete(reqId);
+        if (ok) pending.resolve(result);
+        else pending.reject(new Error(error || "Worker execution failed"));
+      };
+      w.onerror = () => {
+        ui.workerBroken = true;
+        ui.worker = null;
+        for (const p of ui.pendingReqs.values()) p.reject(new Error("Worker fallback"));
+        ui.pendingReqs.clear();
+      };
+      ui.worker = w;
+      return w;
+    } catch (_) {
+      ui.workerBroken = true;
+      return null;
+    }
+  }
+
+  async function computeQuantBundleOffThread(payload) {
+    const worker = getQuantWorker();
+    if (worker) {
+      try {
+        const reqId = ++ui.workerReqId;
+        return await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            ui.pendingReqs.delete(reqId);
+            reject(new Error("Worker timeout"));
+          }, 8000);
+          ui.pendingReqs.set(reqId, {
+            resolve: (v) => { clearTimeout(timer); resolve(v); },
+            reject: (e) => { clearTimeout(timer); reject(e); },
+          });
+          worker.postMessage({ reqId, task: "risk_crisis_mc", payload });
+        });
+      } catch (_) {
+        // Transparently fall back to main thread
+      }
+    }
+    return {
+      risk: computeRiskAttribution(payload.seriesMap, payload.holdings, payload.windowDays),
+      episodes: runCrisisReplay(payload.seriesMap, payload.holdings, payload.benchmarkId),
+      mc: runBlockBootstrapMC({
+        seriesMap: payload.seriesMap,
+        holdings: payload.holdings,
+        horizonYears: payload.horizonYears,
+        initialCapital: payload.initialCapital,
+        monthlyContribution: payload.monthlyContribution,
+        simulations: payload.simulations,
+        blockSize: payload.blockSize,
+      }),
+      engine: "main",
+      simulations: payload.simulations,
+    };
+  }
 
   async function ensureBars(ids) {
     await Promise.all(
@@ -335,8 +411,20 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
     await ensureBars(needed);
     const seriesMap = buildSeriesMap(needed);
 
+    const job = await computeQuantBundleOffThread({
+      seriesMap,
+      holdings: ui.holdings,
+      windowDays: ui.windowDays,
+      benchmarkId: "510300",
+      horizonYears: ui.mcYears,
+      initialCapital: ui.mcInit,
+      monthlyContribution: ui.mcMonthly,
+      simulations: ui.mcSimulations,
+      blockSize: 10,
+    });
+
     // 1. Risk Parity X-Ray
-    const risk = computeRiskAttribution(seriesMap, ui.holdings, ui.windowDays);
+    const risk = job.risk;
     const riskSvgEl = document.getElementById("chart-v8-risk");
     const riskKpiEl = document.getElementById("v8-risk-kpis");
     const riskTbody = document.getElementById("v8-risk-tbody");
@@ -373,26 +461,18 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
     // 2. Crisis Replay
     const crisisBody = document.getElementById("v8-crisis-tbody");
     if (crisisBody) {
-      const eps = runCrisisReplay(seriesMap, ui.holdings, "510300");
-      crisisBody.innerHTML = buildCrisisTableHtml(eps);
+      crisisBody.innerHTML = buildCrisisTableHtml(job.episodes);
     }
 
-    // 3. Block-Bootstrap Monte Carlo
-    const mc = runBlockBootstrapMC({
-      seriesMap,
-      holdings: ui.holdings,
-      horizonYears: ui.mcYears,
-      initialCapital: ui.mcInit,
-      monthlyContribution: ui.mcMonthly,
-      simulations: 600,
-      blockSize: 10,
-    });
+    // 3. Block-Bootstrap Monte Carlo (1,200 paths via Web Worker when supported)
+    const mc = job.mc;
     const mcEl = document.getElementById("chart-v8-mc");
     const mcKpiEl = document.getElementById("v8-mc-kpis");
+    const workerTag = job.engine === "worker" ? `Web Worker 并行 · ${job.simulations} 路径` : `本机线程 · ${job.simulations} 路径`;
     if (mcKpiEl && !mc.error) {
       const s = mc.summary;
       mcKpiEl.innerHTML = [
-        ["累计投入本金", `¥${fmtNum(mc.totalInvested, 0)}`, `${ui.mcYears} 年期（初始 + 定投）`],
+        ["累计投入本金", `¥${fmtNum(mc.totalInvested, 0)}`, `${ui.mcYears} 年期 (${workerTag})`],
         ["P10 压力情景终值", `¥${fmtNum(s.p10End, 0)}`, `P10 压力最大回撤 ${s.p10StressMaxDdPct}%`],
         ["P50 中位终值", `¥${fmtNum(s.p50End, 0)}`, `中位最大回撤 ${s.medianMaxDdPct}%`],
         ["期末高于本金概率", `${s.probBeatPrincipalPct}%`, `P90 乐观终值 ¥${fmtNum(s.p90End, 0)}`],

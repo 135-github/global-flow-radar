@@ -1457,3 +1457,12 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  font-size:11px; font-weight:700; color:var(--accent);
  background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
+
+/* V10.5 · Data Health 2.0 SLA Dots & Journal Hindsight Strip */
+.sla-dots { display:inline-flex; align-items:center; gap:3px; flex-wrap:wrap; }
+.sla-dot { display:inline-block; width:8px; height:8px; border-radius:2px; vertical-align:middle; }
+.sla-dot-ok { background:#0ECB81; }
+.sla-dot-fb { background:#38BDF8; }
+.sla-dot-warn { background:#F0B90B; }
+.sla-dot-err { background:#F6465D; }
+.v105-hindsight-strip { border-top:1px dashed var(--border-strong); padding-top:5px; }

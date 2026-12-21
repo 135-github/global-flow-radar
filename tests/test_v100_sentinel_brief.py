@@ -16,6 +16,7 @@ from engines.sentinel import (  # noqa: E402
     extract_metric,
 )
 from engines.weekly_brief import build_weekly_brief_html, compute_iso_week_id  # noqa: E402
+from engines.audit_ledger import compute_sla_summary, update_audit_ledger  # noqa: E402
 
 
 SAMPLE_LATEST = {
@@ -135,6 +136,36 @@ class TestV100SentinelAndBrief(unittest.TestCase):
         self.assertIn("&lt;script&gt;QQQ&lt;/script&gt;", html_doc)
         self.assertIn("88.4%", html_doc)
         self.assertNotRegex(html_doc, r"<(script|link)[^>]+(src|href)=[\"']https?://")
+
+    def test_audit_ledger_dedup_and_sla_math(self):
+        doc1 = update_audit_ledger(SAMPLE_LATEST, SAMPLE_MACRO, SAMPLE_POS, None, existing_doc=None)
+        self.assertEqual(doc1["sla"]["total_runs"], 1)
+        # Idempotent re-run on same batch_id does not duplicate
+        doc1_dup = update_audit_ledger(SAMPLE_LATEST, SAMPLE_MACRO, SAMPLE_POS, None, existing_doc=doc1)
+        self.assertEqual(doc1_dup["sla"]["total_runs"], 1)
+
+        # Second distinct batch with fallback & ok statuses
+        second_latest = dict(SAMPLE_LATEST)
+        second_latest["batch_id"] = "v10_test_batch_2"
+        second_latest["meta"] = {
+            "generated_at": "2026-12-22T09:17:00+08:00",
+            "trade_date": "2026-12-22",
+            "global_status": "ok",
+            "sources": {
+                "cn_etf": {"status": "ok", "as_of": "2026-12-22", "missing_fields": []},
+                "bonds": {"status": "ok", "as_of": "2026-12-22", "missing_fields": []},
+                "global": {"status": "fallback", "as_of": "2026-12-22", "missing_fields": []},
+                "southbound": {"status": "ok", "as_of": "2026-12-22", "missing_fields": []},
+                "macro": {"status": "ok", "as_of": "2026-12-22", "missing_fields": []},
+                "cot": {"status": "ok", "as_of": "2026-12-16", "missing_fields": []},
+            },
+        }
+        doc2 = update_audit_ledger(second_latest, SAMPLE_MACRO, SAMPLE_POS, None, existing_doc=doc1)
+        self.assertEqual(doc2["sla"]["total_runs"], 2)
+        sla = compute_sla_summary(doc2["runs"])
+        by_mod = {m["id"]: m for m in sla["modules"]}
+        self.assertEqual(by_mod["global"]["latest_status"], "fallback")
+        self.assertEqual(len(by_mod["bonds"]["recent_statuses"]), 2)
 
 
 if __name__ == "__main__":

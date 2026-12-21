@@ -11,17 +11,10 @@ import { cacheNotice } from "./quality.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { clearAnalyticsCache, loadAnalyticsData, loadMarketData, loadSymbolHistory } from "./data.js";
+import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadMarketData, loadSymbolHistory } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
-import { initPortfolioTracker } from "./portfolio.js";
-import { initResearchView } from "./research.js";
-import { initMacroView } from "./views/macroView.js";
-import { initRegimeCotView } from "./views/regimeCotView.js";
 import { initExplorerView, parseAdhocSymbol } from "./views/explorerView.js";
-import { initQuadChartView } from "./views/quadChartView.js";
-import { initQuantLabView } from "./views/quantLabView.js";
-import { initWealthOsView } from "./views/wealthOsView.js";
-import { initSentinelCopilotView } from "./views/sentinelCopilotView.js";
+import { renderSlaAuditMatrix } from "./quality.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -132,7 +125,96 @@ const state = {
   quantLabCtrl: null,
   wealthOsCtrl: null,
   sentinelCtrl: null,
+  lazyPromises: new Map(),
 };
+
+function ensureLazyModule(key, loaderFn) {
+  if (!state.lazyPromises.has(key)) {
+    state.lazyPromises.set(
+      key,
+      Promise.resolve()
+        .then(loaderFn)
+        .catch((err) => {
+          state.lazyPromises.delete(key);
+          console.error(`[lazy] failed loading ${key}:`, err);
+        })
+    );
+  }
+  return state.lazyPromises.get(key);
+}
+
+function activateTabLazy(target) {
+  if (target === "macro") {
+    ensureLazyModule("macro", async () => {
+      const [{ initMacroView }, { initRegimeCotView }] = await Promise.all([
+        import("./views/macroView.js"),
+        import("./views/regimeCotView.js"),
+      ]);
+      state.macroCtrl = initMacroView();
+      state.regimeCotCtrl = initRegimeCotView();
+    }).then(() => {
+      state.macroCtrl?.activate();
+      state.regimeCotCtrl?.activate();
+    });
+  } else if (target === "research") {
+    ensureLazyModule("research", async () => {
+      const [{ initResearchView }, { initQuadChartView }, { initQuantLabView }] = await Promise.all([
+        import("./research.js"),
+        import("./views/quadChartView.js"),
+        import("./views/quantLabView.js"),
+      ]);
+      state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
+      state.quadChartCtrl = initQuadChartView();
+      state.quantLabCtrl = initQuantLabView({
+        getLatest: () => state.latest,
+        getBtHoldings: () => state.researchCtrl?.getBtHoldings?.(),
+      });
+    }).then(() => {
+      state.researchCtrl?.activate();
+      state.quadChartCtrl?.activate();
+      state.quantLabCtrl?.activate();
+    });
+  } else if (target === "calc") {
+    ensureLazyModule("calc", async () => {
+      const [{ initPortfolioTracker }, { initWealthOsView }] = await Promise.all([
+        import("./portfolio.js"),
+        import("./views/wealthOsView.js"),
+      ]);
+      state.portfolioCtrl = initPortfolioTracker({
+        getCatalog: () => state.catalog,
+        getRtQuotes: () => state.rtQuotes,
+        onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
+      });
+      state.wealthOsCtrl = initWealthOsView({
+        getLatest: () => state.latest,
+        getCatalog: () => state.catalog,
+        getRtQuotes: () => state.rtQuotes,
+        getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
+        onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
+        onVaultRestored: () => {
+          state.portfolioCtrl?.refresh();
+          redrawVisuals();
+        },
+      });
+    }).then(() => {
+      state.portfolioCtrl?.refresh();
+      state.wealthOsCtrl?.refresh();
+    });
+  } else if (target === "sentinel") {
+    ensureLazyModule("sentinel", async () => {
+      const { initSentinelCopilotView } = await import("./views/sentinelCopilotView.js");
+      state.sentinelCtrl = initSentinelCopilotView({
+        getLatest: () => state.latest,
+        getCatalog: () => state.catalog,
+        getRtQuotes: () => state.rtQuotes,
+      });
+    }).then(() => {
+      state.sentinelCtrl?.activate();
+    });
+  } else if (target === "method") {
+    loadAuditLog().then((doc) => renderSlaAuditMatrix(doc)).catch(() => {});
+  }
+}
 
 function pref(key) {
   try { return localStorage.getItem(key); } catch (_) { return null; }
@@ -321,22 +403,7 @@ function switchTabUI(tabName) {
   renderSubNav(target, handleSubNavAction);
   redrawTables();
   redrawChartsOnly();
-  if (target === "macro") {
-    state.macroCtrl?.activate();
-    state.regimeCotCtrl?.activate();
-  }
-  if (target === "research") {
-    state.researchCtrl?.activate();
-    state.quadChartCtrl?.activate();
-    state.quantLabCtrl?.activate();
-  }
-  if (target === "calc") {
-    state.portfolioCtrl?.refresh();
-    state.wealthOsCtrl?.refresh();
-  }
-  if (target === "sentinel") {
-    state.sentinelCtrl?.activate();
-  }
+  activateTabLazy(target);
 }
 
 function initNavigation() {
@@ -1584,35 +1651,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   initControls();
   initDisclaimerModal();
   state.calcCtrl = initCalculator();
-  state.portfolioCtrl = initPortfolioTracker({
-    getCatalog: () => state.catalog,
-    getRtQuotes: () => state.rtQuotes,
-    onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
-  });
-  state.wealthOsCtrl = initWealthOsView({
-    getLatest: () => state.latest,
-    getCatalog: () => state.catalog,
-    getRtQuotes: () => state.rtQuotes,
-    getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
-    onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
-    onVaultRestored: () => {
-      state.portfolioCtrl?.refresh();
-      redrawVisuals();
-    },
-  });
-  state.sentinelCtrl = initSentinelCopilotView({
-    getLatest: () => state.latest,
-    getCatalog: () => state.catalog,
-    getRtQuotes: () => state.rtQuotes,
-  });
-  state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
-  state.quadChartCtrl = initQuadChartView();
-  state.quantLabCtrl = initQuantLabView({
-    getLatest: () => state.latest,
-    getBtHoldings: () => state.researchCtrl?.getBtHoldings?.(),
-  });
-  state.macroCtrl = initMacroView();
-  state.regimeCotCtrl = initRegimeCotView();
   state.explorerCtrl = initExplorerView();
   initWorkerConfigPanel();
   await refreshSnapshot();

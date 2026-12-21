@@ -91,6 +91,7 @@ export function renderSubNav(activeTab, onAction) {
     ],
     method: [
       { label: "数据健康中心", target: "quality-center" },
+      { label: "30日SLA台账", target: "sec-v105-sla" },
       { label: "字段健康状态", target: "method-sources" },
       { label: "权威机构佐证", target: "sec-authority-sources" },
       { label: "中转节点配置", target: "sec-worker-config" },
