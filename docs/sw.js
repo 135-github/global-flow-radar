@@ -1,5 +1,5 @@
 /**
- * Global Flow Radar — Lightweight PWA Service Worker (Phase 3 C5 / V5.1.2)
+ * Global Flow Radar — Lightweight PWA Service Worker (V6.0)
  * - App shell (HTML/JS/CSS): Network-First with cache fallback so HTML and ES modules stay version-matched across releases
  * - Other static assets (SVG/manifest/icons): Stale-While-Revalidate
  * - Snapshot data (/data/*.json, /data/bundle.js): Network-First with cache fallback
@@ -7,8 +7,8 @@
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v512-close-3";
-const DATA_CACHE = "gfr-data-v51-close-1";
+const SHELL_CACHE = "gfr-shell-v60-macro-1";
+const DATA_CACHE = "gfr-data-v60-macro-1";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 
 const PRECACHE_URLS = [
@@ -58,7 +58,7 @@ self.addEventListener("fetch", (event) => {
   if (isDataAsset) {
     // Summary files must be checked together by data.js. Per-file fallbacks
     // would disguise an offline refresh as a new network snapshot.
-    if (/\/(latest|analytics|history)\.json$/.test(url.pathname)) return;
+    if (/\/(latest|analytics|history|macro)\.json$/.test(url.pathname)) return;
     event.respondWith(
       fetch(req)
         .then((resp) => {

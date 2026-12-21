@@ -31,9 +31,12 @@ export const AUTHORITATIVE_INSTITUTIONS = [
       { name: "中国外汇交易中心 (CFETS)", role: "人民币汇率中间价与 LPR 官方发布", url: "https://www.chinamoney.com.cn/chinese/bkccpr/" },
       { name: "中国人民银行 (PBOC)", role: "货币政策、降准降息与社融统计", url: "https://www.pbc.gov.cn/" },
       { name: "香港金融管理局 (HKMA)", role: "联系汇率制度与港元基准利率", url: "https://www.hkma.gov.hk/gb_chi/" },
-      { name: "美国财政部 (U.S. Treasury)", role: "每日国债 Par Yield Curve 官方 CSV", url: "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve" },
+      { name: "美国财政部 (U.S. Treasury)", role: "每日名义与 TIPS 实际收益率曲线官方 CSV", url: "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve" },
+      { name: "美国财政部 Fiscal Data (DTS)", role: "财政部一般账户 TGA 每日现金余额官方 API", url: "https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/operating-cash-balance" },
+      { name: "纽约联储 (NY Fed Markets)", role: "SOMA 证券持仓、ON RRP 逆回购与 SOFR / EFFR 基准利率", url: "https://markets.newyorkfed.org/" },
       { name: "美联储 (Federal Reserve)", role: "FOMC 议息日程与利率决议声明", url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" },
       { name: "圣路易斯联储 (FRED)", role: "官方宏观经济、汇率与利率时间序列", url: "https://fred.stlouisfed.org/" },
+      { name: "全国银行间同业拆借中心 (SHIBOR)", role: "SHIBOR 同业拆放利率与 LPR 报价基准", url: "https://www.shibor.org/" },
     ],
   },
   {

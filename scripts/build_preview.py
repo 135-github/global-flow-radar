@@ -35,6 +35,7 @@ export async function loadMarketData() {
 }
 export async function loadSymbolHistory(id) { return window.snapshot.series[id] || null; }
 export async function loadAnalyticsData() { return window.snapshot.analytics; }
+export async function loadMacroData() { return window.snapshot.macro || null; }
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
@@ -48,14 +49,16 @@ export async function loadAnalyticsData() { return window.snapshot.analytics; }
             "data:text/javascript;base64," + base64.b64encode(source.encode()).decode())
     data = DOCS / "data"
     snapshot = {key: json.loads(read(data / (key + ".json"))) for key in ("latest", "history", "analytics")}
+    if (data / "macro.json").exists():
+        snapshot["macro"] = json.loads(read(data / "macro.json"))
     snapshot["series"] = {f.stem: json.loads(read(f)) for f in (data / "history").glob("*.json")}
     payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     scripts = ('<script>window.snapshot=' + payload + ';</script>'
                '<script type="importmap">' + json.dumps({"imports": imports}) + '</script>'
                '<script type="module">import "radar/js/main.js";</script>')
     html = html.replace('<script type="module" src="./js/main.js"></script>', scripts)
-    html = html.replace("跨市场准实时数据与资金流终端", "离线快照").replace("等待检测", "离线快照")
-    (ROOT / "Global-Flow-Radar-5.1.2.html").write_text(html, encoding="utf-8")
+    html = html.replace("跨市场准实时数据、资金流与宏观流动性终端", "离线快照").replace("等待检测", "离线快照")
+    (ROOT / "Global-Flow-Radar-6.0.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

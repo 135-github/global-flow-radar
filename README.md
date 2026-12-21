@@ -1,6 +1,17 @@
-# 全球资金雷达 V5.1.2
+# 全球资金雷达 V6.0
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method) · [查看采集状态](https://github.com/135-github/global-flow-radar/actions/workflows/update-data.yml)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头](https://135-github.github.io/global-flow-radar/#/tab/macro) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method) · [查看采集状态](https://github.com/135-github/global-flow-radar/actions/workflows/update-data.yml)
+
+## V6.0 更新说明（Era 1：全球宏观流动性水龙头与架构模块化）
+
+- 新增独立模块化采集器 `scripts/collectors/macro_liquidity.py` 与封存快照 `docs/data/macro.json`（与主快照共享同一 `batch_id`，按需懒加载且完整嵌入离线单文件 `Global-Flow-Radar-6.0.html`）。
+- 新增 **宏观水龙头 (`#/tab/macro`)** 独立视图（`docs/js/views/macroView.js`），全部采用零外部 CDN 原生交互式 SVG 图表，覆盖 11 项可独立核验的官方宏观流动性与定价锚：
+  - **美元净流动性水龙头（周频）**：纽约联储 SOMA 证券持仓 − 美国财政部 Fiscal Data TGA 一般账户余额 − 纽约联储 ON RRP 隔夜逆回购，支持与 `SPY` / `GLD` 双轴对照、三因子拆解及 CSV / PNG 导出。
+  - **美国实际利率与通胀预期（日频）**：美国财政部官方每日 TIPS 10Y 实际收益率与名义收益率差值（10Y Breakeven Inflation）。
+  - **美元资金压力、信用偏好与日元套息（日频）**：纽约联储 `SOFR − EFFR` 隔夜利差与成交额、高收益信用偏好比 (`HYG / IEF`) 与 `USD/JPY` 20 日年化已实现波动率。
+  - **中国货币信用传导与官方储备（月频/日频）**：中国人民银行 M1/M2 同比与剪刀差、LPR 1Y/5Y、国家统计局 CPI/PPI/制造业 PMI、国家外汇管理局官方黄金储备估值（亿美元）及占总外储比重、全国银行间同业拆借中心 SHIBOR 隔夜/1周与沪深两融余额。
+- 严格区分日频（≤14 日）、周频（≤18 日）与月频（≤75 日）新鲜度阈值；单源故障或日期回退时保留上次已核验记录并明确标注延迟，绝不插值编造。
+- 升级 PWA Service Worker 缓存版本（`gfr-shell-v60-macro-1` / `gfr-data-v60-macro-1`），将 `macro.json` 纳入与 `latest/history/analytics.json` 一致的直连校验策略；在 `scripts/fetch_data.py` 增加 GitHub Actions `::error::` 注释输出，并在 `tests/browser_smoke.py` 新增 `1224x784` 与 `#/tab/macro` 渲染回归检查。
 
 ## V5.1.2 更新说明
 
@@ -29,7 +40,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-5.1.2.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史和汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-6.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性快照与汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 

@@ -15,6 +15,7 @@ import { clearAnalyticsCache, loadAnalyticsData, loadMarketData, loadSymbolHisto
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { initPortfolioTracker } from "./portfolio.js";
 import { initResearchView } from "./research.js";
+import { initMacroView } from "./views/macroView.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -118,6 +119,7 @@ const state = {
   calcCtrl: null,
   portfolioCtrl: null,
   researchCtrl: null,
+  macroCtrl: null,
 };
 
 function pref(key) {
@@ -277,7 +279,7 @@ function handleSubNavAction(action) {
 }
 
 function switchTabUI(tabName) {
-  const valid = ["overview", "etf", "bonds", "global", "research", "calc", "method"];
+  const valid = ["overview", "macro", "etf", "bonds", "global", "research", "calc", "method"];
   const target = valid.includes(tabName) ? tabName : "overview";
   state.activeTab = target;
 
@@ -292,6 +294,7 @@ function switchTabUI(tabName) {
   renderSubNav(target, handleSubNavAction);
   redrawTables();
   redrawChartsOnly();
+  if (target === "macro") state.macroCtrl?.activate();
   if (target === "research") state.researchCtrl?.activate();
   if (target === "calc") state.portfolioCtrl?.refresh();
 }
@@ -1265,6 +1268,7 @@ function renderHeaderStatus(errorMsg = null) {
   setDot("dot-etf-table", "cn_etf");
   setDot("dot-bond-curve", "bonds");
   setDot("dot-global-table", "global");
+  setDot("dot-macro-panel", "macro");
 
   const setFoot = (id, key) => { const el = document.getElementById(id); if (el) el.innerHTML = formatChartFooter(sources[key]); };
   setFoot("foot-overview-norm", "global");
@@ -1425,6 +1429,7 @@ function redrawVisuals() {
   redrawTables();
   redrawChartsOnly();
   state.researchCtrl?.redrawTheme();
+  state.macroCtrl?.redrawTheme();
   if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
 }
 
@@ -1437,6 +1442,7 @@ function refreshSnapshot() {
 async function applySnapshot() {
   state.analyticsLoaded = false;
   clearAnalyticsCache();
+  state.macroCtrl?.reset();
   const res = await loadMarketData();
   state.latest = res.latest;
   state.history = res.history;
@@ -1519,6 +1525,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
   });
   state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
+  state.macroCtrl = initMacroView();
   initWorkerConfigPanel();
   await refreshSnapshot();
   initRealtimePoller();

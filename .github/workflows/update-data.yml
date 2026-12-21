@@ -24,6 +24,7 @@ on:
       - "scripts/dashboard.py"
       - "scripts/analytics.py"
       - "scripts/ohlcv_providers.py"
+      - "scripts/collectors/**"
       - "config/custom_symbols.json"
       - ".github/workflows/update-data.yml"
   workflow_dispatch:
@@ -62,12 +63,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v5 unit test suite
+      - name: Run v6.0 unit test suite
         run: |
           pytest tests/ -v
           node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v5 market, official shares & yield data
+      - name: Fetch verified v6.0 market, macro liquidity, official shares & yield data
         env:
           CRON: ${{ github.event.schedule }}
         run: |
@@ -79,7 +80,7 @@ jobs:
 
       - name: CI Data Quality & Bounds Guard
         run: |
-          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/fetch_data.py scripts/verify_repo.py
+          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/fetch_data.py scripts/verify_repo.py
           python scripts/verify_repo.py
           python scripts/build_preview.py
           node --experimental-vm-modules tests/check_preview.mjs
@@ -92,6 +93,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v5.1.2 verified snapshots & 5Y histories"
+            git commit -m "chore(data): update v6.0 verified snapshots & 5Y histories"
             git push
           fi

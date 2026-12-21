@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-5.1.2.html", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-6.0.html", import.meta.url), "utf8");
 const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
 const window = {snapshot, location: {protocol:"file:"}};
@@ -24,6 +24,12 @@ assert.ok(history.records.length > 0);
 assert.ok(latest.batch_id && latest.batch_id === history.batch_id);
 assert.equal((await loader.loadAnalyticsData()).batch_id, latest.batch_id);
 assert.ok((await loader.loadAnalyticsData()).temperature_histories);
+const macro = await loader.loadMacroData();
+assert.ok(macro && macro.batch_id === latest.batch_id, "macro.json batch_id mismatch");
+assert.ok(Array.isArray(macro.kpis) && macro.kpis.length >= 4, "macro KPIs missing");
+const macroView = modules.get("radar/js/views/macroView.js").namespace;
+assert.ok(macroView.buildMacroKpisHtml(macro).includes("macro-kpi-card"));
+assert.ok(macroView.buildMacroSourcesHtml(macro).includes("macro-source-item"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

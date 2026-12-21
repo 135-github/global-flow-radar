@@ -27,6 +27,7 @@ import { initCalculator } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
 import { shareCoverageHTML, closeDatesHTML, cacheNotice } from "../docs/js/quality.js";
+import { buildMacroKpisHtml, buildMacroSourcesHtml, buildMacroChartSvg } from "../docs/js/views/macroView.js";
 
 test("Same-day cache is distinct from a missing or stale close", () => {
   const row = {id:"2828",price:77.22,as_of:"2026-12-18",expected_close:"2026-12-18",data_source:"本地历史缓存(降级)"};
@@ -810,4 +811,72 @@ test("Service Worker uses Network-First for HTML navigation and JS/CSS with offl
   assert.equal(navOffline.body, `fresh:${pageUrl}`);
   const jsOffline = await dispatch(jsUrl, "cors");
   assert.equal(jsOffline.body, `fresh:${jsUrl}`);
+
+  // V6.0: macro.json must bypass SW cache just like latest/history/analytics.json
+  const macroBypass = await dispatch("https://135-github.github.io/global-flow-radar/data/macro.json?t=123", "cors");
+  assert.equal(macroBypass, null);
+});
+
+test("V6.0 macroView KPIs and sources escape HTML and render frequency badges", () => {
+  const macro = {
+    kpis: [
+      {
+        id: "us_net_liquidity",
+        title: "美元净流动性 <script>x</script>",
+        value: "$5.435T",
+        sub: "TGA $924B",
+        badge: "平稳区间",
+        level: "neutral",
+        frequency_label: "周频",
+        as_of: "2026-12-16",
+        authority: "纽约联储",
+      },
+    ],
+    sources: [
+      {
+        id: "us_net_liquidity",
+        name: "美元净流动性",
+        authority: "NY Fed <img src=x>",
+        frequency_label: "周频",
+        as_of: "2026-12-16",
+        status: "ok",
+        url: "https://markets.newyorkfed.org/",
+        note: "",
+      },
+    ],
+  };
+  const kpiHtml = buildMacroKpisHtml(macro);
+  assert.match(kpiHtml, /macro-kpi-card/);
+  assert.match(kpiHtml, /周频/);
+  assert.doesNotMatch(kpiHtml, /<script>/);
+  assert.match(kpiHtml, /&lt;script&gt;/);
+
+  const srcHtml = buildMacroSourcesHtml(macro);
+  assert.match(srcHtml, /macro-source-item/);
+  assert.doesNotMatch(srcHtml, /<img/);
+  assert.match(srcHtml, /官网核验/);
+
+  assert.match(buildMacroKpisHtml({ kpis: [] }), /暂缺/);
+});
+
+test("V6.0 buildMacroChartSvg renders dual-axis, bars, and handles short series", () => {
+  const empty = buildMacroChartSvg({ dates: ["2026-12-01"], leftSeries: [{ label: "A", values: [1], color: "#fff" }] });
+  assert.match(empty.html, /chart-empty/);
+  assert.equal(empty.xPos.length, 0);
+
+  const dates = ["2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22"];
+  const built = buildMacroChartSvg({
+    W: 600,
+    H: 250,
+    dates,
+    bars: { label: "M1-M2", values: [-3.5, -3.1, -2.9, 0.4], posColor: "#F6465D", negColor: "#38BDF8", axis: "left" },
+    leftSeries: [{ label: "M2", values: [7.0, 7.1, 7.2, 7.1], color: "#F0B90B", area: true }],
+    rightSeries: [{ label: "PMI", values: [49.1, 49.4, 50.2, 50.5], color: "#38BDF8", dashed: true }],
+    zeroLine: true,
+    refLine: { value: 50, label: "PMI 50", axis: "right" },
+  });
+  assert.match(built.html, /<svg class="simple-svg"/);
+  assert.match(built.html, /<rect /);
+  assert.match(built.html, /PMI 50/);
+  assert.equal(built.xPos.length, 4);
 });

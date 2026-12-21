@@ -3,6 +3,7 @@
  */
 
 const symbolCache = new Map();
+let macroCache = null;
 let current = null;
 const storageKey = "gfr_50_snapshot:" + (globalThis.location?.pathname || "default");
 
@@ -39,7 +40,10 @@ function savedPack() {
 }
 
 function accept(pack, error = null) {
-  if (current?.latest.batch_id !== pack.latest.batch_id) symbolCache.clear();
+  if (current?.latest.batch_id !== pack.latest.batch_id) {
+    symbolCache.clear();
+    macroCache = null;
+  }
   current = pack;
   if (!error) {
     try { localStorage.setItem(storageKey, JSON.stringify(pack)); } catch (_) { /* use memory */ }
@@ -109,3 +113,26 @@ export async function loadSymbolHistory(symbolId) {
 }
 
 export async function loadAnalyticsData() { return current?.analytics || null; }
+
+export async function loadMacroData() {
+  const expectedBatch = current?.latest?.batch_id;
+  if (macroCache && (!expectedBatch || macroCache.batch_id === expectedBatch)) {
+    return macroCache;
+  }
+  try {
+    const res = await fetch(`./data/macro.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && (!expectedBatch || data.batch_id === expectedBatch) && data.series && Array.isArray(data.sources)) {
+        macroCache = data;
+        return data;
+      }
+    }
+  } catch (_) {}
+  const offline = globalThis.window?.__GLOBAL_FLOW_DATA__?.macro || current?.macro || null;
+  if (offline && (!expectedBatch || offline.batch_id === expectedBatch)) {
+    macroCache = offline;
+    return offline;
+  }
+  return null;
+}

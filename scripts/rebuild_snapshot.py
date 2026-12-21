@@ -30,17 +30,22 @@ def main():
     history = fd.upsert_history(old, {}, {}, flows, rebuild_basket=True)
     history["updated_at"] = old["updated_at"]
     analytics = fd.load_json(fd.ANALYTICS_PATH)
+    macro = fd.load_json(fd.MACRO_PATH)
     fd.dashboard.build(latest, histories)
     fd.quality.seal(latest, history, analytics)
-    fd.quality.check_snapshot(latest, history, analytics)
+    if macro is not None:
+        fd.quality.stamp_macro(latest, macro)
+    fd.quality.check_snapshot(latest, history, analytics, macro=macro)
     fd.save_json(fd.ANALYTICS_PATH, analytics)
     fd.quality.stamp_histories(latest, histories)
     for sid, payload in histories.items():
         if payload:
             fd.save_json(fd.HIST_DIR / f"{sid}.json", payload)
+    if macro is not None:
+        fd.save_json(fd.MACRO_PATH, macro)
     fd.save_json(fd.LATEST_PATH, latest)
     fd.save_json(fd.HISTORY_PATH, history)
-    fd.save_bundle_js(latest, history, analytics)
+    fd.save_bundle_js(latest, history, analytics, macro)
     print(meta["status_summary"], latest["batch_id"])
 
 

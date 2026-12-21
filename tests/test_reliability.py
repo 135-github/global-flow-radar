@@ -106,6 +106,11 @@ class TestQuality(unittest.TestCase):
 
         daily = {r["date"]: {k:v for k,v in r.items() if k.endswith("_yield") and v is not None}
                  for r in self.history["records"]}
+        stub_macro = (
+            {"schema_version": 4, "updated_at": "2026-12-18T16:00:00+08:00", "as_of": "2026-12-18", "status": "ok",
+             "coverage": {"ok": 1, "stale": 0, "missing": 0, "total": 1}, "kpis": [], "series": {}, "sources": []},
+            {"name": "宏观测试源", "status": "ok", "missing_fields": [], "as_of": "2026-12-18", "fetched_at": "2026-12-18T16:00:00+08:00"},
+        )
         with patch.object(fd, "load_json", side_effect=with_prior_trade), \
              patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
              patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=second_source), \
@@ -115,6 +120,7 @@ class TestQuality(unittest.TestCase):
              patch.object(fd, "fetch_official_etf_shares_history", side_effect=lambda days, cache, origins, **kw:(cache, "")), \
              patch.object(fd, "fetch_bonds_live", return_value=(self.latest["bonds"], self.latest["meta"]["sources"]["bonds"], daily)), \
              patch.object(fd, "fetch_southbound_flow", return_value=(None, {"status":"missing"})), \
+             patch.object(fd, "fetch_macro_liquidity_live", return_value=stub_macro), \
              patch.object(q, "publish") as publish:
             self.assertEqual(fd.run_live_sync(strict=True), 0)
         import json

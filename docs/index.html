@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V5.1.2 · 跨市场准实时数据与资金流终端</title>
-  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、5因子市场位置温度计、官方交易所多窗口份额净申赎、中美主权国债曲线与股债比值、交互式K线与本地资产配置压力测试沙盒的零服务器数据终端。" />
+  <title>全球资金雷达 V6.0 · 跨市场准实时数据、资金流与宏观流动性终端</title>
+  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头(SOMA-TGA-RRP/TIPS/SOFR/M1-M2/央行储备)、5因子市场位置温度计、官方交易所多窗口份额净申赎、中美主权国债曲线与股债比值、交互式K线与本地资产配置压力测试沙盒的零服务器数据终端。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v5.1.2" />
-  <meta property="og:description" content="跨市场准实时行情、5因子位置温度计、官方ETF多窗口资金流、股债相对强弱与主权国债收益率曲线终端。" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v6.0" />
+  <meta property="og:description" content="跨市场准实时行情、全球宏观流动性水龙头、5因子位置温度计、官方ETF多窗口资金流、股债相对强弱与主权国债收益率曲线终端。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.json" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 5.1.2</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 6.0</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -82,6 +82,7 @@
       <div class="tab-bar-wrap">
         <nav class="tab-bar" role="tablist" aria-label="终端主视图">
           <button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">市场总览</button>
+          <button class="tab-btn" id="tab-macro" data-tab="macro" role="tab" aria-selected="false" aria-controls="panel-macro" tabindex="-1">宏观水龙头</button>
           <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1">资金与轮动</button>
           <button class="tab-btn" id="tab-bonds" data-tab="bonds" role="tab" aria-selected="false" aria-controls="panel-bonds" tabindex="-1">利率与股债</button>
           <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1">全球与港股</button>
@@ -378,6 +379,128 @@
             </div>
             <div class="dd-list" id="mini-dd-list"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 1B: MACRO LIQUIDITY PLUMBING (V6.0) ==================== -->
+      <section class="tab-panel" id="panel-macro" role="tabpanel" aria-labelledby="tab-macro">
+        <div class="panel-header">
+          <div>
+            <h2>全球宏观流动性水龙头（官方高频与月度口径）</h2>
+            <p class="panel-sub" id="macro-header-sub">追踪美联储 SOMA − TGA − ON RRP 净流动性、美国 TIPS 实际利率与通胀预期、SOFR 短期资金压力、中国 M1/M2 信用传导与官方黄金/外汇储备。</p>
+          </div>
+          <div class="card-head-right">
+            <span class="badge badge-neutral" id="macro-coverage-badge">等待按需加载</span>
+            <span class="src-dot" id="dot-macro-panel"></span>
+          </div>
+        </div>
+
+        <!-- 6 Macro Plumbing KPI Cards -->
+        <div class="kpi-grid macro-kpi-grid anchor-sec" id="macro-kpi-grid"></div>
+
+        <!-- Hero Chart 1: US Dollar Net Liquidity vs SPY / GLD / Components -->
+        <div class="panel-card anchor-sec" id="sec-macro-us-liq">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>美联储美元净流动性（SOMA − TGA − ON RRP）与跨资产对照</h3>
+              <p class="card-sub">周频官方资产负债表与每日财政存款、逆回购逐期对齐（不前瞻、不插值），可切换对比标普 SPY、黄金 GLD 或三因子拆解</p>
+            </div>
+            <div class="toolbar">
+              <div class="range-group" role="group" aria-label="净流动性叠加标的">
+                <button class="range-btn active" data-macro-liq-ov="SPY" type="button">对比 SPY</button>
+                <button class="range-btn" data-macro-liq-ov="GLD" type="button">对比 GLD</button>
+                <button class="range-btn" data-macro-liq-ov="COMPONENTS" type="button">拆解 SOMA/TGA/RRP</button>
+              </div>
+              <div class="range-group" role="group" aria-label="净流动性时间窗口">
+                <button class="range-btn" data-macro-liq-range="1Y" type="button">1Y</button>
+                <button class="range-btn active" data-macro-liq-range="3Y" type="button">3Y</button>
+                <button class="range-btn" data-macro-liq-range="ALL" type="button">全部</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-export-macro-liq-csv" type="button">导出 CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-export-macro-liq-png" type="button">导出 PNG</button>
+            </div>
+          </div>
+          <div class="macro-mini-strip" id="macro-us-liq-strip"></div>
+          <div class="chart-stage" id="chart-macro-us-liq"></div>
+          <div class="chart-foot" id="foot-macro-us-liq"></div>
+        </div>
+
+        <!-- Row A: US Real Yields + Funding/Credit/Carry -->
+        <div class="grid-2 anchor-sec" id="sec-macro-rates">
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>美国 10Y 实际利率（TIPS）与通胀预期</h3>
+                <p class="card-sub">美国财政部官方每日 TIPS 实际收益率与名义收益率差值（10Y Breakeven）</p>
+              </div>
+              <div class="range-group" role="group" aria-label="实际利率时间窗口">
+                <button class="range-btn" data-macro-real-range="1Y" type="button">1Y</button>
+                <button class="range-btn active" data-macro-real-range="3Y" type="button">3Y</button>
+                <button class="range-btn" data-macro-real-range="ALL" type="button">全部</button>
+              </div>
+            </div>
+            <div class="chart-stage" id="chart-macro-real-yield"></div>
+            <div class="chart-foot" id="foot-macro-real-yield"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>美元资金面、信用偏好与日元套息</h3>
+                <p class="card-sub">一键切换纽约联储 SOFR−EFFR 资金利差、高收益信用偏好比 (HYG/IEF) 与 USD/JPY 波动率</p>
+              </div>
+              <div class="range-group" role="group" aria-label="压力指标切换">
+                <button class="range-btn active" data-macro-stress="sofr" type="button">SOFR−EFFR</button>
+                <button class="range-btn" data-macro-stress="credit" type="button">HYG/IEF 信用</button>
+                <button class="range-btn" data-macro-stress="carry" type="button">日元套息</button>
+              </div>
+            </div>
+            <div class="chart-stage" id="chart-macro-stress"></div>
+            <div class="chart-foot" id="foot-macro-stress"></div>
+          </div>
+        </div>
+
+        <!-- Row B: China Monetary & Credit + PBOC Gold/FX Reserves -->
+        <div class="grid-2 anchor-sec" id="sec-macro-cn">
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>中国货币信用传导与场内杠杆</h3>
+                <p class="card-sub">涵盖央行 M1/M2 剪刀差、LPR 报价、统计局 CPI/PPI/PMI 与沪深两融余额及 SHIBOR</p>
+              </div>
+              <div class="range-group" role="group" aria-label="中国宏观维度切换">
+                <button class="range-btn active" data-macro-cn="money" type="button">M1−M2</button>
+                <button class="range-btn" data-macro-cn="lpr" type="button">LPR</button>
+                <button class="range-btn" data-macro-cn="inf" type="button">CPI/PPI/PMI</button>
+                <button class="range-btn" data-macro-cn="shibor" type="button">两融/SHIBOR</button>
+              </div>
+            </div>
+            <div class="chart-stage" id="chart-macro-cn-money"></div>
+            <div class="chart-foot" id="foot-macro-cn-money"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>中国官方黄金储备估值与外储占比</h3>
+                <p class="card-sub">国家外汇管理局月度官方黄金储备美元估值（亿美元）及其占总外储与黄金之和的比例</p>
+              </div>
+              <span class="freq-pill">月频官方披露</span>
+            </div>
+            <div class="chart-stage" id="chart-macro-cn-reserves"></div>
+            <div class="chart-foot" id="foot-macro-cn-reserves"></div>
+          </div>
+        </div>
+
+        <!-- Official Source Audit Strip -->
+        <div class="panel-card anchor-sec" id="sec-macro-sources">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>宏观流动性数据源口径、更新频次与官网核验</h3>
+              <p class="card-sub">严格按日频（≤14日）、周频（≤18日）、月频（≤75日）分别评估新鲜度，上游故障时保留上次核验值并标为延迟，绝不编造</p>
+            </div>
+          </div>
+          <div class="source-list macro-sources-grid" id="macro-sources-list"></div>
         </div>
       </section>
 
@@ -974,6 +1097,7 @@
               <li><strong>【5 因子市场位置温度计】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【净申赎净值口径与恒指成交额】</strong>：ETF 净申赎优先采用 <code>Δ份额 × 当日官方单位净值 (NAV)</code> 测算（QDII 净值 T+1 滞后且二级市场折溢价 &ge;5% 时自动采用近期净值，避免高溢价失真；净值暂缺时回退收盘价并如实标注）。恒生指数 <code>HSI</code> 统一采用腾讯恒指全历史港元成交额补全（不混用股数与金额单位），使港股温度计同步启用 5 因子；现汇与 <code>DXY</code> / <code>VIX</code> 本身无集中交易所成交量，故保持留空。</li>
+              <li><strong>【全球宏观流动性水龙头 (V6.0)】</strong>：新增模块化 <code>scripts/collectors/macro_liquidity.py</code> 与独立封存快照 <code>docs/data/macro.json</code>（与主快照共用同一 <code>batch_id</code>，按需懒加载），直连纽约联储 SOMA / ON RRP / SOFR / EFFR、美国财政部 Fiscal Data TGA 与每日 TIPS 实际收益率曲线、中国人民银行 M1/M2 与 LPR、国家外汇管理局黄金与外汇储备、国家统计局 CPI/PPI/PMI 及沪深两融余额与 SHIBOR；严格标注日频/周频/月频与发布日期，上游异常时保留上次核验值并明确标记。</li>
               <li><strong>【港股通与北向口径】</strong>：仅展示港交所/沪深交易所官方公布的南向资金净买额；北向资金已停止盘中实时净流入披露，本站绝不编造或估算。</li>
             </ul>
           </div>
@@ -1034,6 +1158,7 @@
     <!-- Mobile Fixed Bottom Navigation (<=768px) -->
     <nav class="mobile-nav" aria-label="移动端底部导航">
       <button class="mnav-btn active" data-tab="overview" type="button">总览</button>
+      <button class="mnav-btn" data-tab="macro" type="button">宏观</button>
       <button class="mnav-btn" data-tab="etf" type="button">轮动</button>
       <button class="mnav-btn" data-tab="bonds" type="button">债市</button>
       <button class="mnav-btn" data-tab="global" type="button">全球</button>
@@ -1048,7 +1173,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar v5.1.2</span>
+        <span>Global Flow Radar v6.0</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -1070,7 +1195,7 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v5.1.2）</strong>。本站为开源静态跨市场数据研究终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v6.0）</strong>。本站为开源静态跨市场数据与宏观流动性研究终端。</p>
       <ul>
         <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>

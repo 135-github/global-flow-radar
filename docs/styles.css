@@ -1098,14 +1098,14 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  #v5-watch-rows { max-height:290px; }
 }
 @media (max-width:768px) {
- .mobile-nav { grid-template-columns:repeat(7,minmax(0,1fr)); box-shadow:0 -3px 20px #0001; }
- .mnav-btn { min-height:48px; font-size:12px; }
+ .mobile-nav { grid-template-columns:repeat(8,minmax(0,1fr)); box-shadow:0 -3px 20px #0001; }
+ .mnav-btn { min-height:48px; font-size:11px; padding:4px 1px; }
  .topbar-inner { gap:6px; padding:10px 12px 7px; }
  .topbar-controls { width:100%; flex-wrap:wrap; gap:5px; padding-bottom:4px; }
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }
  .topbar-controls .rt-pill, .topbar-controls .status-pill { order:-1; }
  .topbar-controls #poll-interval-select { order:-1; }
- .brand-title::after { content:"V5.1.2"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
+ .brand-title::after { content:"V6.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
  .topbar-controls .v5-open-watch { display:none; }
  .brand-meta { white-space:normal; font-size:11px; }
  .clock-bar { display:none; }
@@ -1163,4 +1163,36 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .v5-rot-row span { overflow-wrap:anywhere; }
  .v5-lines span { overflow-wrap:anywhere; }
  .v5-rot-row>span:nth-child(2) { display:none; }
+}
+
+/* V6.0 · Macro Liquidity Plumbing View */
+.macro-kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:16px; }
+.macro-kpi-card { display:flex; flex-direction:column; gap:4px; }
+.macro-kpi-badges { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; }
+.freq-pill {
+ display:inline-flex; align-items:center; padding:1px 6px; border-radius:999px;
+ font-size:10px; font-weight:600; color:var(--text-sec);
+ background:var(--panel-alt); border:1px solid var(--border);
+}
+.macro-mini-strip {
+ display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px;
+ margin:8px 0 12px; padding:10px 12px; border-radius:var(--radius-sm);
+ background:var(--panel-alt); border:1px solid var(--border);
+}
+.macro-mini-cell { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.macro-mini-cell span { font-size:11px; color:var(--text-sec); }
+.macro-mini-cell strong { font-size:13.5px; font-weight:650; font-variant-numeric:tabular-nums; }
+.macro-sources-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.macro-source-item { align-items:center; gap:10px; }
+.macro-source-right { display:flex; align-items:center; gap:8px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
+@media (max-width:1100px) {
+ .macro-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .macro-mini-strip { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .macro-sources-grid { grid-template-columns:1fr; }
+}
+@media (max-width:600px) {
+ .macro-kpi-grid { grid-template-columns:1fr; }
+ .macro-mini-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .macro-source-item { flex-direction:column; align-items:flex-start; }
+ .macro-source-right { width:100%; justify-content:space-between; }
 }

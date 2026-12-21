@@ -131,9 +131,19 @@ def stamp_histories(latest, histories):
         series["batch_id"] = latest["batch_id"]
 
 
-def check_snapshot(latest, history, analytics, previous=None):
+def stamp_macro(latest, macro):
+    if macro is None:
+        return
+    if macro.get("schema_version") != 4 or not isinstance(macro.get("series"), dict) or not isinstance(macro.get("sources"), list):
+        raise ValueError("Invalid macro snapshot structure")
+    macro["batch_id"] = latest["batch_id"]
+
+
+def check_snapshot(latest, history, analytics, previous=None, macro=None):
     if not latest.get("batch_id") or len({x.get("batch_id") for x in (latest, history, analytics)}) != 1:
         raise ValueError("Snapshot batch mismatch")
+    if macro is not None and macro.get("batch_id") != latest["batch_id"]:
+        raise ValueError("Macro snapshot batch mismatch")
     expected = latest["batch_id"]
     if seal(dict(latest), dict(history), dict(analytics)) != expected:
         raise ValueError("Snapshot digest mismatch")

@@ -35,6 +35,13 @@ export function renderSubNav(activeTab, onAction) {
       { label: "跨市场对比", target: "sec-ov-norm" },
       { label: "排行与回撤", target: "sec-ov-bottom" },
     ],
+    macro: [
+      { label: "核心指标", target: "macro-kpi-grid" },
+      { label: "美元净流动性", target: "sec-macro-us-liq" },
+      { label: "实际利率与资金面", target: "sec-macro-rates" },
+      { label: "中国货币与储备", target: "sec-macro-cn" },
+      { label: "官方口径核验", target: "sec-macro-sources" },
+    ],
     etf: [
       { label: "资金与轮动", target: "v5-rotation" },
       { label: "资金流趋势", target: "sec-etf-chart" },
@@ -969,6 +976,9 @@ export function renderMethodSources(latest) {
     ["global", "全球指数、港股 ETF、商品与外汇"],
     ["southbound", "港股通南向资金（官方披露）"],
   ];
+  if (sources.macro) {
+    map.push(["macro", "全球宏观流动性水龙头（纽约联储 + 美国财政部 + 央行/外管局/统计局）"]);
+  }
   el.innerHTML = map
     .map(([k, title]) => {
       const s = sources[k] || { name: "未知", status: "missing", missing_fields: [], as_of: null, fetched_at: null };
