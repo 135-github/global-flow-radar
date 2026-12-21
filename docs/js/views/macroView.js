@@ -798,5 +798,5 @@ export function initMacroView() {
     if (ui.loaded && ui.macro) renderAll();
   }
 
-  return { activate, reset, redrawTheme };
+  return { activate, reset, redrawTheme, getSnapshot: () => ui.macro };
 }

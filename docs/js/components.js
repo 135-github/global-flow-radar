@@ -75,6 +75,10 @@ export function renderSubNav(activeTab, onAction) {
       { label: "宏观经济日历", target: "sec-macro" },
     ],
     calc: [
+      { label: "FIFO提取雷达", target: "sec-v9-fifo" },
+      { label: "X-Ray与宪章", target: "sec-v9-ips" },
+      { label: "决策复盘日记", target: "sec-v9-journal" },
+      { label: "加密保险箱", target: "sec-v9-vault" },
       { label: "本地持仓明细", target: "sec-portfolio" },
       { label: "资产比例试算", target: "sec-calc-main" },
       { label: "情景压力测试沙盒", target: "sec-stress-sandbox" },

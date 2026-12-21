@@ -1044,3 +1044,179 @@ test("V8.0 quantLab Bond Duration + Convexity, Crisis Replay, Block-Bootstrap MC
   assert.equal(fx.totalCnyPct, 15.5);
   assert.equal(fx.interactionPct, 0.5);
 });
+
+import {
+  buildDemoTransactions,
+  buildSealedJournalEntry,
+  computeFifoLedger,
+  computeXirr,
+  evaluateIpsGuardrails,
+  lookupRedemptionTier,
+  planFifoWithdrawal,
+} from "../docs/js/wealthOs.js";
+import {
+  VAULT_FORMAT,
+  collectLocalPersonalData,
+  decryptVaultPayload,
+  encryptVaultPayload,
+  restoreLocalPersonalData,
+  syncVaultWithGist,
+} from "../docs/js/cryptoVault.js";
+import {
+  buildFifoLotsTableHtml,
+  buildIpsChecklistHtml,
+  buildJournalListHtml,
+  buildWithdrawalPlanHtml,
+  buildXrayBarSvg,
+} from "../docs/js/views/wealthOsView.js";
+
+test("V9.0 Wealth OS computeXirr accurately solves annualized IRR and rejects short spans", () => {
+  // Exact 10% annualized over 365 days
+  const r10 = computeXirr([
+    { date: "2025-01-01", amount: -10000 },
+    { date: "2026-01-01", amount: 11000 },
+  ]);
+  assert.ok(Math.abs(r10 - 10) < 0.01, `Expected ~10%, got ${r10}`);
+
+  // Two DCA tranches compounding at exact 20% annual rate
+  const r20 = computeXirr([
+    { date: "2024-01-01", amount: -10000 },
+    { date: "2025-01-01", amount: -10000 },
+    { date: "2026-01-01", amount: 10000 * 1.2 * 1.2 + 10000 * 1.2 },
+  ]);
+  assert.ok(Math.abs(r20 - 20) < 0.15, `Expected ~20%, got ${r20}`);
+
+  // Span < 7 days or single-sided cashflow returns null
+  assert.equal(computeXirr([{ date: "2026-12-18", amount: -1000 }, { date: "2026-12-21", amount: 1010 }]), null);
+  assert.equal(computeXirr([{ date: "2025-01-01", amount: -1000 }, { date: "2026-01-01", amount: -1000 }]), null);
+});
+
+test("V9.0 Wealth OS FIFO ledger, 50% 1Y vs 50% 5D bond withdrawal fee radar and waiting savings", () => {
+  const ref = "2026-12-21";
+  const txs = [
+    // Lot 1: 400 days ago -> 50,000 CNY at 1.0 (0.00% fee)
+    { id: "old", date: "2025-11-16", type: "buy", assetKey: "BOND_A", name: "纯债A类", category: "bond_mid", currency: "CNY", shares: 50000, unitPrice: 1.0, fee: 0, scheduleId: "bond_a" },
+    // Lot 2: 5 days ago -> 50,000 CNY at 1.0 (1.50% short penalty!)
+    { id: "new", date: "2026-12-16", type: "buy", assetKey: "BOND_A", name: "纯债A类", category: "bond_mid", currency: "CNY", shares: 50000, unitPrice: 1.0, fee: 0, scheduleId: "bond_a" },
+    // Reinvest lot: 10 days ago -> 1,000 shares (0 external cost, 0.50% tier)
+    { id: "reinv", date: "2026-12-11", type: "reinvest", assetKey: "BOND_A", name: "纯债A类", category: "bond_mid", currency: "CNY", shares: 1000, unitPrice: 1.0, fee: 0, scheduleId: "bond_a" },
+  ];
+  const ledger = computeFifoLedger(txs, { refDateIso: ref });
+  assert.equal(ledger.activeLots.length, 3);
+  assert.equal(ledger.summary.totalMarketValueCny, 101000);
+  // Out-of-pocket cost excludes reinvested shares (0 external outlay)
+  assert.equal(ledger.summary.totalOpenCostCny, 100000);
+  assert.equal(ledger.summary.totalUnrealizedPnlCny, 1000);
+  assert.equal(ledger.summary.penaltyLotsCount, 1);
+  assert.equal(ledger.summary.penaltyValueCny, 50000);
+
+  // Withdraw 80,000 CNY strictly FIFO:
+  // 50,000 from 400d lot (0%) + 1,000 from 10d reinvest lot (0.5% = 5 CNY) + 29,000 from 5d lot (1.5% = 435 CNY) = 440 CNY
+  const plan = planFifoWithdrawal(ledger.activeLots, 80000, { assetFilter: "BOND_A", refDateIso: ref });
+  assert.equal(plan.now.slices.length, 3);
+  assert.ok(Math.abs(plan.now.totalFeeCny - 440) < 0.01, `Expected 440 fee, got ${plan.now.totalFeeCny}`);
+  assert.equal(plan.now.penaltyExposedCny, 29000);
+  // Waiting 2 days drops 5d lot from 1.50% -> 0.50%, saving 290 CNY and clearing penalty!
+  assert.equal(plan.bestShortWait.waitDays, 2);
+  assert.ok(Math.abs(plan.bestShortWait.savedCny - 290) < 0.01, `Expected 290 saved, got ${plan.bestShortWait.savedCny}`);
+  assert.equal(plan.bestShortWait.penaltyCleared, true);
+
+  // Sell consumes strictly FIFO from oldest lot first
+  const soldLedger = computeFifoLedger(
+    [...txs, { id: "s1", date: "2026-12-20", type: "sell", assetKey: "BOND_A", name: "纯债A类", category: "bond_mid", currency: "CNY", shares: 30000, unitPrice: 1.05, fee: 0, scheduleId: "bond_a" }],
+    { refDateIso: ref }
+  );
+  assert.ok(Math.abs(soldLedger.summary.realizedPnlCny - 1500) < 0.01);
+  assert.equal(soldLedger.activeLots.find((l) => l.lotId === "old").remShares, 20000);
+  assert.equal(lookupRedemptionTier("bond_a", 6).ratePct, 1.5);
+  assert.equal(lookupRedemptionTier("bond_a", 7).ratePct, 0.5);
+  assert.equal(lookupRedemptionTier("bond_a", 365).ratePct, 0);
+});
+
+test("V9.0 Wealth OS IPS guardrails, sealed journal, and XSS-safe view builders", () => {
+  const demo = buildDemoTransactions("2026-12-21");
+  const ledger = computeFifoLedger(demo, { refDateIso: "2026-12-21" });
+  const ips = evaluateIpsGuardrails(ledger.summary, {
+    equityMaxPct: 35,
+    bondMinPct: 50,
+    goldMinPct: 5,
+    goldMaxPct: 20,
+    singleAssetMaxPct: 60,
+    emergencyCashMinCny: 20000,
+  });
+  assert.equal(ips.rules.length, 5);
+  assert.ok(buildIpsChecklistHtml(ips).includes("v9-ips-row"));
+  assert.match(buildXrayBarSvg(ledger.categoryXray), /<svg class="v9-xray-svg"/);
+
+  const plan = planFifoWithdrawal(ledger.activeLots, 80000, { assetFilter: "DEMO_BOND_A", refDateIso: "2026-12-21" });
+  const planHtml = buildWithdrawalPlanHtml(plan);
+  assert.ok(planHtml.includes("再等 2 天") && planHtml.includes("解除1.5%惩罚"));
+
+  // XSS escaping test in lots table & sealed journal
+  const xssLot = { ...ledger.activeLots[0], name: '<img src=x onerror="alert(1)">' };
+  const lotsHtml = buildFifoLotsTableHtml([xssLot]);
+  assert.ok(!lotsHtml.includes("<img") && lotsHtml.includes("&lt;img"));
+
+  const jEntry = buildSealedJournalEntry(
+    { title: "<script>bad()</script>", tag: "纪律执行", assetRef: "510300", thesis: "客观记录", disciplineNote: "符合护栏" },
+    { batch_id: "20261221_test", as_of: "2026-12-21", temperatures: { CN: { score: 42.3 }, US: { score: 61.5 } }, bonds: { cn_curve: [{ tenor: "10Y", yield: 1.75 }], us_curve: [{ tenor: "10Y", yield: 4.25 }] } },
+    { us_liquidity: { latest_net_liq_t: 5.88 } }
+  );
+  assert.equal(jEntry.snapshot.batch_id, "20261221_test");
+  assert.equal(jEntry.snapshot.cn_temp, 42.3);
+  assert.equal(jEntry.snapshot.us_net_liq_t, 5.88);
+  const jHtml = buildJournalListHtml([jEntry]);
+  assert.ok(!jHtml.includes("<script>") && jHtml.includes("&lt;script&gt;") && jHtml.includes("20261221_test"));
+});
+
+test("V9.0 Zero-Knowledge Web Crypto AES-256-GCM vault round-trip, tamper rejection and whitelist restore", async () => {
+  const secretPayload = {
+    schema: "gfr-personal-v1",
+    exported_at: "2026-12-21T10:00:00Z",
+    key_count: 2,
+    keys: {
+      gfr_wealth_lots_v1: JSON.stringify([{ id: "lot1", note: "SUPER_SECRET_HOLDING_88888" }]),
+      gfr_wealth_ips_v1: JSON.stringify({ equityMaxPct: 35 }),
+      evil_unlisted_key: "SHOULD_BE_IGNORED",
+    },
+  };
+
+  // Real PBKDF2-SHA256 + AES-256-GCM encryption
+  const vault = await encryptVaultPayload(secretPayload, "StrongPass#2026", { iterations: 20000 });
+  assert.equal(vault.format, VAULT_FORMAT);
+  assert.equal(vault.cipher, "AES-256-GCM");
+  assert.ok(!JSON.stringify(vault).includes("SUPER_SECRET_HOLDING_88888"), "Plaintext leaked into vault!");
+
+  // Exact round-trip decryption
+  const decrypted = await decryptVaultPayload(vault, "StrongPass#2026");
+  assert.deepEqual(decrypted, secretPayload);
+
+  // Wrong passphrase MUST fail authenticated decryption
+  await assert.rejects(() => decryptVaultPayload(vault, "WrongPass#9999"), /口令错误或密文已被篡改/);
+
+  // Tampered ciphertext MUST fail GCM auth tag check
+  const tampered = { ...vault, ct_b64: vault.ct_b64.slice(0, -4) + (vault.ct_b64.endsWith("AAAA") ? "BBBB" : "AAAA") };
+  await assert.rejects(() => decryptVaultPayload(tampered, "StrongPass#2026"), /口令错误或密文已被篡改/);
+
+  // Short passphrase rejected
+  await assert.rejects(() => encryptVaultPayload(secretPayload, "123"), /至少需要 6 位/);
+
+  // LocalStorage collect & whitelisted restore ignores evil_unlisted_key
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  const restored = restoreLocalPersonalData(decrypted, mockStorage, "replace");
+  assert.equal(restored.count, 2);
+  assert.equal(mockStorage.getItem("evil_unlisted_key"), null);
+  const collected = collectLocalPersonalData(mockStorage);
+  assert.equal(collected.key_count, 2);
+
+  // Gist sync strictly blocks plaintext push
+  await assert.rejects(
+    () => syncVaultWithGist({ action: "push", token: "fake_tok", vaultObj: secretPayload, fetchImpl: async () => ({ ok: true }) }),
+    /安全拦截/
+  );
+});

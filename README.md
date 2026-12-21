@@ -1,6 +1,13 @@
-# 全球资金雷达 V8.0
+# 全球资金雷达 V9.0
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V9.0 更新说明（Era 4：隐私本地优先个人财富操作系统 — Private Wealth OS）
+
+- **多批次定投 FIFO 流水账本、精确 XIRR 与最低赎回费提取雷达（`docs/js/wealthOs.js` / `docs/js/views/wealthOsView.js`）**：在「持仓与沙盒 (`#/tab/calc`)」记录每笔买入、红利再投资、卖出与现金分红，按自然日独立追踪各批次持有天数、当前适用赎回费档位（支持公募 A 类阶梯 / 短债 30 天免 / C 类 7 天免 / 场内 ETF / 货基）、精确自然日资金加权年化收益（XIRR，阻尼牛顿法 + 二分兜底）；输入拟提取金额即可按先进先出 (FIFO) 自动测算立即提取手续费、7 天 1.5% 短期惩罚敞口，并扫描未来 365 天内的降费节点直接给出「再等 N 天提取可省手续费 ¥X 元」帕累托前沿。内置「载入示例定投批次」一键体验 1 年期 0% 费率与 5 天期 1.5% 惩罚费并存场景。
+- **资产大类与币种双透视 X-Ray + 个人投资宪章 (IPS) 护栏自检**：自动穿透实时折合 CNY 后的股/债/金/现金占比与 `CNY / USD / HKD` 真实币种敞口，仅对照用户本人在本机设定的权益上限、固收底线、黄金目标带、单标的上限与应急流动垫底线输出客观偏离核对（绝不输出投资建议）。
+- **市场快照封印决策复盘日记**：记录决策依据与纪律备忘时，自动把当下的 A/美/港 5 因子市场温度、中美 10Y 国债收益率、宽基 ETF 5 日资金流、美元净流动性及数据批次号封印进日记条目，支持按标签筛选与 CSV/JSON 导出。
+- **零知识端到端加密保险箱（`docs/js/cryptoVault.js`）**：基于浏览器原生 Web Crypto API（`PBKDF2-SHA256` 200,000 次迭代 + 16 字节随机盐 + 12 字节随机 IV + `AES-256-GCM` 128 位认证标签，零外部库）将本机 14 项个人数据打包为 `.gfrvault.json` 密文文件或剪贴板密文，支持覆盖/合并解密恢复与可选纯密文私有 GitHub Gist 同步；口令与临时 Token 仅驻留内存，绝不写入 `localStorage`。
 
 ## V8.0 更新说明（Era 3：机构级量化实验台与 2×2 多市场联动工作区）
 
@@ -54,7 +61,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-8.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照及全套离线量化引擎。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-9.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、全套离线量化引擎及本地财富 OS。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 

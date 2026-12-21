@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-8.0.html", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-9.0.html", import.meta.url), "utf8");
 const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
 const window = {snapshot, location: {protocol:"file:"}};
@@ -47,6 +47,16 @@ const qView = modules.get("radar/js/views/quantLabView.js").namespace;
 assert.ok(qView.buildBondConvexitySvg(bondSim).includes("bond-conv-svg"));
 const quadView = modules.get("radar/js/views/quadChartView.js").namespace;
 assert.ok(quadView.buildQuadPaneSvg({ id: "SPY", bars: snapshot.series.SPY.bars.slice(-60) }).html.includes("quad-svg"));
+const wOs = modules.get("radar/js/wealthOs.js").namespace;
+const demoLots = wOs.buildDemoTransactions("2026-12-21");
+const demoLedger = wOs.computeFifoLedger(demoLots, { refDateIso: "2026-12-21" });
+assert.equal(demoLedger.activeLots.length, 6);
+const wdPlan = wOs.planFifoWithdrawal(demoLedger.activeLots, 80000, { assetFilter: "DEMO_BOND_A", refDateIso: "2026-12-21" });
+assert.ok(wdPlan.now.penaltyExposedCny > 0 && wdPlan.waitOpportunities.length >= 1, "FIFO penalty wait savings missing");
+const wView = modules.get("radar/js/views/wealthOsView.js").namespace;
+assert.ok(wView.buildWithdrawalPlanHtml(wdPlan).includes("再等 2 天"));
+const vaultMod = modules.get("radar/js/cryptoVault.js").namespace;
+assert.equal(vaultMod.VAULT_FORMAT, "gfr-vault-v1");
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

@@ -20,6 +20,7 @@ import { initRegimeCotView } from "./views/regimeCotView.js";
 import { initExplorerView, parseAdhocSymbol } from "./views/explorerView.js";
 import { initQuadChartView } from "./views/quadChartView.js";
 import { initQuantLabView } from "./views/quantLabView.js";
+import { initWealthOsView } from "./views/wealthOsView.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -128,6 +129,7 @@ const state = {
   explorerCtrl: null,
   quadChartCtrl: null,
   quantLabCtrl: null,
+  wealthOsCtrl: null,
 };
 
 function pref(key) {
@@ -326,7 +328,10 @@ function switchTabUI(tabName) {
     state.quadChartCtrl?.activate();
     state.quantLabCtrl?.activate();
   }
-  if (target === "calc") state.portfolioCtrl?.refresh();
+  if (target === "calc") {
+    state.portfolioCtrl?.refresh();
+    state.wealthOsCtrl?.refresh();
+  }
 }
 
 function initNavigation() {
@@ -1170,7 +1175,10 @@ function initRealtimePoller() {
         }
       }
       evaluateAlerts();
-      if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
+      if (state.activeTab === "calc") {
+    state.portfolioCtrl?.refresh();
+    state.wealthOsCtrl?.redrawTheme();
+  }
     },
     onStatus: (st) => {
       if (!pill) return;
@@ -1474,7 +1482,10 @@ function redrawVisuals() {
   state.quantLabCtrl?.redrawTheme();
   state.macroCtrl?.redrawTheme();
   state.regimeCotCtrl?.redrawTheme();
-  if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
+  if (state.activeTab === "calc") {
+    state.portfolioCtrl?.refresh();
+    state.wealthOsCtrl?.redrawTheme();
+  }
 }
 
 let refreshRun = null;
@@ -1511,6 +1522,7 @@ async function applySnapshot() {
   }
   redrawChartsOnly();
   state.portfolioCtrl?.refresh();
+  state.wealthOsCtrl?.refresh();
   handleRoute();
   evaluateAlerts();
 }
@@ -1568,6 +1580,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     getCatalog: () => state.catalog,
     getRtQuotes: () => state.rtQuotes,
     onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
+  });
+  state.wealthOsCtrl = initWealthOsView({
+    getLatest: () => state.latest,
+    getCatalog: () => state.catalog,
+    getRtQuotes: () => state.rtQuotes,
+    getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
+    onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
+    onVaultRestored: () => {
+      state.portfolioCtrl?.refresh();
+      redrawVisuals();
+    },
   });
   state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
   state.quadChartCtrl = initQuadChartView();

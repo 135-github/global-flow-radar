@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V8.0" in page.title(), "Old dashboard still served"
+        assert "V9.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -64,6 +64,20 @@ def check(browser, url, width, height):
         assert page.locator("#v8-crisis-tbody tr").count() == 5, "Crisis Replay rows missing"
         res_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert res_overflow <= 1, f"Research tab horizontal overflow: {res_overflow}px at {width}px"
+        # Verify V9.0 Private Wealth OS (FIFO Ledger, Withdrawal Fee Radar, IPS, Decision Journal, Vault)
+        calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
+        calc_btn.click(timeout=5000)
+        page.locator("#btn-v9-demo").click(timeout=5000)
+        page.locator("#v9-lots-tbody tr").first.wait_for(timeout=6000)
+        assert page.locator("#v9-lots-tbody tr").count() == 6, "V9 FIFO demo lots missing"
+        assert "再等 2 天" in page.locator("#v9-wd-output").inner_text(), "V9 FIFO waiting savings missing"
+        assert page.locator("#v9-xray-cat svg").count() == 1, "V9 Category X-Ray SVG missing"
+        assert page.locator("#v9-ips-list .v9-ips-row").count() == 5, "V9 IPS guardrail rows missing"
+        page.locator("#v9-jrn-title").fill("Smoke 复盘测试")
+        page.locator('#v9-journal-form button[type="submit"]').click(timeout=5000)
+        assert page.locator("#v9-journal-list .v9-journal-card").count() >= 1, "V9 sealed journal card missing"
+        calc_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert calc_overflow <= 1, f"Calc/Wealth OS tab horizontal overflow: {calc_overflow}px at {width}px"
         # Verify V7.0 Ctrl+K Ad-hoc Explorer entry
         page.locator("#btn-open-cmd").click(timeout=5000)
         page.locator("#cmd-input").fill("NVDA")
@@ -77,7 +91,7 @@ def check(browser, url, width, height):
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
         assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         assert not errors, errors
-        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, V8 quant lab, Cmd+K explorer")
+        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, V8 quant lab, V9 wealth OS, Cmd+K explorer")
     finally:
         if errors:
             print("Browser errors:", errors)
