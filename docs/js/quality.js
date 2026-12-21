@@ -31,13 +31,34 @@ export function auditView(e) {
   </div>`;
 }
 
+export function disclosureNotice(latest) {
+  const sources = latest?.meta?.sources || {};
+  const cn = sources.cn_etf;
+  const stats = cn?.share_coverage;
+  if (!stats?.date || !stats.SSE || !stats.SZSE || stats.date !== cn.as_of) return {};
+  const day = stats.date;
+  const total = stats.SSE.total + stats.SZSE.total;
+  const shares = stats.SSE.covered + stats.SZSE.covered;
+  const flows = latest.cn_etfs.filter(e => e.flow_as_of === day && isValidNum(e.net_flow_yi)).length;
+  const overview = `${day}　份额 ${shares}/${total}　可计算申赎 ${flows}/${total}`;
+  const pending = shares < total && cn.disclosure_state === "pending" && cn.status === "partial" &&
+    cn.missing_fields?.length === 1 && cn.missing_fields[0].startsWith("份额披露未齐");
+  const standalone = pending && Object.entries(sources).every(([k,s]) => k === "cn_etf" ||
+    (["ok", "fallback"].includes(s.status) && !s.missing_fields?.length));
+  const anchor = cn.flow_as_of !== day ? `当前展示 ${cn.flow_as_of} 的申赎数据。` : "仅统计已披露且可核验的基金。";
+  const backup = Object.values(sources).some(s => s.status === "fallback") ? "部分行情使用备用源。" : "";
+  return { overview, pending, summary: standalone ? `${overview}。其余份额待披露。${anchor}${backup}` : "" };
+}
+
 export function shareCoverageHTML(latest) {
   const source = latest.meta?.sources?.cn_etf || {};
   const stats = source.share_coverage;
   const date = stats?.date || source.as_of;
   if (!date) return "";
   const groups = [["SSE", "上交所"], ["SZSE", "深交所"]];
-  return `<div class="qa-shares">${groups.map(([key, label]) => {
+  const {overview, pending} = disclosureNotice(latest);
+  const banner = overview ? `<div class="qa-coverage${pending ? " qa-alert" : ""}">${esc(overview)}${pending ? "　份额待披露" : ""}</div>` : "";
+  return `${banner}<div class="qa-shares">${groups.map(([key, label]) => {
     const rows = latest.cn_etfs.filter(e => e.exchange === key);
     const s = stats?.[key];
     const missing = s?.missing ?? rows.filter(e => e.shares_as_of !== date).map(e => e.code);
@@ -46,7 +67,7 @@ export function shareCoverageHTML(latest) {
     const received = s?.received == null ? "未记录" : `${s.received}/${total}`;
     const filled = (stats?.repaired || []).filter(id => rows.some(e => e.code === id));
     return `<div><strong>${label}份额</strong> · ${esc(date)}
-      <div>本次取得（含历史） ${esc(received)}　<span class="${missing.length ? "qa-alert" : ""}">当日覆盖（含缓存） <b>${esc(String(covered))}/${esc(String(total))}</b></span></div>
+      <div><span class="${missing.length ? "qa-alert" : ""}">当日覆盖（含缓存） <b>${esc(String(covered))}/${esc(String(total))}</b></span>　<small>本次取得（含历史） ${esc(received)}</small></div>
       ${missing.length ? `<small class="qa-alert">待补齐　${missing.map(esc).join("、")}</small>` : ""}
       ${filled.length ? `<small>单日补采　${filled.map(esc).join("、")}</small>` : ""}</div>`;
   }).join("")}</div>`;
@@ -88,7 +109,7 @@ export function renderQuality(latest) {
   const count = fn => rows.filter(fn).length;
   const basis = latest.bonds?.spread_basis;
   const cards = [
-    ["单日申赎", count(e => isValidNum(e.net_flow_yi)), "两日份额与估值齐全"],
+    ["单日申赎", count(e => isValidNum(e.net_flow_yi)), `申赎日 ${esc(rows[0].flow_as_of || "待确认")}`],
     ["连续 60 日", count(e => e.valid_sessions >= 60), "可计算全部窗口"],
     ["同日折溢价", count(e => isValidNum(e.premium_pct)), "净值与收盘同日"],
     ["双源收盘一致", count(e => tag(e) === "matched"), `单源 ${count(e => tag(e) === "single")} · 错期 ${count(e => tag(e) === "different_day")} · 冲突或无效 ${count(blocked)}`]

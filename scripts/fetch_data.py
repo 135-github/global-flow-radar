@@ -78,6 +78,7 @@ from ohlcv_providers import (  # noqa: E402,F401
     fetch_sina_etf_closes,
     traded_etf_bars,
     fetch_szse_direct_etf_shares,
+    fetch_sse_etf_day,
     repair_szse_day,
     fetch_tencent_fqkline_daily,
     resolve_etf_valuation_price,
@@ -101,6 +102,7 @@ SHARE_REVIEW = json.loads((ROOT_DIR / "config" / "reviewed_shares.json").read_te
 BUNDLE_JS_PATH = DATA_DIR / "bundle.js"
 
 SCHEMA_VERSION = 4
+RELEASE = json.loads((ROOT_DIR / "package.json").read_text(encoding="utf-8"))["version"]
 
 CORE_CN_ETFS: List[Dict[str, str]] = [
     {"code": "510300", "yf": "510300.SS", "qt": "sh510300", "name": "华泰柏瑞沪深300ETF", "index_tracked": "沪深300", "category": "大盘宽基", "exchange": "SSE"},
@@ -655,6 +657,26 @@ def share_coverage(day, cache, received=None, repaired=()):
     return report
 
 
+def repair_sse_day(codes, target, cache, origins, pending, *, latest=False):
+    missing = set(codes) - cache.get(target, {}).keys()
+    if not missing:
+        return set()
+    try:
+        values = fetch_sse_etf_day(missing, target, latest=latest)
+    except Exception as exc:
+        print(f"[warn] SSE {target} latest={latest} {type(exc).__name__}", file=sys.stderr)
+        return set()
+    print(f"[shares] SSE {target} latest={latest} filled={len(values)}/{len(missing)}")
+    # Only a valid empty dated response can establish a pending publication.
+    if not latest and not values:
+        pending.update(missing)
+    for code, value in values.items():
+        cache.setdefault(target, {})[code] = value
+        origins.setdefault(target, {})[code] = "上交所 · 基金规模"
+        pending.discard(code)
+    return set(values)
+
+
 def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Dict[str, Dict[str, float]],
                                       origins, *, stats=None) -> Tuple[Dict[str, Dict[str, float]], str]:
     tracked_sse = {m["code"] for m in CORE_CN_ETFS if m["exchange"] == "SSE"}
@@ -670,15 +692,21 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
 
     # Use the last closed bar, including on weekends and after midnight.
     target = target_dates[-1] if target_dates else None
-    repaired = set()
+    repaired, pending = set(), set()
     if target:
         now = now_bjt()
         delayed = target < now.date().isoformat() or now.hour >= 20
-        repaired = repair_szse_day(tracked_szse, target, cache_by_date, origins,
-                                   delays=(0, 15, 45) if delayed else (0,))
+        sse = repair_sse_day(tracked_sse, target, cache_by_date, origins, pending)
+        sz = repair_szse_day(tracked_szse, target, cache_by_date, origins, pending=pending,
+                             delays=(0, 15, 45) if delayed else (0,))
+        latest = repair_sse_day(tracked_sse, target, cache_by_date, origins, pending, latest=True)
+        received.update(sse)
+        repaired = latest | sz
         received.update(repaired)
-        if repaired:
-            src_tags.append(f"深交所单日补采 {len(repaired)} 只")
+        if sse or latest:
+            src_tags.append("上交所基金规模")
+        if sz:
+            src_tags.append(f"深交所单日补采 {len(sz)} 只")
 
     try:
         import akshare as ak  # type: ignore
@@ -761,9 +789,9 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
             if "date" in sse_params:
                 recent = target_dates[-65:] if len(target_dates) > 65 else list(target_dates)
                 to_query = []
-                for idx, d in enumerate(recent):
+                for d in recent:
                     ex = cache_by_date.get(d, {})
-                    if tracked_sse.difference(ex) or idx >= len(recent) - 2:
+                    if tracked_sse.difference(ex).difference(pending if d == target else set()):
                         to_query.append(d)
                 for d in reversed(to_query[-45:]):  # cap per-run calls cleanly
                     try:
@@ -771,13 +799,13 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
                         if df_ss is None or df_ss.empty:
                             continue
                         c_col = next((c for c in df_ss.columns if "代码" in str(c)), None)
-                        s_col = next((c for c in df_ss.columns if "份额" in str(c) or "规模" in str(c)), None)
-                        if not (c_col and s_col):
+                        s_col = next((c for c in df_ss.columns if "份额" in str(c)), None)
+                        if not (c_col and s_col and "统计日期" in df_ss.columns):
                             continue
                         unit_hint = "亿份" if "亿" in str(s_col) else ("万份" if "万" in str(s_col) else "份")
                         for _, r in df_ss.iterrows():
                             code = str(r[c_col]).strip()
-                            if "统计日期" in df_ss.columns and str(r["统计日期"])[:10] != d:
+                            if str(r["统计日期"])[:10] != d or code in cache_by_date.get(d, {}):
                                 continue
                             if code not in tracked_sse:
                                 continue
@@ -799,9 +827,21 @@ def fetch_official_etf_shares_history(target_dates: List[str], cache_by_date: Di
         print(f"[coverage] SZSE {code} missing={len(missing)} latest_gap={missing[-1:]}")
     if stats is not None:
         stats.update(share_coverage(target, cache_by_date, received, repaired))
+        stats["pending"] = sorted(pending.difference(cache_by_date.get(target, {})))
         print(f"[shares] {stats}")
     # Undated snapshots cannot establish daily changes. Keep gaps explicit.
     return cache_by_date, " + ".join(src_tags)
+
+
+def disclosure_state(stats, at):
+    """Only classify confirmed empty reports as pending, until the next morning."""
+    gaps = {code for key in ("SSE", "SZSE") for code in stats[key]["missing"]}
+    if not gaps:
+        return "complete"
+    if not stats.get("date") or gaps != set(stats.get("pending", [])):
+        return "missing"
+    deadline = datetime.fromisoformat(stats["date"] + "T09:30:00+08:00") + timedelta(days=1)
+    return "pending" if at < deadline else "missing"
 
 
 def crosscheck_etf_close(meta, primary, source, through):
@@ -1184,8 +1224,12 @@ def fetch_cn_etfs_live(
     omitted = sorted(tracked.difference(bars_by_code))
     if delayed:
         missing_fields.append(f"日线延迟 {len(delayed)} 只，目标日 {through}")
-    if anchor < latest_bar_date:
-        missing_fields.append(f"份额披露未齐，申赎截至 {anchor}")
+    disclosure = disclosure_state(share_stats, collected_at or now_bjt())
+    waiting = set(share_stats.get("pending", [])) if disclosure == "pending" else set()
+    if waiting:
+        missing_fields.append(f"份额披露未齐，{latest_bar_date} 待披露 {len(waiting)} 只")
+    elif anchor < latest_bar_date:
+        missing_fields.append(f"目标日份额缺失，申赎截至 {anchor}")
     if omitted:
         missing_fields.append("行情缺失 " + "、".join(omitted))
     if not results:
@@ -1200,8 +1244,9 @@ def fetch_cn_etfs_live(
         short = [r["code"] for r in results if 0 < r["valid_sessions"] < 60]
         if short:
             missing_fields.append(f"连续不足60日 {','.join(short)}")
-        if missing_flows:
-            missing_fields.append(f"{anchor} 缺连续份额或估值 {','.join(missing_flows)}")
+        unresolved = [c for c in missing_flows if anchor != latest_bar_date or c not in waiting]
+        if unresolved:
+            missing_fields.append(f"{anchor} 缺连续份额或估值 {','.join(unresolved)}")
         status = (
             "degraded" if len(missing_flows) == len(results)
             else ("partial" if missing_fields
@@ -1221,6 +1266,8 @@ def fetch_cn_etfs_live(
         results,
         {"name": " + ".join(src_parts), "status": status, "missing_fields": missing_fields,
          "as_of": latest_bar_date, "share_coverage": share_stats, "flow_as_of": anchor,
+         "disclosure_state": disclosure,
+         "target_flow_count": len(results)-len(missing_flows) if anchor == latest_bar_date else 0,
          "flow_count": len(results)-len(missing_flows), "flow_total": len(tracked), "fetched_at": fetched_at},
         daily_agg_flow,
         per_symbol_ohlcv,
@@ -1436,6 +1483,15 @@ def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str,
             degraded.append(f"{title}（{'、'.join(miss)}）" if miss else f"{title}({st})")
     if worst == "ok":
         return "ok", "全部核心模块字段完整且同步正常", []
+    cn = sources.get("cn_etf", {})
+    if (cn.get("disclosure_state") == "pending" and cn.get("status") == "partial"
+            and len(cn.get("missing_fields", [])) == 1 and cn["missing_fields"][0].startswith("份额披露未齐")
+            and all(s["status"] in ("ok", "fallback") and not s.get("missing_fields")
+                    for key, s in sources.items() if key != "cn_etf")):
+        text = f"{cn['as_of']} 份额待披露，当日申赎可计算 {cn['target_flow_count']}/{cn['flow_total']} 只。"
+        if cn["flow_as_of"] != cn["as_of"]:
+            text += f"当前展示 {cn['flow_as_of']} 的申赎数据。"
+        return "degraded", text, degraded
     if worst == "fallback" and all(s.get("status") in ("ok", "fallback") and not s.get("missing_fields")
                                   for s in sources.values()):
         names = [labels[k] for k, s in sources.items() if s["status"] == "fallback"]
@@ -1645,7 +1701,7 @@ def _collect(strict: bool) -> int:
     sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta, "macro": macro_meta, "cot": cot_meta}
     global_status, summary_text, degraded = compute_global_health(sources)
 
-    print("=== v7.0 Module Sync Summary ===")
+    print(f"=== v{RELEASE} Module Sync Summary ===")
     for k, m in sources.items():
         print(f"  - {k:10s} | status={m['status']:8s} | as_of={m['as_of']} | missing={m.get('missing_fields')} | {m['name']}")
     print(f"  => global_status={global_status} | {summary_text}")
@@ -1697,7 +1753,7 @@ def _collect(strict: bool) -> int:
     }
 
     latest["meta"]["collection_started_at"] = collected_at.isoformat()
-    latest["meta"]["release"] = "7.0.0"
+    latest["meta"]["release"] = RELEASE
     # A missing built-in symbol should not silently shrink the monitored universe.
     wanted = {x["id"] for x in GLOBAL_TICKERS}
     if wanted.difference(g["id"] for g in global_markets):
@@ -1739,7 +1795,7 @@ def _collect(strict: bool) -> int:
     save_bundle_js(latest, history, analytics, macro_payload, positioning_payload)
     cov = macro_payload.get("coverage") or {}
     cot_cov = cot_payload.get("coverage") or {}
-    print(f"[done] v7.0 wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files, macro {cov.get('ok', 0)}/{cov.get('total', 0)} ok, cot {cot_cov.get('ok', 0)}/{cot_cov.get('total', 0)} ok.")
+    print(f"[done] v{RELEASE} wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files, macro {cov.get('ok', 0)}/{cov.get('total', 0)} ok, cot {cot_cov.get('ok', 0)}/{cot_cov.get('total', 0)} ok.")
     return 0
 
 
@@ -1756,7 +1812,7 @@ def etf_catchup_needed(snapshot, at):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Global Flow Radar v7.0 collector")
+    parser = argparse.ArgumentParser(description=f"Global Flow Radar v{RELEASE} collector")
     parser.add_argument("--strict", action="store_true", help="CI guard")
     parser.add_argument("--catch-up", action="store_true", help="Skip when the last closed ETF day is complete")
     args = parser.parse_args()

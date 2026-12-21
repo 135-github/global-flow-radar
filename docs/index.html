@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V10.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
+  <title>全球资金雷达 V10.5.1 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
   <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v10.0" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v10.5.1" />
   <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台、隐私本地财富 OS 与主动哨兵/IC周报/可核验投研副驾驶。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 10.0</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 10.5.1</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -1141,7 +1141,7 @@
               <p class="card-sub">按每笔真实买入/红利再投日期独立计算持有自然日、当前赎回费率阶梯、精确资金加权年化 XIRR，并自动推演按先进先出 (FIFO) 提取的最优费率与等待省费窗口</p>
             </div>
             <div class="toolbar">
-              <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button">载入示例定投批次</button>
+              <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button" disabled>载入示例定投批次</button>
               <button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">同步账本至计算器</button>
               <button class="ctrl-btn btn-xs" id="btn-v9-import-csv" type="button">批量导入CSV</button>
               <input type="file" id="v9-import-csv-file" accept=".csv,text/csv" class="hidden" />
@@ -1783,7 +1783,7 @@
             <ul class="method-list">
               <li><strong>收盘与申赎日期</strong>　A 股、港股和美股按当地交易时段判断。收盘后预留 15 分钟，再采用当日日线。各市场日期可能不同。份额披露未齐时单独标明申赎统计日，盘中报价不参与收盘摘要。</li>
               <li><strong>大额份额复核</strong>　单日变动超过 20% 的记录先暂停计入。核对交易所连续两日份额后，只有代码、日期和份额均匹配的记录可恢复计算，明细见上方数据健康中心。</li>
-              <li><strong>【官方日频快照层】</strong>：GitHub Actions 计划在周一至周五北京时间 09:17、16:27、21:37 和次日 06:23 采集数据，23:47 检查最近收盘日的 ETF 缺口。实际启动时间可能延迟。采集范围包括上交所/深交所官方 ETF 份额、东方财富官方单位净值 (NAV)、美国财政部每日收益率 CSV、中债估值曲线与 5 年 OHLCV 日线；5 年日线支持 <code>yfinance &rarr; Yahoo Direct v8 &rarr; 腾讯 fqkline &rarr; FRED &rarr; 东财 push2his &rarr; 本地缓存降级</code> 多级回退。布伦特期货及外汇日线不使用现货或午间定盘价替代。</li>
+              <li><strong>【官方日频快照层】</strong>：GitHub Actions 计划在周一至周五北京时间 09:17、16:27、21:37 和次日 06:23 采集数据，09:53、17:13 复查早晚批次，22:43、23:47 和次日 00:37 检查最近收盘日的 ETF 缺口。实际启动时间可能延迟。采集范围包括上交所/深交所官方 ETF 份额、东方财富官方单位净值 (NAV)、美国财政部每日收益率 CSV、中债估值曲线与 5 年 OHLCV 日线；5 年日线支持 <code>yfinance &rarr; Yahoo Direct v8 &rarr; 腾讯 fqkline &rarr; FRED &rarr; 东财 push2his &rarr; 本地缓存降级</code> 多级回退。布伦特期货及外汇日线不使用现货或午间定盘价替代。</li>
               <li><strong>【跨时区日线】</strong>纽约时间 17:00 后确认布伦特 BZ 期货及两组汇率的日线。美元指数周一至周四采用 19:15，周五采用 17:00。以上均额外等待 15 分钟，按供应商实际返回日期展示。</li>
               <li><strong>【前端盘中准实时层（方案 A + 方案 B）】</strong>：A股/港股/美股 ETF 与指数通过腾讯公开 JSONP 直连，黄金/原油/美元指数/人民币/港币/VIX/美债 10Y 盘中收益率及 <code>1分/5分/15分/60分</code> 分时 K 线通过 Cloudflare Workers 边缘中转获取；支持 5s/10s/30s/手动 切换与闭市 30 秒本地开盘自动唤醒。</li>
               <li><strong>【延迟与授权合规】</strong>：交易所官方 Level-1 实时转发需商业授权，港股免费公开行情普遍延迟约 15 分钟。本站所有实时数据均如实标注来源与延迟，仅供个人学习，行情以各交易所官方为准。</li>
@@ -1872,7 +1872,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar OS v10.0</span>
+        <span>Global Flow Radar OS v10.5.1</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -1894,7 +1894,7 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v10.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v10.5.1）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
       <ul>
         <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>

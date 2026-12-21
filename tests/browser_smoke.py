@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V10.0" in page.title(), "Old dashboard still served"
+        assert "V10.5.1" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -68,7 +68,7 @@ def check(browser, url, width, height):
         calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
         calc_btn.click(timeout=5000)
         page.locator("#btn-v9-demo").click(timeout=5000)
-        page.locator("#v9-lots-tbody tr").first.wait_for(timeout=6000)
+        page.locator("#v9-lots-tbody tr").nth(5).wait_for(timeout=6000)
         assert page.locator("#v9-lots-tbody tr").count() == 6, "V9 FIFO demo lots missing"
         assert "再等 2 天" in page.locator("#v9-wd-output").inner_text(), "V9 FIFO waiting savings missing"
         assert page.locator("#v9-xray-cat svg").count() == 1, "V9 Category X-Ray SVG missing"
@@ -98,6 +98,7 @@ def check(browser, url, width, height):
         page.locator(".qa-close-dates a").first.wait_for(timeout=6000)
         assert page.locator(".qa-close-dates a").count() == 4
         assert "双源收盘一致" in page.locator(".qa-grid").inner_text()
+        assert "可计算申赎" in page.locator(".qa-coverage").inner_text()
         overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
         assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")

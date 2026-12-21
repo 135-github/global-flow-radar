@@ -26,7 +26,35 @@ import * as simpleCharts from "../docs/js/simpleCharts.js";
 import { initCalculator } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
-import { shareCoverageHTML, closeDatesHTML, cacheNotice } from "../docs/js/quality.js";
+import { shareCoverageHTML, closeDatesHTML, cacheNotice, disclosureNotice } from "../docs/js/quality.js";
+
+test("Target-day totals never count Friday's flows on Monday, even during fallback", () => {
+  const day="2026-12-21", prev="2026-12-18";
+  const cn={status:"partial",as_of:day,flow_as_of:prev,disclosure_state:"pending",
+    missing_fields:["份额披露未齐"],share_coverage:{date:day,SSE:{total:14,covered:0},SZSE:{total:3,covered:0}}};
+  const sources={cn_etf:cn,global:{status:"fallback",missing_fields:[]}};
+  const latest={meta:{sources},cn_etfs:Array.from({length:17},()=>({flow_as_of:prev,net_flow_yi:0}))};
+  assert.match(disclosureNotice(latest).summary,/份额 0\/17.*申赎 0\/17.*2026-12-18.*备用源/);
+  cn.share_coverage.SSE.covered = 14;
+  cn.flow_as_of=day;
+  latest.cn_etfs.forEach((e,i)=>{e.flow_as_of=day;if(i>=14)e.net_flow_yi=null;});
+  assert.match(disclosureNotice(latest).summary,/份额 14\/17.*申赎 14\/17/);
+  sources.global.missing_fields.push("量能待核验");
+  assert.equal(disclosureNotice(latest).summary,"");
+  sources.global.missing_fields=[];
+  cn.disclosure_state="missing";
+  assert.equal(disclosureNotice(latest).pending,false);
+  assert.equal(disclosureNotice(latest).summary,"");
+});
+
+test("All published shares do not imply all flows are calculable", () => {
+  const day="2026-12-21";
+  const cn={status:"partial",as_of:day,flow_as_of:day,disclosure_state:"complete",
+    share_coverage:{date:day,SSE:{total:14,covered:14},SZSE:{total:3,covered:3}}};
+  const latest={meta:{sources:{cn_etf:cn}},cn_etfs:Array.from({length:17},(_,i)=>({flow_as_of:day,net_flow_yi:i?0:null}))};
+  assert.match(disclosureNotice(latest).overview,/份额 17\/17.*申赎 16\/17/);
+  assert.equal(disclosureNotice(latest).summary,"");
+});
 import { buildMacroKpisHtml, buildMacroSourcesHtml, buildMacroChartSvg } from "../docs/js/views/macroView.js";
 import { buildResonanceHtml, buildCotCardsHtml, buildRegimePhaseSvg, buildRegimeTableHtml } from "../docs/js/views/regimeCotView.js";
 import { parseAdhocSymbol, buildCustomSymbolSnippet } from "../docs/js/views/explorerView.js";

@@ -1,5 +1,5 @@
 /**
- * Global Flow Radar — Lightweight PWA Service Worker (V10.0)
+ * Global Flow Radar — Lightweight PWA Service Worker (V10.5.1)
  * - App shell (HTML/JS/CSS): Network-First with cache fallback so HTML and ES modules stay version-matched across releases
  * - Other static assets (SVG/manifest/icons): Stale-While-Revalidate
  * - Snapshot data (/data/*.json, /data/bundle.js): Network-First with cache fallback
@@ -7,7 +7,7 @@
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v105-os-1";
+const SHELL_CACHE = "gfr-shell-v1051-os-1";
 const DATA_CACHE = "gfr-data-v105-os-1";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 

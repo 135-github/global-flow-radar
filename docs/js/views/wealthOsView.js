@@ -777,7 +777,8 @@ export function initWealthOsView({
   });
 
   // Demo batch loader
-  document.getElementById("btn-v9-demo")?.addEventListener("click", () => {
+  const demoButton = document.getElementById("btn-v9-demo");
+  demoButton?.addEventListener("click", () => {
     transactions = buildDemoTransactions(todayIsoLocal());
     persistTransactions();
     const amtInput = document.getElementById("v9-wd-amount");
@@ -789,6 +790,8 @@ export function initWealthOsView({
       renderWithdrawalPlan();
     }
   });
+
+  if (demoButton) demoButton.disabled = false;
 
   // Sync X-Ray totals to Allocation Calculator
   document.getElementById("btn-v9-sync-calc")?.addEventListener("click", () => {

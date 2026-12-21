@@ -536,6 +536,43 @@ def resolve_etf_valuation_price(
 # OFFICIAL SZSE DIRECT ETF DAILY SHARES (CATALOGID=scsj_fund_jjgm, per-code)
 # ============================================================================
 
+def fetch_sse_etf_day(codes, day, *, latest=False, http_get=_http_get_text):
+    """SSE ETF size report. Empty results are distinct from malformed responses.
+
+    Both the dated query and the most recently published report carry STAT_DATE.
+    Never substitute another day's shares, even if a query returned HTTP 200.
+    """
+    from analytics import normalize_shares_to_yi
+    query = urllib.parse.urlencode({
+        "isPagination": "true", "pageHelp.pageSize": 10000, "pageHelp.pageNo": 1,
+        "pageHelp.beginPage": 1, "pageHelp.cacheSize": 1, "pageHelp.endPage": 1,
+        "sqlId": "COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L",
+        "STAT_DATE": "" if latest else day,
+    })
+    data = json.loads(http_get("https://query.sse.com.cn/commonQuery.do?" + query,
+                      headers={"Referer": "https://www.sse.com.cn/", "Cache-Control": "no-cache"}, timeout=10))
+    if not isinstance(data, dict) or not isinstance(data.get("result"), list) or data.get("error"):
+        raise ValueError("Invalid SSE response")
+    found = {}
+    for row in data["result"]:
+        if not isinstance(row, dict) or not row.get("SEC_CODE") or not row.get("STAT_DATE"):
+            raise ValueError("Invalid SSE record")
+        date = str(row["STAT_DATE"])[:10]
+        if date != day:
+            if latest and date < day:
+                datetime.strptime(date, "%Y-%m-%d")
+                continue
+            raise ValueError("Unexpected SSE date")
+        code = str(row["SEC_CODE"]).strip()
+        if code not in codes:
+            continue
+        value, error = normalize_shares_to_yi(_safe_float(row.get("TOT_VOL")), "万份")
+        if error or value is None or (code in found and found[code] != value):
+            raise ValueError("Invalid or conflicting SSE shares " + code)
+        found[code] = value
+    return found
+
+
 def _szse_page(code, start, end, page, timeout, http_get):
     query = urllib.parse.urlencode({
         "SHOWTYPE": "JSON", "CATALOGID": "scsj_fund_jjgm", "TABKEY": "tab1",
@@ -548,9 +585,11 @@ def _szse_page(code, start, end, page, timeout, http_get):
     url = "https://fund.szse.cn/api/report/ShowReport/data?" + query
     payload = json.loads(http_get(url, headers=headers, timeout=timeout))
     if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict):
-        return {}, []
+        raise ValueError("Invalid SZSE response")
     meta, rows = payload[0].get("metadata"), payload[0].get("data")
-    return meta if isinstance(meta, dict) else {}, rows if isinstance(rows, list) else []
+    if not isinstance(rows, list):
+        raise ValueError("Invalid SZSE data")
+    return meta if isinstance(meta, dict) else {}, rows
 
 
 def _szse_values(rows, code, start, end):
@@ -570,7 +609,7 @@ def _szse_values(rows, code, start, end):
 
 
 def repair_szse_day(codes, day, cache, origins, *, delays=(0, 15, 45),
-                    http_get=_http_get_text, sleep=time.sleep):
+                    http_get=_http_get_text, sleep=time.sleep, pending=None):
     """Retry only absent codes. A historical response does not confirm the target day."""
     filled = set()
     for attempt, delay in enumerate(delays, 1):
@@ -581,11 +620,15 @@ def repair_szse_day(codes, day, cache, origins, *, delays=(0, 15, 45),
         if delay:
             sleep(delay)
         for code in missing:
+            if pending is not None:
+                pending.discard(code)
             try:
-                _, rows = _szse_page(code, day, day, 1, 8, http_get)
+                meta, rows = _szse_page(code, day, day, 1, 8, http_get)
             except Exception as exc:
                 print(f"[warn] SZSE {code} {day} attempt {attempt}: {type(exc).__name__}", file=sys.stderr)
                 continue
+            if not rows and pending is not None and meta.get("catalogid") == "scsj_fund_jjgm":
+                pending.add(code)
             values = {value for _, value in _szse_values(rows, code, day, day)}
             if len(values) != 1:
                 continue

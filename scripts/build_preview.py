@@ -75,7 +75,7 @@ export async function loadAuditLog() { return window.snapshot.audit_log || null;
                '<script type="module">import "radar/js/main.js";</script>')
     html = html.replace('<script type="module" src="./js/main.js"></script>', scripts)
     html = html.replace("Global Flow Radar OS 全栈跨市场研究与个人财富终端", "离线快照").replace("等待检测", "离线快照")
-    (ROOT / "Global-Flow-Radar-10.0.html").write_text(html, encoding="utf-8")
+    (ROOT / "Global-Flow-Radar-10.5.1.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

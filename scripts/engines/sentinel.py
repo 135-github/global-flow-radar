@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Global Flow Radar V10.0 — Active Sentinel Rule Engine & Multi-Channel Webhook Notifier
+Global Flow Radar V10.5.1 — Active Sentinel Rule Engine & Multi-Channel Webhook Notifier
 
 Evaluates objective factual observation thresholds declared in config/sentinel_rules.json
 against the sealed latest/macro/positioning snapshots, writes docs/data/sentinel.json
@@ -311,7 +311,7 @@ def dispatch_notifications(
     if not webhook_url and not (tg_token and tg_chat):
         return {"sent": False, "reason": "no_channel_configured"}
 
-    title = f"全球资金雷达 V10.0 主动哨兵 ({len(triggered)} 条触发)"
+    title = f"全球资金雷达 V10.5.1 主动哨兵 ({len(triggered)} 条触发)"
     text = sentinel_payload.get("brief_text") or ""
     channels: List[str] = []
 
@@ -361,7 +361,7 @@ def run_sentinel(notify: bool = False, force: bool = False) -> Dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Global Flow Radar V10.0 Active Sentinel Engine")
+    parser = argparse.ArgumentParser(description="Global Flow Radar V10.5.1 Active Sentinel Engine")
     parser.add_argument("--notify", action="store_true", help="Send webhook/Telegram alert when configured via env")
     parser.add_argument("--force", action="store_true", help="Bypass deduplication when sending notifications")
     args = parser.parse_args()

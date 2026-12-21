@@ -89,7 +89,7 @@ class TestDatedShares(unittest.TestCase):
 
         for hour, expected in [(16, (0,)), (23, (0, 15, 45)), (1, (0, 15, 45))]:
             now = datetime(2026, 12, 19 if hour == 1 else 18, hour, tzinfo=fd.BJT)
-            def repair(codes, target, cache, origins, *, delays):
+            def repair(codes, target, cache, origins, *, delays, pending):
                 self.assertEqual(target, DAY)
                 self.assertEqual(delays, expected)
                 return op.repair_szse_day(codes, target, cache, origins, delays=delays,
@@ -98,6 +98,7 @@ class TestDatedShares(unittest.TestCase):
             stats = {}
             with patch.dict(sys.modules, akshare=SimpleNamespace()), patch.object(fd, "now_bjt", return_value=now), \
                  patch.object(fd, "fetch_szse_direct_etf_shares", side_effect=history), \
+                 patch.object(fd, "fetch_sse_etf_day", return_value={}), \
                  patch.object(fd, "repair_szse_day", side_effect=repair):
                 cache, _ = fd.fetch_official_etf_shares_history([PRIOR, DAY], {}, {}, stats=stats)
             self.assertEqual(set(cache[DAY]), CODES)
