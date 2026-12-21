@@ -647,5 +647,8 @@ export function initResearchView({ getCatalog }) {
       if (lastBtResult && !lastBtResult.error) renderBacktestChart(document.getElementById("chart-backtest"), lastBtResult);
       if (lastCorrResult) renderCorrelationSvg(document.getElementById("chart-corr"), lastCorrResult);
     },
+    getBtHoldings() {
+      return btHoldings.map((h) => ({ ...h }));
+    },
   };
 }

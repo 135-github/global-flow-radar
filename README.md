@@ -1,6 +1,13 @@
-# 全球资金雷达 V7.0
+# 全球资金雷达 V8.0
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method) · [查看采集状态](https://github.com/135-github/global-flow-radar/actions/workflows/update-data.yml)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V8.0 更新说明（Era 3：机构级量化实验台与 2×2 多市场联动工作区）
+
+- **2×2 多市场共享十字光标联动工作区（`docs/js/views/quadChartView.js`）**：在「研究与回测」同屏并排展示 4 个跨市场标的（内置 `股债金四联` / `中美港科技` / `利率/黄金/美元` / `红利/宽基` 预设及自由下拉切换），支持跨 4 图同步十字光标锁定同一交易日、叠加 EMA20 与高关注宏观事件标点。
+- **风险平价透视（Risk Parity X-Ray，`docs/js/quantLab.js`）**：基于真实历史协方差矩阵计算每项资产的边际风险贡献（MRC）、真实风险占比（CRC）、分散度比率（DR）与逆波动率等风险预算参照权重，直观揭示「30股/70债」背后的真实风险暴露结构。
+- **债券久期 + 凸性非线性定价与票息回本模拟器**：接入实时中债曲线，采用二阶泰勒展开（`−D·Δy + ½·C·Δy²`）对比短债 / 5Y / 10Y / 30Y 国债在 `-150bp ~ +200bp` 变动下的非线性净值曲线、凸性正贡献及利率上行后靠静态票息回本所需月数。
+- **真实历史压力窗口重演 + Block-Bootstrap 蒙特卡洛路径分布**：复盘近 5 年五大高波动窗口实测组合涨跌与最大回撤；采用 10 日分块重抽样（600 次、固定种子可复现，保留真实肥尾与波动聚集）绘制 P10 / P25 / P50 / P75 / P90 扇形净值区间与期末跑赢累计本金概率。
 
 ## V7.0 更新说明（Era 2：三维资金流、CFTC 官方期货持仓、宏观四象限与全市场即时探索）
 
@@ -47,7 +54,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-7.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照及汇总数据，离线模式不轮询行情。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-8.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照及全套离线量化引擎。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 

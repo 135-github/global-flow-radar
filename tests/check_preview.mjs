@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-7.0.html", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-8.0.html", import.meta.url), "utf8");
 const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
 const window = {snapshot, location: {protocol:"file:"}};
@@ -40,6 +40,13 @@ const expView = modules.get("radar/js/views/explorerView.js").namespace;
 assert.equal(expView.parseAdhocSymbol("600519").symbol, "600519.SS");
 assert.equal(expView.parseAdhocSymbol("00700").symbol, "0700.HK");
 assert.equal(expView.parseAdhocSymbol("NVDA").symbol, "NVDA");
+const qLab = modules.get("radar/js/quantLab.js").namespace;
+const bondSim = qLab.computeBondDurationConvexity({ yieldCurve: latest.bonds?.cn_curve, shockBp: 50, horizonMonths: 12 });
+assert.equal(bondSim.buckets.length, 4);
+const qView = modules.get("radar/js/views/quantLabView.js").namespace;
+assert.ok(qView.buildBondConvexitySvg(bondSim).includes("bond-conv-svg"));
+const quadView = modules.get("radar/js/views/quadChartView.js").namespace;
+assert.ok(quadView.buildQuadPaneSvg({ id: "SPY", bars: snapshot.series.SPY.bars.slice(-60) }).html.includes("quad-svg"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

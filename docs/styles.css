@@ -1105,7 +1105,7 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }
  .topbar-controls .rt-pill, .topbar-controls .status-pill { order:-1; }
  .topbar-controls #poll-interval-select { order:-1; }
- .brand-title::after { content:"V7.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
+ .brand-title::after { content:"V8.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
  .topbar-controls .v5-open-watch { display:none; }
  .brand-meta { white-space:normal; font-size:11px; }
  .clock-bar { display:none; }
@@ -1248,4 +1248,24 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
 }
 @media (max-width:600px) {
  .cot-grid, .res-grid { grid-template-columns:1fr; }
+}
+
+/* V8.0 · 2x2 Synced Multi-Chart Workstation & Institutional Quant Lab */
+.quad-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.quad-pane {
+ background:var(--panel-alt); border:1px solid var(--border); border-radius:var(--radius-sm);
+ padding:10px 12px; min-width:0; display:flex; flex-direction:column; gap:6px;
+}
+.quad-pane-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.quad-sym-sel { font-size:12px; max-width:210px; }
+.quad-readout { font-size:12px; font-variant-numeric:tabular-nums; display:inline-flex; gap:6px; align-items:baseline; }
+.quad-svg, .risk-svg, .bond-conv-svg { width:100%; height:auto; display:block; }
+.v8-split { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:14px; align-items:start; }
+.v8-kpi-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media (max-width:1050px) {
+ .quad-grid, .v8-split { grid-template-columns:1fr; }
+ .v8-kpi-4 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:600px) {
+ .v8-kpi-4 { grid-template-columns:1fr; }
 }

@@ -30,6 +30,16 @@ import { shareCoverageHTML, closeDatesHTML, cacheNotice } from "../docs/js/quali
 import { buildMacroKpisHtml, buildMacroSourcesHtml, buildMacroChartSvg } from "../docs/js/views/macroView.js";
 import { buildResonanceHtml, buildCotCardsHtml, buildRegimePhaseSvg, buildRegimeTableHtml } from "../docs/js/views/regimeCotView.js";
 import { parseAdhocSymbol, buildCustomSymbolSnippet } from "../docs/js/views/explorerView.js";
+import {
+  bondPriceChangePct,
+  computeBondDurationConvexity,
+  computeFxAttribution,
+  computeRiskAttribution,
+  runBlockBootstrapMC,
+  runCrisisReplay,
+} from "../docs/js/quantLab.js";
+import { buildBondConvexitySvg, buildMcFanSvg, buildRiskParitySvg } from "../docs/js/views/quantLabView.js";
+import { buildQuadPaneSvg } from "../docs/js/views/quadChartView.js";
 
 test("Same-day cache is distinct from a missing or stale close", () => {
   const row = {id:"2828",price:77.22,as_of:"2026-12-18",expected_close:"2026-12-18",data_source:"本地历史缓存(降级)"};
@@ -958,4 +968,79 @@ test("V7.0 regimeCotView renders COT cards, 2D regime SVG and escapes XSS payloa
   const tbl = buildRegimeTableHtml(regime, "Q2");
   assert.match(tbl, /regime-table/);
   assert.match(tbl, /\+9\.4%/);
+});
+
+test("V8.0 quantLab Risk Parity X-Ray computes empirical covariance MRC/CRC and filters splits", () => {
+  const mkBars = (n, startPx, amp, phase = 0, splitAt = -1) => {
+    const out = [];
+    let px = startPx;
+    const base = Date.parse("2025-01-02T00:00:00Z");
+    for (let i = 0; i < n; i++) {
+      const d = new Date(base + i * 86400000).toISOString().slice(0, 10);
+      if (i === splitAt) px *= 100; // simulated 100:1 unadjusted split
+      else px *= 1 + Math.sin(i * 0.4 + phase) * amp + 0.0003;
+      out.push([d, px, px, px, Number(px.toFixed(4)), 1000]);
+    }
+    return out;
+  };
+  const seriesMap = {
+    SPY: mkBars(120, 500, 0.018, 0),
+    "511010": mkBars(120, 100, 0.0015, 2.1, 60),
+  };
+  const res = computeRiskAttribution(seriesMap, [{ id: "SPY", weight: 30 }, { id: "511010", weight: 70 }], 120);
+  assert.equal(res.error, null);
+  assert.equal(res.items.length, 2);
+  const sumRisk = res.items.reduce((s, x) => s + x.riskSharePct, 0);
+  assert.ok(Math.abs(sumRisk - 100) <= 0.3, `Risk shares must sum to 100%, got ${sumRisk}`);
+  const spy = res.items.find((x) => x.id === "SPY");
+  assert.ok(spy.riskSharePct > 75, `30% high-vol equity should dominate risk, got ${spy.riskSharePct}%`);
+  assert.ok(res.diversificationRatio >= 0.99);
+  assert.match(buildRiskParitySvg(res), /<svg class="risk-svg"/);
+});
+
+test("V8.0 quantLab Bond Duration + Convexity, Crisis Replay, Block-Bootstrap MC and FX Attribution", () => {
+  // Convexity bonus is strictly positive on both +100bp and -100bp shifts
+  const up = bondPriceChangePct(20.5, 520, 100);
+  const dn = bondPriceChangePct(20.5, 520, -100);
+  assert.ok(up > -20.5, `Convexity cushions yield hike: ${up}`);
+  assert.ok(dn > 20.5, `Convexity amplifies yield rally: ${dn}`);
+
+  const sim = computeBondDurationConvexity({
+    yieldCurve: [{ tenor: "2Y", yield: 1.3 }, { tenor: "5Y", yield: 1.5 }, { tenor: "10Y", yield: 1.8 }, { tenor: "30Y", yield: 2.1 }],
+    shockBp: 50,
+    horizonMonths: 12,
+  });
+  assert.equal(sim.buckets.length, 4);
+  const b30 = sim.buckets.find((b) => b.id === "CN30Y");
+  const b2 = sim.buckets.find((b) => b.id === "CN2Y");
+  assert.ok(b30.priceChgPct < b2.priceChgPct);
+  assert.ok(b30.breakevenMonths > b2.breakevenMonths && b2.breakevenMonths > 0);
+  assert.match(buildBondConvexitySvg(sim), /<svg class="bond-conv-svg"/);
+
+  // Block-Bootstrap Monte Carlo monotonicity (P10 <= P25 <= P50 <= P75 <= P90) & reproducibility
+  const bars = [];
+  let px = 100;
+  const start = Date.parse("2024-01-02T00:00:00Z");
+  for (let i = 0; i < 150; i++) {
+    const d = new Date(start + i * 86400000).toISOString().slice(0, 10);
+    px *= 1 + (i % 5 === 0 ? -0.012 : 0.004);
+    bars.push([d, px, px, px, Number(px.toFixed(3)), 1000]);
+  }
+  const mc1 = runBlockBootstrapMC({ seriesMap: { SPY: bars }, holdings: [{ id: "SPY", weight: 100 }], horizonYears: 2, initialCapital: 10000, monthlyContribution: 1000, simulations: 200, seed: 42 });
+  const mc2 = runBlockBootstrapMC({ seriesMap: { SPY: bars }, holdings: [{ id: "SPY", weight: 100 }], horizonYears: 2, initialCapital: 10000, monthlyContribution: 1000, simulations: 200, seed: 42 });
+  assert.equal(mc1.error, null);
+  assert.deepEqual(mc1.summary, mc2.summary);
+  assert.equal(mc1.totalInvested, 10000 + 24 * 1000);
+  for (let i = 0; i < mc1.bands.p50.length; i++) {
+    assert.ok(mc1.bands.p10[i] <= mc1.bands.p25[i] && mc1.bands.p25[i] <= mc1.bands.p50[i] && mc1.bands.p50[i] <= mc1.bands.p75[i] && mc1.bands.p75[i] <= mc1.bands.p90[i]);
+  }
+  assert.match(buildMcFanSvg(mc1).html, /<svg class="simple-svg"/);
+  assert.match(buildQuadPaneSvg({ id: "SPY", bars }).html, /<svg class="quad-svg"/);
+
+  const eps = runCrisisReplay({ SPY: bars }, [{ id: "SPY", weight: 100 }], "SPY");
+  assert.equal(eps.length, 5);
+
+  const fx = computeFxAttribution(10, 5);
+  assert.equal(fx.totalCnyPct, 15.5);
+  assert.equal(fx.interactionPct, 0.5);
 });

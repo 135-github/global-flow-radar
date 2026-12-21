@@ -18,6 +18,8 @@ import { initResearchView } from "./research.js";
 import { initMacroView } from "./views/macroView.js";
 import { initRegimeCotView } from "./views/regimeCotView.js";
 import { initExplorerView, parseAdhocSymbol } from "./views/explorerView.js";
+import { initQuadChartView } from "./views/quadChartView.js";
+import { initQuantLabView } from "./views/quantLabView.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -124,6 +126,8 @@ const state = {
   macroCtrl: null,
   regimeCotCtrl: null,
   explorerCtrl: null,
+  quadChartCtrl: null,
+  quantLabCtrl: null,
 };
 
 function pref(key) {
@@ -317,7 +321,11 @@ function switchTabUI(tabName) {
     state.macroCtrl?.activate();
     state.regimeCotCtrl?.activate();
   }
-  if (target === "research") state.researchCtrl?.activate();
+  if (target === "research") {
+    state.researchCtrl?.activate();
+    state.quadChartCtrl?.activate();
+    state.quantLabCtrl?.activate();
+  }
   if (target === "calc") state.portfolioCtrl?.refresh();
 }
 
@@ -1462,6 +1470,8 @@ function redrawVisuals() {
   redrawTables();
   redrawChartsOnly();
   state.researchCtrl?.redrawTheme();
+  state.quadChartCtrl?.redrawTheme();
+  state.quantLabCtrl?.redrawTheme();
   state.macroCtrl?.redrawTheme();
   state.regimeCotCtrl?.redrawTheme();
   if (state.activeTab === "calc") state.portfolioCtrl?.refresh();
@@ -1560,6 +1570,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
   });
   state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
+  state.quadChartCtrl = initQuadChartView();
+  state.quantLabCtrl = initQuantLabView({
+    getLatest: () => state.latest,
+    getBtHoldings: () => state.researchCtrl?.getBtHoldings?.(),
+  });
   state.macroCtrl = initMacroView();
   state.regimeCotCtrl = initRegimeCotView();
   state.explorerCtrl = initExplorerView();

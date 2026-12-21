@@ -66,7 +66,11 @@ export function renderSubNav(activeTab, onAction) {
     ],
     research: [
       { label: "多标的对比", target: "sec-compare" },
-      { label: "定投回测模拟", target: "sec-backtest" },
+      { label: "2×2联动", target: "sec-v8-quad" },
+      { label: "定投回测", target: "sec-backtest" },
+      { label: "风险平价透视", target: "sec-v8-risk" },
+      { label: "债券久期凸性", target: "sec-v8-bond-sim" },
+      { label: "危机与蒙特卡洛", target: "sec-v8-mc" },
       { label: "相关性热力图", target: "sec-corr" },
       { label: "宏观经济日历", target: "sec-macro" },
     ],

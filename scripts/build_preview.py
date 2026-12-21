@@ -60,8 +60,8 @@ export async function loadPositioningData() { return window.snapshot.positioning
                '<script type="importmap">' + json.dumps({"imports": imports}) + '</script>'
                '<script type="module">import "radar/js/main.js";</script>')
     html = html.replace('<script type="module" src="./js/main.js"></script>', scripts)
-    html = html.replace("跨市场资金流、宏观流动性与机构持仓终端", "离线快照").replace("等待检测", "离线快照")
-    (ROOT / "Global-Flow-Radar-7.0.html").write_text(html, encoding="utf-8")
+    html = html.replace("跨市场资金流、宏观流动性与机构级量化终端", "离线快照").replace("等待检测", "离线快照")
+    (ROOT / "Global-Flow-Radar-8.0.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

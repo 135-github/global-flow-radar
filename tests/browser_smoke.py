@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V7.0" in page.title(), "Old dashboard still served"
+        assert "V8.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -53,6 +53,17 @@ def check(browser, url, width, height):
         page.locator('[data-macro-cn="lpr"]').click(timeout=5000)
         macro_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert macro_overflow <= 1, f"Macro tab horizontal overflow: {macro_overflow}px at {width}px"
+        # Verify V8.0 Research Quant Lab & 2x2 Synced Multi-Chart Workstation
+        res_btn = page.locator("#tab-research") if width > 768 else page.locator('.mnav-btn[data-tab="research"]')
+        res_btn.click(timeout=5000)
+        page.locator("#v8-quad-grid .quad-pane svg").first.wait_for(timeout=8000)
+        assert page.locator("#v8-quad-grid .quad-pane svg").count() == 4, "2x2 Quad panes missing"
+        page.locator("#chart-v8-risk svg").wait_for(timeout=8000)
+        assert page.locator("#chart-v8-bond-conv svg").count() == 1, "Bond Convexity SVG missing"
+        assert page.locator("#chart-v8-mc svg").count() == 1, "Monte Carlo Fan SVG missing"
+        assert page.locator("#v8-crisis-tbody tr").count() == 5, "Crisis Replay rows missing"
+        res_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert res_overflow <= 1, f"Research tab horizontal overflow: {res_overflow}px at {width}px"
         # Verify V7.0 Ctrl+K Ad-hoc Explorer entry
         page.locator("#btn-open-cmd").click(timeout=5000)
         page.locator("#cmd-input").fill("NVDA")
@@ -66,7 +77,7 @@ def check(browser, url, width, height):
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
         assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         assert not errors, errors
-        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, Cmd+K explorer, page width")
+        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, V8 quant lab, Cmd+K explorer")
     finally:
         if errors:
             print("Browser errors:", errors)
