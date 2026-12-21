@@ -618,13 +618,14 @@ export function initWealthOsView({
       const temps = latest?.temperatures || {};
       const cn10 = (latest?.bonds?.cn_curve || []).find((x) => x.tenor === "10Y");
       const us10 = (latest?.bonds?.us_curve || []).find((x) => x.tenor === "10Y");
+      const usLiq = macro?.series?.us_net_liquidity?.latest?.net_liq_t ?? macro?.us_liquidity?.latest_net_liq_t ?? null;
       const parts = [
         `批次 ${latest?.batch_id || "—"}`,
         isValidNum(temps.CN?.score) ? `A股温度 ${Number(temps.CN.score).toFixed(1)}` : null,
         isValidNum(temps.US?.score) ? `美股温度 ${Number(temps.US.score).toFixed(1)}` : null,
         isValidNum(cn10?.yield) ? `中债10Y ${Number(cn10.yield).toFixed(3)}%` : null,
         isValidNum(us10?.yield) ? `美债10Y ${Number(us10.yield).toFixed(3)}%` : null,
-        isValidNum(macro?.us_liquidity?.latest_net_liq_t) ? `美元净流动性 $${Number(macro.us_liquidity.latest_net_liq_t).toFixed(2)}T` : null,
+        isValidNum(usLiq) ? `美元净流动性 $${Number(usLiq).toFixed(2)}T` : null,
       ].filter(Boolean);
       previewEl.textContent = `提交时将自动封印当下快照：${parts.join(" · ")}`;
     }

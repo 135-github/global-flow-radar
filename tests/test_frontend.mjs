@@ -1159,14 +1159,21 @@ test("V9.0 Wealth OS IPS guardrails, sealed journal, and XSS-safe view builders"
 
   const jEntry = buildSealedJournalEntry(
     { title: "<script>bad()</script>", tag: "纪律执行", assetRef: "510300", thesis: "客观记录", disciplineNote: "符合护栏" },
-    { batch_id: "20261221_test", as_of: "2026-12-21", temperatures: { CN: { score: 42.3 }, US: { score: 61.5 } }, bonds: { cn_curve: [{ tenor: "10Y", yield: 1.75 }], us_curve: [{ tenor: "10Y", yield: 4.25 }] } },
-    { us_liquidity: { latest_net_liq_t: 5.88 } }
+    { batch_id: "20261221_test", as_of: "2026-12-21", temperatures: { CN: { score: 42.3 }, US: { score: 61.5 } }, bonds: { cn_curve: [{ tenor: "10Y", yield: 1.75 }], us_curve: [{ tenor: "10Y", yield: 4.25 }] }, cn_etfs: [{ is_broad: true, flow_5d_yi: 88.5 }, { is_broad: true, flow_5d_yi: 11.5 }] },
+    { series: { us_net_liquidity: { latest: { net_liq_t: 5.4347 } } } }
   );
   assert.equal(jEntry.snapshot.batch_id, "20261221_test");
   assert.equal(jEntry.snapshot.cn_temp, 42.3);
-  assert.equal(jEntry.snapshot.us_net_liq_t, 5.88);
+  assert.equal(jEntry.snapshot.etf_5d_yi, 100);
+  assert.equal(jEntry.snapshot.us_net_liq_t, 5.4347);
+  // Missing macro or flow fields MUST remain null (never coerced to 0!)
+  const jMissing = buildSealedJournalEntry({ title: "空快照校验" }, { batch_id: "b0" }, null);
+  assert.equal(jMissing.snapshot.etf_5d_yi, null);
+  assert.equal(jMissing.snapshot.us_net_liq_t, null);
+  assert.equal(jMissing.snapshot.cn_temp, null);
   const jHtml = buildJournalListHtml([jEntry]);
-  assert.ok(!jHtml.includes("<script>") && jHtml.includes("&lt;script&gt;") && jHtml.includes("20261221_test"));
+  assert.ok(!jHtml.includes("<script>") && jHtml.includes("&lt;script&gt;") && jHtml.includes("20261221_test") && jHtml.includes("$5.43T"));
+  assert.ok(!buildJournalListHtml([jMissing]).includes("$0.00T"));
 });
 
 test("V9.0 Zero-Knowledge Web Crypto AES-256-GCM vault round-trip, tamper rejection and whitelist restore", async () => {

@@ -782,6 +782,10 @@ export function evaluateIpsGuardrails(summary, ipsConfig = DEFAULT_IPS_CONFIG) {
   return { config: cfg, rules, passCount, driftCount, totalRules: rules.length };
 }
 
+function validFinite(v) {
+  return v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+}
+
 /**
  * Build a decision journal entry with an immutable live market snapshot sealed inside.
  */
@@ -796,10 +800,18 @@ export function buildSealedJournalEntry(input, latestSnapshot, macroSnapshot = n
   const temps = latestSnapshot?.temperatures || {};
   const cn10 = (latestSnapshot?.bonds?.cn_curve || []).find((x) => x.tenor === "10Y");
   const us10 = (latestSnapshot?.bonds?.us_curve || []).find((x) => x.tenor === "10Y");
-  const broad5d = latestSnapshot?.etf_flow_summary?.broad_5d_yi
-    ?? latestSnapshot?.kpis?.find?.((k) => String(k.id || "").includes("flow"))?.value
-    ?? null;
-  const usNetLiq = macroSnapshot?.us_liquidity?.latest_net_liq_t ?? null;
+  const broadEtfs = (latestSnapshot?.cn_etfs || []).filter((e) => e?.is_broad);
+  const broad5dSum =
+    broadEtfs.length && broadEtfs.every((e) => validFinite(e.flow_5d_yi) !== null)
+      ? Number(broadEtfs.reduce((acc, e) => acc + Number(e.flow_5d_yi), 0).toFixed(2))
+      : null;
+  const broadFlow =
+    validFinite(latestSnapshot?.etf_flow_summary?.broad_5d_yi) ??
+    broad5dSum ??
+    validFinite(latestSnapshot?.overview?.cn_etf_total_net_flow_yi);
+  const usNetLiq =
+    validFinite(macroSnapshot?.series?.us_net_liquidity?.latest?.net_liq_t) ??
+    validFinite(macroSnapshot?.us_liquidity?.latest_net_liq_t);
 
   return {
     id: `jrn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -812,14 +824,14 @@ export function buildSealedJournalEntry(input, latestSnapshot, macroSnapshot = n
     disciplineNote,
     snapshot: {
       batch_id: latestSnapshot?.batch_id || "—",
-      as_of: latestSnapshot?.as_of || todayIsoLocal(),
-      cn_temp: Number.isFinite(Number(temps.CN?.score)) ? Number(temps.CN.score) : null,
-      us_temp: Number.isFinite(Number(temps.US?.score)) ? Number(temps.US.score) : null,
-      hk_temp: Number.isFinite(Number(temps.HK?.score)) ? Number(temps.HK.score) : null,
-      cn_10y: Number.isFinite(Number(cn10?.yield)) ? Number(cn10.yield) : null,
-      us_10y: Number.isFinite(Number(us10?.yield)) ? Number(us10.yield) : null,
-      etf_5d_yi: Number.isFinite(Number(broad5d)) ? Number(broad5d) : null,
-      us_net_liq_t: Number.isFinite(Number(usNetLiq)) ? Number(usNetLiq) : null,
+      as_of: latestSnapshot?.meta?.trade_date || latestSnapshot?.as_of || todayIsoLocal(),
+      cn_temp: validFinite(temps.CN?.score),
+      us_temp: validFinite(temps.US?.score),
+      hk_temp: validFinite(temps.HK?.score),
+      cn_10y: validFinite(cn10?.yield),
+      us_10y: validFinite(us10?.yield),
+      etf_5d_yi: broadFlow,
+      us_net_liq_t: usNetLiq,
     },
   };
 }
