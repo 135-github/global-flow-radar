@@ -1227,3 +1227,128 @@ test("V9.0 Zero-Knowledge Web Crypto AES-256-GCM vault round-trip, tamper reject
     /安全拦截/
   );
 });
+
+import {
+  auditCopilotResponse,
+  buildCopilotPrompt,
+  buildGroundedContextPacket,
+  callByokProvider,
+  evaluateLocalSentinelRules,
+  generateDeterministicBrief,
+} from "../docs/js/copilotEngine.js";
+import {
+  buildBriefArchiveHtml,
+  buildCopilotAuditHtml,
+  buildCopilotFactsChipsHtml,
+  buildSentinelRulesHtml,
+  renderSafeBriefMarkdown,
+} from "../docs/js/views/sentinelCopilotView.js";
+
+test("V10.0 Active Sentinel client engine evaluates thresholds cleanly without null-to-zero coercion", () => {
+  const latest = {
+    batch_id: "b10",
+    meta: { trade_date: "2026-12-21", sources: { cn_etf: { flow_as_of: "2026-12-18" } } },
+    overview: { cn_etf_total_net_flow_yi: 86.32 },
+    temperatures: { CN: { score: 23.3, as_of: "2026-12-21" }, US: { score: 63.7, as_of: "2026-12-18" } },
+    bonds: {
+      cn_curve: [{ tenor: "10Y", yield: 1.515, change_bp: 1.0, as_of: "2026-12-21" }],
+      us_curve: [{ tenor: "10Y", yield: 4.98, change_bp: -1.0, as_of: "2026-12-18" }],
+      spreads: { us_cn_10y_bp: 348, spread_date: "2026-12-18" },
+    },
+    global_markets: [{ id: "QQQ", drawdown_52w_pct: -10.76, as_of: "2026-12-18" }],
+  };
+  const rules = [
+    { id: "r1", name: "A股温度<=25", metric: "temperatures.CN.score", operator: "<=", threshold: 25, unit: "分", enabled: true },
+    { id: "r2", name: "QQQ回撤<=-15%", metric: "symbol.QQQ.drawdown_52w_pct", operator: "<=", threshold: -15, unit: "%", enabled: true },
+    { id: "r3", name: "缺失宏观", metric: "macro.us_net_liq_delta_4w_b", operator: "<=", threshold: -100, unit: "B", enabled: true },
+    { id: "r4", name: "暂停项", metric: "bonds.cn_10y", operator: "<=", threshold: 2, unit: "%", enabled: false },
+  ];
+  const res = evaluateLocalSentinelRules(rules, latest, null, null);
+  assert.equal(res.summary.triggered_count, 1);
+  assert.equal(res.summary.normal_count, 1);
+  assert.equal(res.summary.nodata_count, 1);
+  assert.equal(res.results[2].actual, null);
+  assert.equal(res.results[3].status, "disabled");
+  assert.ok(buildSentinelRulesHtml(res.results).includes("已触发观察"));
+});
+
+test("V10.0 Citation-Grounded Copilot synthesizes 3 deterministic modes and audits citations & neutrality", async () => {
+  const latest = {
+    batch_id: "b10_real",
+    meta: { trade_date: "2026-12-21", sources: { cn_etf: { flow_as_of: "2026-12-18" } } },
+    overview: { cn_etf_total_net_flow_yi: 86.32 },
+    temperatures: {
+      CN: { score: 23.3, zone_label: "偏低温度区", as_of: "2026-12-21" },
+      US: { score: 63.7, zone_label: "中性温度区", as_of: "2026-12-18" },
+      HK: { score: 25.0, zone_label: "偏低温度区", as_of: "2026-12-21" },
+    },
+    bonds: {
+      cn_curve: [{ tenor: "10Y", yield: 1.515, change_bp: 1.0, as_of: "2026-12-21" }],
+      us_curve: [{ tenor: "10Y", yield: 4.98, change_bp: -1.0, as_of: "2026-12-18" }],
+      spreads: { us_cn_10y_bp: 348, spread_date: "2026-12-18" },
+    },
+    southbound: { sum_5d_yi_hkd: 77.21, as_of: "2026-12-21" },
+  };
+  const macro = {
+    series: {
+      us_net_liquidity: { latest: { date: "2026-12-16", net_liq_t: 5.435, delta_4w_b: -37.6 } },
+      us_real_yields: { latest: { date: "2026-12-18", real_10y: 2.84, breakeven_10y: 2.14 } },
+    },
+  };
+  const positioning = {
+    cot: { contracts: [{ id: "GOLD", latest: { date: "2026-12-16", percentile_3y: 78.2, zone_label: "3年偏高分位" } }] },
+  };
+
+  const packet = buildGroundedContextPacket({ latest, macro, positioning, wealthSummary: { totalMarketValueCny: 200000, equityPct: 30, bondPct: 60, goldPct: 10, topAssetPct: 40 } });
+  assert.ok(packet.facts.length >= 10);
+  assert.ok(buildCopilotFactsChipsHtml(packet).includes("[D1]"));
+
+  for (const mode of ["plain_explainer", "devils_advocate", "filing_checklist"]) {
+    const txt = generateDeterministicBrief(mode, packet, "30股70债");
+    const aud = auditCopilotResponse(txt, packet);
+    assert.ok(aud.verifiedCount >= 3, `Mode ${mode} must cite >= 3 real facts`);
+    assert.equal(aud.unknownIds.length, 0);
+    assert.equal(aud.adviceFlagCount, 0);
+    assert.equal(aud.compliant, true);
+  }
+
+  // Catch hallucinated [D99] citation & third-party advice drift
+  const badAudit = auditCopilotResponse("根据 [D1] 和编造的 [D99]，" + ["建", "议买", "入"].join("") + "！", packet);
+  assert.deepEqual(badAudit.unknownIds, ["D99"]);
+  assert.equal(badAudit.adviceFlagCount, 1);
+  assert.equal(badAudit.compliant, false);
+  assert.ok(buildCopilotAuditHtml(badAudit, "MockLLM").includes("D99"));
+
+  // Prompt builder & XSS-safe markdown renderer + archive builder
+  const prompt = buildCopilotPrompt("devils_advocate", packet, "测试主题");
+  assert.ok(prompt.fullCopyPrompt.includes("b10_real") && prompt.fullCopyPrompt.includes("[D1]"));
+  const safeHtml = renderSafeBriefMarkdown("### <script>x</script>\n正文引用 [D1]");
+  assert.ok(!safeHtml.includes("<script>") && safeHtml.includes("&lt;script&gt;") && safeHtml.includes("v10-cite-pill"));
+  const archiveHtml = buildBriefArchiveHtml({ items: [{ week_id: "2026-W52", title: "<img onerror=1>", path: "./briefs/2026-W52.html", batch_id: "b10", as_of: "2026-12-21", highlights: { cn_temp: 23.3 } }] });
+  assert.ok(!archiveHtml.includes("<img") && archiveHtml.includes("2026-W52"));
+
+  // Mock BYOK provider requests (Gemini + Local Ollama)
+  let capturedUrl = "";
+  const mockGemini = await callByokProvider({
+    provider: "gemini",
+    apiKey: "fake_key",
+    model: "gemini-2.5-flash",
+    systemPrompt: "sys",
+    userPrompt: "usr",
+    fetchImpl: async (url) => {
+      capturedUrl = url;
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "回复 [D1]" }] } }] }) };
+    },
+  });
+  assert.ok(capturedUrl.includes("generativelanguage.googleapis.com") && mockGemini.text === "回复 [D1]");
+
+  const mockOllama = await callByokProvider({
+    provider: "ollama",
+    baseUrl: "http://127.0.0.1:11434",
+    model: "qwen2.5:7b",
+    systemPrompt: "sys",
+    userPrompt: "usr",
+    fetchImpl: async () => ({ ok: true, json: async () => ({ message: { content: "本地回复 [D2]" } }) }),
+  });
+  assert.equal(mockOllama.text, "本地回复 [D2]");
+});

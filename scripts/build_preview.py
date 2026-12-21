@@ -37,6 +37,8 @@ export async function loadSymbolHistory(id) { return window.snapshot.series[id] 
 export async function loadAnalyticsData() { return window.snapshot.analytics; }
 export async function loadMacroData() { return window.snapshot.macro || null; }
 export async function loadPositioningData() { return window.snapshot.positioning || null; }
+export async function loadSentinelData() { return window.snapshot.sentinel || null; }
+export async function loadBriefsIndex() { return window.snapshot.briefs || { schema_version: 1, count: 0, items: [] }; }
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
@@ -54,14 +56,19 @@ export async function loadPositioningData() { return window.snapshot.positioning
         snapshot["macro"] = json.loads(read(data / "macro.json"))
     if (data / "positioning.json").exists():
         snapshot["positioning"] = json.loads(read(data / "positioning.json"))
+    if (data / "sentinel.json").exists():
+        snapshot["sentinel"] = json.loads(read(data / "sentinel.json"))
+    briefs_idx = DOCS / "briefs" / "index.json"
+    if briefs_idx.exists():
+        snapshot["briefs"] = json.loads(read(briefs_idx))
     snapshot["series"] = {f.stem: json.loads(read(f)) for f in (data / "history").glob("*.json")}
     payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     scripts = ('<script>window.snapshot=' + payload + ';</script>'
                '<script type="importmap">' + json.dumps({"imports": imports}) + '</script>'
                '<script type="module">import "radar/js/main.js";</script>')
     html = html.replace('<script type="module" src="./js/main.js"></script>', scripts)
-    html = html.replace("跨市场资金流、宏观流动性、量化研究与个人财富 OS", "离线快照").replace("等待检测", "离线快照")
-    (ROOT / "Global-Flow-Radar-9.0.html").write_text(html, encoding="utf-8")
+    html = html.replace("Global Flow Radar OS 全栈跨市场研究与个人财富终端", "离线快照").replace("等待检测", "离线快照")
+    (ROOT / "Global-Flow-Radar-10.0.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

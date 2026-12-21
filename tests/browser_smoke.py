@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V9.0" in page.title(), "Old dashboard still served"
+        assert "V10.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -78,6 +78,17 @@ def check(browser, url, width, height):
         assert page.locator("#v9-journal-list .v9-journal-card").count() >= 1, "V9 sealed journal card missing"
         calc_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert calc_overflow <= 1, f"Calc/Wealth OS tab horizontal overflow: {calc_overflow}px at {width}px"
+        # Verify V10.0 Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot
+        sent_btn = page.locator("#tab-sentinel") if width > 768 else page.locator('.mnav-btn[data-tab="sentinel"]')
+        sent_btn.click(timeout=5000)
+        page.locator("#v10-sentinel-tbody tr").first.wait_for(timeout=8000)
+        assert page.locator("#v10-sentinel-tbody tr").count() >= 6, "V10 Sentinel rows missing"
+        assert page.locator("#v10-briefs-list .v10-brief-card").count() >= 1, "V10 Weekly IC Brief card missing"
+        page.locator('[data-v10-mode="devils_advocate"]').click(timeout=5000)
+        assert "魔鬼代言人" in page.locator("#v10-copilot-output").inner_text(), "V10 Copilot devils_advocate missing"
+        assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V10 Copilot citation audit missing"
+        sent_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert sent_overflow <= 1, f"Sentinel tab horizontal overflow: {sent_overflow}px at {width}px"
         # Verify V7.0 Ctrl+K Ad-hoc Explorer entry
         page.locator("#btn-open-cmd").click(timeout=5000)
         page.locator("#cmd-input").fill("NVDA")
@@ -91,7 +102,7 @@ def check(browser, url, width, height):
         assert overflow <= 1, f"Horizontal overflow: {overflow}px at {width}px"
         assert page.locator(".topbar-controls").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         assert not errors, errors
-        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, V8 quant lab, V9 wealth OS, Cmd+K explorer")
+        print(f"Verified {width}x{height}: brief, heatmap, macro+COT+regime, V8 quant lab, V9 wealth OS, V10 sentinel+copilot, Cmd+K")
     finally:
         if errors:
             print("Browser errors:", errors)

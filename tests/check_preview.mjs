@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const html = fs.readFileSync(new URL("../Global-Flow-Radar-9.0.html", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../Global-Flow-Radar-10.0.html", import.meta.url), "utf8");
 const snapshot = JSON.parse(html.match(/<script>window.snapshot=(.*?);<\/script>/s)[1]);
 const moduleMap = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
 const window = {snapshot, location: {protocol:"file:"}};
@@ -57,6 +57,18 @@ const wView = modules.get("radar/js/views/wealthOsView.js").namespace;
 assert.ok(wView.buildWithdrawalPlanHtml(wdPlan).includes("再等 2 天"));
 const vaultMod = modules.get("radar/js/cryptoVault.js").namespace;
 assert.equal(vaultMod.VAULT_FORMAT, "gfr-vault-v1");
+const sentinel = await loader.loadSentinelData();
+assert.ok(sentinel && sentinel.batch_id === latest.batch_id && sentinel.results.length >= 6, "sentinel.json missing");
+const briefs = await loader.loadBriefsIndex();
+assert.ok(briefs && briefs.items.length >= 1, "briefs index missing");
+const copilot = modules.get("radar/js/copilotEngine.js").namespace;
+const pkt = copilot.buildGroundedContextPacket({ latest, macro, positioning: pos, sentinel });
+assert.ok(pkt.facts.length >= 8, "grounded context facts missing");
+const briefTxt = copilot.generateDeterministicBrief("devils_advocate", pkt, "30股70债");
+const aud = copilot.auditCopilotResponse(briefTxt, pkt);
+assert.ok(aud.verifiedCount >= 3 && aud.compliant, "copilot audit failed");
+const scView = modules.get("radar/js/views/sentinelCopilotView.js").namespace;
+assert.ok(scView.buildBriefArchiveHtml(briefs).includes("v10-brief-card"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

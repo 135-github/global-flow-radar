@@ -42,6 +42,7 @@ import reliability as quality
 from collectors.cot_positioning import collect_cftc_cot
 from collectors.macro_liquidity import collect_macro_liquidity
 from engines.macro_regime import build_macro_regimes, build_resonance_matrix
+from engines.sentinel import evaluate_sentinel_rules
 from sessions import OVERNIGHT, closed_through, flow_day
 from analytics import (  # noqa: E402,F401
     BJT,
@@ -89,6 +90,8 @@ ANALYTICS_PATH = DATA_DIR / "analytics.json"
 HISTORY_PATH = DATA_DIR / "history.json"
 MACRO_PATH = DATA_DIR / "macro.json"
 POSITIONING_PATH = DATA_DIR / "positioning.json"
+SENTINEL_PATH = DATA_DIR / "sentinel.json"
+SENTINEL_RULES_PATH = ROOT_DIR / "config" / "sentinel_rules.json"
 SHARES_CACHE_PATH = DATA_DIR / "etf_shares_cache.json"
 NAV_CACHE_PATH = DATA_DIR / "etf_nav_cache.json"
 CUSTOM_SYMBOLS_PATH = ROOT_DIR / "config" / "custom_symbols.json"
@@ -1719,6 +1722,15 @@ def _collect(strict: bool) -> int:
     save_json(HISTORY_PATH, history, compact=True)
     save_json(MACRO_PATH, macro_payload, compact=True)
     save_json(POSITIONING_PATH, positioning_payload, compact=True)
+    sentinel_rules_doc = load_json(SENTINEL_RULES_PATH) or {"rules": []}
+    sentinel_payload = evaluate_sentinel_rules(
+        sentinel_rules_doc.get("rules") or [],
+        latest,
+        macro_payload,
+        positioning_payload,
+        evaluated_at=gen_iso,
+    )
+    save_json(SENTINEL_PATH, sentinel_payload, compact=True)
     save_bundle_js(latest, history, analytics, macro_payload, positioning_payload)
     cov = macro_payload.get("coverage") or {}
     cot_cov = cot_payload.get("coverage") or {}

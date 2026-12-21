@@ -84,6 +84,11 @@ export function renderSubNav(activeTab, onAction) {
       { label: "情景压力测试沙盒", target: "sec-stress-sandbox" },
       { label: "基础知识备忘", target: "sec-calc-memo" },
     ],
+    sentinel: [
+      { label: "主动哨兵规则", target: "sec-v10-sentinel" },
+      { label: "每周IC周报归档", target: "sec-v10-briefs" },
+      { label: "可核验研究副驾驶", target: "sec-v10-copilot" },
+    ],
     method: [
       { label: "数据健康中心", target: "quality-center" },
       { label: "字段健康状态", target: "method-sources" },

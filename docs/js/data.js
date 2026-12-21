@@ -5,6 +5,8 @@
 const symbolCache = new Map();
 let macroCache = null;
 let positioningCache = null;
+let sentinelCache = null;
+let briefsCache = null;
 let current = null;
 const storageKey = "gfr_50_snapshot:" + (globalThis.location?.pathname || "default");
 
@@ -45,6 +47,7 @@ function accept(pack, error = null) {
     symbolCache.clear();
     macroCache = null;
     positioningCache = null;
+    sentinelCache = null;
   }
   current = pack;
   if (!error) {
@@ -160,4 +163,47 @@ export async function loadPositioningData() {
     return offline;
   }
   return null;
+}
+
+export async function loadSentinelData() {
+  const expectedBatch = current?.latest?.batch_id;
+  if (sentinelCache && (!expectedBatch || sentinelCache.batch_id === expectedBatch)) {
+    return sentinelCache;
+  }
+  try {
+    const res = await fetch(`./data/sentinel.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && (!expectedBatch || data.batch_id === expectedBatch) && Array.isArray(data.results)) {
+        sentinelCache = data;
+        return data;
+      }
+    }
+  } catch (_) {}
+  const offline = globalThis.window?.__GLOBAL_FLOW_DATA__?.sentinel || current?.sentinel || null;
+  if (offline && (!expectedBatch || offline.batch_id === expectedBatch)) {
+    sentinelCache = offline;
+    return offline;
+  }
+  return null;
+}
+
+export async function loadBriefsIndex() {
+  if (briefsCache) return briefsCache;
+  try {
+    const res = await fetch(`./briefs/index.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.items)) {
+        briefsCache = data;
+        return data;
+      }
+    }
+  } catch (_) {}
+  const offline = globalThis.window?.__GLOBAL_FLOW_DATA__?.briefs || null;
+  if (offline && Array.isArray(offline.items)) {
+    briefsCache = offline;
+    return offline;
+  }
+  return { schema_version: 1, count: 0, items: [] };
 }

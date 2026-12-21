@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V9.0 · 跨市场资金流、宏观流动性、量化研究与个人财富 OS</title>
-  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台，以及隐私本地优先 FIFO 赎回费雷达、XIRR、IPS 宪章与 AES-256-GCM 零知识加密保险箱。" />
+  <title>全球资金雷达 V10.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
+  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar v9.0" />
-  <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台与隐私本地优先个人财富操作系统。" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v10.0" />
+  <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台、隐私本地财富 OS 与主动哨兵/IC周报/可核验投研副驾驶。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.json" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 9.0</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 10.0</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -88,6 +88,7 @@
           <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1">全球与港股</button>
           <button class="tab-btn" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1">研究与回测</button>
           <button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1">持仓与沙盒</button>
+          <button class="tab-btn" id="tab-sentinel" data-tab="sentinel" role="tab" aria-selected="false" aria-controls="panel-sentinel" tabindex="-1">哨兵与副驾驶</button>
           <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1">数据健康与来源</button>
         </nav>
         <button class="ctrl-btn btn-xs subnav-toggle" id="btn-toggle-subnav" type="button" title="展开或收起当前视图的快捷子导航">收起子导航</button>
@@ -1592,7 +1593,160 @@
         </details>
       </section>
 
-      <!-- ==================== TAB 6: METHODOLOGY & SOURCES ==================== -->
+      <!-- ==================== TAB 7: V10.0 ACTIVE SENTINEL, WEEKLY IC BRIEF & VERIFIABLE COPILOT ==================== -->
+      <section class="tab-panel" id="panel-sentinel" role="tabpanel" aria-labelledby="tab-sentinel">
+        <!-- V10.0 Module 1: Active Sentinel Rule Engine & Multi-Channel Webhook Guide -->
+        <div class="panel-card anchor-sec" id="sec-v10-sentinel">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>主动哨兵条件引擎与多渠道推送 <span class="badge badge-ok">V10.0 · 客观阈值守护</span></h3>
+              <p class="card-sub">结合仓库云端守护规则（每次 GitHub Actions 同步自动评估并可选推送飞书/钉钉/企微/Telegram）与您的本机自定义观察阈值，无需天天盯盘</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" id="btn-v10-copy-brief" type="button">复制哨兵简报</button>
+              <button class="ctrl-btn btn-xs" id="btn-v10-copy-rules-json" type="button">导出规则 JSON</button>
+            </div>
+          </div>
+
+          <div class="v9-kpi-grid" id="v10-sentinel-kpis"></div>
+          <div id="v10-sent-notice" class="v9-alert-banner v9-alert-ok hidden"></div>
+
+          <form class="v10-rule-form" id="v10-rule-form">
+            <label class="ind-param-field" style="flex:1.4;min-width:200px">
+              <span>监测指标</span>
+              <select class="ctrl-select" id="v10-rule-metric"></select>
+            </label>
+            <label class="ind-param-field" style="flex:0.5;min-width:90px">
+              <span>条件</span>
+              <select class="ctrl-select" id="v10-rule-op">
+                <option value="<=">&le; (低于等于)</option>
+                <option value=">=">&ge; (高于等于)</option>
+                <option value="<">&lt; (严格低于)</option>
+                <option value=">">&gt; (严格高于)</option>
+              </select>
+            </label>
+            <label class="ind-param-field" style="flex:0.6;min-width:110px">
+              <span>触发阈值</span>
+              <input class="num-input" id="v10-rule-val" type="number" step="0.01" required />
+            </label>
+            <label class="ind-param-field" style="flex:1.2;min-width:170px">
+              <span>规则名称 (留空自动生成)</span>
+              <input class="num-input" id="v10-rule-name" type="text" placeholder="如 纳指回撤达 15% 观察提醒" />
+            </label>
+            <button class="ctrl-btn active" type="submit" style="align-self:end">添加本机规则</button>
+          </form>
+
+          <div class="table-scroll">
+            <table class="market-table">
+              <thead>
+                <tr>
+                  <th>状态</th>
+                  <th class="sticky-col">观察规则与来源</th>
+                  <th class="num">当前读数</th>
+                  <th class="num">触发阈值</th>
+                  <th>数据日期</th>
+                  <th class="num">操作 / 核验</th>
+                </tr>
+              </thead>
+              <tbody id="v10-sentinel-tbody"></tbody>
+            </table>
+          </div>
+
+          <details class="v9-gist-details">
+            <summary>如何启用零成本云端 Webhook / Telegram 主动推送？（GitHub Actions Secrets 配置指南）</summary>
+            <div class="v9-gist-body">
+              <p class="muted" style="margin:0 0 6px;font-size:12px">1. 在 GitHub 仓库 <code>Settings → Secrets and variables → Actions</code> 中新增以下任一可选 Secret（不配置则默认静默运行，零成本）：</p>
+              <ul class="method-list" style="margin:0;font-size:12px">
+                <li><strong>飞书 / 钉钉 / 企业微信 / 通用 Webhook</strong>：配置 <code>SENTINEL_WEBHOOK_URL</code>，引擎会自动识别群机器人协议格式并附带官方数据源链接。</li>
+                <li><strong>Telegram Bot</strong>：同时配置 <code>TELEGRAM_BOT_TOKEN</code> 与 <code>TELEGRAM_CHAT_ID</code>。</li>
+                <li><strong>自定义云端规则</strong>：点击上方「导出规则 JSON」覆盖仓库 <code>config/sentinel_rules.json</code> 后提交，系统自带同日同规则去重，不会重复刷屏。</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+
+        <!-- V10.0 Module 2: Automated Weekly IC Brief Archive -->
+        <div class="panel-card anchor-sec" id="sec-v10-briefs">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>每周自动「全球资金周报 (Weekly IC Brief)」档案库 <span class="badge badge-ok" id="v10-briefs-badge">加载中</span></h3>
+              <p class="card-sub">每周六 08:30 (UTC+8) 由 GitHub Actions 自动归档一期零 CDN 独立静态网页周报（含跨市场表现、ETF 5日榜单、中美曲线、流动性水龙头、CFTC 持仓与哨兵日志），支持直接打印或存为 PDF</p>
+            </div>
+          </div>
+          <div class="v10-briefs-list" id="v10-briefs-list"></div>
+        </div>
+
+        <!-- V10.0 Module 3: Citation-Grounded Verifiable Research Copilot -->
+        <div class="panel-card anchor-sec" id="sec-v10-copilot">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>可核验防幻觉投研副驾驶 <span class="badge badge-ok">内置零 Key 引擎 + 可选 BYOK / 本机 Ollama</span></h3>
+              <p class="card-sub">自动将当前 <code>batch_id</code> 的已核验真实指标编译为带 <code>[D#]</code> 编号的引用数据包；默认使用零成本内置确定性引擎即时解读，也支持自备 Gemini / DeepSeek / OpenAI 兼容 Key 或本机 Ollama（Key 仅驻留内存，绝不落盘）</p>
+            </div>
+          </div>
+
+          <div class="v10-facts-box">
+            <div class="muted" style="font-size:11.5px;margin-bottom:6px"><strong>当前注入的已核验事实编号（每项均带真实日期与来源，悬停查看）：</strong></div>
+            <div class="v10-facts-wrap" id="v10-copilot-facts"></div>
+          </div>
+
+          <div class="toolbar" style="margin:10px 0">
+            <button class="ctrl-btn active" data-v10-mode="plain_explainer" type="button">宏观与债市大白话翻译器</button>
+            <button class="ctrl-btn" data-v10-mode="devils_advocate" type="button">魔鬼代言人 (5条反方风险)</button>
+            <button class="ctrl-btn" data-v10-mode="filing_checklist" type="button">官方公告与尽调核对清单</button>
+          </div>
+
+          <div class="v10-copilot-inputs">
+            <textarea class="v9-textarea" id="v10-copilot-input" rows="2" placeholder="可选输入你的具体疑问、拟审讯的配置比例思路（如 30%股+50%短债+20%长债）或代码（如 510300 / NVDA），留空则直接基于今日快照展开..."></textarea>
+            <div class="toolbar" style="justify-content:space-between;margin-top:8px">
+              <label class="v10-check-label">
+                <input type="checkbox" id="v10-copilot-include-wealth" />
+                <span>允许引用本机 V9.0 账本大类比例 X-Ray（仅结构占比，不含金额明细）</span>
+              </label>
+              <div class="toolbar">
+                <button class="ctrl-btn active" id="btn-v10-run-builtin" type="button">内置零 Key 引擎即时生成</button>
+                <button class="ctrl-btn" id="btn-v10-copy-prompt" type="button">复制防幻觉 Prompt 到外部 AI</button>
+              </div>
+            </div>
+          </div>
+
+          <details class="v9-gist-details" style="margin-bottom:10px">
+            <summary>可选高级：直连自备 API Key（BYOK: Gemini / DeepSeek / OpenAI 兼容）或本机私密 Ollama</summary>
+            <div class="v9-gist-body">
+              <p class="muted" style="margin:0 0 8px;font-size:12px">隐私与安全承诺：所有 API Key 仅驻留当前页面内存，绝不写入 localStorage 也不经由任何第三方中转服务器；生成结果会自动执行 <code>[D#]</code> 引用与中立合规审计。</p>
+              <div class="v9-vault-controls">
+                <label class="ind-param-field" style="flex:0.8;min-width:150px">
+                  <span>模型提供方</span>
+                  <select class="ctrl-select" id="v10-byok-provider">
+                    <option value="gemini">Google Gemini API</option>
+                    <option value="openai_compat">OpenAI 兼容 (DeepSeek / 硅基等)</option>
+                    <option value="ollama">本机 Ollama (100% 离线私密)</option>
+                  </select>
+                </label>
+                <label class="ind-param-field" style="flex:1.1;min-width:180px">
+                  <span>Base URL (Gemini 留默认)</span>
+                  <input class="num-input" id="v10-byok-base" type="url" value="https://generativelanguage.googleapis.com" />
+                </label>
+                <label class="ind-param-field" style="flex:0.8;min-width:140px">
+                  <span>模型名</span>
+                  <input class="num-input" id="v10-byok-model" type="text" value="gemini-2.5-flash" />
+                </label>
+                <label class="ind-param-field" style="flex:1;min-width:170px">
+                  <span>临时 API Key (Ollama 可留空)</span>
+                  <input class="num-input" id="v10-byok-key" type="password" autocomplete="off" placeholder="仅驻留内存，刷新销毁" />
+                </label>
+                <button class="ctrl-btn active" id="btn-v10-run-byok" type="button" style="align-self:end">调用自定义模型生成</button>
+              </div>
+            </div>
+          </details>
+
+          <div id="v10-copilot-msg" class="v9-alert-banner v9-alert-ok hidden"></div>
+          <div id="v10-copilot-audit"></div>
+          <div class="v10-output-box" id="v10-copilot-output"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 8: METHODOLOGY & SOURCES ==================== -->
       <section class="tab-panel" id="panel-method" role="tabpanel" aria-labelledby="tab-method">
         <div class="panel-card anchor-sec" id="quality-center"></div>
         <div class="grid-2">
@@ -1624,6 +1778,7 @@
               <li><strong>【5 因子市场位置温度计】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【净申赎净值口径与恒指成交额】</strong>：ETF 净申赎优先采用 <code>Δ份额 × 当日官方单位净值 (NAV)</code> 测算（QDII 净值 T+1 滞后且二级市场折溢价 &ge;5% 时自动采用近期净值，避免高溢价失真；净值暂缺时回退收盘价并如实标注）。恒生指数 <code>HSI</code> 统一采用腾讯恒指全历史港元成交额补全（不混用股数与金额单位），使港股温度计同步启用 5 因子；现汇与 <code>DXY</code> / <code>VIX</code> 本身无集中交易所成交量，故保持留空。</li>
+              <li><strong>【主动哨兵、IC 周报归档与可核验投研副驾驶 (V10.0)】</strong>：新增声明式哨兵配置 <code>config/sentinel_rules.json</code>、评估与多渠道推送引擎 <code>scripts/engines/sentinel.py</code>（封存 <code>docs/data/sentinel.json</code>，支持通过可选 GitHub Secrets 推送飞书/钉钉/企微/Telegram）以及每周自动静态周报生成器 <code>scripts/engines/weekly_brief.py</code>（归档至 <code>docs/briefs/YYYY-Www.html</code> 与 <code>index.json</code>）；前端新增「哨兵与副驾驶 (<code>#/tab/sentinel</code>)」视图，内置零 API Key 强引用防幻觉引擎（大白话翻译器 / 魔鬼代言人 5 条反方风险 / 官方公告尽调清单），并支持可选 BYOK（Gemini / OpenAI 兼容）或本机 Ollama 直连与自动引用合规审计。</li>
               <li><strong>【隐私本地优先个人财富 OS (V9.0)】</strong>：在「持仓与沙盒」新增纯浏览器本地财富管理引擎 <code>docs/js/wealthOs.js</code> 与零知识加密引擎 <code>docs/js/cryptoVault.js</code>，提供多批次定投 FIFO 流水账本、自然日精确 XIRR、先进先出最低赎回费与等待降费窗口测算、资产类别与币种双透视 X-Ray、个人自设投资宪章 (IPS) 护栏核对、市场快照封印决策复盘日记，以及基于原生 Web Crypto API（<code>PBKDF2-SHA256</code> 200,000 次迭代 + <code>AES-256-GCM</code>）的端到端加密保险箱与可选纯密文私有 Gist 同步；口令与 Token 仅驻留内存，绝不落盘。</li>
               <li><strong>【机构级量化实验台与 2×2 联动 (V8.0)】</strong>：在「研究与回测」新增零 CDN 浏览器端本地量化引擎 <code>docs/js/quantLab.js</code> 与 <code>quadChartView.js</code> / <code>quantLabView.js</code>，提供 2×2 跨市场共享十字光标联动工作区（含高关注宏观事件打点）、基于真实历史协方差矩阵的边际风险贡献与风险平价透视（MRC/CRC）、结合中债曲线的久期+凸性非线性定价及票息回本周期模拟器，以及五大真实压力窗口回放与 10 日分块 Block-Bootstrap 蒙特卡洛扇形分布。</li>
               <li><strong>【CFTC 官方期货持仓与宏观四象限 (V7.0)】</strong>：新增模块化 <code>scripts/collectors/cot_positioning.py</code> 与 <code>scripts/engines/macro_regime.py</code>，封存输出 <code>docs/data/positioning.json</code>（与主快照共用同一 <code>batch_id</code>），直连美国商品期货交易委员会 (CFTC) 官方周度 TFF 与 Disaggregated API 追踪 8 大核心合约 3 年机构持仓分位；同时基于近 5 年真实宏观读数绘制中美宏观四象限轨迹与真实历史资产表现统计，并在 <code>Ctrl+K</code> 中新增任意代码即时探索（<code>#/explore/:code</code>）与官方公告直通。</li>
@@ -1694,6 +1849,7 @@
       <button class="mnav-btn" data-tab="global" type="button">全球</button>
       <button class="mnav-btn" data-tab="research" type="button">研究</button>
       <button class="mnav-btn" data-tab="calc" type="button">持仓</button>
+      <button class="mnav-btn" data-tab="sentinel" type="button">哨兵</button>
       <button class="mnav-btn v5-open-watch" type="button">自选</button>
     </nav>
 
@@ -1703,7 +1859,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar v9.0</span>
+        <span>Global Flow Radar OS v10.0</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -1725,7 +1881,7 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar v9.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究与隐私本地优先个人财富终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v10.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
       <ul>
         <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>

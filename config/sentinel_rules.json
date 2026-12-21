@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "description": "Global Flow Radar V10.0 Active Sentinel objective condition rules (factual observation thresholds only; zero investment advice).",
+  "rules": [
+    {
+      "id": "cn_temp_low",
+      "name": "A股5因子位置温度低于 25 分",
+      "category": "市场温度",
+      "metric": "temperatures.CN.score",
+      "operator": "<=",
+      "threshold": 25.0,
+      "unit": "分",
+      "enabled": true,
+      "note": "沪深300ETF 5因子客观位置落入偏低温度观察区间",
+      "source_url": "https://135-github.github.io/global-flow-radar/#/tab/overview"
+    },
+    {
+      "id": "cn_10y_low",
+      "name": "中债 10Y 国债收益率低于 1.60%",
+      "category": "利率曲线",
+      "metric": "bonds.cn_10y",
+      "operator": "<=",
+      "threshold": 1.6,
+      "unit": "%",
+      "enabled": true,
+      "note": "中债估值中心 10Y 收益率处于历史低位观察带，长久期利率敏感度上升",
+      "source_url": "https://yield.chinabond.com.cn/"
+    },
+    {
+      "id": "us_cn_spread_wide",
+      "name": "中美 10Y 国债利差高于 300 bp",
+      "category": "利率曲线",
+      "metric": "bonds.us_cn_10y_bp",
+      "operator": ">=",
+      "threshold": 300,
+      "unit": "bp",
+      "enabled": true,
+      "note": "中美无风险利差走阔至 300bp 以上，关注汇率与跨境资金波动",
+      "source_url": "https://135-github.github.io/global-flow-radar/#/tab/bonds"
+    },
+    {
+      "id": "cn_etf_broad_inflow",
+      "name": "A股8只宽基 ETF 单日净申赎 >= +50 亿元",
+      "category": "资金流向",
+      "metric": "overview.cn_etf_total_net_flow_yi",
+      "operator": ">=",
+      "threshold": 50.0,
+      "unit": "亿元",
+      "enabled": true,
+      "note": "上交所/深交所官方份额口径测算宽基单日显著净申购",
+      "source_url": "https://135-github.github.io/global-flow-radar/#/tab/etf"
+    },
+    {
+      "id": "us_net_liq_drop",
+      "name": "美元净流动性 4周缩水 <= -100 B",
+      "category": "宏观水龙头",
+      "metric": "macro.us_net_liq_delta_4w_b",
+      "operator": "<=",
+      "threshold": -100.0,
+      "unit": "B",
+      "enabled": true,
+      "note": "美联储 SOMA − 财政部 TGA − ON RRP 4周明显收紧",
+      "source_url": "https://135-github.github.io/global-flow-radar/#/tab/macro"
+    },
+    {
+      "id": "cot_gold_crowded",
+      "name": "CFTC 黄金机构净持仓 3年分位 >= 85%",
+      "category": "机构持仓",
+      "metric": "positioning.cot.GOLD.pct_3y",
+      "operator": ">=",
+      "threshold": 85.0,
+      "unit": "%",
+      "enabled": true,
+      "note": "CFTC 官方 Disaggregated 管理基金黄金净持仓进入近3年高位分位带",
+      "source_url": "https://135-github.github.io/global-flow-radar/#/tab/macro"
+    }
+  ]
+}

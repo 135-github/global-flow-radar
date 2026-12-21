@@ -1,0 +1,64 @@
+name: Weekly IC Brief Archive
+
+on:
+  schedule:
+    # Every Saturday 08:30 BJT (00:30 UTC) after Friday US close & Treasury curve settle
+    - cron: "30 0 * * 6"
+  workflow_dispatch:
+    inputs:
+      week_id:
+        description: "Optional ISO week ID (e.g. 2026-W52); leave empty for latest snapshot week"
+        required: false
+        default: ""
+
+concurrency:
+  group: radar-weekly-brief-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  generate-brief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Refresh Sentinel & Generate Weekly IC Brief Archive
+        env:
+          WEEK_ID: ${{ github.event.inputs.week_id }}
+        run: |
+          python scripts/engines/sentinel.py
+          if [[ -n "$WEEK_ID" ]]; then
+            python scripts/engines/weekly_brief.py --week "$WEEK_ID"
+          else
+            python scripts/engines/weekly_brief.py
+          fi
+          python scripts/verify_repo.py
+
+      - name: Commit Weekly IC Brief Archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/briefs/ docs/data/sentinel.json
+          if git diff --cached --quiet; then
+            echo "No weekly brief changes to commit."
+          else
+            git commit -m "chore(brief): publish automated weekly IC brief archive"
+            git push
+          fi

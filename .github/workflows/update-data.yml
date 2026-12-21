@@ -27,6 +27,7 @@ on:
       - "scripts/collectors/**"
       - "scripts/engines/**"
       - "config/custom_symbols.json"
+      - "config/sentinel_rules.json"
       - ".github/workflows/update-data.yml"
   workflow_dispatch:
 
@@ -64,12 +65,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v7.0 unit test suite
+      - name: Run v10.0 unit test suite
         run: |
           pytest tests/ -v
           node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v7.0 market, macro liquidity, CFTC COT, official shares & yield data
+      - name: Fetch verified v10.0 market, macro liquidity, CFTC COT, official shares & yield data
         env:
           CRON: ${{ github.event.schedule }}
         run: |
@@ -79,9 +80,17 @@ jobs:
             python scripts/fetch_data.py --strict
           fi
 
+      - name: Optional Active Sentinel Webhook Notification
+        env:
+          SENTINEL_WEBHOOK_URL: ${{ secrets.SENTINEL_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/engines/sentinel.py --notify
+
       - name: CI Data Quality & Bounds Guard
         run: |
-          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/fetch_data.py scripts/verify_repo.py
+          python -m py_compile scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/engines/macro_regime.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/fetch_data.py scripts/verify_repo.py
           python scripts/verify_repo.py
           python scripts/build_preview.py
           node --experimental-vm-modules tests/check_preview.mjs
@@ -94,6 +103,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v7.0 verified snapshots & 5Y histories"
+            git commit -m "chore(data): update v10.0 verified snapshots, sentinel & 5Y histories"
             git push
           fi

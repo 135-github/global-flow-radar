@@ -14,6 +14,7 @@ export const PERSONAL_STORAGE_KEYS = [
   "gfr_wealth_lots_v1",
   "gfr_wealth_ips_v1",
   "gfr_wealth_journal_v1",
+  "gfr_sentinel_rules_v1",
   "gfr_portfolio_v1",
   "gfr_calc_v3",
   "gfr_watch_groups_v5",

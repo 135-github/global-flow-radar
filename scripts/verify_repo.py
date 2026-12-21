@@ -47,6 +47,8 @@ def check_compliance_and_cdn() -> None:
     scan_files = [DOCS / "index.html", DOCS / "styles.css"] + sorted((DOCS / "js").rglob("*.js"))
     if (DOCS / "sw.js").exists():
         scan_files.append(DOCS / "sw.js")
+    if (DOCS / "briefs").exists():
+        scan_files.extend(sorted((DOCS / "briefs").glob("*.html")))
     errors = []
     for f in scan_files:
         txt = f.read_text(encoding="utf-8")
@@ -135,10 +137,18 @@ def check_data_guard() -> None:
         assert isinstance(p.get("cot"), dict) and isinstance(p.get("regimes"), dict), "Invalid positioning.json structure"
         ccov = (p.get("cot") or {}).get("coverage") or {}
         pos_info = f" | cot={pos_path.stat().st_size / 1024:.1f}KB({ccov.get('ok', 0)}/{ccov.get('total', 0)})"
+    sent_path = DOCS / "data" / "sentinel.json"
+    sent_info = ""
+    if sent_path.exists():
+        sn = json.loads(sent_path.read_text(encoding="utf-8"))
+        assert sn.get("schema_version") == 4, "sentinel.json schema_version != 4"
+        assert sn.get("batch_id") == d["batch_id"], "sentinel.json batch_id mismatch"
+        ssum = sn.get("summary") or {}
+        sent_info = f" | sentinel={ssum.get('triggered_count', 0)}/{ssum.get('enabled_rules', 0)}"
     sym_count = len(list((DOCS / "data" / "history").glob("*.json"))) if (DOCS / "data" / "history").exists() else 0
     print(
         f"[OK] Data guard passed | status={d['meta']['global_status']} | "
-        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info}{macro_info}{pos_info} | "
+        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info}{macro_info}{pos_info}{sent_info} | "
         f"temps={list(d['temperatures'].keys())} | ratios={len(d['equity_bond_ratios'])} | "
         f"history={len(h['records'])}d | 5Y_files={sym_count}"
     )
@@ -150,6 +160,7 @@ def check_repo_configs() -> None:
         ROOT / ".editorconfig",
         ROOT / "jsconfig.json",
         ROOT / "config" / "custom_symbols.json",
+        ROOT / "config" / "sentinel_rules.json",
         DOCS / "sw.js",
         DOCS / "manifest.json",
     ]
@@ -160,6 +171,7 @@ def check_repo_configs() -> None:
     json.loads((DOCS / "manifest.json").read_text(encoding="utf-8"))
     json.loads((ROOT / "jsconfig.json").read_text(encoding="utf-8"))
     json.loads((ROOT / "config" / "custom_symbols.json").read_text(encoding="utf-8"))
+    json.loads((ROOT / "config" / "sentinel_rules.json").read_text(encoding="utf-8"))
     print(f"[OK] Repo config & PWA files verified ({len(required)} files).")
 
 
@@ -177,9 +189,12 @@ def check_http_serving() -> None:
     paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/bundle.js"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/sentinel.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
+    if (DOCS / "briefs").exists():
+        for bf in sorted((DOCS / "briefs").glob("*.html")):
+            paths.append("/" + bf.relative_to(DOCS).as_posix())
 
     try:
         for p in paths:

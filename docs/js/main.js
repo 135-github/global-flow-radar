@@ -21,6 +21,7 @@ import { initExplorerView, parseAdhocSymbol } from "./views/explorerView.js";
 import { initQuadChartView } from "./views/quadChartView.js";
 import { initQuantLabView } from "./views/quantLabView.js";
 import { initWealthOsView } from "./views/wealthOsView.js";
+import { initSentinelCopilotView } from "./views/sentinelCopilotView.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
@@ -130,6 +131,7 @@ const state = {
   quadChartCtrl: null,
   quantLabCtrl: null,
   wealthOsCtrl: null,
+  sentinelCtrl: null,
 };
 
 function pref(key) {
@@ -304,7 +306,7 @@ function handleSubNavAction(action) {
 }
 
 function switchTabUI(tabName) {
-  const valid = ["overview", "macro", "etf", "bonds", "global", "research", "calc", "method"];
+  const valid = ["overview", "macro", "etf", "bonds", "global", "research", "calc", "sentinel", "method"];
   const target = valid.includes(tabName) ? tabName : "overview";
   state.activeTab = target;
 
@@ -331,6 +333,9 @@ function switchTabUI(tabName) {
   if (target === "calc") {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.refresh();
+  }
+  if (target === "sentinel") {
+    state.sentinelCtrl?.activate();
   }
 }
 
@@ -1179,6 +1184,7 @@ function initRealtimePoller() {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
   }
+  if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
     },
     onStatus: (st) => {
       if (!pill) return;
@@ -1486,6 +1492,7 @@ function redrawVisuals() {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
   }
+  if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
 }
 
 let refreshRun = null;
@@ -1499,6 +1506,7 @@ async function applySnapshot() {
   clearAnalyticsCache();
   state.macroCtrl?.reset();
   state.regimeCotCtrl?.reset();
+  state.sentinelCtrl?.reset();
   const res = await loadMarketData();
   state.latest = res.latest;
   state.history = res.history;
@@ -1591,6 +1599,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       state.portfolioCtrl?.refresh();
       redrawVisuals();
     },
+  });
+  state.sentinelCtrl = initSentinelCopilotView({
+    getLatest: () => state.latest,
+    getCatalog: () => state.catalog,
+    getRtQuotes: () => state.rtQuotes,
   });
   state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
   state.quadChartCtrl = initQuadChartView();

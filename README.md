@@ -1,6 +1,12 @@
-# 全球资金雷达 V9.0
+# 全球资金雷达 V10.0（Global Flow Radar OS）
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V10.0 更新说明（Era 5：主动哨兵规则引擎、每周自动 IC 周报与可核验防幻觉投研副驾驶）
+
+- **主动哨兵条件引擎与零成本多渠道推送（`config/sentinel_rules.json` · `scripts/engines/sentinel.py` · `docs/data/sentinel.json`）**：声明式配置 6 大核心客观观察阈值（A股温度、中债 10Y、中美利差、宽基 ETF 净申赎、美元净流动性 4 周变动、CFTC 黄金持仓 3 年分位），每次 GitHub Actions 同步自动评估封存（与主快照共用 `batch_id`）；配置可选仓库 Secret（`SENTINEL_WEBHOOK_URL` 或 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`）即可零成本自动向飞书 / 钉钉 / 企业微信 / Telegram 推送带官方核验链接的客观告警（内置同日同规则去重）；浏览器端「哨兵与副驾驶 (`#/tab/sentinel`)」支持新增本机自定义阈值并一键导出规则 JSON。
+- **每周自动「全球资金周报 (Weekly IC Brief)」静态归档（`scripts/engines/weekly_brief.py` · `.github/workflows/weekly-brief.yml` · `docs/briefs/`）**：每周六 08:30 (UTC+8) 自动生成并归档一期零 CDN、支持打印/存 PDF 的独立 HTML 周报（如 `docs/briefs/2026-W52.html`）及索引 `docs/briefs/index.json`，完整收录跨市场表现、ETF 5 日申赎榜单、中美曲线、宏观流动性、CFTC 机构持仓与哨兵日志。
+- **强引用可核验防幻觉投研副驾驶（`docs/js/copilotEngine.js` · `docs/js/views/sentinelCopilotView.js`）**：自动把当前 `batch_id` 的真实数据编译为 `[D1]`–`[Dn]` 带日期与来源的核验数据包，默认内置**零 API Key 确定性引擎**覆盖「宏观与债市大白话翻译器」「魔鬼代言人 5 条反方风险审讯」「官方公告与尽调核对清单」三大场景，同时支持一键复制防幻觉 Prompt 或直连自备 BYOK（Google Gemini / DeepSeek / OpenAI 兼容）及本机私密 Ollama（Key 仅驻留内存永不落盘），并对所有生成结果自动执行 `[D#]` 幻觉引用与中立合规审计。
 
 ## V9.0 更新说明（Era 4：隐私本地优先个人财富操作系统 — Private Wealth OS）
 
@@ -61,7 +67,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-9.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、全套离线量化引擎及本地财富 OS。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 Global-Flow-Radar-10.0.html，使用支持 import map 的现代浏览器。该文件内置 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 docs 目录。安装 Python 后，在项目根目录执行 `python -m http.server 8000 --directory docs --bind 127.0.0.1`，用浏览器访问 http://127.0.0.1:8000/ 。GitHub Pages 可沿用原来的 docs 发布目录。压缩包不包含原仓库的 .git 目录。
 
