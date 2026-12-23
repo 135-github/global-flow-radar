@@ -1509,6 +1509,18 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
 .v12-rules-grid input { width:100%; min-width:0; box-sizing:border-box; }
 
 .v12-matrix-scroll { max-height:420px; overflow-y:auto; }
+.chip-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.table-wrap { width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.data-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+.data-table thead th {
+ position:sticky; top:0; z-index:2; background:var(--panel);
+ text-align:left; padding:8px 9px; font-size:11px; font-weight:600;
+ color:var(--text-sec); border-bottom:1px solid var(--border); white-space:nowrap;
+}
+.data-table th.num, .data-table td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.data-table td { padding:8px 9px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.compact-table thead th { padding:6px 8px; }
+.compact-table td { padding:6px 8px; font-size:12px; }
 .v12-scan-row { cursor:pointer; }
 .v12-scan-row:hover { background:color-mix(in srgb, var(--accent) 6%, transparent); }
 .v12-row-selected { background:color-mix(in srgb, var(--accent) 13%, transparent) !important; }

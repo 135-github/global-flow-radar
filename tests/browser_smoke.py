@@ -61,6 +61,10 @@ def check(browser, url, width, height):
         assert page.locator("#v7-regime-table tbody tr").count() >= 4, "CN Regime table missing"
         page.locator('[data-macro-liq-ov="COMPONENTS"]').click(timeout=5000)
         page.locator('[data-macro-cn="lpr"]').click(timeout=5000)
+        page.locator("#v13-qdii-body tbody tr").first.wait_for(timeout=8000)
+        assert page.locator("#v13-qdii-body tbody tr").count() >= 4, "V13 QDII monitor rows missing"
+        assert page.locator("#chart-v13-brk-cash svg").count() == 1, "V13 Berkshire XBRL SVG missing"
+        assert page.locator("#v13-13f-tabs button").count() >= 3, "V13 SEC 13F manager tabs missing"
         macro_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert macro_overflow <= 1, f"Macro tab horizontal overflow: {macro_overflow}px at {width}px"
         # Verify V8.0 Research Quant Lab & 2x2 Synced Multi-Chart Workstation
