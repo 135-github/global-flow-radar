@@ -145,12 +145,23 @@ def check_data_guard() -> None:
         assert sn.get("batch_id") == d["batch_id"], "sentinel.json batch_id mismatch"
         ssum = sn.get("summary") or {}
         sent_info = f" | sentinel={ssum.get('triggered_count', 0)}/{ssum.get('enabled_rules', 0)}"
+    inst_path = DOCS / "data" / "institutions.json"
+    inst_info = ""
+    if inst_path.exists():
+        ins = json.loads(inst_path.read_text(encoding="utf-8"))
+        assert ins.get("schema_version") == 4, "institutions.json schema_version != 4"
+        assert ins.get("batch_id") == d["batch_id"], "institutions.json batch_id mismatch"
+        assert isinstance(ins.get("managers"), list), "Invalid institutions.json structure"
+        icov = ins.get("coverage") or {}
+        inst_info = f" | 13F={icov.get('ok', 0)}/{icov.get('total', 0)}"
+    long_dir = DOCS / "data" / "history_long"
+    long_cnt = len(list(long_dir.glob("*.col.json"))) if long_dir.exists() else 0
     sym_count = len(list((DOCS / "data" / "history").glob("*.json"))) if (DOCS / "data" / "history").exists() else 0
     print(
         f"[OK] Data guard passed | status={d['meta']['global_status']} | "
-        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info}{macro_info}{pos_info}{sent_info} | "
+        f"latest={latest_path.stat().st_size / 1024:.1f}KB{analytics_info}{macro_info}{pos_info}{sent_info}{inst_info} | "
         f"temps={list(d['temperatures'].keys())} | ratios={len(d['equity_bond_ratios'])} | "
-        f"history={len(h['records'])}d | 5Y_files={sym_count}"
+        f"history={len(h['records'])}d | 5Y_files={sym_count} | 15Y_col={long_cnt}"
     )
 
 
@@ -189,7 +200,7 @@ def check_http_serving() -> None:
     paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/sentinel.json", "/data/audit_log.json", "/data/bundle.js", "/briefs/index.json"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
     if (DOCS / "briefs").exists():

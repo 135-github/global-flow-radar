@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "12.0.0";
+const RELEASE = "13.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -117,6 +117,15 @@ assert.equal(typeof spyStudy.triggerCount, "number");
 const radarView = modules.get("radar/js/views/signalRadarView.js").namespace;
 assert.ok(radarView.buildPriceLadderSvg(topRow.ladder).includes("v12-ladder-svg"));
 assert.ok(radarView.buildEventStudyHtml(spyStudy).length > 40);
+const colMod = modules.get("radar/js/columnar.js").namespace;
+const decodedSample = colMod.decodeColumnarBars({ v: 1, scale: 100, d0: "2026-01-02", dt: [0, 3], c: [10000, 150], o: [-20, 10], h: [40, 20], l: [30, 15], vol: [1000, 1200] });
+assert.equal(decodedSample.length, 2);
+assert.equal(decodedSample[1][0], "2026-01-05");
+assert.equal(decodedSample[1][4], 101.5);
+const instView = modules.get("radar/js/views/institutionsView.js").namespace;
+assert.equal(typeof instView.buildQdiiPremiumHtml, "function");
+assert.equal(typeof instView.buildBerkshireCashSvg, "function");
+assert.equal(typeof instView.build13fHoldingsHtml, "function");
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

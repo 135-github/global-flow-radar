@@ -201,6 +201,7 @@ export function buildRadarTableHtml(rows, selectedId) {
       const tags = [
         r.isHeld ? `<span class="v12-tag v12-tag-held">已持有</span>` : "",
         r.isWatched ? `<span class="v12-tag v12-tag-watch">自选</span>` : "",
+        r.qdiiHighPremium ? `<span class="v12-tag v13-tag-prem">溢价 +${r.qdiiPremiumPct.toFixed(1)}%</span>` : "",
       ].join("");
       const t1 = r.ladder?.tier1;
       const t1Html = t1
@@ -296,7 +297,7 @@ export function initSignalRadarView(deps = {}) {
       if (filterBucket === "held" && !r.isHeld) return false;
       if (filterBucket === "triggered" && !["resonance_entry", "dip_entry", "trend_entry"].includes(r.statusId)) return false;
       if (filterBucket === "overheat" && r.statusId !== "overheat_alert") return false;
-      if (["cn_eq", "us_eq", "hk_eq", "gold_cmd", "bond"].includes(filterBucket) && r.bucket !== filterBucket) return false;
+      if (["cn_eq", "sector", "us_eq", "hk_eq", "qdii", "gold_cmd", "bond"].includes(filterBucket) && r.bucket !== filterBucket) return false;
       if (q) {
         const hay = `${r.id} ${r.name} ${r.bucketLabel} ${r.statusLabel}`.toLowerCase();
         if (!hay.includes(q)) return false;

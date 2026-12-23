@@ -72,12 +72,17 @@ export const TRANCHE_STYLES = {
   front: { id: "front", label: "偏前均衡 (40% / 35% / 25%)", weights: [0.4, 0.35, 0.25] },
 };
 
+const BOND_ULTRA_SHORT_IDS = new Set(["511360", "SHY"]);
 const BOND_SHORT_IDS = new Set(["511010"]);
+const BOND_MID_IDS = new Set(["511520", "511260", "IEF", "TIP"]);
+const BOND_CONV_IDS = new Set(["511380"]);
 const BOND_LONG_IDS = new Set(["511090", "TLT"]);
-const GOLD_CMD_IDS = new Set(["GLD", "518880", "BRENT"]);
+const GOLD_CMD_IDS = new Set(["GLD", "518880", "BRENT", "SLV", "COPX"]);
 const MACRO_REF_IDS = new Set(["VIX", "DXY", "USDCNY", "USDHKD"]);
 const US_CROSS_IDS = new Set(["513100", "513500"]);
-const HK_CROSS_IDS = new Set(["513130"]);
+const HK_CROSS_IDS = new Set(["513130", "513630"]);
+const GLOBAL_QDII_IDS = new Set(["513520", "513030", "513050"]);
+const CN_SECTOR_IDS = new Set(["512480", "159928", "512010", "512800", "512660", "515030"]);
 
 function finite(v) {
   if (v === null || v === undefined || v === "") return null;
@@ -122,10 +127,20 @@ export function classifyRadarAsset(item) {
   if (MACRO_REF_IDS.has(id)) {
     return { bucket: "macro_ref", label: "宏观参考锚", isBond: false, isMacroRef: true, volScale: 1.0, marketKey: "US" };
   }
+  if (BOND_ULTRA_SHORT_IDS.has(id)) {
+    return { bucket: "bond", label: id === "SHY" ? "美债短端 1-3Y" : "超短融现金增强", isBond: true, isMacroRef: false, volScale: 0.22, marketKey: id === "SHY" ? "US" : "CN" };
+  }
   if (BOND_SHORT_IDS.has(id)) {
     return { bucket: "bond", label: "中短利率债", isBond: true, isMacroRef: false, volScale: 0.35, marketKey: "CN" };
   }
-  if (BOND_LONG_IDS.has(id) || item?.category === "利率债" || item?.region === "美债") {
+  if (BOND_MID_IDS.has(id)) {
+    const isUs = id === "IEF" || id === "TIP";
+    return { bucket: "bond", label: isUs ? "美债中长/TIPS" : "7-10Y 利率债", isBond: true, isMacroRef: false, volScale: isUs ? 0.55 : 0.42, marketKey: isUs ? "US" : "CN" };
+  }
+  if (BOND_CONV_IDS.has(id)) {
+    return { bucket: "bond", label: "可转债 (股债混合)", isBond: true, isMacroRef: false, volScale: 0.65, marketKey: "CN" };
+  }
+  if (BOND_LONG_IDS.has(id) || item?.category === "利率债" || item?.region === "美债" || item?.region === "债券") {
     return {
       bucket: "bond",
       label: id === "TLT" ? "长久期美债" : "超长利率债",
@@ -136,7 +151,13 @@ export function classifyRadarAsset(item) {
     };
   }
   if (GOLD_CMD_IDS.has(id) || item?.category === "商品黄金" || item?.region === "商品") {
-    return { bucket: "gold_cmd", label: "黄金与商品", isBond: false, isMacroRef: false, volScale: 0.8, marketKey: "US" };
+    return { bucket: "gold_cmd", label: "贵金属与商品", isBond: false, isMacroRef: false, volScale: id === "SLV" || id === "COPX" ? 1.1 : 0.8, marketKey: "US" };
+  }
+  if (GLOBAL_QDII_IDS.has(id) || item?.region === "跨境") {
+    return { bucket: "qdii", label: "全球跨境 QDII", isBond: false, isMacroRef: false, volScale: 1.0, marketKey: id === "513050" ? "HK" : "US" };
+  }
+  if (CN_SECTOR_IDS.has(id) || item?.region === "行业") {
+    return { bucket: "sector", label: "A股核心行业", isBond: false, isMacroRef: false, volScale: 1.15, marketKey: "CN" };
   }
   if (US_CROSS_IDS.has(id) || item?.region === "美股" || item?.market === "US") {
     return { bucket: "us_eq", label: "美股宽基/科技", isBond: false, isMacroRef: false, volScale: 1.0, marketKey: "US" };
@@ -613,6 +634,9 @@ export function evaluateInstrumentSetup(item, bars, context = {}, customRules = 
   const flow20dYi = finite(item?.flow_20d_yi);
   const cotInfo = getCotMatchForItem(item, context.positioning);
   const eqBondInfo = getEqBondMatchForItem(item, context.latest);
+  const qdiiRow = (context.latest?.qdii_monitor?.items || []).find((q) => q.id === item.id) || null;
+  const qdiiPremiumPct = finite(qdiiRow?.premium_pct ?? item?.premium_pct);
+  const qdiiHighPremium = qdiiPremiumPct != null && qdiiPremiumPct >= 3.0;
 
   const effDd = round(rules.ddMin * cls.volScale, 1);
   const effBand = round(rules.vegasBandPct * Math.max(0.65, cls.volScale), 1);
@@ -817,6 +841,10 @@ export function evaluateInstrumentSetup(item, bars, context = {}, customRules = 
     actionText = `目前仅满足 ${entryMetCount}/4 项观察条件，处于中间震荡区间；可一键为第一观察位（${ladder?.tier1?.price ?? "—"}，还差 ${ladder?.tier1?.gapPct ?? "—"}%）设立本地到价提醒，耐心等待。`;
   }
 
+  if (qdiiHighPremium) {
+    actionText += ` 注意：该跨境 ETF 当前官方净值溢价 +${qdiiPremiumPct.toFixed(2)}%（${qdiiRow?.status_label || "高溢价"}），需特别防范溢价回落带来的额外成本。`;
+  }
+
   return {
     id: item.id,
     name: item.name || item.id,
@@ -825,6 +853,9 @@ export function evaluateInstrumentSetup(item, bars, context = {}, customRules = 
     bucketLabel: cls.label,
     isBond: cls.isBond,
     isMacroRef: cls.isMacroRef,
+    qdiiPremiumPct,
+    qdiiHighPremium,
+    qdiiStatusLabel: qdiiRow?.status_label || null,
     isHeld: Boolean(context.heldIds?.has(item.id)),
     isWatched: Boolean(context.watchIds?.has(item.id)),
     hasDeepBars: Boolean(tech),

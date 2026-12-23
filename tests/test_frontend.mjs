@@ -1660,3 +1660,76 @@ test("V12.0 signalScanner computes strict price ladders, bond calibration, 5Y ev
   assert.doesNotMatch(mainSrc, /from "\.\/views\/signalRadarView\.js"/);
   assert.match(mainSrc, /import\("\.\/views\/signalRadarView\.js"\)/);
 });
+
+import { decodeColumnarBars, summarizeDividends } from "../docs/js/columnar.js";
+import { build13fHoldingsHtml, buildBerkshireCashSvg, buildQdiiPremiumHtml } from "../docs/js/views/institutionsView.js";
+
+test("V13.0 columnar 15Y decoder, dividends, QDII premium guard, 13F views & zero first-paint bloat", () => {
+  const shard = {
+    v: 1,
+    id: "510300",
+    scale: 1000,
+    d0: "2012-01-03",
+    dt: [0, 1, 5],
+    c: [1245, 20, 7],
+    o: [-11, -17, -12],
+    h: [11, 5, 8],
+    l: [24, 8, 5],
+    vol: [123456, 234567, 345678],
+    divs: [["2025-12-20", 0.08], ["2026-06-20", 0.06], ["2026-12-18", 0.09]],
+  };
+  const bars = decodeColumnarBars(shard);
+  assert.equal(bars.length, 3);
+  assert.deepEqual(bars[0], ["2012-01-03", 1.234, 1.256, 1.21, 1.245, 123456]);
+  assert.deepEqual(bars[2], ["2012-01-09", 1.26, 1.28, 1.255, 1.272, 345678]);
+
+  const divSum = summarizeDividends(shard.divs, 4.0, "2026-12-23");
+  assert.equal(divSum.count, 3);
+  assert.equal(divSum.ttmSum, 0.15);
+  assert.equal(divSum.ttmYieldPct, 3.75);
+
+  // Bond maturity scale & QDII premium alert injection inside V12/V13 signalScanner
+  assert.equal(classifyRadarAsset({ id: "511360" }).bucket, "bond");
+  assert.ok(classifyRadarAsset({ id: "511360" }).volScale < 0.3);
+  assert.equal(classifyRadarAsset({ id: "512480" }).bucket, "sector");
+  assert.equal(classifyRadarAsset({ id: "513520" }).bucket, "qdii");
+  const qdiiEv = evaluateInstrumentSetup(
+    { id: "513520", name: "日经 225 ETF", region: "跨境", price: 1.5 },
+    null,
+    { latest: { qdii_monitor: { items: [{ id: "513520", premium_pct: 6.4, status_label: "高溢价警戒" }] } } }
+  );
+  assert.equal(qdiiEv.qdiiHighPremium, true);
+  assert.match(qdiiEv.summaryLines[1], /高溢价警戒/);
+
+  // Pure HTML/SVG views & XSS escaping
+  const qdiiHtml = buildQdiiPremiumHtml({
+    items: [{ id: "513100", name: "纳指 <script>x</script>", market_ref: "NDX", price: 1.65, nav: 1.54, nav_as_of: "2026-12-22", nav_lag_days: 1, premium_pct: 7.14, premium_pct_1y: 98, status_label: "高溢价警戒", status_level: "high" }],
+  });
+  assert.match(qdiiHtml, /v13-prem-high/);
+  assert.doesNotMatch(qdiiHtml, /<script>/);
+
+  const cashSvg = buildBerkshireCashSvg([
+    { date: "2026-06-30", cash_b: 38.0, total_cash_tbills_b: 55.0, equity_b: 310.0, equity_assets_pct: 24.5 },
+    { date: "2026-09-30", cash_b: 41.66, total_cash_tbills_b: 58.74, equity_b: 335.51, equity_assets_pct: 25.73 },
+  ]);
+  assert.match(cashSvg, /<svg class="v13-cash-svg/);
+
+  const h13f = build13fHoldingsHtml({
+    name: "伯克希尔 <img src=x>",
+    manager: "巴菲特团队",
+    report_date: "2026-09-30",
+    filing_date: "2026-11-14",
+    total_value_b: 304.2,
+    holdings_count: 42,
+    top_holdings: [{ cusip: "037833100", issuer: "APPLE INC", title: "COM", value_b: 60.5, weight_pct: 19.89, shares: 300000000, action: "REDUCED", action_cn: "减持", qoq_shares_pct: -10.2 }],
+  });
+  assert.match(h13f, /APPLE INC/);
+  assert.doesNotMatch(h13f, /<img/);
+
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/columnar\.js"/);
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/institutionsView\.js"/);
+  assert.match(mainSrc, /import\("\.\/views\/institutionsView\.js"\)/);
+  assert.match(mainSrc, /import\("\.\/columnar\.js"\)/);
+});

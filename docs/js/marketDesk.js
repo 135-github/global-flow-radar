@@ -61,11 +61,11 @@ export function heatRows(latest,scope,period,ids) {
   const groups=new Map();
   for(const x of rows) {
     let key=scope==="funds" ? Object.keys(latest.dashboard.groups).find(k=>latest.dashboard.groups[k].includes(x.id))
-      : scope==="watch" ? "自选" : ["美债","商品"].includes(x.region) ? "商品与债券" : x.region;
+      : scope==="watch" ? "自选" : ["美债","商品","债券"].includes(x.region) ? "商品与债券" : x.region;
     if(!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(performance(x,period,latest.dashboard));
   }
-  const order = ["A股","港股","美股","商品与债券","外汇"];
+  const order = ["A股","行业","港股","美股","跨境","商品与债券","外汇"];
   return [...groups].sort(([a],[b])=> (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99));
 }
 

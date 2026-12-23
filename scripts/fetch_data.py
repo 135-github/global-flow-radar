@@ -41,7 +41,10 @@ import dashboard
 import reliability as quality
 from collectors.cot_positioning import collect_cftc_cot
 from collectors.macro_liquidity import collect_macro_liquidity
+from collectors.sec_13f import collect_sec_13f
+from engines.columnar_history import update_long_history_lake
 from engines.macro_regime import build_macro_regimes, build_resonance_matrix
+from engines.qdii_premium import QDII_CODES, build_qdii_premium_monitor
 from engines.sentinel import evaluate_sentinel_rules
 from engines.audit_ledger import update_audit_ledger
 from sessions import OVERNIGHT, closed_through, flow_day
@@ -87,11 +90,13 @@ from ohlcv_providers import (  # noqa: E402,F401
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "docs" / "data"
 HIST_DIR = DATA_DIR / "history"
+LONG_HIST_DIR = DATA_DIR / "history_long"
 LATEST_PATH = DATA_DIR / "latest.json"
 ANALYTICS_PATH = DATA_DIR / "analytics.json"
 HISTORY_PATH = DATA_DIR / "history.json"
 MACRO_PATH = DATA_DIR / "macro.json"
 POSITIONING_PATH = DATA_DIR / "positioning.json"
+INSTITUTIONS_PATH = DATA_DIR / "institutions.json"
 SENTINEL_PATH = DATA_DIR / "sentinel.json"
 SENTINEL_RULES_PATH = ROOT_DIR / "config" / "sentinel_rules.json"
 AUDIT_LOG_PATH = DATA_DIR / "audit_log.json"
@@ -144,6 +149,28 @@ GLOBAL_TICKERS: List[Dict[str, Any]] = [
     {"id": "DXY", "symbol": "DX-Y.NYB", "qt": "", "em_secid": "100.UDI", "name": "美元指数 (DXY)", "region": "外汇", "market": "US", "tracked_index": "ICE 美元指数", "has_volume": False, "history_key": "dxy_close"},
     {"id": "USDCNY", "symbol": "CNY=X", "qt": "", "name": "美元兑人民币 (USD/CNY)", "region": "外汇", "market": "CN", "tracked_index": "在岸即期汇率参考", "has_volume": False, "history_key": "usdcny_close"},
     {"id": "USDHKD", "symbol": "HKD=X", "qt": "", "name": "美元兑港元 (USD/HKD)", "region": "外汇", "market": "HK", "tracked_index": "港币汇率参考", "has_volume": False, "history_key": None},
+    # V13.0 Multi-Asset Expansion: Full Bond Maturity Ladder (CN + US)
+    {"id": "511360", "symbol": "511360.SS", "qt": "sh511360", "qt_kline": "sh511360", "vol_mult": 100.0, "em_secid": "1.511360", "name": "短融 ETF (511360)", "region": "债券", "market": "CN", "tracked_index": "中证短融指数", "has_volume": True, "history_key": None},
+    {"id": "511520", "symbol": "511520.SS", "qt": "sh511520", "qt_kline": "sh511520", "vol_mult": 100.0, "em_secid": "1.511520", "name": "政金债券 ETF (511520)", "region": "债券", "market": "CN", "tracked_index": "中债7-10年政金债", "has_volume": True, "history_key": None},
+    {"id": "511260", "symbol": "511260.SS", "qt": "sh511260", "qt_kline": "sh511260", "vol_mult": 100.0, "em_secid": "1.511260", "name": "十年国债 ETF (511260)", "region": "债券", "market": "CN", "tracked_index": "上证10年期国债", "has_volume": True, "history_key": None},
+    {"id": "511380", "symbol": "511380.SS", "qt": "sh511380", "qt_kline": "sh511380", "vol_mult": 100.0, "em_secid": "1.511380", "name": "可转债 ETF (511380)", "region": "债券", "market": "CN", "tracked_index": "中证可转债指数", "has_volume": True, "history_key": None},
+    {"id": "SHY", "symbol": "SHY", "qt": "usSHY", "qt_kline": "usSHY.OQ", "vol_mult": 1.0, "em_secid": "105.SHY", "name": "美债 1-3年 ETF (SHY)", "region": "美债", "market": "US", "tracked_index": "ICE 美国1-3年国债", "has_volume": True, "history_key": None},
+    {"id": "IEF", "symbol": "IEF", "qt": "usIEF", "qt_kline": "usIEF.OQ", "vol_mult": 1.0, "em_secid": "105.IEF", "name": "美债 7-10年 ETF (IEF)", "region": "美债", "market": "US", "tracked_index": "ICE 美国7-10年国债", "has_volume": True, "history_key": None},
+    {"id": "TIP", "symbol": "TIP", "qt": "usTIP", "qt_kline": "usTIP.AM", "vol_mult": 1.0, "em_secid": "107.TIP", "name": "美国抗通胀国债 ETF (TIP)", "region": "美债", "market": "US", "tracked_index": "美国 TIPS 抗通胀国债", "has_volume": True, "history_key": None},
+    # V13.0 Multi-Asset Expansion: A-Share Core Sector Rotation
+    {"id": "512480", "symbol": "512480.SS", "qt": "sh512480", "qt_kline": "sh512480", "vol_mult": 100.0, "em_secid": "1.512480", "name": "半导体 ETF (512480)", "region": "行业", "market": "CN", "tracked_index": "中证全指半导体", "has_volume": True, "history_key": None},
+    {"id": "159928", "symbol": "159928.SZ", "qt": "sz159928", "qt_kline": "sz159928", "vol_mult": 100.0, "em_secid": "0.159928", "name": "消费 ETF (159928)", "region": "行业", "market": "CN", "tracked_index": "中证主要消费", "has_volume": True, "history_key": None},
+    {"id": "512010", "symbol": "512010.SS", "qt": "sh512010", "qt_kline": "sh512010", "vol_mult": 100.0, "em_secid": "1.512010", "name": "医药 ETF (512010)", "region": "行业", "market": "CN", "tracked_index": "沪深300医药卫生", "has_volume": True, "history_key": None},
+    {"id": "512800", "symbol": "512800.SS", "qt": "sh512800", "qt_kline": "sh512800", "vol_mult": 100.0, "em_secid": "1.512800", "name": "银行 ETF (512800)", "region": "行业", "market": "CN", "tracked_index": "中证银行指数", "has_volume": True, "history_key": None},
+    {"id": "512660", "symbol": "512660.SS", "qt": "sh512660", "qt_kline": "sh512660", "vol_mult": 100.0, "em_secid": "1.512660", "name": "军工 ETF (512660)", "region": "行业", "market": "CN", "tracked_index": "中证军工指数", "has_volume": True, "history_key": None},
+    {"id": "515030", "symbol": "515030.SS", "qt": "sh515030", "qt_kline": "sh515030", "vol_mult": 100.0, "em_secid": "1.515030", "name": "新能源车 ETF (515030)", "region": "行业", "market": "CN", "tracked_index": "中证新能源汽车", "has_volume": True, "history_key": None},
+    # V13.0 Multi-Asset Expansion: Cross-Border QDII & Industrial/Precious Metals
+    {"id": "513520", "symbol": "513520.SS", "qt": "sh513520", "qt_kline": "sh513520", "vol_mult": 100.0, "em_secid": "1.513520", "name": "日经 225 ETF (513520)", "region": "跨境", "market": "CN", "tracked_index": "日经 225 指数", "has_volume": True, "history_key": None},
+    {"id": "513030", "symbol": "513030.SS", "qt": "sh513030", "qt_kline": "sh513030", "vol_mult": 100.0, "em_secid": "1.513030", "name": "德国 DAX ETF (513030)", "region": "跨境", "market": "CN", "tracked_index": "德国 DAX 指数", "has_volume": True, "history_key": None},
+    {"id": "513050", "symbol": "513050.SS", "qt": "sh513050", "qt_kline": "sh513050", "vol_mult": 100.0, "em_secid": "1.513050", "name": "中概互联 ETF (513050)", "region": "跨境", "market": "CN", "tracked_index": "中国互联网50", "has_volume": True, "history_key": None},
+    {"id": "513630", "symbol": "513630.SS", "qt": "sh513630", "qt_kline": "sh513630", "vol_mult": 100.0, "em_secid": "1.513630", "name": "港股红利 ETF (513630)", "region": "港股", "market": "CN", "tracked_index": "标普港股通低波红利", "has_volume": True, "history_key": None},
+    {"id": "SLV", "symbol": "SLV", "qt": "usSLV", "qt_kline": "usSLV.AM", "vol_mult": 1.0, "em_secid": "107.SLV", "name": "白银现货 ETF (SLV)", "region": "商品", "market": "US", "tracked_index": "伦敦现货白银", "has_volume": True, "history_key": None},
+    {"id": "COPX", "symbol": "COPX", "qt": "usCOPX", "qt_kline": "usCOPX.AM", "vol_mult": 1.0, "em_secid": "107.COPX", "name": "全球铜矿 ETF (COPX)", "region": "商品", "market": "US", "tracked_index": "Solactive 全球铜矿", "has_volume": True, "history_key": None},
 ]
 
 FRED_US_SERIES: List[Tuple[str, str, str]] = [
@@ -972,8 +999,9 @@ def fetch_cn_etfs_live(
             oldest_needed_by_code[c] = first_d
     nav_fetched_codes = 0
     if not cache_only:
+        nav_codes = sorted({m["code"] for m in CORE_CN_ETFS} | {q["id"] for q in QDII_CODES})
         nav_cache, nav_fetched_codes = fetch_eastmoney_etf_nav_history(
-            [m["code"] for m in CORE_CN_ETFS], nav_cache, oldest_needed_by_code=oldest_needed_by_code)
+            nav_codes, nav_cache, oldest_needed_by_code=oldest_needed_by_code)
         if nav_fetched_codes > 0:
             save_nav_cache(nav_cache)
 
@@ -1468,6 +1496,7 @@ def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str,
         "southbound": "港股通南向",
         "macro": "全球宏观流动性",
         "cot": "CFTC期货持仓",
+        "institutions": "SEC 13F 顶级机构持仓",
     }
     rank = {"ok": 0, "stale": 1, "partial": 2, "degraded": 3, "fallback": 3, "missing": 4}
     worst, degraded = "ok", []
@@ -1656,6 +1685,27 @@ def fetch_cftc_cot_live(
     return collect_cftc_cot(previous_cot=previous_cot, collected_at=collected_at)
 
 
+def fetch_sec_13f_live(
+    previous_inst: Optional[Dict[str, Any]] = None,
+    collected_at: Optional[datetime] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    return collect_sec_13f(previous=previous_inst, collected_at=collected_at)
+
+
+def update_long_history_live(
+    specs: List[Dict[str, Any]],
+    merged_ohlcv: Dict[str, Dict[str, Any]],
+    batch_id: str,
+) -> Dict[str, Any]:
+    return update_long_history_lake(
+        LONG_HIST_DIR,
+        specs,
+        merged_ohlcv,
+        batch_id=batch_id,
+        write_fn=_write_if_changed,
+    )
+
+
 def run_live_sync(strict: bool = False) -> int:
     return guarded_update(lambda: _collect(strict))
 
@@ -1666,6 +1716,7 @@ def _collect(strict: bool) -> int:
     prev_history = load_json(HISTORY_PATH)
     prev_macro = load_json(MACRO_PATH)
     prev_positioning = load_json(POSITIONING_PATH)
+    prev_institutions = load_json(INSTITUTIONS_PATH)
     shares_cache = load_shares_cache()
     nav_cache = load_nav_cache()
 
@@ -1686,6 +1737,7 @@ def _collect(strict: bool) -> int:
     southbound, sb_meta = fetch_southbound_flow()
     macro_payload, macro_meta = fetch_macro_liquidity_live(prev_macro, collected_at=collected_at)
     cot_payload, cot_meta = fetch_cftc_cot_live((prev_positioning or {}).get("cot"), collected_at=collected_at)
+    inst_payload, inst_meta = fetch_sec_13f_live(prev_institutions, collected_at=collected_at)
 
     last_southbound = (previous or {}).get("southbound")
     if last_southbound and (not southbound or southbound["as_of"] < last_southbound["as_of"]):
@@ -1698,7 +1750,7 @@ def _collect(strict: bool) -> int:
         bond_meta["status"] = "partial"
         bond_meta["missing_fields"].append("近7日缺同日中美利率")
     review_volumes(global_markets, global_ohlcv, global_meta)
-    sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta, "macro": macro_meta, "cot": cot_meta}
+    sources = {"cn_etf": cn_meta, "bonds": bond_meta, "global": global_meta, "southbound": sb_meta, "macro": macro_meta, "cot": cot_meta, "institutions": inst_meta}
     global_status, summary_text, degraded = compute_global_health(sources)
 
     print(f"=== v{RELEASE} Module Sync Summary ===")
@@ -1738,6 +1790,15 @@ def _collect(strict: bool) -> int:
     slim_temps, slim_ratios, analytics = split_slim_analytics(
         temperatures, equity_bond_ratios, schema_version=SCHEMA_VERSION, updated_at=gen_iso
     )
+    # Build V13.0 QDII official NAV premium/discount radar across all tracked cross-border ETFs
+    nav_by_code: Dict[str, Dict[str, float]] = {}
+    for d in sorted(nav_cache.keys()):
+        for c, v in nav_cache[d].items():
+            fv = safe_float(v)
+            if fv is not None and fv > 0:
+                nav_by_code.setdefault(c, {})[d] = round(fv, 4)
+    qdii_monitor = build_qdii_premium_monitor(cn_etfs + global_markets, nav_by_code, merged_ohlcv)
+
     latest = {
         "schema_version": SCHEMA_VERSION,
         "meta": {"generated_at": gen_iso, "trade_date": trade_date, "market_dates": market_dates, "is_demo_seed": False, "global_status": global_status, "status_summary": summary_text, "degraded_modules": degraded, "sources": sources},
@@ -1750,6 +1811,7 @@ def _collect(strict: bool) -> int:
         "bonds": bonds,
         "southbound": southbound,
         "global_markets": global_markets,
+        "qdii_monitor": qdii_monitor,
     }
 
     latest["meta"]["collection_started_at"] = collected_at.isoformat()
@@ -1772,14 +1834,18 @@ def _collect(strict: bool) -> int:
     quality.seal(latest, history, analytics)
     quality.stamp_macro(latest, macro_payload)
     quality.stamp_positioning(latest, positioning_payload)
+    quality.stamp_institutions(latest, inst_payload)
     quality.check_snapshot(latest, history, analytics, previous, macro=macro_payload, positioning=positioning_payload)
     quality.stamp_histories(latest, merged_ohlcv)
     sym_changed = write_per_symbol_histories(merged_ohlcv)
+    all_specs = list(CORE_CN_ETFS) + load_effective_global_tickers()
+    long_manifest = update_long_history_live(all_specs, merged_ohlcv, latest["batch_id"])
     save_json(LATEST_PATH, latest, compact=True)
     save_json(ANALYTICS_PATH, analytics, compact=True)
     save_json(HISTORY_PATH, history, compact=True)
     save_json(MACRO_PATH, macro_payload, compact=True)
     save_json(POSITIONING_PATH, positioning_payload, compact=True)
+    save_json(INSTITUTIONS_PATH, inst_payload, compact=True)
     sentinel_rules_doc = load_json(SENTINEL_RULES_PATH) or {"rules": []}
     sentinel_payload = evaluate_sentinel_rules(
         sentinel_rules_doc.get("rules") or [],
@@ -1795,7 +1861,8 @@ def _collect(strict: bool) -> int:
     save_bundle_js(latest, history, analytics, macro_payload, positioning_payload)
     cov = macro_payload.get("coverage") or {}
     cot_cov = cot_payload.get("coverage") or {}
-    print(f"[done] v{RELEASE} wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files, macro {cov.get('ok', 0)}/{cov.get('total', 0)} ok, cot {cot_cov.get('ok', 0)}/{cot_cov.get('total', 0)} ok.")
+    inst_cov = inst_payload.get("coverage") or {}
+    print(f"[done] v{RELEASE} wrote {len(history['records'])} history days, {len(slim_temps)} temp gauges, {len(slim_ratios)} eq/bond ratios, {sym_changed} updated 5Y files, {long_manifest.get('symbols_count', 0)} 15Y columnar shards, macro {cov.get('ok', 0)}/{cov.get('total', 0)} ok, cot {cot_cov.get('ok', 0)}/{cot_cov.get('total', 0)} ok, 13F {inst_cov.get('ok', 0)}/{inst_cov.get('total', 0)} ok.")
     return 0
 
 

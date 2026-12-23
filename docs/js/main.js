@@ -11,7 +11,7 @@ import { cacheNotice, disclosureNotice } from "./quality.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadMarketData, loadSymbolHistory } from "./data.js";
+import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadLongHistory, loadMarketData, loadSymbolHistory } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { parseAdhocSymbol } from "./symbol.js";
 import { renderSlaAuditMatrix } from "./quality.js";
@@ -114,6 +114,7 @@ const state = {
   overviewChart: null,
   detailChart: null,
   detailDailyBars: null,
+  detailLongLoaded: false,
   detailDataSource: null,
   detailVolUnit: null,
   detailGran: "1D",
@@ -126,6 +127,7 @@ const state = {
   researchCtrl: null,
   macroCtrl: null,
   regimeCotCtrl: null,
+  institutionsCtrl: null,
   explorerCtrl: null,
   quadChartCtrl: null,
   quantLabCtrl: null,
@@ -153,15 +155,18 @@ function ensureLazyModule(key, loaderFn) {
 function activateTabLazy(target) {
   if (target === "macro") {
     ensureLazyModule("macro", async () => {
-      const [{ initMacroView }, { initRegimeCotView }] = await Promise.all([
+      const [{ initMacroView }, { initRegimeCotView }, { initInstitutionsView }] = await Promise.all([
         import("./views/macroView.js"),
         import("./views/regimeCotView.js"),
+        import("./views/institutionsView.js"),
       ]);
       state.macroCtrl = initMacroView();
       state.regimeCotCtrl = initRegimeCotView();
+      state.institutionsCtrl = initInstitutionsView({ getLatest: () => state.latest });
     }).then(() => {
       state.macroCtrl?.activate();
       state.regimeCotCtrl?.activate();
+      state.institutionsCtrl?.activate();
     });
   } else if (target === "research") {
     ensureLazyModule("research", async () => {
@@ -628,6 +633,9 @@ async function openSymbolDetail(symId) {
   flowCard?.classList.add("hidden");
   state.detailGran = "1D";
   state.detailDailyBars = null;
+  state.detailLongLoaded = false;
+  const divBox = document.getElementById("detail-dividends-strip");
+  if (divBox) { divBox.innerHTML = ""; divBox.classList.add("hidden"); }
   toggleDetailRangeControls(false);
   if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/60分 盘中分时 K 线";
 
@@ -839,11 +847,44 @@ function initDetailControls() {
   syncParamInputs();
   syncIndicatorButtons();
 
-  document.getElementById("detail-range-group")?.addEventListener("click", (e) => {
+  document.getElementById("detail-range-group")?.addEventListener("click", async (e) => {
     const btn = e.target.closest(".range-btn");
     if (!btn || !state.detailChart) return;
+    const range = btn.dataset.range;
     e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
-    state.detailChart.applyRangePreset(btn.dataset.range);
+
+    if (["10Y", "15Y", "ALL"].includes(range) && state.activeSymbol && !state.detailLongLoaded) {
+      const symId = state.activeSymbol;
+      const seq = state.detailLoadSeq;
+      const shard = await loadLongHistory(symId).catch(() => null);
+      if (seq !== state.detailLoadSeq || state.activeSymbol !== symId) return;
+      state.detailLongLoaded = true;
+      if (shard) {
+        const { decodeColumnarBars, summarizeDividends } = await import("./columnar.js");
+        if (seq !== state.detailLoadSeq || state.activeSymbol !== symId) return;
+        const longBars = decodeColumnarBars(shard);
+        if (longBars.length > (state.detailDailyBars?.length || 0)) {
+          state.detailDailyBars = longBars;
+          state.detailChart.setData(longBars, { resetRange: true, defaultRange: range, prevClose: null });
+          const foot = document.getElementById("foot-detail-kline");
+          if (foot) {
+            foot.textContent = `15年列式历史已加载（${longBars[0][0]} 至 ${longBars[longBars.length - 1][0]} · 共 ${longBars.length} 个交易日 · ${shard.source || "Columnar Lake"}）`;
+          }
+        } else {
+          state.detailChart.applyRangePreset(range);
+        }
+        const divBox = document.getElementById("detail-dividends-strip");
+        const item = state.catalog.get(symId);
+        const divSum = summarizeDividends(shard.divs, item?.price, item?.as_of);
+        if (divBox && divSum.count > 0) {
+          divBox.classList.remove("hidden");
+          divBox.innerHTML = `<span class="v13-div-lbl">官方历年分红/派息 (${divSum.count} 次${divSum.ttmYieldPct != null ? ` · 近12个月派息 ${divSum.ttmSum} / TTM股息率 ${divSum.ttmYieldPct}%` : ""})：</span>` +
+            divSum.recent.map(([d, a]) => `<span class="v13-div-pill">${escHtml(d)} <strong>${a}</strong></span>`).join("");
+        }
+        return;
+      }
+    }
+    state.detailChart.applyRangePreset(range);
   });
 
   const applyDetailDates = () => {
@@ -1631,6 +1672,7 @@ function redrawVisuals() {
   state.quantLabCtrl?.redrawTheme();
   state.macroCtrl?.redrawTheme();
   state.regimeCotCtrl?.redrawTheme();
+  state.institutionsCtrl?.redrawTheme();
   if (state.activeTab === "calc") {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
@@ -1650,6 +1692,7 @@ async function applySnapshot() {
   clearAnalyticsCache();
   state.macroCtrl?.reset();
   state.regimeCotCtrl?.reset();
+  state.institutionsCtrl?.reset();
   state.sentinelCtrl?.reset();
   state.radarCtrl?.reset();
   const res = await loadMarketData();

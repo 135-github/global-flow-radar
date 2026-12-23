@@ -49,6 +49,8 @@ export function renderSubNav(activeTab, onAction) {
       { label: "三维资金共振", target: "sec-v7-resonance" },
       { label: "CFTC机构持仓", target: "sec-v7-cot" },
       { label: "宏观四象限", target: "sec-v7-regime" },
+      { label: "QDII溢价哨兵", target: "sec-v13-qdii" },
+      { label: "顶级机构13F", target: "sec-v13-13f" },
       { label: "官方口径核验", target: "sec-macro-sources" },
     ],
     etf: [
@@ -1004,6 +1006,9 @@ export function renderMethodSources(latest) {
   }
   if (sources.cot) {
     map.push(["cot", "CFTC 官方期货机构持仓报告（TFF + Disaggregated 周频）"]);
+  }
+  if (sources.institutions) {
+    map.push(["institutions", "SEC EDGAR 顶级机构 13F 季度持仓 & 伯克希尔 XBRL 财报"]);
   }
   el.innerHTML = map
     .map(([k, title]) => {

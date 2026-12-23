@@ -238,3 +238,24 @@ export function loadAuditLog() {
     validate: (d) => Boolean(d.sla && Array.isArray(d.runs)),
   });
 }
+
+export function loadInstitutionsData() {
+  return loadResource({
+    key: "institutions",
+    url: "./data/institutions.json",
+    batchBound: true,
+    offlineKey: "institutions",
+    validate: (d) => Array.isArray(d.managers),
+  });
+}
+
+export function loadLongHistory(symbolId) {
+  const safeId = String(symbolId || "").replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeId) return Promise.resolve(null);
+  return loadResource({
+    key: `long:${safeId}`,
+    url: `./data/history_long/${safeId}.col.json`,
+    batchBound: false,
+    validate: (d) => Boolean(d.d0 && Array.isArray(d.c) && d.c.length > 0),
+  });
+}

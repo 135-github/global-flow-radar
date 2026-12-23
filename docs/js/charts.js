@@ -330,6 +330,8 @@ export class InteractiveTimeSeriesChart {
     else if (preset === "1Y") cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
     else if (preset === "3Y") cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 3);
     else if (preset === "5Y") cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 5);
+    else if (preset === "10Y") cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 10);
+    else if (preset === "15Y") cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 15);
     else cutoff = new Date(0); // ALL
 
     const cutStr = cutoff.toISOString().slice(0, 10);

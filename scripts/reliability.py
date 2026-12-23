@@ -148,6 +148,14 @@ def stamp_positioning(latest, positioning):
     positioning["batch_id"] = latest["batch_id"]
 
 
+def stamp_institutions(latest, institutions):
+    if institutions is None:
+        return
+    if institutions.get("schema_version") != 4 or not isinstance(institutions.get("managers"), list):
+        raise ValueError("Invalid institutions snapshot structure")
+    institutions["batch_id"] = latest["batch_id"]
+
+
 def check_snapshot(latest, history, analytics, previous=None, macro=None, positioning=None):
     if not latest.get("batch_id") or len({x.get("batch_id") for x in (latest, history, analytics)}) != 1:
         raise ValueError("Snapshot batch mismatch")

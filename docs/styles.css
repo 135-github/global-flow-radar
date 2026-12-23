@@ -1106,7 +1106,7 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }
  .topbar-controls .rt-pill, .topbar-controls .status-pill { order:-1; }
  .topbar-controls #poll-interval-select { order:-1; }
- .brand-title::after { content:"V12.0.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
+ .brand-title::after { content:"V13.0.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
  .topbar-controls .v5-open-watch { display:none; }
  .brand-meta { white-space:normal; font-size:11px; }
  .clock-bar { display:none; }
@@ -1589,3 +1589,24 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .v12-tranche-summary { align-items:flex-start; }
  .v12-ov-cta { width:100%; text-align:center; }
 }
+
+/* V13.0 · 15Y Dividends, QDII Premium Guard & SEC 13F Institutional Radar */
+.v13-tag-prem { background:color-mix(in srgb, #F6465D 18%, transparent); color:#F6465D; border:1px solid color-mix(in srgb, #F6465D 45%, transparent); }
+.v13-prem-high { background:color-mix(in srgb, #F6465D 8%, transparent); }
+.v13-div-strip {
+ display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+ padding:8px 12px; margin-top:8px; border-radius:var(--radius-sm);
+ background:var(--panel-alt); border:1px solid var(--border); font-size:12px;
+}
+.v13-div-lbl { color:var(--text-sec); font-weight:600; }
+.v13-div-pill {
+ padding:2px 8px; border-radius:999px; background:var(--panel);
+ border:1px solid var(--border-strong); font-variant-numeric:tabular-nums; font-size:11.5px;
+}
+.v13-mgr-meta {
+ display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+ padding:10px 12px; margin-bottom:10px; border-radius:var(--radius-sm);
+ background:var(--panel-alt); border:1px solid var(--border); font-size:12.5px;
+}
+.v13-mgr-stats { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-variant-numeric:tabular-nums; }
+.v13-cash-svg { display:block; max-width:100%; height:auto; }

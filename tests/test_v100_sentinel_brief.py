@@ -21,7 +21,7 @@ from engines.audit_ledger import compute_sla_summary, update_audit_ledger  # noq
 
 SAMPLE_LATEST = {
     "batch_id": "v10_test_batch",
-    "meta": {"trade_date": "2026-12-21", "market_dates": {"CN": "2026-12-21", "HK": "2026-12-21", "US": "2026-12-18"}, "sources": {"cn_etf": {"flow_as_of": "2026-12-18"}}},
+    "meta": {"generated_at": "2026-12-21T16:30:00+08:00", "trade_date": "2026-12-21", "market_dates": {"CN": "2026-12-21", "HK": "2026-12-21", "US": "2026-12-18"}, "sources": {"cn_etf": {"flow_as_of": "2026-12-18"}}},
     "overview": {"cn_etf_total_net_flow_yi": 86.32},
     "temperatures": {
         "CN": {"score": 23.3, "zone_label": "偏低温度区", "as_of": "2026-12-21"},

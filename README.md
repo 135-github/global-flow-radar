@@ -1,6 +1,13 @@
-# 全球资金雷达 V12.0.0（Global Flow Radar OS）
+# 全球资金雷达 V13.0.0（Global Flow Radar OS）
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & COT](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [隐私本地财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V13.0.0 更新说明（15 年列式数据湖、52 只多资产扩容、QDII 溢价哨兵与 SEC 13F 顶级机构透视）
+
+- **15 年列式压缩数据湖与分红历史（`scripts/engines/columnar_history.py` · `docs/js/columnar.js` · `docs/data/history_long/`）**：采用增量日期 + 定点整型偏移编码（`gfr-col-v1`）封存最长达 15 年（~3,750 交易日）日线与官方分红记录，单年存储体积较行式 JSON 缩减约 65%；标的详情页新增 `10Y / 15Y` 按需加载切换及官方历年分红/TTM 股息率速览条，零增加首屏体积。
+- **全光谱多资产宇宙扩容（33 只 → 52 只）**：完整补齐中美全久期债券阶梯（短融 `511360` / 政金债 `511520` / 十年国债 `511260` / 可转债 `511380` / 美债 `SHY` / `IEF` / 抗通胀 `TIP`）、A 股 6 大核心行业轮动（半导体 `512480` / 消费 `159928` / 医药 `512010` / 银行 `512800` / 军工 `512660` / 新能源 `515030`）及全球跨境与大宗商品（日经 `513520` / 德国 `513030` / 中概 `513050` / 港股红利 `513630` / 白银 `SLV` / 铜矿 `COPX`）。
+- **跨境 QDII 官方 NAV 折溢价哨兵（`scripts/engines/qdii_premium.py`）**：实时比对 8 只跨境/黄金 ETF 二级市场价与东方财富官方单位净值，如实披露 T+1/T+2 滞后天数与近 1 年历史溢价分位，并直接联动 V12 条件雷达在发现高溢价（≥3%）时标红提示风险。
+- **SEC EDGAR 顶级机构 13F 季度持仓与伯克希尔财报水位（`scripts/collectors/sec_13f.py` · `docs/js/views/institutionsView.js` · `docs/data/institutions.json`）**：直连美国证监会官方 `data.sec.gov` 追踪伯克希尔（巴菲特）、桥水、喜马拉雅资本（李录）、Scion（Michael Burry）季度 13F-HR 重仓与环比增减变化，并基于官方 XBRL 财报绘制伯克希尔近 5 年公开股票组合与总资产占比季度图。
 
 ## V12.0.0 更新说明（机会与条件观察雷达、精确价格触发阶梯与 5 年历史胜率检验）
 
@@ -89,7 +96,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-12.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-13.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

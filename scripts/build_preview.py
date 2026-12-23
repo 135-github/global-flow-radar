@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-RELEASE = "12.0.0"
+RELEASE = "13.0.0"
 
 
 def read(path):
@@ -58,6 +58,8 @@ export async function loadPositioningData() { return window.snapshot.positioning
 export async function loadSentinelData() { return window.snapshot.sentinel || null; }
 export async function loadBriefsIndex() { return window.snapshot.briefs || { schema_version: 1, count: 0, items: [] }; }
 export async function loadAuditLog() { return window.snapshot.audit_log || null; }
+export async function loadInstitutionsData() { return window.snapshot.institutions || null; }
+export async function loadLongHistory(id) { return (window.snapshot.long_series || {})[id] || null; }
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
@@ -83,7 +85,7 @@ export async function loadAuditLog() { return window.snapshot.audit_log || null;
 
     data = DOCS / "data"
     snapshot = {key: json.loads(read(data / (key + ".json"))) for key in ("latest", "history", "analytics")}
-    for extra in ("macro", "positioning", "sentinel", "audit_log"):
+    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log"):
         f = data / f"{extra}.json"
         if f.exists():
             snapshot[extra] = json.loads(read(f))

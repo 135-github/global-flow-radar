@@ -28,6 +28,7 @@ MODULE_LABELS = {
     "southbound": "港股通南向资金 (港交所口径)",
     "macro": "全球宏观流动性 (纽约联储/财政部/央行)",
     "cot": "CFTC 官方期货持仓 (TFF/Disaggregated)",
+    "institutions": "SEC EDGAR 13F 顶级机构持仓与现金水位",
 }
 
 

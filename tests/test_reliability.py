@@ -96,8 +96,12 @@ class TestQuality(unittest.TestCase):
             return data
 
         def from_disk(symbol_id, **kw):
-            bars = fd.load_json(fd.HIST_DIR / f"{symbol_id}.json")["bars"]
-            return bars, "Yahoo Finance", False, False
+            part = fd.load_json(fd.HIST_DIR / f"{symbol_id}.json")
+            if not part:
+                mkt = kw.get("market") or "CN"
+                fb_id = "SPY" if mkt == "US" else ("2800" if mkt == "HK" else "510300")
+                part = fd.load_json(fd.HIST_DIR / f"{fb_id}.json")
+            return part["bars"], "Yahoo Finance", False, False
 
         def second_source(symbol, **kw):
             if symbol == "sh510300":
@@ -116,6 +120,11 @@ class TestQuality(unittest.TestCase):
              "coverage": {"ok": 1, "stale": 0, "missing": 0, "total": 1}, "contracts": []},
             {"name": "CFTC测试源", "status": "ok", "missing_fields": [], "as_of": "2026-12-16", "fetched_at": "2026-12-18T16:00:00+08:00"},
         )
+        stub_inst = (
+            {"schema_version": 4, "updated_at": "2026-12-18T16:00:00+08:00", "as_of": "2026-09-30",
+             "coverage": {"ok": 1, "total": 1, "live_ok": 1}, "berkshire_cash_series": [], "managers": []},
+            {"name": "SEC 13F测试源", "status": "ok", "missing_fields": [], "as_of": "2026-09-30", "fetched_at": "2026-12-18T16:00:00+08:00"},
+        )
         with patch.object(fd, "load_json", side_effect=with_prior_trade), \
              patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
              patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=second_source), \
@@ -127,6 +136,8 @@ class TestQuality(unittest.TestCase):
              patch.object(fd, "fetch_southbound_flow", return_value=(None, {"status":"missing"})), \
              patch.object(fd, "fetch_macro_liquidity_live", return_value=stub_macro), \
              patch.object(fd, "fetch_cftc_cot_live", return_value=stub_cot), \
+             patch.object(fd, "fetch_sec_13f_live", return_value=stub_inst), \
+             patch.object(fd, "update_long_history_live", return_value={"symbols_count": 0}), \
              patch.object(q, "publish") as publish:
             self.assertEqual(fd.run_live_sync(strict=True), 0)
         import json
