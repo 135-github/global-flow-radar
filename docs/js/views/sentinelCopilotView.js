@@ -8,7 +8,8 @@
 
 import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum } from "../format.js";
 import { loadBriefsIndex, loadMacroData, loadPositioningData, loadSentinelData } from "../data.js";
-import { computeFifoLedger, loadLocalJson, saveLocalJson, STORAGE_KEYS as WEALTH_KEYS } from "../wealthOs.js";
+import { loadLocalJson, saveLocalJson } from "../wealthOs.js";
+import { loadLiveFifoLedger } from "../services/wealthContext.js";
 import {
   COPILOT_MODES,
   SENTINEL_METRIC_OPTIONS,
@@ -225,17 +226,12 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
 
   function getOptionalWealthSummary() {
     if (!ui.includeWealth) return null;
-    const lots = loadLocalJson(WEALTH_KEYS.lots, []);
-    if (!Array.isArray(lots) || !lots.length) return null;
-    const catalog = getCatalog?.() || new Map();
-    const rt = getRtQuotes?.() || {};
-    const priceMap = {};
-    for (const [id, item] of catalog.entries()) {
-      const q = (item.qt && rt[item.qt]) || (item.symbol && rt[item.symbol]) || null;
-      const px = q?.price ?? item.price;
-      if (isValidNum(px) && Number(px) > 0) priceMap[id] = Number(px);
-    }
-    return computeFifoLedger(lots, { priceMap }).summary;
+    const ledger = loadLiveFifoLedger({
+      latest: getLatest?.(),
+      catalog: getCatalog?.(),
+      rtQuotes: getRtQuotes?.() || {},
+    });
+    return ledger?.summary || null;
   }
 
   function populateMetricSelect() {

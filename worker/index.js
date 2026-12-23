@@ -118,7 +118,8 @@ function makeHeaders(corsOrigin, cacheSec = 0, extra = {}) {
   if (corsOrigin) {
     h.set("Access-Control-Allow-Origin", corsOrigin);
     h.set("Access-Control-Allow-Methods", "GET, OPTIONS");
-    h.set("Access-Control-Allow-Headers", "Content-Type, X-Api-Key");
+    h.set("Access-Control-Allow-Headers", "Content-Type, X-Api-Key, If-None-Match");
+    h.set("Access-Control-Expose-Headers", "ETag, X-Cache");
     h.set("Vary", "Origin");
   }
   if (cacheSec > 0) {

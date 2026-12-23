@@ -12,6 +12,7 @@ import csv
 import io
 import json
 import math
+import re
 import sys
 import time
 import urllib.parse
@@ -59,6 +60,90 @@ def _http_get_text(url: str, headers: Optional[Dict[str, str]] = None, timeout: 
         req = urllib.request.Request(url, headers=hdrs)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8", errors="replace")
+
+
+_CN_ETF_CODE_RE = re.compile(r"^(15|51|56|58)\d{4}$")
+_CLEAN_SPLIT_FACTORS = (100.0, 10.0, 5.0, 4.0, 3.0, 2.0, 0.5, 1.0 / 3.0, 0.25, 0.2, 0.1, 0.01)
+
+
+def _snap_split_factor(raw_ratio: float, tol: float = 0.09) -> float:
+    """Snap an observed split/consolidation ratio to a canonical integer/reciprocal factor when close."""
+    if raw_ratio <= 0:
+        return 1.0
+    for f in _CLEAN_SPLIT_FACTORS:
+        if abs(raw_ratio - f) / f <= tol:
+            return f
+    return raw_ratio
+
+
+def sanitize_cn_etf_splits_and_spikes(
+    bars: List[List[Any]],
+    symbol_id: str,
+) -> List[List[Any]]:
+    """
+    Repair unadjusted split/consolidation cliffs and single-day Yahoo Finance scale-glitch spikes
+    on China A-share ETFs (SSE/SZSE 15xxxx/51xxxx/56xxxx/58xxxx), where strict exchange daily price
+    limits (±10% / ±20%) make genuine >+45% or <-35% 1-day close jumps mathematically impossible.
+      - Pass 1: Repair isolated 1-bar scale spikes that immediately revert on the next bar (e.g.
+        Yahoo mixing one unadjusted 2x/4x/0.5x bar right after a 2:1 or 4:1 ETF split).
+      - Pass 2: Walk backward from the latest live price and backward-adjust persistent unadjusted
+        step splits or 1:100 face-value conversions so historical series match current price scale.
+    Non-CN-ETF symbols (e.g. VIX, US/HK/FX/Commodities) are returned untouched.
+    """
+    if not bars or len(bars) < 3 or not _CN_ETF_CODE_RE.match(str(symbol_id or "").strip()):
+        return bars
+
+    out = [[b[0], float(b[1]), float(b[2]), float(b[3]), float(b[4]), int(round(max(0.0, float(b[5] or 0))))] for b in bars]
+
+    # Pass 1: Isolated 1-bar scale-factor revert glitch repair
+    for i in range(1, len(out) - 1):
+        c_prev = out[i - 1][4]
+        c_cur = out[i][4]
+        c_next = out[i + 1][4]
+        if c_prev <= 0 or c_cur <= 0 or c_next <= 0:
+            continue
+        r1 = c_cur / c_prev
+        r_back = c_next / c_prev
+        if (r1 > 1.45 or r1 < 0.65) and (0.78 <= r_back <= 1.28):
+            scale = _snap_split_factor(r1, tol=0.14)
+            if scale > 0 and scale != 1.0:
+                o_new = out[i][1] / scale
+                h_new = out[i][2] / scale
+                l_new = out[i][3] / scale
+                c_new = c_cur / scale
+                dec = 3 if c_new < 20 else 2
+                o_r, c_r = round(o_new, dec), round(c_new, dec)
+                h_r = round(max(h_new, o_r, c_r), dec)
+                l_r = round(min(l_new, o_r, c_r), dec)
+                out[i] = [out[i][0], o_r, h_r, l_r, c_r, int(round(out[i][5] * scale))]
+
+    # Pass 2: Backward-adjust persistent unadjusted step splits / consolidations
+    # Walking backward keeps the latest live close at exact current market scale.
+    for i in range(len(out) - 1, 0, -1):
+        c_prev = out[i - 1][4]
+        c_cur = out[i][4]
+        o_cur = out[i][1]
+        if c_prev <= 0 or c_cur <= 0:
+            continue
+        r_close = c_cur / c_prev
+        if r_close > 1.45 or r_close < 0.65:
+            # Prefer open[i]/close[i-1] to isolate pure split factor from intraday trading noise
+            raw_ratio = (o_cur / c_prev) if o_cur > 0 else r_close
+            factor = _snap_split_factor(raw_ratio, tol=0.09)
+            if factor > 0 and factor != 1.0:
+                for j in range(i):
+                    o_j = out[j][1] * factor
+                    h_j = out[j][2] * factor
+                    l_j = out[j][3] * factor
+                    c_j = out[j][4] * factor
+                    dec = 3 if c_j < 20 else 2
+                    o_r, c_r = round(o_j, dec), round(c_j, dec)
+                    h_r = round(max(h_j, o_r, c_r), dec)
+                    l_r = round(min(l_j, o_r, c_r), dec)
+                    v_r = int(round(out[j][5] / factor)) if out[j][5] > 0 else 0
+                    out[j] = [out[j][0], o_r, h_r, l_r, c_r, v_r]
+
+    return out
 
 
 def _normalize_bars(raw_bars: List[List[Any]], has_volume: bool = True) -> List[List[Any]]:
@@ -371,9 +456,9 @@ def fetch_daily_bars_with_fallback(
                     print(f"[date] {symbol_id} {label} last={last} prior={floor} expected={closed_through}",
                           file=sys.stderr)
                     if last >= floor and (candidate is None or last > candidate[0][-1][0]):
-                        candidate = (bars, label, is_fb, False)
+                        candidate = (sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False)
                     continue
-                return bars, label, is_fb, False
+                return sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False
         except Exception as exc:
             print(f"[warn] {symbol_id} ({label}) failed: {exc}", file=sys.stderr)
 
@@ -381,7 +466,7 @@ def fetch_daily_bars_with_fallback(
         return candidate
     if len(cached) >= min_bars:
         print(f"[date] {symbol_id} retaining published bars through {floor}", file=sys.stderr)
-        return cached, "本地历史缓存(降级)", True, True
+        return sanitize_cn_etf_splits_and_spikes(cached, symbol_id), "本地历史缓存(降级)", True, True
 
     return [], "不可达", True, False
 

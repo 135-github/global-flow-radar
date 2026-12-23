@@ -8,21 +8,17 @@
 
 import { loadLongHistory, loadSymbolHistory } from "../data.js";
 import { decodeColumnarBars } from "../columnar.js";
-import { escHtml, fmtNum, fmtSigned, getCssVar, getShortName, valClass } from "../format.js";
+import { escHtml, fmtNum, fmtSigned, getShortName, valClass } from "../format.js";
 import { exportCsv } from "../exporter.js";
 import { loadLocalJson, saveLocalJson, todayIsoLocal } from "../wealthOs.js";
-import { executeQuantJob } from "../workers/quant.worker.js";
+import { runQuantWorkerJob } from "../services/quantWorkerClient.js";
+import { cssColor } from "../services/wealthContext.js";
 import {
   STRATEGY_STORAGE_KEY,
   STRATEGY_TEMPLATES,
   buildSentinelRuleExport,
   normalizeStrategyConfig,
 } from "../strategyLab.js";
-
-function cssColor(name, fb) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fb;
-  return getCssVar(name) || fb;
-}
 
 function fmtMoney(v) {
   const n = Number(v);
@@ -314,9 +310,6 @@ export function initStrategyLabView(deps = {}) {
   let activated = false;
   let lastResult = null;
   let lastMeta = { sourceTag: "", barCount: 0, divCount: 0 };
-  let worker = null;
-  let workerBroken = false;
-  let reqCounter = 0;
   let activeRunSeq = 0;
 
   const $ = (id) => document.getElementById(id);
@@ -326,36 +319,7 @@ export function initStrategyLabView(deps = {}) {
   }
 
   function runInWorkerOrMain(payload) {
-    if (typeof Worker === "undefined" || workerBroken || window.location?.protocol === "file:") {
-      return Promise.resolve({ ...executeQuantJob("strategy_lab", payload), engine: "main" });
-    }
-    return new Promise((resolve) => {
-      try {
-        if (!worker) {
-          worker = new Worker(new URL("../workers/quant.worker.js", import.meta.url), { type: "module" });
-        }
-        const myId = ++reqCounter;
-        const onMsg = (ev) => {
-          if (ev.data?.reqId !== myId) return;
-          worker.removeEventListener("message", onMsg);
-          worker.removeEventListener("error", onErr);
-          if (ev.data.ok) resolve(ev.data.result);
-          else resolve({ ...executeQuantJob("strategy_lab", payload), engine: "main" });
-        };
-        const onErr = () => {
-          workerBroken = true;
-          try { worker.terminate(); } catch (_) {}
-          worker = null;
-          resolve({ ...executeQuantJob("strategy_lab", payload), engine: "main" });
-        };
-        worker.addEventListener("message", onMsg);
-        worker.addEventListener("error", onErr);
-        worker.postMessage({ reqId: myId, task: "strategy_lab", payload });
-      } catch (_) {
-        workerBroken = true;
-        resolve({ ...executeQuantJob("strategy_lab", payload), engine: "main" });
-      }
-    });
+    return runQuantWorkerJob("strategy_lab", payload);
   }
 
   function populateSymbolSelect() {

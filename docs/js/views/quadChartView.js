@@ -267,16 +267,15 @@ export function initQuadChartView() {
         svg.addEventListener("mouseleave", () => syncCrosshairToDate(null));
       }
     });
-
-    grid.querySelectorAll(".quad-sym-sel").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        ui.symbols[Number(sel.dataset.qsel)] = sel.value;
-        renderAll();
-      });
-    });
   }
 
   function bindControls() {
+    document.getElementById("v8-quad-grid")?.addEventListener("change", (e) => {
+      const sel = e.target.closest(".quad-sym-sel");
+      if (!sel) return;
+      ui.symbols[Number(sel.dataset.qsel)] = sel.value;
+      renderAll();
+    });
     document.querySelectorAll("[data-quad-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const preset = QUAD_PRESETS[btn.dataset.quadPreset];

@@ -8,7 +8,13 @@
  *   exponential backoff, and Page Visibility pause/resume.
  */
 
-import { CROSS_ASSET_WORKER_SYMBOLS, fetchWorkerQuotes, getWorkerBaseUrl } from "./worker.js";
+import {
+  CROSS_ASSET_WORKER_SYMBOLS,
+  fetchWorkerQuotes,
+  getWorkerBaseUrl,
+  isWorkerQuotesCoolingDown,
+  resetWorkerCircuitBreaker,
+} from "./worker.js";
 
 const DEFAULT_POLL_MS = 10000;
 const WAKE_CHECK_MS = 30000;
@@ -310,12 +316,14 @@ export class RealtimePoller {
     this.inFlight = true;
     try {
       this.onStatus?.({ mode: "fetching", text: this.quoteState === "fallback" ? "使用快照 · 重试中" : "正在同步行情..." });
+      if (force) resetWorkerCircuitBreaker();
       const workerEnabled = Boolean(getWorkerBaseUrl());
+      const workerCoolingDown = !force && isWorkerQuotesCoolingDown();
       const fetchEquity = force || tradingSt.equity;
-      const fetchCross = workerEnabled && (force || tradingSt.crossAsset);
+      const fetchCross = workerEnabled && !workerCoolingDown && (force || tradingSt.crossAsset);
       const [qtRes, cfRes] = await Promise.allSettled([
         fetchEquity ? fetchTencentBatch(targets) : Promise.resolve({}),
-        fetchCross ? fetchWorkerQuotes(CROSS_ASSET_WORKER_SYMBOLS) : Promise.resolve({}),
+        fetchCross ? fetchWorkerQuotes(CROSS_ASSET_WORKER_SYMBOLS, 8000, { bypassBreaker: force }) : Promise.resolve({}),
       ]);
       if (epoch !== this.networkEpoch) return;
       const qtQuotes = qtRes.status === "fulfilled" ? qtRes.value : {};
@@ -325,8 +333,9 @@ export class RealtimePoller {
       const count = list.length;
       const cfCount = Object.keys(cfQuotes).length;
       if (count > 0) {
-        const partial = (fetchEquity && Object.keys(qtQuotes).length < new Set(targets).size) ||
-          (fetchCross && cfCount < CROSS_ASSET_WORKER_SYMBOLS.length);
+        const equityIncomplete = fetchEquity && Object.keys(qtQuotes).length < new Set(targets).size;
+        const crossIncomplete = fetchCross && !isWorkerQuotesCoolingDown() && cfCount < CROSS_ASSET_WORKER_SYMBOLS.length;
+        const partial = equityIncomplete || (!fetchEquity && crossIncomplete);
         this.quoteState = partial ? "partial" : "live";
         this.backoffMs = Math.max(5000, this.basePollMs || DEFAULT_POLL_MS);
         this.lastSuccessTs = new Date().toLocaleTimeString("zh-CN", { hour12: false });

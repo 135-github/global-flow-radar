@@ -9,22 +9,7 @@
 
 import { escHtml, fmtNum, fmtSigned, isValidNum } from "./format.js";
 import { todayIsoLocal } from "./wealthOs.js";
-
-function fmtCny(v, dec = 0) {
-  if (!isValidNum(v)) return "—";
-  const n = Number(v);
-  const abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-  return n < 0 ? `-¥${abs}` : `¥${abs}`;
-}
-
-function fmtSignedCny(v, dec = 0) {
-  if (!isValidNum(v)) return "—";
-  const n = Number(v);
-  const abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-  if (n > 0) return `+¥${abs}`;
-  if (n < 0) return `-¥${abs}`;
-  return "¥0";
-}
+import { fmtCny, fmtSignedCny } from "./services/wealthContext.js";
 
 function buildInlineBarRows(items) {
   if (!Array.isArray(items) || !items.length) {

@@ -7,6 +7,21 @@
 
 export const DEFAULT_WORKER_URL = "https://radar.fengningfan69.workers.dev";
 const WORKER_URL_KEY = "gfr_v4_worker_url";
+const WORKER_BREAKER_THRESHOLD = 2;
+const WORKER_COOLDOWN_MS = 5 * 60 * 1000;
+
+let workerFailCount = 0;
+let workerCooldownUntil = 0;
+const quoteEtagCache = new Map(); // url -> { etag, quotes }
+
+export function isWorkerQuotesCoolingDown(nowMs = Date.now()) {
+  return workerCooldownUntil > nowMs;
+}
+
+export function resetWorkerCircuitBreaker() {
+  workerFailCount = 0;
+  workerCooldownUntil = 0;
+}
 
 export const CROSS_ASSET_WORKER_SYMBOLS = [
   "DX-Y.NYB", // DXY
@@ -33,6 +48,8 @@ export function getWorkerBaseUrl() {
 
 export function setWorkerBaseUrl(url) {
   const cleaned = String(url || "").trim().replace(/\/+$/, "");
+  resetWorkerCircuitBreaker();
+  quoteEtagCache.clear();
   try {
     if (!cleaned) {
       localStorage.setItem(WORKER_URL_KEY, "OFF");
@@ -88,34 +105,63 @@ export async function checkWorkerHealth(customUrl = null) {
   }
 }
 
-export async function fetchWorkerQuotes(symbols = CROSS_ASSET_WORKER_SYMBOLS, timeoutMs = 8000) {
+export async function fetchWorkerQuotes(symbols = CROSS_ASSET_WORKER_SYMBOLS, timeoutMs = 8000, { bypassBreaker = false } = {}) {
   const base = getWorkerBaseUrl();
   if (!base || !symbols?.length) return {};
+  if (!bypassBreaker && isWorkerQuotesCoolingDown()) return {};
   const list = Array.from(new Set(symbols.filter(Boolean)));
   const url = `${base}/api/quotes?symbols=${encodeURIComponent(list.join(","))}`;
-  const data = await fetchJsonWithTimeout(url, timeoutMs);
-  if (!data?.ok || !data.quotes) return {};
+  const cached = quoteEtagCache.get(url);
 
-  const out = {};
-  for (const [sym, q] of Object.entries(data.quotes)) {
-    if (!list.includes(sym) || !q || !["string", "number"].includes(typeof q.price) ||
-        !Number.isFinite(Number(q.price)) || Number(q.price) <= 0) continue;
-    out[sym] = {
-      symbol: sym,
-      price: Number(q.price),
-      prevClose: q.prevClose != null ? Number(q.prevClose) : null,
-      open: q.open != null ? Number(q.open) : null,
-      high: q.high != null ? Number(q.high) : null,
-      low: q.low != null ? Number(q.low) : null,
-      changePct: q.changePct != null ? Number(q.changePct) : null,
-      volume: q.volume != null ? Number(q.volume) : null,
-      quoteTime: q.quoteTime || null,
-      ts: new Date().toISOString(),
-      delayLabel: sym === "^TNX" ? "美债10Y盘中(CF中转)" : "跨资产准实时(CF中转)",
-      source: q.source || "Yahoo Finance (CF中转)",
-    };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let data = null;
+  try {
+    const headers = {};
+    if (cached?.etag) headers["If-None-Match"] = cached.etag;
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store", headers });
+    if (res.status === 304 && cached?.quotes) {
+      resetWorkerCircuitBreaker();
+      return cached.quotes;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+    resetWorkerCircuitBreaker();
+    const etag = res.headers?.get?.("ETag") || null;
+    if (!data?.ok || !data.quotes) return {};
+
+    const out = {};
+    for (const [sym, q] of Object.entries(data.quotes)) {
+      if (!list.includes(sym) || !q || !["string", "number"].includes(typeof q.price) ||
+          !Number.isFinite(Number(q.price)) || Number(q.price) <= 0) continue;
+      out[sym] = {
+        symbol: sym,
+        price: Number(q.price),
+        prevClose: q.prevClose != null ? Number(q.prevClose) : null,
+        open: q.open != null ? Number(q.open) : null,
+        high: q.high != null ? Number(q.high) : null,
+        low: q.low != null ? Number(q.low) : null,
+        changePct: q.changePct != null ? Number(q.changePct) : null,
+        volume: q.volume != null ? Number(q.volume) : null,
+        quoteTime: q.quoteTime || null,
+        ts: new Date().toISOString(),
+        delayLabel: sym === "^TNX" ? "美债10Y盘中(CF中转)" : "跨资产准实时(CF中转)",
+        source: q.source || "Yahoo Finance (CF中转)",
+      };
+    }
+    if (etag && Object.keys(out).length) {
+      quoteEtagCache.set(url, { etag, quotes: out });
+    }
+    return out;
+  } catch (err) {
+    workerFailCount += 1;
+    if (workerFailCount >= WORKER_BREAKER_THRESHOLD) {
+      workerCooldownUntil = Date.now() + WORKER_COOLDOWN_MS;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return out;
 }
 
 export async function fetchWorkerIntraday(yfSymbol, interval = "1m", range = null, timeoutMs = 10000) {

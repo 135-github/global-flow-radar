@@ -3,7 +3,7 @@
  * Lazy-loaded inside #/tab/calc (zero first-paint JS bloat).
  */
 
-import { escHtml, fmtSigned, getCssVar } from "../format.js";
+import { escHtml, fmtSigned } from "../format.js";
 import { CATEGORY_MAP, STORAGE_KEYS, computeFifoLedger, loadLocalJson, saveLocalJson, todayIsoLocal } from "../wealthOs.js";
 import { getSovereignStorageStats, mirrorLocalToIdb } from "../storage/idb.js";
 import {
@@ -16,19 +16,8 @@ import {
   LIFE_PORTFOLIO_PROFILES,
   normalizeLifePlan,
 } from "../lifePlanner.js";
-import { executeQuantJob } from "../workers/quant.worker.js";
-
-function cssColor(name, fb) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fb;
-  return getCssVar(name) || fb;
-}
-
-function fmtWan(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "—";
-  if (Math.abs(n) >= 10000) return `¥${(n / 10000).toFixed(1)}万`;
-  return `¥${Math.round(n).toLocaleString("zh-CN")}`;
-}
+import { runQuantWorkerJob } from "../services/quantWorkerClient.js";
+import { cssColor, fmtWan } from "../services/wealthContext.js";
 
 /**
  * Pure SVG Fan Chart for Real Purchasing-Power Wealth Trajectories (P10-P90) + Retirement & Life Events.
@@ -214,9 +203,6 @@ export function initLifePlannerView(deps = {}) {
   let lastParsed = null;
   let lastDeduped = null;
   let lastLifeRes = null;
-  let worker = null;
-  let workerBroken = false;
-  let reqCounter = 0;
 
   const $ = (id) => document.getElementById(id);
 
@@ -243,36 +229,7 @@ export function initLifePlannerView(deps = {}) {
   }
 
   function runLifeWorkerOrMain(payload) {
-    if (typeof Worker === "undefined" || workerBroken || window.location?.protocol === "file:") {
-      return Promise.resolve({ ...executeQuantJob("life_swr", payload), engine: "main" });
-    }
-    return new Promise((resolve) => {
-      try {
-        if (!worker) {
-          worker = new Worker(new URL("../workers/quant.worker.js", import.meta.url), { type: "module" });
-        }
-        const myId = ++reqCounter;
-        const onMsg = (ev) => {
-          if (ev.data?.reqId !== myId) return;
-          worker.removeEventListener("message", onMsg);
-          worker.removeEventListener("error", onErr);
-          if (ev.data.ok) resolve(ev.data.result);
-          else resolve({ ...executeQuantJob("life_swr", payload), engine: "main" });
-        };
-        const onErr = () => {
-          workerBroken = true;
-          try { worker.terminate(); } catch (_) {}
-          worker = null;
-          resolve({ ...executeQuantJob("life_swr", payload), engine: "main" });
-        };
-        worker.addEventListener("message", onMsg);
-        worker.addEventListener("error", onErr);
-        worker.postMessage({ reqId: myId, task: "life_swr", payload });
-      } catch (_) {
-        workerBroken = true;
-        resolve({ ...executeQuantJob("life_swr", payload), engine: "main" });
-      }
-    });
+    return runQuantWorkerJob("life_swr", payload);
   }
 
   function renderEventsList() {

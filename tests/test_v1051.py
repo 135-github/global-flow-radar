@@ -119,3 +119,49 @@ class ScheduleChecks(unittest.TestCase):
         self.assertEqual(start_radar.main(["--check", "--port", str(port)]), 0)
         self.assertEqual(start_radar.main(["--check", "--lan", "--port", str(port)]), 0)
         self.assertTrue(bool(start_radar.get_lan_ip()))
+
+    def test_cn_etf_split_and_spike_sanitizer(self):
+        # Reproduce exact 512480 2:1 ETF split + stray 2x unadjusted Yahoo bar
+        raw = [
+            ["2026-06-25", 2.700, 2.775, 2.675, 2.774, 750000000],
+            ["2026-06-26", 2.730, 2.811, 2.670, 2.747, 960000000],
+            ["2026-06-29", 1.381, 1.456, 1.350, 1.454, 1930000000],
+            ["2026-07-01", 1.503, 1.556, 1.450, 1.472, 1918000000],
+            ["2026-07-02", 2.800, 2.867, 2.670, 2.700, 1095000000],
+            ["2026-07-03", 1.322, 1.383, 1.303, 1.331, 1594000000],
+        ]
+        cleaned = op.sanitize_cn_etf_splits_and_spikes(raw, "512480")
+        self.assertAlmostEqual(cleaned[0][4], 1.387, places=3)
+        self.assertAlmostEqual(cleaned[1][4], 1.3735, places=2)
+        self.assertAlmostEqual(cleaned[4][4], 1.350, places=3)
+        self.assertEqual(cleaned[4][5], 2190000000)
+        self.assertAlmostEqual(cleaned[-1][4], 1.331, places=3)
+        for i in range(1, len(cleaned)):
+            r = cleaned[i][4] / cleaned[i - 1][4]
+            self.assertTrue(0.8 <= r <= 1.25, f"Unexpected residual jump ratio={r}")
+
+        # 1:100 face-value conversion (e.g. 511090 / 511520)
+        bond_raw = [
+            ["2022-08-25", 1.000, 1.001, 0.999, 1.000, 10000000],
+            ["2022-08-26", 100.01, 100.10, 99.95, 100.01, 100000],
+            ["2022-08-29", 100.05, 100.15, 100.00, 100.10, 120000],
+        ]
+        bond_clean = op.sanitize_cn_etf_splits_and_spikes(bond_raw, "511520")
+        self.assertAlmostEqual(bond_clean[0][4], 100.0, places=1)
+
+        # Non-CN symbols (e.g. VIX / SLV) must remain completely untouched
+        vix_raw = [
+            ["2026-11-04", 16.0, 16.8, 15.8, 16.6, 0],
+            ["2026-11-05", 22.0, 29.0, 21.5, 28.2, 0],
+            ["2026-11-06", 24.0, 25.0, 17.0, 17.5, 0],
+        ]
+        self.assertEqual(op.sanitize_cn_etf_splits_and_spikes(vix_raw, "VIX"), vix_raw)
+
+        # Verify published 5Y CN ETF history files contain zero residual split/spike glitches
+        for fp in sorted((ROOT / "docs" / "data" / "history").glob("*.json")):
+            if fp.stem[:2] not in ("15", "51", "56", "58"):
+                continue
+            bars = json.loads(fp.read_text(encoding="utf-8")).get("bars") or []
+            for i in range(1, len(bars)):
+                ratio = bars[i][4] / bars[i - 1][4]
+                self.assertTrue(0.65 <= ratio <= 1.45, f"{fp.stem} {bars[i][0]} residual jump {ratio:.3f}")

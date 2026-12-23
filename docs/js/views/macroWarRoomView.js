@@ -5,30 +5,9 @@
  * macro shock sliders (US 10Y, CN 10Y, USD/CNY, Global Equity ERP) for instant drag-and-hedge stress pricing.
  */
 
-import { escHtml, fmtSigned, getCssVar, valClass } from "../format.js";
-import { STORAGE_KEYS, computeFifoLedger, loadLocalJson, todayIsoLocal } from "../wealthOs.js";
+import { escHtml, fmtSigned, valClass } from "../format.js";
 import { WAR_ROOM_SCENARIOS, computeMacroShockImpact, normalizeShocks } from "../macroWarRoom.js";
-
-function cssColor(name, fb) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fb;
-  return getCssVar(name) || fb;
-}
-
-function fmtCny(v, dec = 0) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "—";
-  const abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-  return n < 0 ? `-¥${abs}` : `¥${abs}`;
-}
-
-function fmtSignedCny(v, dec = 0) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "—";
-  const abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-  if (n > 0) return `+¥${abs}`;
-  if (n < 0) return `-¥${abs}`;
-  return `¥0`;
-}
+import { cssColor, fmtCny, fmtSignedCny, loadLiveFifoLedger } from "../services/wealthContext.js";
 
 /**
  * Pure diverging bar SVG showing drag (negative) vs hedge shield (positive) by asset class + total net impact.
@@ -127,27 +106,12 @@ export function initMacroWarRoomView(deps = {}) {
   const $ = (id) => document.getElementById(id);
 
   function loadPositions() {
-    const latest = deps.getLatest?.();
-    const catalog = deps.getCatalog?.();
-    const rtQuotes = deps.getRtQuotes?.() || {};
-    const txs = loadLocalJson(STORAGE_KEYS.lots, []);
-    if (!Array.isArray(txs) || !txs.length) return [];
-
-    const fxRates = { CNY: 1, USD: 7.25, HKD: 0.93 };
-    const usdRow = catalog?.get?.("USDCNY") || (latest?.global_markets || []).find((g) => g.id === "USDCNY");
-    const hkdRow = catalog?.get?.("HKDCNY") || (latest?.global_markets || []).find((g) => g.id === "HKDCNY");
-    if (usdRow?.price > 5 && usdRow.price < 10) fxRates.USD = usdRow.price;
-    if (hkdRow?.price > 0.5 && hkdRow.price < 1.5) fxRates.HKD = hkdRow.price;
-
-    const priceMap = {};
-    if (catalog) {
-      for (const [id, it] of catalog.entries()) {
-        const px = (it.qt && rtQuotes[it.qt]?.price) || it.price;
-        if (px > 0) priceMap[id] = px;
-      }
-    }
-    const ledger = computeFifoLedger(txs, { priceMap, fxRates, refDateIso: todayIsoLocal() });
-    return ledger.positions || [];
+    const ledger = loadLiveFifoLedger({
+      latest: deps.getLatest?.(),
+      catalog: deps.getCatalog?.(),
+      rtQuotes: deps.getRtQuotes?.() || {},
+    });
+    return ledger?.positions || [];
   }
 
   function syncSliders() {

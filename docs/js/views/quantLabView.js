@@ -15,6 +15,7 @@ import {
   runBlockBootstrapMC,
   runCrisisReplay,
 } from "../quantLab.js";
+import { runQuantWorkerJob } from "../services/quantWorkerClient.js";
 
 export const RISK_PRESETS = {
   bond70: [
@@ -311,81 +312,10 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
     mcSimulations: 1200,
     barsCache: new Map(),
     activated: false,
-    worker: null,
-    workerBroken: false,
-    workerReqId: 0,
-    pendingReqs: new Map(),
   };
 
-  function getQuantWorker() {
-    if (ui.workerBroken) return null;
-    if (ui.worker) return ui.worker;
-    if (
-      typeof Worker === "undefined" ||
-      typeof window === "undefined" ||
-      !window.location?.protocol?.startsWith("http")
-    ) {
-      return null;
-    }
-    try {
-      const w = new Worker(new URL("../workers/quant.worker.js", import.meta.url), { type: "module" });
-      w.onmessage = (ev) => {
-        const { reqId, ok, result, error } = ev?.data || {};
-        const pending = ui.pendingReqs.get(reqId);
-        if (!pending) return;
-        ui.pendingReqs.delete(reqId);
-        if (ok) pending.resolve(result);
-        else pending.reject(new Error(error || "Worker execution failed"));
-      };
-      w.onerror = () => {
-        ui.workerBroken = true;
-        ui.worker = null;
-        for (const p of ui.pendingReqs.values()) p.reject(new Error("Worker fallback"));
-        ui.pendingReqs.clear();
-      };
-      ui.worker = w;
-      return w;
-    } catch (_) {
-      ui.workerBroken = true;
-      return null;
-    }
-  }
-
-  async function computeQuantBundleOffThread(payload) {
-    const worker = getQuantWorker();
-    if (worker) {
-      try {
-        const reqId = ++ui.workerReqId;
-        return await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => {
-            ui.pendingReqs.delete(reqId);
-            reject(new Error("Worker timeout"));
-          }, 8000);
-          ui.pendingReqs.set(reqId, {
-            resolve: (v) => { clearTimeout(timer); resolve(v); },
-            reject: (e) => { clearTimeout(timer); reject(e); },
-          });
-          worker.postMessage({ reqId, task: "risk_crisis_mc", payload });
-        });
-      } catch (_) {
-        // Transparently fall back to main thread
-      }
-    }
-    return {
-      risk: computeRiskAttribution(payload.seriesMap, payload.holdings, payload.windowDays),
-      episodes: runCrisisReplay(payload.seriesMap, payload.holdings, payload.benchmarkId),
-      mc: runBlockBootstrapMC({
-        seriesMap: payload.seriesMap,
-        holdings: payload.holdings,
-        horizonYears: payload.horizonYears,
-        initialCapital: payload.initialCapital,
-        monthlyContribution: payload.monthlyContribution,
-        simulations: payload.simulations,
-        blockSize: payload.blockSize,
-      }),
-      engine: "main",
-      simulations: payload.simulations,
-    };
+  function computeQuantBundleOffThread(payload) {
+    return runQuantWorkerJob("risk_crisis_mc", payload, { timeoutMs: 8000 });
   }
 
   async function ensureBars(ids) {

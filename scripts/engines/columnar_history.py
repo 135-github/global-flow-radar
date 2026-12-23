@@ -22,6 +22,7 @@ from ohlcv_providers import (
     _safe_float,
     fetch_eastmoney_daily,
     fetch_tencent_fqkline_daily,
+    sanitize_cn_etf_splits_and_spikes,
 )
 
 SCHEMA_COL_VERSION = 1
@@ -367,7 +368,10 @@ def update_long_history_lake(
                 except Exception:
                     fresh_bars = []
 
-        merged = merge_long_bars(existing_bars, fresh_bars, recent_bars)
+        merged = sanitize_cn_etf_splits_and_spikes(
+            merge_long_bars(existing_bars, fresh_bars, recent_bars),
+            safe_id,
+        )
         divs_by_date = {d[0]: d[1] for d in existing_divs if len(d) >= 2}
         for d in fresh_divs:
             divs_by_date[d[0]] = d[1]

@@ -2352,3 +2352,91 @@ test("Executive 300% UI polish: zero neon hex leaks, non-wrapping clock bar, cha
   assert.match(execHtml, /PRIVATE WEALTH CHECKUP/);
   assert.match(execHtml, /--bg:#F4F2EC/);
 });
+
+test("Deep architecture hardening: shared pooled Worker client, live FX wealthContext & Worker CORS ETag + breaker", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+  // 1. Pooled quantWorkerClient executes tasks cleanly and views no longer spawn duplicate Workers
+  const { runQuantWorkerJob, getQuantWorkerState } = await import("../docs/js/services/quantWorkerClient.js");
+  const lifeRes = await runQuantWorkerJob("life_swr", { currentAge: 35, retireAge: 55, endAge: 85, simulations: 80 });
+  assert.ok(lifeRes && Array.isArray(lifeRes.ages) && lifeRes.ages.at(-1) === 85);
+  assert.equal(getQuantWorkerState().pendingCount, 0);
+  for (const rel of ["quantLabView.js", "strategyLabView.js", "lifePlannerView.js"]) {
+    const src = fs.readFileSync(path.join(rootDir, "docs", "js", "views", rel), "utf8");
+    assert.doesNotMatch(src, /new Worker\(/, `${rel} must delegate to shared quantWorkerClient`);
+  }
+
+  // 2. Shared wealthContext resolves live USDCNY/USDHKD FX & values USD/HKD lots accurately
+  const { resolveLiveFxRates, loadLiveFifoLedger, fmtCny, fmtSignedCny, fmtWan } = await import("../docs/js/services/wealthContext.js");
+  const fakeCat = new Map([
+    ["USDCNY", { id: "USDCNY", price: 7.3 }],
+    ["USDHKD", { id: "USDHKD", price: 7.78 }],
+    ["SPY", { id: "SPY", price: 600, currency: "USD" }],
+  ]);
+  const fx = resolveLiveFxRates({ catalog: fakeCat, rtQuotes: { "CNY=X": { price: 7.2 } } });
+  assert.equal(fx.USD, 7.2);
+  assert.ok(Math.abs(fx.HKD - 7.2 / 7.78) < 0.002);
+  const ledger = loadLiveFifoLedger({
+    catalog: fakeCat,
+    rtQuotes: { "CNY=X": { price: 7.2 } },
+    transactions: [{ id: "tx1", date: "2026-01-10", type: "buy", symbol: "SPY", name: "SPY", category: "us_eq", currency: "USD", shares: 10, unitPrice: 500, fee: 0 }],
+    refDateIso: "2026-12-23",
+  });
+  assert.equal(Math.round(ledger.summary.totalMarketValueCny), 43200);
+  assert.equal(fmtCny(-1234.5, 1), "-¥1,234.5");
+  assert.equal(fmtSignedCny(500), "+¥500");
+  assert.equal(fmtWan(250000), "¥25.0万");
+
+  // 3. Worker v3.0 exposes ETag & allows If-None-Match in CORS headers
+  const workerMod = await import("../worker/index.js");
+  const healthRes = await workerMod.default.fetch(
+    new Request("https://radar.test/api/health", { headers: { Origin: "https://135-github.github.io" } }),
+    {},
+    { waitUntil() {} }
+  );
+  assert.match(healthRes.headers.get("Access-Control-Allow-Headers") || "", /If-None-Match/);
+  assert.match(healthRes.headers.get("Access-Control-Expose-Headers") || "", /ETag/);
+
+  // 4. Client worker.js supports ETag 304 caching and opens circuit breaker after 2 consecutive failures
+  const { fetchWorkerQuotes, isWorkerQuotesCoolingDown, resetWorkerCircuitBreaker } = await import("../docs/js/providers/worker.js");
+  resetWorkerCircuitBreaker();
+  const origFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  try {
+    // 200 with ETag -> 304 Not Modified replays cached quotes
+    globalThis.fetch = async (_url, opts) => {
+      fetchCalls += 1;
+      if (opts?.headers?.["If-None-Match"] === 'W/"abc-1"') {
+        return new Response(null, { status: 304 });
+      }
+      return new Response(JSON.stringify({ ok: true, quotes: { GLD: { price: 330.5, changePct: 0.4 } } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ETag: 'W/"abc-1"' },
+      });
+    };
+    const r1 = await fetchWorkerQuotes(["GLD"], 2000);
+    assert.equal(r1.GLD.price, 330.5);
+    const r2 = await fetchWorkerQuotes(["GLD"], 2000);
+    assert.equal(r2.GLD.price, 330.5);
+    assert.equal(fetchCalls, 2);
+
+    // 2 consecutive failures trigger cooldown circuit breaker so 3rd call skips network completely
+    globalThis.fetch = async () => {
+      fetchCalls += 1;
+      throw new TypeError("Failed to fetch (CORS)");
+    };
+    await assert.rejects(() => fetchWorkerQuotes(["TLT"], 2000));
+    assert.equal(isWorkerQuotesCoolingDown(), false);
+    await assert.rejects(() => fetchWorkerQuotes(["TLT"], 2000));
+    assert.equal(isWorkerQuotesCoolingDown(), true);
+    const beforeSkip = fetchCalls;
+    const skipped = await fetchWorkerQuotes(["TLT"], 2000);
+    assert.deepEqual(skipped, {});
+    assert.equal(fetchCalls, beforeSkip, "Cooled-down circuit breaker must not invoke fetch()");
+    resetWorkerCircuitBreaker();
+    assert.equal(isWorkerQuotesCoolingDown(), false);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetWorkerCircuitBreaker();
+  }
+});

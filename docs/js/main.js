@@ -30,6 +30,7 @@ import {
 } from "./providers/worker.js";
 import {
   InteractiveTimeSeriesChart,
+  hideTooltip,
   renderEquityBondChart,
   renderEtfFlowChart,
   renderTemperatureHistoryChart,
@@ -395,6 +396,7 @@ function startMarketClocks() {
 
 // ==================== ROUTING (#/tab/:name?params & #/symbol/:id) ====================
 function handleRoute(event) {
+  hideTooltip();
   const hash = window.location.hash || "#/tab/overview";
   const [pathPart, queryPart] = hash.split("?");
   const params = new URLSearchParams(queryPart || "");
@@ -494,6 +496,7 @@ function renderTabStaticContent(target) {
 }
 
 function switchTabUI(tabName) {
+  hideTooltip();
   const valid = ["overview", "radar", "macro", "etf", "bonds", "global", "research", "calc", "sentinel", "method"];
   const target = valid.includes(tabName) ? tabName : "overview";
   state.activeTab = target;
@@ -514,6 +517,7 @@ function switchTabUI(tabName) {
 }
 
 function initNavigation() {
+  window.addEventListener("scroll", hideTooltip, { passive: true });
   const tabs = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
   tabs.forEach((tab, idx) => {
     tab.addEventListener("click", () => {
