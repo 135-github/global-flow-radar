@@ -83,6 +83,7 @@ export function renderSubNav(activeTab, onAction) {
       { label: "宏观经济日历", target: "sec-macro" },
     ],
     calc: [
+      { label: "发薪日执行台", target: "sec-v14-payday" },
       { label: "FIFO提取雷达", target: "sec-v9-fifo" },
       { label: "X-Ray与宪章", target: "sec-v9-ips" },
       { label: "决策复盘日记", target: "sec-v9-journal" },

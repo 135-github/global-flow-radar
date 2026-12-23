@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V13.0.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
+  <title>全球资金雷达 V14.0.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
   <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v13.0.0" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v14.0.0" />
   <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台、隐私本地财富 OS 与主动哨兵/IC周报/可核验投研副驾驶。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 13.0.0</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 14.0.0</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -1293,6 +1293,116 @@
 
       <!-- ==================== TAB 6: PRIVATE WEALTH OS, PORTFOLIO, ALLOCATION & STRESS SANDBOX ==================== -->
       <section class="tab-panel" id="panel-calc" role="tabpanel" aria-labelledby="tab-calc">
+        <!-- V14.0 Module: Payday Execution & Zero-Sell Smart Rebalance Desk -->
+        <div class="panel-card anchor-sec" id="sec-v14-payday">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>发薪日闭环执行台 · 免卖单智能再平衡 <span class="badge badge-ok">V14.0 · 零摩擦 KKT 路由</span> <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
+              <p class="card-sub">输入本月新增资金，基于您的 FIFO 实时账本与自设目标比例，优先用增量资金填平低配大类（卖出摩擦 ¥0）；自动联动 V13 QDII 溢价哨兵与 V12 过热警戒暂存短债/现金垫，确认后一键写入账本并封印复盘日记</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs active" data-v14-tpl="balanced_30_70" type="button">股债金稳健 (30/60/10)</button>
+              <button class="ctrl-btn btn-xs" data-v14-tpl="all_weather" type="button">全天候参照 (30/55/15)</button>
+              <button class="ctrl-btn btn-xs" data-v14-tpl="barbell_defensive" type="button">哑铃防守 (25/65/10)</button>
+              <button class="ctrl-btn btn-xs" data-v14-tpl="from_ledger" type="button">从 FIFO 账本导入</button>
+            </div>
+          </div>
+
+          <div class="v14-controls-grid">
+            <label class="ind-param-field">
+              <span>本次新增发薪/定投资金 (CNY)</span>
+              <input class="num-input" id="v14-payday-amount" type="number" min="100" step="500" value="5000" />
+            </label>
+            <div class="ind-param-field">
+              <span>快捷金额</span>
+              <div class="chip-row">
+                <button class="chip" data-v14-amt="2000" type="button">2千</button>
+                <button class="chip" data-v14-amt="5000" type="button">5千</button>
+                <button class="chip" data-v14-amt="10000" type="button">1万</button>
+                <button class="chip" data-v14-amt="20000" type="button">2万</button>
+                <button class="chip" data-v14-amt="50000" type="button">5万</button>
+              </div>
+            </div>
+            <label class="ind-param-field">
+              <span>QDII 高溢价保护上限 (%)</span>
+              <input class="num-input" id="v14-qdii-max" type="number" min="0.5" max="20" step="0.5" value="3.5" />
+            </label>
+            <label class="ind-param-field">
+              <span>熔断资金暂存至</span>
+              <select class="ctrl-select" id="v14-park-cat">
+                <option value="bond_short">短债 / 现金垫</option>
+                <option value="cash">活期 / 货币现金</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="v14-guard-bar">
+            <label class="v10-check-label">
+              <input type="checkbox" id="v14-guard-qdii" checked />
+              <span>联动 V13 QDII 官方 NAV 溢价保护（高溢价自动暂存，避免追高溢价）</span>
+            </label>
+            <label class="v10-check-label">
+              <input type="checkbox" id="v14-guard-overheat" checked />
+              <span>联动 V12 条件雷达高位过热警戒（过热标的自动暂存等待冷却）</span>
+            </label>
+          </div>
+
+          <div class="v9-kpi-grid v14-kpi-grid">
+            <div class="v9-kpi-box">
+              <span class="muted">注入后预估总资产</span>
+              <strong id="v14-kpi-after-total">—</strong>
+              <span class="muted">当前账本 + 本次新增资金</span>
+            </div>
+            <div class="v9-kpi-box">
+              <span class="muted">最大权重偏离收敛</span>
+              <strong id="v14-kpi-drift">—</strong>
+              <span class="muted">注入前 &rarr; 免卖单注入后</span>
+            </div>
+            <div class="v9-kpi-box">
+              <span class="muted">高溢价/过热熔断保护</span>
+              <strong id="v14-kpi-guarded">—</strong>
+              <span class="muted">触发项自动转入安全垫暂存</span>
+            </div>
+            <div class="v9-kpi-box">
+              <span class="muted">再平衡状态</span>
+              <strong id="v14-kpi-status">—</strong>
+              <span class="muted">对比自设 IPS 容忍带</span>
+            </div>
+          </div>
+
+          <div id="v14-payday-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
+
+          <div class="table-wrap" style="margin-top:10px">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>资产大类 / 当前市值</th>
+                  <th class="num">自设目标 (%)</th>
+                  <th>对应执行标的</th>
+                  <th class="num">注入前偏离</th>
+                  <th>溢价 / 位置保护</th>
+                  <th class="num">本次分配 (CNY)</th>
+                  <th class="num">估算份数</th>
+                  <th class="num">注入后占比 (偏离)</th>
+                </tr>
+              </thead>
+              <tbody id="v14-payday-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="v14-visual-wrap" id="v14-drift-svg-host"></div>
+          <div id="v14-trim-host" style="margin-top:10px"></div>
+
+          <div class="toolbar v14-actions-bar">
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" id="btn-v14-normalize" type="button">归一化目标至 100%</button>
+              <button class="ctrl-btn btn-xs" id="btn-v14-export-csv" type="button">导出本月执行单 CSV</button>
+            </div>
+            <button class="btn-primary" id="btn-v14-commit" type="button">一键写入 FIFO 账本并封印决策日记</button>
+          </div>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0">数学模型说明：免卖单分配采用非负注水 KKT 精确求解，最小化新增资金注入后的权重 L2 偏离度；所有目标比例、熔断阈值与执行记录 100% 保存于本机浏览器（并已纳入 AES-256-GCM 加密保险箱），仅供个人纪律执行核对，不构成投资建议。</p>
+        </div>
+
         <!-- V9.0 Module 1: Multi-Lot FIFO Ledger, XIRR & Lowest-Fee Redemption Radar -->
         <div class="panel-card anchor-sec" id="sec-v9-fifo">
           <div class="card-head wrap-head">
@@ -1950,6 +2060,7 @@
               <li><strong>【5 因子市场位置温度计】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【净申赎净值口径与恒指成交额】</strong>：ETF 净申赎优先采用 <code>Δ份额 × 当日官方单位净值 (NAV)</code> 测算（QDII 净值 T+1 滞后且二级市场折溢价 &ge;5% 时自动采用近期净值，避免高溢价失真；净值暂缺时回退收盘价并如实标注）。恒生指数 <code>HSI</code> 统一采用腾讯恒指全历史港元成交额补全（不混用股数与金额单位），使港股温度计同步启用 5 因子；现汇与 <code>DXY</code> / <code>VIX</code> 本身无集中交易所成交量，故保持留空。</li>
+              <li><strong>【发薪日闭环执行台与免卖单 KKT 智能再平衡 (V14.0.0)】</strong>：新增纯数学优化引擎 <code>docs/js/cashflowRouter.js</code> 与按需懒加载视图 <code>docs/js/views/cashflowRouterView.js</code>（挂载于「持仓与沙盒」顶部，首屏零增量）；打通 V9.0 FIFO 账本 + IPS 容忍带 + V12 条件雷达高位过热警戒 + V13 QDII 官方 NAV 溢价哨兵，采用非负注水 KKT 精确求解免卖单增量分配方案（卖出摩擦 ¥0），高溢价/过热标的自动熔断暂存至短债或现金垫，超配大类自动联动 FIFO 赎回费等待省费测算，并支持一键批量写入 FIFO 账本、自动封印决策复盘日记与 AES-256-GCM 加密保险箱备份。</li>
               <li><strong>【15 年列式数据湖、52 只多资产全谱、QDII 溢价哨兵与 SEC 13F 顶级机构透视 (V13.0.0)】</strong>：新增增量列式压缩引擎 <code>scripts/engines/columnar_history.py</code> 与前端解码器 <code>docs/js/columnar.js</code>（<code>docs/data/history_long/*.col.json</code>），支持详情页按需一键切换 <code>10Y / 15Y</code> 跨周期日线与历年官方分红/TTM 股息率；监控宇宙由 33 只扩容至 52 只（补齐短融/政金债/10年国债/可转债/SHY/IEF/TIP 全久期债券阶梯、半导体/消费/医药/银行/军工/新能源核心行业与日经/德国/中概/港股红利/白银/铜矿）；新增跨境 QDII 官方 NAV 折溢价监控并联动条件雷达高溢价警示；新增直连美国证监会官方 <code>data.sec.gov</code> 的 Form 13F-HR 与 XBRL 采集器 <code>scripts/collectors/sec_13f.py</code>（<code>docs/data/institutions.json</code>），按需展示巴菲特、桥水、李录、Michael Burry 季度重仓变动与伯克希尔公开权益/现金水位。</li>
               <li><strong>【机会与条件观察雷达、精确价格阶梯与 5 年胜率检验 (V12.0.0)】</strong>：新增按需懒加载引擎 <code>docs/js/signalScanner.js</code> 与独立视图「条件雷达 (<code>#/tab/radar</code>)」，零增首屏体积；内置「稳健回调 / 深跌左侧 / 趋势回踩 / 高位过热」四大白话观察模式与自定义门槛（债券自动按久期折算波动尺度），自动扫描全市场 33 只标的生成三档支撑观察位与高位过热警戒位（SVG 价格标尺 + 一键写入本地到价提醒 + 金字塔/等额分批预算试算），并基于近 5 年真实日线以 20 日冷却去重与零未来函数口径实测 T+20/60/120 交易日正收益占比与最大回撤。</li>
               <li><strong>【首屏精简渲染、请求去重与离线高压缩引擎 (V11.0.0)】</strong>：将 <code>parseAdhocSymbol</code> 拆离为纯模块 <code>docs/js/symbol.js</code> 并将 <code>explorerView.js</code>（及其依赖的 <code>macroView.js</code>）改为按需动态懒加载，进一步压降首屏模块与解析开销；重构 <code>main.js</code> 为单次可见页签按需渲染管线，消除启动双倍重绘与隐藏页签/盘中轮询的无效 DOM/SVG 重绘，并在标的详情与分时加载加入序号竞态防护（<code>detailLoadSeq</code>）；统一 <code>data.js</code> 并发在途请求去重与跨批次旧响应拦截；升级 <code>build_preview.py</code> 原生 <code>gzip + DecompressionStream</code> 离线快照压缩（体积直降 50%+），并附带零依赖本地一键启动器 <code>start_radar.py</code> / <code>Start-Radar.cmd</code>。</li>
@@ -2035,7 +2146,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar OS v13.0.0</span>
+        <span>Global Flow Radar OS v14.0.0</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -2057,7 +2168,7 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v13.0.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v14.0.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
       <ul>
         <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>

@@ -106,7 +106,7 @@ class ScheduleChecks(unittest.TestCase):
                 self.assertTrue(plan(cron, self.pack, at)[0])
 
     def test_release_surfaces_match(self):
-        self.assertEqual(fd.RELEASE, "13.0.0")
+        self.assertEqual(fd.RELEASE, "14.0.0")
         for path in ("docs/index.html","docs/styles.css","docs/sw.js","README.md","scripts/build_preview.py",
                      "scripts/engines/weekly_brief.py",".github/workflows/update-data.yml","tests/check_preview.mjs"):
             self.assertIn(fd.RELEASE, (ROOT / path).read_text(encoding="utf-8"), path)

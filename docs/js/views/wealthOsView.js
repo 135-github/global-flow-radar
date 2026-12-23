@@ -392,9 +392,10 @@ export function initWealthOsView({
   getMacroSnapshot,
   onSyncToCalculator,
   onVaultRestored,
+  onLedgerChanged,
 } = {}) {
   const rootFifo = document.getElementById("sec-v9-fifo");
-  if (!rootFifo) return { refresh: () => {} };
+  if (!rootFifo) return { refresh: () => {}, reload: () => {} };
 
   let transactions = loadTransactions();
   let ipsConfig = loadIpsConfig();
@@ -430,9 +431,11 @@ export function initWealthOsView({
 
   function persistTransactions() {
     saveLocalJson(STORAGE_KEYS.lots, transactions);
+    onLedgerChanged?.();
   }
   function persistIps() {
     saveLocalJson(STORAGE_KEYS.ips, ipsConfig);
+    onLedgerChanged?.();
   }
   function persistJournal() {
     saveLocalJson(STORAGE_KEYS.journal, journalEntries);
@@ -1076,6 +1079,13 @@ export function initWealthOsView({
 
   return {
     refresh: () => renderAll(),
+    reload: () => {
+      transactions = loadTransactions();
+      ipsConfig = loadIpsConfig();
+      journalEntries = loadJournal();
+      syncIpsInputsFromState();
+      renderAll();
+    },
     redrawTheme: () => renderAll(),
   };
 }

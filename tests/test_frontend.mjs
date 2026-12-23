@@ -1733,3 +1733,120 @@ test("V13.0 columnar 15Y decoder, dividends, QDII premium guard, 13F views & zer
   assert.match(mainSrc, /import\("\.\/views\/institutionsView\.js"\)/);
   assert.match(mainSrc, /import\("\.\/columnar\.js"\)/);
 });
+
+import {
+  PAYDAY_STORAGE_KEY,
+  buildConfigFromLedger,
+  buildPaydayCommitPayload,
+  computePaydayExecutionPlan,
+  normalizePaydayConfig,
+  solveNonNegativeWaterfill,
+} from "../docs/js/cashflowRouter.js";
+import {
+  buildDriftCompareSvg,
+  buildPaydayTableHtml,
+  buildTrimAdvisoryHtml,
+} from "../docs/js/views/cashflowRouterView.js";
+import { PERSONAL_STORAGE_KEYS as VAULT_KEYS_V14 } from "../docs/js/cryptoVault.js";
+
+test("V14.0 Payday Cashflow Router: KKT water-filling, QDII guard, FIFO trim advisory, closed-loop commit & zero first-paint bloat", () => {
+  // 1. Exact KKT non-negative water-filling optimality
+  const deficits = [12000, -4000, 8000, -1000, 3000];
+  const alloc = solveNonNegativeWaterfill(deficits, 10000);
+  const sum = alloc.reduce((s, x) => s + x, 0);
+  assert.ok(Math.abs(sum - 10000) < 0.02, `KKT allocation sum must equal 10000, got ${sum}`);
+  assert.ok(alloc.every((x) => x >= 0), "All allocations must be non-negative");
+  assert.equal(alloc[1], 0, "Overweight sleeve with negative deficit must receive 0");
+  assert.equal(alloc[3], 0, "Overweight sleeve with negative deficit must receive 0");
+  // Active set (indices 0, 2, 4): d = [12000, 8000, 3000]; with budget 10000 -> lambda = 5000 -> [7000, 3000, 0]
+  assert.equal(alloc[0], 7000);
+  assert.equal(alloc[2], 3000);
+  assert.equal(alloc[4], 0);
+
+  // 2. Full integration with real FIFO demo ledger + live QDII high-premium circuit breaker
+  const demoTxs = buildDemoTransactions("2026-12-23");
+  const ledger = computeFifoLedger(demoTxs, { refDateIso: "2026-12-23" });
+  const fakeLatest = {
+    batch_id: "b14_test",
+    meta: { trade_date: "2026-12-23" },
+    cn_etfs: [
+      { id: "511360", name: "短融ETF", price: 112.5 },
+      { id: "511010", name: "国债ETF", price: 141.2 },
+      { id: "510300", name: "沪深300ETF", price: 4.15 },
+      { id: "513500", name: "标普500ETF", price: 2.38 },
+      { id: "518880", name: "黄金ETF", price: 10.5 },
+    ],
+    qdii_monitor: {
+      items: [{ id: "513500", premium_pct: 10.32, status_label: "高溢价警戒" }],
+    },
+    temperatures: { CN: { score: 31.2 }, US: { score: 62.5 } },
+    bonds: { cn_curve: [{ tenor: "10Y", yield: 1.72 }], us_curve: [{ tenor: "10Y", yield: 4.38 }] },
+  };
+
+  // 2A. QDII high-premium circuit breaker on fresh ledger (us_eq target 15% of 20000 = 3000 -> redirected to bond_short)
+  const freshPlan = computePaydayExecutionPlan({
+    ledger: computeFifoLedger([], { refDateIso: "2026-12-23" }),
+    config: { amountCny: 20000, guardQdiiPremium: true, qdiiMaxPremPct: 3.5, parkCategory: "bond_short" },
+    latest: fakeLatest,
+    refDateIso: "2026-12-23",
+  });
+  const usRow = freshPlan.rows.find((r) => r.category === "us_eq");
+  const parkRow = freshPlan.rows.find((r) => r.category === "bond_short");
+  assert.equal(usRow.blocked, true);
+  assert.equal(usRow.allocatedCny, 0);
+  assert.equal(usRow.redirectedOutCny, 3000, "Blocked us_eq 15% allocation (3000) must be redirected");
+  assert.equal(freshPlan.guardedCount, 1);
+  assert.equal(parkRow.parkedInCny, 3000);
+  assert.equal(parkRow.allocatedCny, 12000); // 45% (9000) + 3000 parked
+
+  // 2B. Real FIFO demo ledger integration + FIFO overweight trim advisory
+  const plan = computePaydayExecutionPlan({
+    ledger,
+    config: { amountCny: 20000, guardQdiiPremium: true, qdiiMaxPremPct: 3.5, parkCategory: "bond_short" },
+    latest: fakeLatest,
+    refDateIso: "2026-12-23",
+  });
+
+  assert.equal(plan.rows.length, 6);
+  const totalAlloc = plan.rows.reduce((s, r) => s + r.allocatedCny, 0);
+  assert.ok(Math.abs(totalAlloc - 20000) < 0.05, `Total allocated must match 20000, got ${totalAlloc}`);
+  assert.equal(plan.afterTotalCny, Math.round((plan.currentTotalCny + 20000) * 100) / 100);
+  assert.ok(plan.maxDriftAfterPct < plan.maxDriftBeforePct, "Zero-sell water-filling must reduce max portfolio drift");
+
+  // Verify FIFO overweight trim advisory detects overweight bond_mid (> +5% band) & computes FIFO wait savings
+  assert.equal(plan.zeroSellBalanced, false);
+  const midTrim = plan.trimAdvisories.find((t) => t.category === "bond_mid");
+  assert.ok(midTrim && midTrim.excessCny > 0 && midTrim.feeNowCny != null);
+
+  // 3. Derive target config from FIFO ledger (normalizes to 100.0%)
+  const fromLedgerCfg = buildConfigFromLedger(ledger, { amountCny: 8000 });
+  const cfgSum = fromLedgerCfg.sleeves.reduce((s, x) => s + x.targetPct, 0);
+  assert.ok(Math.abs(cfgSum - 100) <= 0.11, `Normalized sum must be 100%, got ${cfgSum}`);
+
+  // 4. Closed-loop 1-click commit builder -> valid FIFO buy lots + sealed journal entry
+  const commit = buildPaydayCommitPayload(plan, { latest: fakeLatest, dateIso: "2026-12-23" });
+  assert.ok(commit.transactions.length >= 1);
+  assert.ok(commit.transactions.every((t) => t.type === "buy" && t.shares > 0 && t.unitPrice > 0));
+  assert.equal(commit.journalEntry.tag, "纪律执行");
+  assert.equal(commit.journalEntry.snapshot.batch_id, "b14_test");
+  assert.match(commit.journalEntry.thesis, /20000/);
+
+  // 5. Pure SVG & HTML renderers + XSS protection + Vault whitelist + zero first-paint bloat
+  const svgHtml = buildDriftCompareSvg(plan);
+  assert.match(svgHtml, /<svg class="v14-drift-svg/);
+  const tableHtml = buildPaydayTableHtml({
+    ...plan,
+    rows: plan.rows.map((r, i) => (i === 0 ? { ...r, symbolName: "<script>alert(1)</script>" } : r)),
+  });
+  assert.doesNotMatch(tableHtml, /<script>/);
+  assert.match(tableHtml, /v14-pct-input/);
+  const trimHtml = buildTrimAdvisoryHtml(plan);
+  assert.match(trimHtml, /v14-trim-box/);
+
+  assert.ok(VAULT_KEYS_V14.includes(PAYDAY_STORAGE_KEY), "Payday config key must be included in AES-256-GCM Vault backup");
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/cashflowRouter\.js"/, "main.js must not statically import cashflowRouter.js");
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/cashflowRouterView\.js"/, "main.js must not statically import cashflowRouterView.js");
+  assert.match(mainSrc, /import\("\.\/views\/cashflowRouterView\.js"\)/, "cashflowRouterView.js must be dynamically lazy-loaded");
+});

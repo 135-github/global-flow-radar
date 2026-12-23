@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "13.0.0";
+const RELEASE = "14.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -126,6 +126,21 @@ const instView = modules.get("radar/js/views/institutionsView.js").namespace;
 assert.equal(typeof instView.buildQdiiPremiumHtml, "function");
 assert.equal(typeof instView.buildBerkshireCashSvg, "function");
 assert.equal(typeof instView.build13fHoldingsHtml, "function");
+const routerMod = modules.get("radar/js/cashflowRouter.js").namespace;
+const routerView = modules.get("radar/js/views/cashflowRouterView.js").namespace;
+const paydayPlan = routerMod.computePaydayExecutionPlan({
+  ledger: demoLedger,
+  config: { amountCny: 10000 },
+  latest,
+  refDateIso: "2026-12-21",
+});
+assert.equal(paydayPlan.rows.length, 6);
+const sumAlloc = paydayPlan.rows.reduce((s, r) => s + r.allocatedCny, 0);
+assert.ok(Math.abs(sumAlloc - 10000) < 0.05, `V14 offline KKT sum mismatch: ${sumAlloc}`);
+assert.ok(routerView.buildDriftCompareSvg(paydayPlan).includes("v14-drift-svg"));
+assert.ok(routerView.buildPaydayTableHtml(paydayPlan).includes("v14-pct-input"));
+const commitP = routerMod.buildPaydayCommitPayload(paydayPlan, { latest, dateIso: "2026-12-21" });
+assert.ok(commitP.transactions.length >= 1 && commitP.journalEntry?.snapshot?.batch_id === latest.batch_id);
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

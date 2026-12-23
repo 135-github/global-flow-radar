@@ -132,6 +132,7 @@ const state = {
   quadChartCtrl: null,
   quantLabCtrl: null,
   wealthOsCtrl: null,
+  cashflowCtrl: null,
   sentinelCtrl: null,
   radarCtrl: null,
   lazyPromises: new Map(),
@@ -188,9 +189,10 @@ function activateTabLazy(target) {
     });
   } else if (target === "calc") {
     ensureLazyModule("calc", async () => {
-      const [{ initPortfolioTracker }, { initWealthOsView }] = await Promise.all([
+      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }] = await Promise.all([
         import("./portfolio.js"),
         import("./views/wealthOsView.js"),
+        import("./views/cashflowRouterView.js"),
       ]);
       state.calcCtrl = initCalculator();
       state.portfolioCtrl = initPortfolioTracker({
@@ -204,14 +206,27 @@ function activateTabLazy(target) {
         getRtQuotes: () => state.rtQuotes,
         getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
         onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
+        onLedgerChanged: () => state.cashflowCtrl?.refresh(),
         onVaultRestored: () => {
           state.portfolioCtrl?.refresh();
+          state.cashflowCtrl?.reload();
           redrawVisuals();
+        },
+      });
+      state.cashflowCtrl = initCashflowRouterView({
+        getLatest: () => state.latest,
+        getCatalog: () => state.catalog,
+        getRtQuotes: () => state.rtQuotes,
+        getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
+        onCommitted: () => {
+          state.wealthOsCtrl?.reload?.();
+          state.portfolioCtrl?.refresh();
         },
       });
     }).then(() => {
       state.portfolioCtrl?.refresh();
       state.wealthOsCtrl?.refresh();
+      state.cashflowCtrl?.refresh();
     });
   } else if (target === "sentinel") {
     ensureLazyModule("sentinel", async () => {
@@ -1348,6 +1363,7 @@ function initRealtimePoller() {
       if (state.activeTab === "calc") {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
+    state.cashflowCtrl?.refresh();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
   if (state.activeTab === "radar") state.radarCtrl?.refresh();
@@ -1676,6 +1692,7 @@ function redrawVisuals() {
   if (state.activeTab === "calc") {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
+    state.cashflowCtrl?.redrawTheme();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
   if (state.activeTab === "radar") state.radarCtrl?.redrawTheme();

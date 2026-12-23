@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V13.0.0" in page.title(), "Old dashboard still served"
+        assert "V14.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -78,18 +78,25 @@ def check(browser, url, width, height):
         assert page.locator("#v8-crisis-tbody tr").count() == 5, "Crisis Replay rows missing"
         res_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert res_overflow <= 1, f"Research tab horizontal overflow: {res_overflow}px at {width}px"
-        # Verify V9.0 Private Wealth OS (FIFO Ledger, Withdrawal Fee Radar, IPS, Decision Journal, Vault)
+        # Verify V14.0 Payday Execution Router + V9.0 Private Wealth OS
         calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
         calc_btn.click(timeout=5000)
+        page.locator("#v14-payday-tbody tr").first.wait_for(timeout=8000)
+        assert page.locator("#v14-payday-tbody tr").count() == 6, "V14 Payday sleeve rows missing"
+        assert page.locator("#v14-drift-svg-host svg").count() == 1, "V14 Drift compare SVG missing"
         page.locator("#btn-v9-demo").click(timeout=5000)
         page.locator("#v9-lots-tbody tr").nth(5).wait_for(timeout=6000)
         assert page.locator("#v9-lots-tbody tr").count() == 6, "V9 FIFO demo lots missing"
         assert "再等 2 天" in page.locator("#v9-wd-output").inner_text(), "V9 FIFO waiting savings missing"
         assert page.locator("#v9-xray-cat svg").count() == 1, "V9 Category X-Ray SVG missing"
         assert page.locator("#v9-ips-list .v9-ips-row").count() == 5, "V9 IPS guardrail rows missing"
+        page.locator("#btn-v14-commit").click(timeout=5000)
+        page.locator("#v9-lots-tbody tr").nth(6).wait_for(timeout=6000)
+        assert page.locator("#v9-lots-tbody tr").count() > 6, "V14 1-click commit did not append FIFO lots"
+        assert page.locator("#v9-journal-list .v9-journal-card").count() >= 1, "V14 1-click commit did not seal journal"
         page.locator("#v9-jrn-title").fill("Smoke 复盘测试")
         page.locator('#v9-journal-form button[type="submit"]').click(timeout=5000)
-        assert page.locator("#v9-journal-list .v9-journal-card").count() >= 1, "V9 sealed journal card missing"
+        assert page.locator("#v9-journal-list .v9-journal-card").count() >= 2, "V9 sealed journal card missing"
         calc_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert calc_overflow <= 1, f"Calc/Wealth OS tab horizontal overflow: {calc_overflow}px at {width}px"
         # Verify V10.0 Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot
