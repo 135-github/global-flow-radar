@@ -40,6 +40,7 @@ def check(browser, url, width, height):
         else:
             page.locator("#v12-overview-strip .v12-ov-cta").click(timeout=5000)
         page.locator("#v12-radar-tbody tr").first.wait_for(timeout=8000)
+        page.locator("#v12-spotlight .v12-ladder-svg").wait_for(timeout=8000)
         assert page.locator("#v12-radar-tbody tr").count() >= 15, "V12 Radar scan rows missing"
         assert page.locator("#v12-spotlight .v12-ladder-svg").count() == 1, "V12 Price Ladder SVG missing"
         radar_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
@@ -63,6 +64,8 @@ def check(browser, url, width, height):
         page.locator('[data-macro-cn="lpr"]').click(timeout=5000)
         page.locator("#v13-qdii-body tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v13-qdii-body tbody tr").count() >= 4, "V13 QDII monitor rows missing"
+        page.locator("#chart-v13-brk-cash svg").wait_for(timeout=8000)
+        page.locator("#v13-13f-tabs button").first.wait_for(timeout=8000)
         assert page.locator("#chart-v13-brk-cash svg").count() == 1, "V13 Berkshire XBRL SVG missing"
         assert page.locator("#v13-13f-tabs button").count() >= 3, "V13 SEC 13F manager tabs missing"
         macro_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
@@ -70,7 +73,7 @@ def check(browser, url, width, height):
         # Verify V8.0 Research Quant Lab & 2x2 Synced Multi-Chart Workstation
         res_btn = page.locator("#tab-research") if width > 768 else page.locator('.mnav-btn[data-tab="research"]')
         res_btn.click(timeout=5000)
-        page.locator("#v8-quad-grid .quad-pane svg").first.wait_for(timeout=8000)
+        page.locator("#v8-quad-grid .quad-pane svg").nth(3).wait_for(timeout=8000)
         assert page.locator("#v8-quad-grid .quad-pane svg").count() == 4, "2x2 Quad panes missing"
         page.locator("#chart-v8-risk svg").wait_for(timeout=8000)
         assert page.locator("#chart-v8-bond-conv svg").count() == 1, "Bond Convexity SVG missing"
@@ -84,6 +87,7 @@ def check(browser, url, width, height):
         page.locator("#v14-payday-tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v14-payday-tbody tr").count() == 6, "V14 Payday sleeve rows missing"
         assert page.locator("#v14-drift-svg-host svg").count() == 1, "V14 Drift compare SVG missing"
+        page.locator("#btn-v9-demo:not([disabled])").wait_for(timeout=5000)
         page.locator("#btn-v9-demo").click(timeout=5000)
         page.locator("#v9-lots-tbody tr").nth(5).wait_for(timeout=6000)
         assert page.locator("#v9-lots-tbody tr").count() == 6, "V9 FIFO demo lots missing"
@@ -92,10 +96,12 @@ def check(browser, url, width, height):
         assert page.locator("#v9-ips-list .v9-ips-row").count() == 5, "V9 IPS guardrail rows missing"
         page.locator("#btn-v14-commit").click(timeout=5000)
         page.locator("#v9-lots-tbody tr").nth(6).wait_for(timeout=6000)
+        page.locator("#v9-journal-list .v9-journal-card").first.wait_for(timeout=5000)
         assert page.locator("#v9-lots-tbody tr").count() > 6, "V14 1-click commit did not append FIFO lots"
         assert page.locator("#v9-journal-list .v9-journal-card").count() >= 1, "V14 1-click commit did not seal journal"
         page.locator("#v9-jrn-title").fill("Smoke 复盘测试")
         page.locator('#v9-journal-form button[type="submit"]').click(timeout=5000)
+        page.locator("#v9-journal-list .v9-journal-card").nth(1).wait_for(timeout=5000)
         assert page.locator("#v9-journal-list .v9-journal-card").count() >= 2, "V9 sealed journal card missing"
         calc_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert calc_overflow <= 1, f"Calc/Wealth OS tab horizontal overflow: {calc_overflow}px at {width}px"
@@ -103,6 +109,7 @@ def check(browser, url, width, height):
         sent_btn = page.locator("#tab-sentinel") if width > 768 else page.locator('.mnav-btn[data-tab="sentinel"]')
         sent_btn.click(timeout=5000)
         page.locator("#v10-sentinel-tbody tr").first.wait_for(timeout=8000)
+        page.locator("#v10-briefs-list .v10-brief-card").first.wait_for(timeout=8000)
         assert page.locator("#v10-sentinel-tbody tr").count() >= 6, "V10 Sentinel rows missing"
         assert page.locator("#v10-briefs-list .v10-brief-card").count() >= 1, "V10 Weekly IC Brief card missing"
         page.locator('[data-v10-mode="devils_advocate"]').click(timeout=5000)
