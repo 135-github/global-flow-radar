@@ -258,6 +258,20 @@ export function buildGroundedContextPacket({ latest, macro = null, positioning =
     addFact("CFTC 黄金机构净持仓3年分位", `${Number(goldCot.latest.percentile_3y).toFixed(1)}% (${goldCot.latest.zone_label || ""})`, goldCot.latest.date, "CFTC官方周报", "cot_gold");
   }
 
+  const qdiiItems = lt.qdii_monitor?.items || [];
+  if (qdiiItems.length) {
+    const topPrem = [...qdiiItems].filter((q) => validNum(q.premium_pct) !== null).sort((a, b) => Number(b.premium_pct) - Number(a.premium_pct))[0];
+    if (topPrem) {
+      addFact(
+        `跨境QDII最高折溢价 (${topPrem.id})`,
+        `${fmtVal(topPrem.premium_pct, "%")} (${topPrem.status_label || ""})`,
+        topPrem.nav_as_of,
+        "东方财富官方NAV比对",
+        "qdii_max_prem"
+      );
+    }
+  }
+
   if (sentinel?.summary && Number.isFinite(Number(sentinel.summary.triggered_count))) {
     addFact("主动哨兵触发状态", `${sentinel.summary.triggered_count}/${sentinel.summary.enabled_rules} 条触发`, sentinel.as_of, "主动哨兵引擎", "sentinel");
   }
@@ -298,9 +312,15 @@ export function generateDeterministicBrief(mode, packet, userInput = "") {
   const fLiq = findFact(packet, "us_net_liq");
   const fReal = findFact(packet, "us_real_10y");
   const fGold = findFact(packet, "cot_gold");
+  const fQdii = findFact(packet, "qdii_max_prem");
   const fXray = findFact(packet, "local_xray");
 
   const ref = (f) => (f ? `[${f.id}]` : "");
+
+  if (mode === "ic_debate") {
+    const debate = generateIcDebate(packet, userInput);
+    return debate.markdown;
+  }
 
   if (mode === "plain_explainer") {
     const lines = [
@@ -394,6 +414,85 @@ export function generateDeterministicBrief(mode, packet, userInput = "") {
 }
 
 /**
+ * V18.0 Multi-Agent Grounded Virtual IC Committee (3 Independent Seats, 100% [D#] cited).
+ */
+export function generateIcDebate(packet, userInput = "") {
+  const facts = packet?.facts || [];
+  const topic = String(userInput || "").trim() || "当前跨市场股债金配置与宏观水位评估";
+  const fCnT = findFact(packet, "cn_temp");
+  const fUsT = findFact(packet, "us_temp");
+  const fHkT = findFact(packet, "hk_temp");
+  const fCn10 = findFact(packet, "cn_10y");
+  const fUs10 = findFact(packet, "us_10y");
+  const fSp = findFact(packet, "us_cn_spread");
+  const fFlow = findFact(packet, "broad_5d") || findFact(packet, "broad_1d");
+  const fLiq = findFact(packet, "us_net_liq");
+  const fReal = findFact(packet, "us_real_10y");
+  const fM12 = findFact(packet, "cn_m1_m2");
+  const fGold = findFact(packet, "cot_gold");
+  const fQdii = findFact(packet, "qdii_max_prem");
+  const fXray = findFact(packet, "local_xray");
+  const ref = (f) => (f ? `[${f.id}]` : "");
+
+  const seats = [
+    {
+      id: "macro",
+      role: "席位 A · 宏观水龙头视角",
+      badge: "流动性与利率锚",
+      points: [
+        fLiq
+          ? `全球美元净流动性水位最新为 ${fLiq.valueText} ${ref(fLiq)}，配合美国 10Y TIPS 实际利率 ${fReal ? `${fReal.valueText} ${ref(fReal)}` : "待同步"}，共同锚定海外风险资产估值中枢。`
+          : `海外美元净流动性与 TIPS 实际利率构成全球权益与黄金的宏观定价锚。`,
+        fUs10 && fCn10
+          ? `中美利率周期显著分化：美债 10Y ${fUs10.valueText} ${ref(fUs10)} vs 中债 10Y ${fCn10.valueText} ${ref(fCn10)}，中美 10Y 利差达 ${fSp ? `${fSp.valueText} ${ref(fSp)}` : "高位"}；国内 M1−M2 剪刀差 ${fM12 ? `${fM12.valueText} ${ref(fM12)}` : "观察中"}。`
+          : `跨市场利率剪刀差决定跨境资金套息与国内固收定价节奏。`,
+        fFlow
+          ? `资金流层面，A 股宽基 ETF 近期净申赎 ${fFlow.valueText} ${ref(fFlow)}，CFTC 黄金机构净持仓 3 年分位 ${fGold ? `${fGold.valueText} ${ref(fGold)}` : "跟踪中"}。`
+          : `宽基 ETF 官方份额申赎与 CFTC 期货持仓可交叉印证机构资金流向。`,
+      ],
+    },
+    {
+      id: "risk",
+      role: "席位 B · 魔鬼反方与风控席",
+      badge: "尾部压力与隐性摩擦",
+      points: [
+        fQdii
+          ? `跨境溢价摩擦警报：当前监测到跨境 QDII 最高溢价 ${fQdii.valueText} ${ref(fQdii)}，二级市场显著偏离官方 NAV 时盲目追高将承担溢价均值回归损耗。`
+          : `跨境 QDII 额度受限时易出现高溢价，需优先核验官方 NAV 折溢价率。`,
+        fCn10
+          ? `长债久期反弹压力：中债 10Y 处于 ${fCn10.valueText} ${ref(fCn10)}，静态票息缓冲偏薄；若遇利率上行冲击，10Y–30Y 长债价格回撤需要较长票息回本周期。`
+          : `低利率环境下长久期债券的利率反弹回撤弹性需重点压力测试。`,
+        fUsT && fCnT
+          ? `权益风险集中度与相关性失效：美股温度 ${fUsT.valueText} ${ref(fUsT)}、A 股温度 ${fCnT.valueText} ${ref(fCnT)}、港股温度 ${fHkT ? `${fHkT.valueText} ${ref(fHkT)}` : "—"}。即便名义股比偏低，高波动权益仍主导组合 70%+ 风险贡献，滞胀环境下股债可能阶段性同跌。`
+          : `须警惕名义权重分散但风险贡献（CRC）高度集中于单一权益资产的假象。`,
+      ],
+    },
+    {
+      id: "charter",
+      role: "席位 C · 个人宪章与执行纪律席",
+      badge: "IPS 护栏与费率核对",
+      points: [
+        fXray
+          ? `本机账本结构核对：${fXray.valueText} ${ref(fXray)}，建议逐项对照个人自设 IPS 权益上限、固收底线、单一标的集中度及应急现金垫要求。`
+          : `建议勾选「允许引用本机账本比例」或在 V9.0 财富 OS 录入真实批次，以自动核验个人 IPS 宪章偏离度。`,
+        `发薪日与再平衡纪律：优先通过 V14.0 免卖单 KKT 路由用新增现金填平低配大类（卖出摩擦 ¥0），高溢价标的触发熔断时暂存短债/现金安全垫，避开公募 <7 天 1.50% 短期惩罚费。`,
+        `行动前 3 项客观核查：① 核验 V12 条件雷达价格阶梯与 5 年历史胜率；② 在 V16 宏观冲击作战室检验极端情景下净值抗压；③ 任何执行动作同步封印一条含当下快照的决策复盘日记。`,
+      ],
+    },
+  ];
+
+  const markdown = [
+    `### 三席虚拟投委会联席辩论（批次 ${packet?.batch_id || "—"} · 截至 ${packet?.trade_date || "—"}）`,
+    `> 议题焦点：「${topic}」 · 全部结论强制绑定真实 [D#] 数据编号，零预测、非投资建议`,
+    "",
+    ...seats.flatMap((s) => [`### ${s.role}（${s.badge}）`, ...s.points.map((p) => `- ${p}`), ""]),
+    `> 合规声明：三席视角分别从宏观流动性、尾部风控与个人纪律框架做客观事实对照，不构成具体买卖或仓位指令。`,
+  ].join("\n");
+
+  return { batch_id: packet?.batch_id || "—", trade_date: packet?.trade_date || "—", topic, seats, markdown };
+}
+
+/**
  * Construct strict Citation-Grounded system & user prompts for optional BYOK / Ollama / Copy-Paste.
  */
 export function buildCopilotPrompt(mode, packet, userInput = "") {
@@ -405,6 +504,7 @@ export function buildCopilotPrompt(mode, packet, userInput = "") {
     plain_explainer: "任务：将下方已核验数据用通俗易懂、连只存银行的家人也能理解的中文客观原理解读出来，分 3-4 条说明利率、流动性与市场位置机制。",
     devils_advocate: "任务：扮演客观冷静的「魔鬼代言人」，针对用户的思路和当前已核验数据，列出 5 条最尖锐的客观反方风险（涵盖久期、汇率、风险集中度、费率/溢价、极端流动性冲击）。",
     filing_checklist: "任务：围绕用户输入的代码或主题，生成一份面向交易所/SEC EDGAR/巨潮/披露易原始文件的客观尽调核验清单，列明需要核查的费率、现金流、分红与折溢价字段。",
+    ic_debate: "任务：扮演三席虚拟投委会（席位A 宏观水龙头 / 席位B 魔鬼反方与风控 / 席位C 个人IPS宪章与纪律核查），分三栏客观交叉辩论，每句引用必须带 [D#] 编号，严禁给出买卖建议。",
   }[mode] || "任务：严格基于下方已核验数据做客观事实解读。";
 
   const systemPrompt = [

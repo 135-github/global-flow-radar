@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "17.0.0";
+const RELEASE = "18.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -174,6 +174,12 @@ const lifeView = modules.get("radar/js/views/lifePlannerView.js").namespace;
 assert.ok(lifeView.buildLifeFanSvg(lifeJob).includes("v17-life-svg"));
 assert.ok(lifeView.buildSwrBarSvg(lifeJob).includes("v17-swr-svg"));
 assert.equal(typeof vaultMod.mergePersonalRecordsCrdt, "function");
+const icDebate = copilot.generateIcDebate(pkt, "年度组合体检");
+assert.equal(icDebate.seats.length, 3);
+assert.ok(scView.buildIcDebateHtml(icDebate).includes("v18-ic-seat"));
+const reportMod = modules.get("radar/js/annualReport.js").namespace;
+const rptHtml = reportMod.generatePrivateAnnualReportHtml({ ledger: demoLedger, latest, todayIso: "2026-12-23" });
+assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V18.0.0"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

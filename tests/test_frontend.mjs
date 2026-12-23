@@ -357,7 +357,7 @@ test("Worker enforces strict Origin on /api/quotes while keeping /api/health ope
   const healthNoOrigin = await workerHandler.fetch(new Request("https://radar.example.workers.dev/api/health"), {}, ctx);
   assert.equal(healthNoOrigin.status, 200);
   const hJson = await healthNoOrigin.json();
-  assert.equal(hJson.version, "2.1.0");
+  assert.equal(hJson.version, "3.0.0");
   assert.ok(hJson.features.includes("em-a-share-volume"));
 
   const quotesNoOrigin = await workerHandler.fetch(new Request("https://radar.example.workers.dev/api/quotes?symbols=SPY"), {}, ctx);
@@ -2184,4 +2184,105 @@ test("V17.0 Sovereign Ledger: CRDT conflict-free Vault 2.0 merge, local statemen
   assert.doesNotMatch(mainSrc, /from "\.\/statementParser\.js"/);
   assert.doesNotMatch(mainSrc, /from "\.\/views\/lifePlannerView\.js"/);
   assert.match(mainSrc, /import\("\.\/views\/lifePlannerView\.js"\)/);
+});
+
+import { generateIcDebate } from "../docs/js/copilotEngine.js";
+import { buildIcDebateHtml } from "../docs/js/views/sentinelCopilotView.js";
+import { generatePrivateAnnualReportHtml } from "../docs/js/annualReport.js";
+
+test("V18.0 3-Seat Grounded IC Committee, Print-Ready Private Annual Report, Worker v3.0 ETag 304 & zero first-paint bloat", async () => {
+  // 1. 3-Seat Virtual IC Committee with live QDII premium fact + strict [D#] audit
+  const fakeLatest = {
+    batch_id: "b18_ic",
+    meta: { trade_date: "2026-12-23" },
+    temperatures: { CN: { score: 24.5, zone_label: "偏冷区" }, US: { score: 63.1, zone_label: "中性偏暖" }, HK: { score: 31.0, zone_label: "偏冷区" } },
+    bonds: {
+      cn_curve: [{ tenor: "10Y", yield: 1.52, change_bp: -1.5, as_of: "2026-12-23" }],
+      us_curve: [{ tenor: "10Y", yield: 4.58, change_bp: 2.0, as_of: "2026-12-22" }],
+      spreads: { us_cn_10y_bp: 306, spread_date: "2026-12-22" },
+    },
+    overview: { cn_etf_total_net_flow_yi: 42.5 },
+    qdii_monitor: { items: [{ id: "513100", premium_pct: 18.6, status_label: "高溢价警戒", nav_as_of: "2026-12-22" }] },
+  };
+  const pkt = buildGroundedContextPacket({
+    latest: fakeLatest,
+    macro: { series: { us_net_liquidity: { latest: { net_liq_t: 6.12, delta_4w_b: -45, date: "2026-12-18" } }, us_real_yields: { latest: { real_10y: 2.15, breakeven_10y: 2.35, date: "2026-12-22" } } } },
+    wealthSummary: { totalMarketValueCny: 228000, equityPct: 26.5, bondPct: 63.5, goldPct: 10.0, topAssetPct: 44.0 },
+  });
+  assert.ok(pkt.facts.some((f) => f.key === "qdii_max_prem"), "QDII max premium must be grounded in fact packet");
+
+  const debate = generateIcDebate(pkt, "2027 跨市场股债金配置体检");
+  assert.equal(debate.seats.length, 3);
+  assert.deepEqual(debate.seats.map((s) => s.id), ["macro", "risk", "charter"]);
+  const aud = auditCopilotResponse(debate.markdown, pkt);
+  assert.ok(aud.verifiedCount >= 4 && aud.unknownIds.length === 0 && aud.compliant, "IC debate must pass strict citation & neutrality audit");
+
+  const icHtml = buildIcDebateHtml({ ...debate, topic: "<script>xss</script>" });
+  assert.doesNotMatch(icHtml, /<script>/);
+  assert.match(icHtml, /v18-seat-macro/);
+  assert.match(icHtml, /v18-seat-risk/);
+  assert.match(icHtml, /v18-seat-charter/);
+
+  // 2. Print-Ready Private Annual Asset Health Report (zero-CDN, XSS-safe)
+  const demoTxs = buildDemoTransactions("2026-12-23");
+  const ledger = computeFifoLedger(demoTxs, { refDateIso: "2026-12-23" });
+  const ipsRep = evaluateIpsGuardrails(ledger);
+  const rptHtml = generatePrivateAnnualReportHtml({
+    ledger,
+    ipsReport: ipsRep,
+    journalEntries: [{ date: "2026-12-23", title: "年终复盘 <img src=x>", tag: "纪律执行", thesis: "严格按IPS执行", snapshot: { batch_id: "b18_ic", cn_temp: 24.5 } }],
+    latest: fakeLatest,
+    todayIso: "2026-12-23",
+  });
+  assert.match(rptHtml, /@media print/);
+  assert.match(rptHtml, /window\.print\(\)/);
+  assert.match(rptHtml, /资产大类穿透 X-Ray/);
+  assert.match(rptHtml, /个人投资宪章 \(IPS\) 护栏合规体检/);
+  assert.doesNotMatch(rptHtml, /<img/);
+  assert.doesNotMatch(rptHtml, /https?:\/\//, "Private report must be 100% zero-CDN offline HTML");
+
+  // 3. Cloudflare Worker v3.0: /api/health v3.0.0 + ETag & 304 Not Modified
+  const workerMod = await import("../worker/index.js");
+  const healthResp = await workerMod.default.fetch(new Request("https://radar.test/api/health"), {}, { waitUntil() {} });
+  const healthJson = await healthResp.json();
+  assert.equal(healthJson.version, "3.0.0");
+  assert.ok(healthJson.features.includes("etag-304") && healthJson.features.includes("circuit-breaker"));
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        chart: {
+          result: [{ meta: { regularMarketPrice: 605.1, chartPreviousClose: 600.0, currency: "USD", regularMarketTime: 1734950000, exchangeTimezoneName: "America/New_York" }, timestamp: [1734950000], indicators: { quote: [{ close: [605.1] }] } }],
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  try {
+    const q1 = await workerMod.default.fetch(
+      new Request("https://radar.test/api/quotes?symbols=SPY", { headers: { Origin: "https://135-github.github.io" } }),
+      {},
+      { waitUntil() {} }
+    );
+    assert.equal(q1.status, 200);
+    const etag = q1.headers.get("ETag");
+    assert.ok(etag && etag.startsWith('W/"'), "Worker v3.0 must emit weak ETag header");
+
+    const q2 = await workerMod.default.fetch(
+      new Request("https://radar.test/api/quotes?symbols=SPY", {
+        headers: { Origin: "https://135-github.github.io", "If-None-Match": etag },
+      }),
+      {},
+      { waitUntil() {} }
+    );
+    assert.equal(q2.status, 304, "Worker v3.0 must return 304 Not Modified on matching If-None-Match ETag");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 4. Zero first-paint bloat & jsconfig governance file present
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/annualReport\.js"/, "main.js must not statically import annualReport.js");
+  assert.ok(fs.existsSync(path.join(rootDir, "jsconfig.json")), "jsconfig.json must exist");
 });

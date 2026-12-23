@@ -1,18 +1,11 @@
 /**
- * Global Flow Radar — Hardened Cloudflare Worker Proxy (v2.0)
+ * Global Flow Radar — Hardened Cloudflare Worker Proxy (v3.0)
  *
- * Security & Quota Hardening (Phase 1):
- *   - D1: Strict Origin/Referer enforcement on /api/quotes & /api/intraday (blocks empty-Origin
- *         script scraping; /api/health stays open for simple browser health checks). Optional
- *         env.API_TOKEN bypass via X-Api-Key header or ?token= for trusted server checks.
- *   - D2: Lightweight per-IP sliding-window rate limiter (120 req / 60s per CF-Connecting-IP).
- *   - D3: In-isolate short TTL memory cache + in-flight request coalescing (deduplicates concurrent
- *         calls even on *.workers.dev where caches.default is a no-op) + 5s upstream timeout.
- *
- * Endpoints:
- *   GET /api/health
- *   GET /api/quotes?symbols=DX-Y.NYB,CNY=X,HKD=X,BZ=F,GC=F,^TNX,^VIX,GLD,TLT
- *   GET /api/intraday?symbol=510300.SS&interval=1m&range=1d
+ * Security, Quota & Resilience Hardening:
+ *   - D1: Strict Origin/Referer enforcement on /api/quotes & /api/intraday
+ *   - D2: Per-IP sliding-window rate limiter (120 req / 60s)
+ *   - D3: In-isolate short TTL memory cache + in-flight request coalescing + 5s upstream timeout
+ *   - V18.0 (v3.0): Weak ETag + If-None-Match 304 Not Modified bandwidth saver + per-host upstream circuit breaker
  */
 
 const ALLOWED_ORIGINS = [
@@ -39,8 +32,18 @@ const UPSTREAM_HOSTS = [
 
 // Isolate-scoped state (effective even on *.workers.dev where caches.default is a no-op)
 const rateMap = new Map();     // ip -> number[] timestamps
-const memCache = new Map();    // cacheKey -> { expiresAt, body, status }
-const inFlight = new Map();    // cacheKey -> Promise<{ body, status, ttl }>
+const memCache = new Map();    // cacheKey -> { expiresAt, body, status, etag }
+const inFlight = new Map();    // cacheKey -> Promise<{ body, status, ttl, etag }>
+const hostBreaker = new Map(); // host -> { fails, openUntil }
+
+function computeWeakEtag(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `W/"${(h >>> 0).toString(16)}-${str.length}"`;
+}
 
 function matchesAllowedOrigin(origin) {
   if (!origin) return false;
@@ -214,7 +217,10 @@ async function fetchYahooChart(symbol, interval, range) {
   const path = `/v8/finance/chart/${enc}?interval=${interval}&range=${range}&includePrePost=false`;
 
   let lastErr = "upstream failed";
-  for (const host of UPSTREAM_HOSTS) {
+  const now = Date.now();
+  const candidates = UPSTREAM_HOSTS.filter((h) => (hostBreaker.get(h)?.openUntil || 0) <= now);
+  const hostsToTry = candidates.length ? candidates : UPSTREAM_HOSTS;
+  for (const host of hostsToTry) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
     try {
@@ -227,9 +233,14 @@ async function fetchYahooChart(symbol, interval, range) {
         cf: { cacheTtl: interval === "1m" ? 8 : 15, cacheEverything: true },
       });
       if (!resp.ok) {
+        const st = hostBreaker.get(host) || { fails: 0, openUntil: 0 };
+        st.fails += 1;
+        if (st.fails >= 3) st.openUntil = Date.now() + 30_000;
+        hostBreaker.set(host, st);
         lastErr = `HTTP ${resp.status}`;
         continue;
       }
+      hostBreaker.delete(host);
       const data = await resp.json();
       const result = data?.chart?.result?.[0];
       if (result && result.meta) return result;
@@ -348,13 +359,16 @@ function setMemCached(key, body, status, ttlSec) {
     const firstKey = memCache.keys().next().value;
     if (firstKey !== undefined) memCache.delete(firstKey);
   }
-  memCache.set(key, { body, status, expiresAt: Date.now() + ttlSec * 1000 });
+  memCache.set(key, { body, status, etag: computeWeakEtag(body), expiresAt: Date.now() + ttlSec * 1000 });
 }
 
-async function cachedCoalesced(key, computeFn, corsOrigin, ctx) {
+async function cachedCoalesced(key, computeFn, corsOrigin, ctx, ifNoneMatch = "") {
   const mHit = getMemCached(key);
   if (mHit) {
-    return new Response(mHit.body, { status: mHit.status, headers: makeHeaders(corsOrigin, 5, { "X-Cache": "MEM-HIT" }) });
+    if (ifNoneMatch && mHit.etag && ifNoneMatch.trim() === mHit.etag) {
+      return new Response(null, { status: 304, headers: makeHeaders(corsOrigin, 5, { ETag: mHit.etag, "X-Cache": "MEM-304" }) });
+    }
+    return new Response(mHit.body, { status: mHit.status, headers: makeHeaders(corsOrigin, 5, { ETag: mHit.etag, "X-Cache": "MEM-HIT" }) });
   }
 
   const edgeCache = typeof caches !== "undefined" ? caches.default : null;
@@ -381,17 +395,21 @@ async function cachedCoalesced(key, computeFn, corsOrigin, ctx) {
 
   const { payload, status, ttl } = await promise;
   const body = JSON.stringify(payload);
+  const etag = computeWeakEtag(body);
   if (status === 200 && ttl > 0 && !coalesced) {
     setMemCached(key, body, status, ttl);
     if (edgeCache && edgeReq) {
       try {
-        ctx.waitUntil(edgeCache.put(edgeReq, new Response(body, { status, headers: makeHeaders(null, ttl) })));
+        ctx.waitUntil(edgeCache.put(edgeReq, new Response(body, { status, headers: makeHeaders(null, ttl, { ETag: etag }) })));
       } catch (_) {}
     }
   }
+  if (status === 200 && ifNoneMatch && ifNoneMatch.trim() === etag) {
+    return new Response(null, { status: 304, headers: makeHeaders(corsOrigin, ttl, { ETag: etag, "X-Cache": "304" }) });
+  }
   return new Response(body, {
     status,
-    headers: makeHeaders(corsOrigin, ttl, { "X-Cache": coalesced ? "COALESCED" : "MISS" }),
+    headers: makeHeaders(corsOrigin, ttl, { ETag: etag, "X-Cache": coalesced ? "COALESCED" : "MISS" }),
   });
 }
 
@@ -437,9 +455,9 @@ export default {
         {
           ok: true,
           service: "global-flow-proxy",
-          version: "2.1.0",
+          version: "3.0.0",
           hardened: true,
-          features: ["origin-lock", "rate-limit", "coalesce-cache", "em-a-share-volume"],
+          features: ["origin-lock", "rate-limit", "coalesce-cache", "etag-304", "circuit-breaker", "em-a-share-volume"],
           endpoints: ["/api/health", "/api/quotes?symbols=...", "/api/intraday?symbol=...&interval=1m&range=1d"],
           ts: new Date().toISOString(),
         },
@@ -469,6 +487,7 @@ export default {
 
       // Canonical sorted cache key so reordered symbol lists share cache
       cleanUrl.searchParams.set("symbols", [...list].sort().join(","));
+      const inm = request.headers.get("If-None-Match") || "";
       return cachedCoalesced(
         cleanUrl.toString(),
         async () => {
@@ -493,7 +512,8 @@ export default {
           };
         },
         corsOrigin,
-        ctx
+        ctx,
+        inm
       );
     }
 

@@ -1109,7 +1109,7 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }
  .topbar-controls .rt-pill, .topbar-controls .status-pill { order:-1; }
  .topbar-controls #poll-interval-select { order:-1; }
- .brand-title::after { content:"V17.0.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
+ .brand-title::after { content:"V18.0.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
  .topbar-controls .v5-open-watch { display:none; }
  .brand-meta { white-space:normal; font-size:11px; }
  .clock-bar { display:none; }
@@ -1754,4 +1754,23 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
 @media (max-width:768px) {
  .v17-controls-grid { grid-template-columns:1fr; }
  .v17-ev-add-row input { width:100% !important; flex:1 1 100%; }
+}
+
+/* V18.0 · 3-Seat Virtual IC Committee Debate Boardroom */
+.v18-ic-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:10px; font-size:13px; }
+.v18-ic-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+.v18-ic-seat {
+ padding:12px 13px; border-radius:var(--radius-sm); background:var(--panel-alt);
+ border:1px solid var(--border); border-top:3px solid var(--accent); min-width:0;
+}
+.v18-seat-macro { border-top-color:#38BDF8; }
+.v18-seat-risk { border-top-color:#F6465D; }
+.v18-seat-charter { border-top-color:#0ECB81; }
+.v18-ic-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; font-size:12.5px; }
+.v18-ic-list { margin:0; padding-left:16px; font-size:12px; line-height:1.65; color:var(--text-sec); }
+.v18-ic-list li { margin-bottom:6px; }
+.v18-ic-list li:last-child { margin-bottom:0; }
+
+@media (max-width:1024px) {
+ .v18-ic-grid { grid-template-columns:1fr; }
 }

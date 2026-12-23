@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V17.0.0" in page.title(), "Old dashboard still served"
+        assert "V18.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -141,6 +141,10 @@ def check(browser, url, width, height):
         page.locator('[data-v10-mode="devils_advocate"]').click(timeout=5000)
         assert "魔鬼代言人" in page.locator("#v10-copilot-output").inner_text(), "V10 Copilot devils_advocate missing"
         assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V10 Copilot citation audit missing"
+        page.locator('[data-v10-mode="ic_debate"]').click(timeout=5000)
+        page.locator("#v10-copilot-output .v18-ic-seat").nth(2).wait_for(timeout=5000)
+        assert page.locator("#v10-copilot-output .v18-ic-seat").count() == 3, "V18 3-seat IC debate cards missing"
+        assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V18 IC debate citation audit failed"
         sent_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert sent_overflow <= 1, f"Sentinel tab horizontal overflow: {sent_overflow}px at {width}px"
         # Verify V7.0 Ctrl+K Ad-hoc Explorer entry

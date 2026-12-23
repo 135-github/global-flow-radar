@@ -19,6 +19,7 @@ import {
   callByokProvider,
   evaluateLocalSentinelRules,
   generateDeterministicBrief,
+  generateIcDebate,
 } from "../copilotEngine.js";
 
 /**
@@ -166,6 +167,32 @@ export function renderSafeBriefMarkdown(mdText) {
   return out.join("");
 }
 
+export function buildIcDebateHtml(debate) {
+  if (!debate || !Array.isArray(debate.seats) || !debate.seats.length) return "";
+  const cards = debate.seats
+    .map((s) => {
+      const items = (s.points || [])
+        .map((p) => {
+          const safe = escHtml(p).replace(/\[(D\d+)\]/g, `<span class="v10-cite-pill">[$1]</span>`);
+          return `<li>${safe}</li>`;
+        })
+        .join("");
+      return `<article class="v18-ic-seat v18-seat-${escHtml(s.id)}">
+        <div class="v18-ic-head">
+          <strong>${escHtml(s.role)}</strong>
+          <span class="badge badge-neutral">${escHtml(s.badge)}</span>
+        </div>
+        <ul class="v18-ic-list">${items}</ul>
+      </article>`;
+    })
+    .join("");
+  return `<div class="v18-ic-header">
+    <strong>三席虚拟投委会联席辩论</strong>
+    <span class="muted">议题：「${escHtml(debate.topic || "")}」 · 批次 ${escHtml(debate.batch_id || "—")} · 截至 ${escHtml(debate.trade_date || "—")}</span>
+  </div>
+  <div class="v18-ic-grid">${cards}</div>`;
+}
+
 /**
  * Initialize interactive V10.0 Sentinel, Weekly IC Brief Archive & Verifiable Copilot controller.
  */
@@ -310,13 +337,15 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     return packet;
   }
 
-  function renderCopilotOutput(text, engineLabel) {
+  function renderCopilotOutput(text, engineLabel, debateObj = null) {
     const packet = ui.lastPacket || refreshCopilotContext();
     const audit = auditCopilotResponse(text, packet);
     const auditEl = document.getElementById("v10-copilot-audit");
     const outEl = document.getElementById("v10-copilot-output");
     if (auditEl) auditEl.innerHTML = buildCopilotAuditHtml(audit, engineLabel);
-    if (outEl) outEl.innerHTML = renderSafeBriefMarkdown(text);
+    if (outEl) {
+      outEl.innerHTML = debateObj ? buildIcDebateHtml(debateObj) : renderSafeBriefMarkdown(text);
+    }
   }
 
   function renderAll() {
@@ -401,7 +430,12 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
       document.querySelectorAll("[data-v10-mode]").forEach((b) => b.classList.toggle("active", b.dataset.v10Mode === ui.mode));
       const packet = refreshCopilotContext();
       const input = document.getElementById("v10-copilot-input")?.value || "";
-      renderCopilotOutput(generateDeterministicBrief(ui.mode, packet, input), "内置零 Key 可核验引擎");
+      if (ui.mode === "ic_debate") {
+        const debate = generateIcDebate(packet, input);
+        renderCopilotOutput(debate.markdown, "V18 三席虚拟投委会引擎", debate);
+      } else {
+        renderCopilotOutput(generateDeterministicBrief(ui.mode, packet, input), "内置零 Key 可核验引擎");
+      }
     });
   });
 
@@ -413,8 +447,13 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
   document.getElementById("btn-v10-run-builtin")?.addEventListener("click", () => {
     const packet = refreshCopilotContext();
     const input = document.getElementById("v10-copilot-input")?.value || "";
-    const brief = generateDeterministicBrief(ui.mode, packet, input);
-    renderCopilotOutput(brief, "内置零 Key 可核验引擎");
+    if (ui.mode === "ic_debate") {
+      const debate = generateIcDebate(packet, input);
+      renderCopilotOutput(debate.markdown, "V18 三席虚拟投委会引擎", debate);
+    } else {
+      const brief = generateDeterministicBrief(ui.mode, packet, input);
+      renderCopilotOutput(brief, "内置零 Key 可核验引擎");
+    }
   });
 
   document.getElementById("btn-v10-copy-prompt")?.addEventListener("click", async () => {

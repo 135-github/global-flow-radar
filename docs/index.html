@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V17.0.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
+  <title>全球资金雷达 V18.0.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
   <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
   <meta name="theme-color" content="#0B0E11" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v17.0.0" />
+  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v18.0.0" />
   <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台、隐私本地财富 OS 与主动哨兵/IC周报/可核验投研副驾驶。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -31,7 +31,7 @@
               </svg>
             </span>
             <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 17.0.0</span></span>
+              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 18.0.0</span></span>
               <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
             </span>
           </a>
@@ -1722,6 +1722,7 @@
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button" disabled>载入示例定投批次</button>
+              <button class="ctrl-btn btn-xs active" id="btn-v18-annual-report" type="button">生成私人年度体检报告 (打印/存PDF)</button>
               <button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">同步账本至计算器</button>
               <button class="ctrl-btn btn-xs" id="btn-v9-import-csv" type="button">批量导入CSV</button>
               <input type="file" id="v9-import-csv-file" accept=".csv,text/csv" class="hidden" />
@@ -2305,6 +2306,7 @@
             <button class="ctrl-btn active" data-v10-mode="plain_explainer" type="button">宏观与债市大白话翻译器</button>
             <button class="ctrl-btn" data-v10-mode="devils_advocate" type="button">魔鬼代言人 (5条反方风险)</button>
             <button class="ctrl-btn" data-v10-mode="filing_checklist" type="button">官方公告与尽调核对清单</button>
+            <button class="ctrl-btn" data-v10-mode="ic_debate" type="button">三席虚拟投委会辩论 (V18)</button>
           </div>
 
           <div class="v10-copilot-inputs">
@@ -2398,6 +2400,7 @@
               <li><strong>【5 因子市场位置温度计】</strong>：基于真实 5 年 OHLCV 日线客观计算，权重公开可核验：1 年价格分位 (30%) + 年线 MA250 偏离 (20%) + 60 日动量 (15%) + 3 年长周期分位 (25%) + 20 日成交热度 (10%)；无成交量指数自动按剩余 4 因子重归一至 100%。</li>
               <li><strong>【股债相对强弱与多窗口申赎】</strong>：以真实权益与国债 ETF 收盘价比值测算近 3 年分位；ETF 多窗口（1D/5D/10D/20D/60D）及连流天数全部源于交易所披露份额缓存，历史不足窗口留白显示 <code>—</code>。</li>
               <li><strong>【净申赎净值口径与恒指成交额】</strong>：ETF 净申赎优先采用 <code>Δ份额 × 当日官方单位净值 (NAV)</code> 测算（QDII 净值 T+1 滞后且二级市场折溢价 &ge;5% 时自动采用近期净值，避免高溢价失真；净值暂缺时回退收盘价并如实标注）。恒生指数 <code>HSI</code> 统一采用腾讯恒指全历史港元成交额补全（不混用股数与金额单位），使港股温度计同步启用 5 因子；现汇与 <code>DXY</code> / <code>VIX</code> 本身无集中交易所成交量，故保持留空。</li>
+              <li><strong>【三席虚拟投委会、打印级私人年度体检报告、Worker v3.0 与局域网家庭终端 (V18.0.0)】</strong>：升级可核验投研副驾驶 <code>docs/js/copilotEngine.js</code> 与 <code>sentinelCopilotView.js</code>，新增「三席虚拟投委会辩论 (<code>ic_debate</code>)」（席位 A 宏观水龙头 / 席位 B 魔鬼反方与风控 / 席位 C 个人 IPS 宪章与纪律核查，全部强制引用 <code>[D#]</code> 真实数据且自动纳入跨境 QDII 溢价事实）；新增纯浏览器离线「私人年度资产体检报告」生成引擎 <code>docs/js/annualReport.js</code>（一键导出零 CDN、带 <code>@media print</code> 与打印/存 PDF 按钮的独立财务体检 HTML，个人隐私零离机）；升级 <code>worker/index.js</code> 至 v3.0.0（弱 ETag <code>If-None-Match</code> 304 省流与上游源自动熔断）；增强 <code>start_radar.py --lan</code> 支持同 Wi-Fi 手机/平板访问局域网家庭终端，并新增 <code>jsconfig.json</code> 静态工程治理配置。</li>
               <li><strong>【IndexedDB 主权账本、CRDT 冲突可解多端同步 2.0、本地账单解析器与人生现金流 SWR 沙盘 (V17.0.0)】</strong>：新增事务级 IndexedDB 镜像存储 <code>docs/js/storage/idb.js</code>（突破 <code>localStorage</code> 5 MB 上限并展示浏览器配额遥测）；升级 <code>docs/js/cryptoVault.js</code> 支持记录级 <code>CRDT</code> 三方智能合并模式（手机与电脑分别记账后经私有 Gist / 密文同步时自动按 ID/指纹无损合流并按时间戳消解冲突，绝不互相覆盖）；新增零上传本地券商/公募基金对账单适配器 <code>docs/js/statementParser.js</code>（自动识别交割单与基金对账单表头、推断资产大类与费率阶梯、按交易指纹去重并预览校验）；新增人生现金流与安全提领率（FIRE/SWR）肥尾蒙特卡洛引擎 <code>docs/js/lifePlanner.js</code>（接入 Web Worker <code>life_swr</code> 任务）与视图 <code>docs/js/views/lifePlannerView.js</code>，输出扣除通胀的实际购买力 P10–P90 扇形图与 2.5%–5.0% 提领率 30 年存活矩阵。</li>
               <li><strong>【60fps Canvas2D 混合 K 线内核、四维实景叠加与宏观冲击推演作战室 (V16.0.0)】</strong>：将 <code>docs/js/charts.js</code> 核心 K 线渲染升级为高 DPI <code>Canvas2D 数据层 + SVG 交互层</code> 混合双层内核（高密度 15 年 3,750+ 根 K 线、成交量柱与 VRVP 筹码分布直绘 GPU 画布，同步升级 <code>docs/js/exporter.js</code> 实现 2× 高清 PNG 混合合成导出）；新增四维实景叠加引擎 <code>docs/js/chartOverlays.js</code>，详情页一键开关「筹码 VRVP 与 POC 峰值」「本机 FIFO 持仓成本线与 B/S 买卖点」「V12 三档观察位/过热警戒线」「2015–2026 美联储/中国央行宏观大事记」；并在「持仓与沙盒」新增按需懒加载的「宏观冲击推演作战室」（<code>docs/js/macroWarRoom.js</code> · <code>macroWarRoomView.js</code>），提供 4 根实时宏观滑杆（美债 10Y / 中债 10Y / 美元汇率 / 权益风险溢价）与 6 套危机情景，实时联算个人真实账本的二阶久期凸性、汇率与避险对冲瀑布图。</li>
               <li><strong>【零代码 15 年策略工坊与防过拟合验真实验室 (V15.0.0)】</strong>：新增纯数学回测与防过拟合引擎 <code>docs/js/strategyLab.js</code>、Web Worker 并行任务 <code>strategy_lab</code>（<code>docs/js/workers/quant.worker.js</code>）及懒加载视图 <code>docs/js/views/strategyLabView.js</code>（挂载于「研究与回测」顶部，首屏零增量）；直接接入 V13 52 只标的 15 年列式数据湖与官方分红记录，支持可视化积木条件编排（52W 回撤 / RSI / MA-维加斯通道 / 3年分位 / 布林下轨 / 高位过热保护）、严格零未来函数 T+1 执行、佣金与短期惩罚费扣除及 USD/CNY 三维归因，并排对比「规则策略 vs 无脑机械定投 vs 买入持有」，内置 <code>5×5</code> 2D 参数敏感度高原热力图（0–100 稳健分）、3年训练→1年盲考滚动 Walk-Forward 样本外检验，以及一键导出云端哨兵规则 JSON。</li>
@@ -2487,7 +2490,7 @@
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar OS v17.0.0</span>
+        <span>Global Flow Radar OS v18.0.0</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -2509,7 +2512,7 @@
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v17.0.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
+      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v18.0.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
       <ul>
         <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
         <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>

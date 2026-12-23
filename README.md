@@ -1,6 +1,13 @@
-# 全球资金雷达 V17.0.0（Global Flow Radar OS）
+# 全球资金雷达 V18.0.0（Global Flow Radar OS）
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [15年策略工坊 & 量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [发薪日执行台 · 作战室 & 人生沙盘](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [15年策略工坊 & 量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [发薪日执行台 · 作战室 & 人生沙盘](https://135-github.github.io/global-flow-radar/#/tab/calc) · [三席虚拟投委会 & 主动哨兵](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V18.0.0 更新说明（收官代际：三席虚拟投委会、打印级私人年度资产体检报告、Worker v3.0 与局域网家庭终端）
+
+- **三席虚拟投委会辩论（`docs/js/copilotEngine.js` · `docs/js/views/sentinelCopilotView.js`）**：在「哨兵与副驾驶（`#/tab/sentinel`）」新增 **`三席虚拟投委会辩论 (ic_debate)`**，自动汇总当前 `batch_id` 真实宏观水位、利率曲线、宽基申赎、CFTC 持仓、跨境 QDII 溢价与可选本机账本 X-Ray，分三栏展开独立视角交叉核验（**席位 A 宏观水龙头** / **席位 B 魔鬼反方与风控** / **席位 C 个人 IPS 宪章与纪律核查**），100% 强制 `[D#]` 编号引用并自动执行幻觉与合规审计。
+- **打印级「私人年度/季度资产体检报告」一键离线导出（`docs/js/annualReport.js`）**：在财富 OS 账本工具栏一键离线生成零 CDN、内置 `@media print` 排版与「打印 / 另存为 PDF」按钮的独立 HTML 体检年报，涵盖总市值、XIRR、加权修正久期/+50bp 冲击、资产/币种 X-Ray 分布条、IPS 宪章合规核对、FIFO 持仓明细与决策复盘日记，个人隐私零离机。
+- **Cloudflare Worker v3.0 升级（`worker/index.js`）**：新增弱 `ETag` / `If-None-Match` `304 Not Modified` 边缘省流机制与上游源连续故障自动熔断，`/api/health` 升级至 `v3.0.0`。
+- **局域网家庭终端与工程治理（`start_radar.py --lan` · `jsconfig.json`）**：支持 `python start_radar.py --lan` 一键开启家庭 Wi-Fi 局域网静态服务并自动打印局域网访问地址，同 Wi-Fi 下手机/平板即可直接访问；新增 `jsconfig.json` 规范前端与 Worker 模块解析。
 
 ## V17.0.0 更新说明（IndexedDB 主权账本、CRDT 冲突可解 E2EE 同步 2.0、零上传账单解析器与人生现金流 FIRE/SWR 沙盘）
 
@@ -127,7 +134,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-17.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-18.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

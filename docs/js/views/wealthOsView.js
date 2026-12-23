@@ -8,7 +8,7 @@
  */
 
 import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
-import { exportCsv, exportJson } from "../exporter.js";
+import { downloadBlob, exportCsv, exportJson } from "../exporter.js";
 import { loadSymbolHistory } from "../data.js";
 import {
   ASSET_CATEGORIES,
@@ -806,6 +806,27 @@ export function initWealthOsView({
     }
     onSyncToCalculator?.(totals);
     document.getElementById("sec-calc-main")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // V18.0: 1-Click Print-Ready Private Annual/Quarterly Wealth Report (100% browser-local)
+  document.getElementById("btn-v18-annual-report")?.addEventListener("click", async () => {
+    const { generatePrivateAnnualReportHtml } = await import("../annualReport.js");
+    const ledger = lastLedger || computeFifoLedger(transactions, { refDateIso: todayIsoLocal() });
+    const ipsRep = evaluateIpsGuardrails(ledger, ipsConfig);
+    const today = todayIsoLocal();
+    const html = generatePrivateAnnualReportHtml({
+      ledger,
+      ipsReport: ipsRep,
+      journalEntries,
+      latest: getLatest?.(),
+      todayIso: today,
+    });
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    downloadBlob(`Global-Flow-Radar-Private-Report-${today}.html`, blob);
+    const warnEl = document.getElementById("v9-fifo-warnings");
+    if (warnEl) {
+      warnEl.innerHTML = `<div class="v9-alert-banner v9-alert-ok">已在本机离线生成打印级《私人资产体检与纪律复盘报告》HTML（零数据上传，双击打开后可一键打印或另存为 PDF）。</div>`;
+    }
   });
 
   // Export ledger CSV
