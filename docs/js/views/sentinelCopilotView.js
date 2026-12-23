@@ -211,6 +211,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     mode: "plain_explainer",
     includeWealth: false,
     lastPacket: null,
+    customByokRendered: false,
   };
 
   function loadLocalRules() {
@@ -344,7 +345,21 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     const outEl = document.getElementById("v10-copilot-output");
     if (auditEl) auditEl.innerHTML = buildCopilotAuditHtml(audit, engineLabel);
     if (outEl) {
+      outEl.dataset.renderedOnce = "1";
       outEl.innerHTML = debateObj ? buildIcDebateHtml(debateObj) : renderSafeBriefMarkdown(text);
+    }
+  }
+
+  function renderCurrentModeOutput() {
+    const packet = refreshCopilotContext();
+    if (!packet.facts.length) return;
+    const input = document.getElementById("v10-copilot-input")?.value || "";
+    ui.customByokRendered = false;
+    if (ui.mode === "ic_debate") {
+      const debate = generateIcDebate(packet, input);
+      renderCopilotOutput(debate.markdown, "V18 三席虚拟投委会引擎", debate);
+    } else {
+      renderCopilotOutput(generateDeterministicBrief(ui.mode, packet, input), "内置零 Key 可核验引擎");
     }
   }
 
@@ -353,10 +368,8 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     renderBriefsSection();
     const packet = refreshCopilotContext();
     const outEl = document.getElementById("v10-copilot-output");
-    if (outEl && !outEl.dataset.renderedOnce && packet.facts.length) {
-      outEl.dataset.renderedOnce = "1";
-      const brief = generateDeterministicBrief(ui.mode, packet, "");
-      renderCopilotOutput(brief, "内置零 Key 可核验引擎");
+    if (outEl && !ui.customByokRendered && packet.facts.length) {
+      renderCurrentModeOutput();
     }
   }
 
@@ -428,32 +441,18 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     btn.addEventListener("click", () => {
       ui.mode = btn.dataset.v10Mode;
       document.querySelectorAll("[data-v10-mode]").forEach((b) => b.classList.toggle("active", b.dataset.v10Mode === ui.mode));
-      const packet = refreshCopilotContext();
-      const input = document.getElementById("v10-copilot-input")?.value || "";
-      if (ui.mode === "ic_debate") {
-        const debate = generateIcDebate(packet, input);
-        renderCopilotOutput(debate.markdown, "V18 三席虚拟投委会引擎", debate);
-      } else {
-        renderCopilotOutput(generateDeterministicBrief(ui.mode, packet, input), "内置零 Key 可核验引擎");
-      }
+      renderCurrentModeOutput();
     });
   });
 
   document.getElementById("v10-copilot-include-wealth")?.addEventListener("change", (e) => {
     ui.includeWealth = Boolean(e.target.checked);
-    refreshCopilotContext();
+    if (!ui.customByokRendered) renderCurrentModeOutput();
+    else refreshCopilotContext();
   });
 
   document.getElementById("btn-v10-run-builtin")?.addEventListener("click", () => {
-    const packet = refreshCopilotContext();
-    const input = document.getElementById("v10-copilot-input")?.value || "";
-    if (ui.mode === "ic_debate") {
-      const debate = generateIcDebate(packet, input);
-      renderCopilotOutput(debate.markdown, "V18 三席虚拟投委会引擎", debate);
-    } else {
-      const brief = generateDeterministicBrief(ui.mode, packet, input);
-      renderCopilotOutput(brief, "内置零 Key 可核验引擎");
-    }
+    renderCurrentModeOutput();
   });
 
   document.getElementById("btn-v10-copy-prompt")?.addEventListener("click", async () => {
@@ -506,6 +505,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
         systemPrompt,
         userPrompt,
       });
+      ui.customByokRendered = true;
       renderCopilotOutput(res.text, `${res.provider} (${res.model})`);
       if (msg) { msg.textContent = `模型 ${res.provider} (${res.model}) 回复已完成并自动通过引用审计（API Key 未保存至本地存储）。`; msg.classList.remove("hidden"); }
     } catch (err) {
