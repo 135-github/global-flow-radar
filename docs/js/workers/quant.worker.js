@@ -9,6 +9,11 @@ import {
   runBlockBootstrapMC,
   runCrisisReplay,
 } from "../quantLab.js";
+import {
+  runSensitivityGrid,
+  runStrategyBacktest,
+  runWalkForwardValidation,
+} from "../strategyLab.js";
 
 export function executeQuantJob(task, payload) {
   if (task === "risk_crisis_mc") {
@@ -38,6 +43,19 @@ export function executeQuantJob(task, payload) {
       seed,
     });
     return { risk, episodes, mc, engine: "worker", simulations };
+  }
+  if (task === "strategy_lab") {
+    const {
+      bars,
+      divs = [],
+      fxBars = null,
+      currency = "CNY",
+      config = {},
+    } = payload || {};
+    const backtest = runStrategyBacktest(bars, config, { divs, fxBars, currency });
+    const plateau = runSensitivityGrid(bars, config, { divs });
+    const walkForward = runWalkForwardValidation(bars, config, { divs });
+    return { backtest, plateau, walkForward, engine: "worker" };
   }
   throw new Error(`Unknown quant worker task: ${task}`);
 }

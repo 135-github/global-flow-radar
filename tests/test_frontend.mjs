@@ -1850,3 +1850,114 @@ test("V14.0 Payday Cashflow Router: KKT water-filling, QDII guard, FIFO trim adv
   assert.doesNotMatch(mainSrc, /from "\.\/views\/cashflowRouterView\.js"/, "main.js must not statically import cashflowRouterView.js");
   assert.match(mainSrc, /import\("\.\/views\/cashflowRouterView\.js"\)/, "cashflowRouterView.js must be dynamically lazy-loaded");
 });
+
+import {
+  STRATEGY_STORAGE_KEY,
+  buildSentinelRuleExport,
+  runSensitivityGrid,
+  runStrategyBacktest,
+  runWalkForwardValidation,
+  sanitizeBarsForBacktest,
+} from "../docs/js/strategyLab.js";
+import {
+  buildCompareMetricsHtml,
+  buildEquityCompareSvg,
+  buildPlateauHeatmapSvg,
+  buildWalkForwardTableHtml,
+} from "../docs/js/views/strategyLabView.js";
+
+test("V15.0 No-Code 15Y Strategy Studio: zero look-ahead backtest, split guard, FX+div attribution, 2D plateau, Walk-Forward OOS & zero first-paint bloat", () => {
+  // Build deterministic 10-year (2500 trading day) cyclical price series + FX series + dividends + 1 unadjusted 2:1 split jump
+  const bars = [];
+  const fxBars = [];
+  const divs = [];
+  let px = 100;
+  let fx = 6.5;
+  const t0 = Date.UTC(2016, 0, 4);
+  for (let i = 0; i < 2500; i++) {
+    const dt = new Date(t0 + Math.floor((i * 7) / 5) * 86400000);
+    const iso = dt.toISOString().slice(0, 10);
+    // Cyclical drift + pullbacks
+    const cyc = Math.sin(i / 75) * 0.0085 + 0.00028;
+    px = Math.max(10, px * (1 + cyc));
+    fx = 6.5 + (i / 2500) * 0.7; // 6.5 -> 7.2 (+10.77% USD appreciation)
+    const rawPx = i >= 1200 ? px * 0.5 : px; // inject unadjusted 2:1 split at i=1200!
+    bars.push([iso, rawPx * 0.998, rawPx * 1.006, rawPx * 0.994, rawPx, 100000]);
+    fxBars.push([iso, fx, fx, fx, fx, 0]);
+    if (i > 0 && i % 250 === 0) divs.push([iso, rawPx * 0.02]);
+  }
+
+  // 1. Split jump sanitizer adjusts history seamlessly
+  const clean = sanitizeBarsForBacktest(bars);
+  assert.equal(clean._splitAdjustedCount, 1, "Must detect and neutralize the 2:1 unadjusted split jump");
+  const jumpRatio = clean[1200][4] / clean[1199][4];
+  assert.ok(jumpRatio > 0.9 && jumpRatio < 1.1, `Split jump must be continuous after sanitization, got ratio ${jumpRatio}`);
+
+  // 2. Full backtest with dividends reinvested & USD/CNY FX attribution
+  const cfg = {
+    symbol: "SPY",
+    mode: "smart_dca",
+    combinator: "AND",
+    horizonYears: 10,
+    initialCapital: 100000,
+    monthlyCash: 5000,
+    useDrawdown: true,
+    ddThreshPct: 8,
+    useRsi: true,
+    rsiThresh: 42,
+    reinvestDivs: true,
+    useOverheatExit: true,
+    overheatRsi: 72,
+    overheatMaPct: 12,
+  };
+  const bt = runStrategyBacktest(bars, cfg, { divs, fxBars, currency: "USD" });
+  assert.equal(bt.error, null);
+  assert.ok(bt.strategy.buyCount >= 2, "Strategy should trigger multiple value buys across cycles");
+  assert.ok(bt.strategy.dividendsReinvested > 0, "Dividends must be reinvested");
+  assert.ok(bt.fxAttribution && bt.fxAttribution.fxReturnPct > 5, "USD/CNY FX attribution must capture USD gain");
+  assert.ok(bt.series.dates.length > 50 && bt.series.dates.length <= 425);
+
+  // 3. Anti-Overfit #1: 5x5 2D Parameter Sensitivity Plateau Heatmap
+  const grid = runSensitivityGrid(bars, cfg, { divs });
+  assert.equal(grid.error, null);
+  assert.equal(grid.cells.length, 5);
+  assert.equal(grid.cells[0].length, 5);
+  assert.equal(grid.totalCells, 25);
+  assert.ok(grid.stabilityScore >= 0 && grid.stabilityScore <= 100);
+  assert.ok(grid.verdict && ["ok", "warn", "err"].includes(grid.verdict.level));
+
+  // 4. Anti-Overfit #2: Rolling Walk-Forward OOS validation (3Y Train -> 1Y Test)
+  const wf = runWalkForwardValidation(bars, cfg, { divs });
+  assert.equal(wf.error, null);
+  assert.ok(wf.foldCount >= 5, `Expected >= 5 rolling OOS folds on 10Y series, got ${wf.foldCount}`);
+  assert.ok(wf.oosWinRatePct >= 0 && wf.oosWinRatePct <= 100);
+  // Ensure strict chronological separation (train end < test start)
+  assert.ok(wf.folds.every((f) => f.trainPeriod.split(" ~ ")[1] <= f.testPeriod.split(" ~ ")[0]));
+
+  // 5. Web Worker job entrypoint executes all 3 engines identically
+  const workerJob = executeQuantJob("strategy_lab", { bars, divs, fxBars, currency: "USD", config: cfg });
+  assert.equal(workerJob.engine, "worker");
+  assert.equal(workerJob.backtest.strategy.finalValue, bt.strategy.finalValue);
+  assert.equal(workerJob.plateau.stabilityScore, grid.stabilityScore);
+  assert.equal(workerJob.walkForward.foldCount, wf.foldCount);
+
+  // 6. Sentinel JSON export + SVG/HTML view builders + XSS safety + Vault whitelist + zero first-paint bloat
+  const exported = buildSentinelRuleExport(cfg, { global_markets: [{ id: "SPY" }] });
+  assert.equal(exported.symbol, "SPY");
+  assert.ok(exported.rules.length >= 2);
+  assert.match(buildEquityCompareSvg(bt), /<svg class="v15-equity-svg/);
+  assert.match(buildPlateauHeatmapSvg(grid), /<svg class="v15-plateau-svg/);
+  assert.match(buildCompareMetricsHtml(bt), /USD\/CNY 三维归因/);
+  const wfHtml = buildWalkForwardTableHtml({
+    ...wf,
+    folds: wf.folds.map((f, idx) => (idx === 0 ? { ...f, chosenParams: "<script>xss</script>" } : f)),
+  });
+  assert.doesNotMatch(wfHtml, /<script>/);
+
+  assert.ok(VAULT_KEYS_V14.includes(STRATEGY_STORAGE_KEY), "Strategy Lab config must be in AES-256-GCM Vault whitelist");
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/strategyLab\.js"/, "main.js must not statically import strategyLab.js");
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/strategyLabView\.js"/, "main.js must not statically import strategyLabView.js");
+  assert.match(mainSrc, /import\("\.\/views\/strategyLabView\.js"\)/, "strategyLabView.js must be dynamically lazy-loaded");
+});

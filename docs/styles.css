@@ -1106,7 +1106,7 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }
  .topbar-controls .rt-pill, .topbar-controls .status-pill { order:-1; }
  .topbar-controls #poll-interval-select { order:-1; }
- .brand-title::after { content:"V14.0.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
+ .brand-title::after { content:"V15.0.0"; font-size:11px; letter-spacing:.04em; color:var(--text-sec); margin-left:5px; }
  .topbar-controls .v5-open-watch { display:none; }
  .brand-meta { white-space:normal; font-size:11px; }
  .clock-bar { display:none; }
@@ -1649,4 +1649,44 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .v14-controls-grid { grid-template-columns:1fr; }
  .v14-actions-bar { flex-direction:column; align-items:stretch; }
  .v14-actions-bar .btn-primary { width:100%; text-align:center; }
+}
+
+/* V15.0 · No-Code 15Y Strategy Studio & Anti-Overfit Lab */
+.v15-controls-grid {
+ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:9px; align-items:end; margin-bottom:10px;
+}
+.v15-controls-grid input, .v15-controls-grid select { width:100%; min-width:0; box-sizing:border-box; }
+.v15-blocks-grid {
+ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; margin-bottom:10px;
+}
+.v15-block-card {
+ display:flex; flex-direction:column; gap:6px; padding:9px 11px; border-radius:var(--radius-sm);
+ background:var(--panel-alt); border:1px solid var(--border); font-size:12px; cursor:pointer; min-width:0;
+}
+.v15-block-head { display:flex; align-items:center; gap:6px; color:var(--text); }
+.v15-block-body { display:flex; align-items:center; flex-wrap:wrap; gap:5px; color:var(--text-sec); }
+.v15-mini-in { width:54px; padding:2px 5px; font-size:11.5px; text-align:right; }
+.v15-mini-sel { padding:2px 6px; font-size:11.5px; max-width:100%; }
+.v15-run-bar { justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.v15-split { display:grid; grid-template-columns:minmax(0, 1.45fr) minmax(0, 1fr); gap:12px; margin-top:12px; }
+.v15-visual-box { padding:10px 12px; border-radius:var(--radius-sm); background:var(--panel-alt); border:1px solid var(--border); overflow-x:auto; min-width:0; }
+.v15-equity-svg, .v15-plateau-svg { display:block; max-width:100%; height:auto; }
+.v15-fx-strip, .v15-wf-summary {
+ display:flex; flex-wrap:wrap; gap:6px 12px; padding:8px 11px; margin:8px 0; border-radius:var(--radius-sm);
+ background:var(--panel-alt); border:1px solid var(--border); font-size:12px; color:var(--text-sec);
+}
+.v15-json-pre {
+ max-height:200px; overflow:auto; padding:10px 12px; margin:8px 0; border-radius:var(--radius-sm);
+ background:var(--bg); border:1px solid var(--border); font-size:11.5px; color:var(--text); white-space:pre-wrap; word-break:break-word;
+}
+
+@media (max-width:1024px) {
+ .v15-controls-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+ .v15-blocks-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+ .v15-split { grid-template-columns:1fr; }
+}
+@media (max-width:768px) {
+ .v15-controls-grid, .v15-blocks-grid, .v15-split { grid-template-columns:1fr; }
+ .v15-run-bar { flex-direction:column; align-items:stretch; }
+ .v15-run-bar .btn-primary { width:100%; text-align:center; }
 }

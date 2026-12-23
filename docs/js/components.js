@@ -73,6 +73,7 @@ export function renderSubNav(activeTab, onAction) {
       { label: "商品与外汇", action: "global-商品" },
     ],
     research: [
+      { label: "15年策略工坊", target: "sec-v15-strategy-lab" },
       { label: "多标的对比", target: "sec-compare" },
       { label: "2×2联动", target: "sec-v8-quad" },
       { label: "定投回测", target: "sec-backtest" },

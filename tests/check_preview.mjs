@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "14.0.0";
+const RELEASE = "15.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -141,6 +141,21 @@ assert.ok(routerView.buildDriftCompareSvg(paydayPlan).includes("v14-drift-svg"))
 assert.ok(routerView.buildPaydayTableHtml(paydayPlan).includes("v14-pct-input"));
 const commitP = routerMod.buildPaydayCommitPayload(paydayPlan, { latest, dateIso: "2026-12-21" });
 assert.ok(commitP.transactions.length >= 1 && commitP.journalEntry?.snapshot?.batch_id === latest.batch_id);
+const stratLab = modules.get("radar/js/strategyLab.js").namespace;
+const stratView = modules.get("radar/js/views/strategyLabView.js").namespace;
+const v15Job = qWorker.executeQuantJob("strategy_lab", {
+  bars: snapshot.series.SPY.bars,
+  fxBars: snapshot.series.USDCNY?.bars || null,
+  currency: "USD",
+  config: { symbol: "SPY", horizonYears: 5, mode: "smart_dca" },
+});
+assert.equal(v15Job.backtest.error, null);
+assert.equal(v15Job.plateau.totalCells, 25);
+assert.ok(v15Job.walkForward.foldCount >= 1, "V15 offline Walk-Forward fold missing");
+assert.ok(stratView.buildEquityCompareSvg(v15Job.backtest).includes("v15-equity-svg"));
+assert.ok(stratView.buildPlateauHeatmapSvg(v15Job.plateau).includes("v15-plateau-svg"));
+assert.ok(stratView.buildWalkForwardTableHtml(v15Job.walkForward).includes("tbody"));
+assert.ok(stratLab.buildSentinelRuleExport({ symbol: "SPY" }, latest).rules.length >= 1);
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

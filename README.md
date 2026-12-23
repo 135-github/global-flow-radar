@@ -1,6 +1,14 @@
-# 全球资金雷达 V14.0.0（Global Flow Radar OS）
+# 全球资金雷达 V15.0.0（Global Flow Radar OS）
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [机构级量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [发薪日执行台 & 财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [15年策略工坊 & 量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [发薪日执行台 & 财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V15.0.0 更新说明（零代码 15 年策略工坊与防过拟合验真实验室）
+
+- **可视化积木条件编排与 15 年全真回测内核（`docs/js/strategyLab.js` · `docs/js/workers/quant.worker.js`）**：直接消费 V13.0 的 52 只标的 15 年列式数据湖与官方除权分红记录（离线单文件自动无感回退至 5 年快照），自由组合 `52W 回撤 / RSI(14) / MA 与维加斯通道 / 3 年分位 / 布林下轨 / 高位过热保护`（支持 `AND/OR`、智能现金流定投 / 趋势轮动双模式）；严格 T 日收盘触发、T+1 执行杜绝未来函数，真实扣除佣金滑点与短期 `<7天 1.5%` 惩罚费，美股自动拆解 USD/CNY 汇率与分红三维归因，并排对比「你的规则策略 vs 无脑机械定投 vs 期初买入持有」。
+- **机构级防过拟合三件套（`docs/js/views/strategyLabView.js`）**：挂载于「研究与回测（`#/tab/research`）」顶部（按需懒加载、首屏零增量），全部在 Web Worker 并行算完：
+  1. **5×5 2D 参数敏感度高原热力图**：扫描相邻 25 组参数网格并计算 0–100 稳健分，一眼区分「宽阔高原」与「过拟合孤岛」；
+  2. **滚动 Walk-Forward 样本外实考**：严格采用「前 3 年训练集选参 → 冻结参数后盲考下 1 年未知市场」逐年滚动，客观核算样本外胜率与卡尔玛衰减率；
+  3. **一键导出云端哨兵规则 JSON**：通过样本外检验的策略规则一键导出至 `config/sentinel_rules.json` 格式，实现「研究 → 15 年防过拟合验真 → 云端定时盯盘」闭环，策略配置同步纳入 `AES-256-GCM` 加密保险箱。
 
 ## V14.0.0 更新说明（发薪日闭环执行台与免卖单 KKT 智能再平衡）
 
@@ -102,7 +110,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-14.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-15.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V14.0.0" in page.title(), "Old dashboard still served"
+        assert "V15.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -70,9 +70,18 @@ def check(browser, url, width, height):
         assert page.locator("#v13-13f-tabs button").count() >= 3, "V13 SEC 13F manager tabs missing"
         macro_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert macro_overflow <= 1, f"Macro tab horizontal overflow: {macro_overflow}px at {width}px"
-        # Verify V8.0 Research Quant Lab & 2x2 Synced Multi-Chart Workstation
+        # Verify V15.0 15Y Strategy Studio & Anti-Overfit Lab + V8.0 Research Quant Lab
         res_btn = page.locator("#tab-research") if width > 768 else page.locator('.mnav-btn[data-tab="research"]')
         res_btn.click(timeout=5000)
+        page.locator("#v15-equity-host svg").wait_for(timeout=10000)
+        page.locator("#v15-plateau-host svg").wait_for(timeout=8000)
+        page.locator("#v15-wf-host tbody tr").first.wait_for(timeout=8000)
+        assert page.locator("#v15-equity-host svg").count() == 1, "V15 Equity Compare SVG missing"
+        assert page.locator("#v15-plateau-host svg").count() == 1, "V15 2D Plateau Heatmap SVG missing"
+        assert page.locator("#v15-wf-host tbody tr").count() >= 1, "V15 Walk-Forward OOS rows missing"
+        page.locator("#btn-v15-export-sentinel").click(timeout=5000)
+        page.locator("#v15-sentinel-export-box").wait_for(state="visible", timeout=5000)
+        assert "rules" in page.locator("#v15-sentinel-export-box").inner_text(), "V15 Sentinel export JSON missing"
         page.locator("#v8-quad-grid .quad-pane svg").nth(3).wait_for(timeout=8000)
         assert page.locator("#v8-quad-grid .quad-pane svg").count() == 4, "2x2 Quad panes missing"
         page.locator("#chart-v8-risk svg").wait_for(timeout=8000)

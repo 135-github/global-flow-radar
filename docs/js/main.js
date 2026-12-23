@@ -131,6 +131,7 @@ const state = {
   explorerCtrl: null,
   quadChartCtrl: null,
   quantLabCtrl: null,
+  strategyLabCtrl: null,
   wealthOsCtrl: null,
   cashflowCtrl: null,
   sentinelCtrl: null,
@@ -171,10 +172,11 @@ function activateTabLazy(target) {
     });
   } else if (target === "research") {
     ensureLazyModule("research", async () => {
-      const [{ initResearchView }, { initQuadChartView }, { initQuantLabView }] = await Promise.all([
+      const [{ initResearchView }, { initQuadChartView }, { initQuantLabView }, { initStrategyLabView }] = await Promise.all([
         import("./research.js"),
         import("./views/quadChartView.js"),
         import("./views/quantLabView.js"),
+        import("./views/strategyLabView.js"),
       ]);
       state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
       state.quadChartCtrl = initQuadChartView();
@@ -182,10 +184,15 @@ function activateTabLazy(target) {
         getLatest: () => state.latest,
         getBtHoldings: () => state.researchCtrl?.getBtHoldings?.(),
       });
+      state.strategyLabCtrl = initStrategyLabView({
+        getLatest: () => state.latest,
+        getCatalog: () => state.catalog,
+      });
     }).then(() => {
       state.researchCtrl?.activate();
       state.quadChartCtrl?.activate();
       state.quantLabCtrl?.activate();
+      state.strategyLabCtrl?.activate();
     });
   } else if (target === "calc") {
     ensureLazyModule("calc", async () => {
@@ -210,6 +217,7 @@ function activateTabLazy(target) {
         onVaultRestored: () => {
           state.portfolioCtrl?.refresh();
           state.cashflowCtrl?.reload();
+          state.strategyLabCtrl?.reload();
           redrawVisuals();
         },
       });
@@ -1686,6 +1694,7 @@ function redrawVisuals() {
   state.researchCtrl?.redrawTheme();
   state.quadChartCtrl?.redrawTheme();
   state.quantLabCtrl?.redrawTheme();
+  state.strategyLabCtrl?.redrawTheme();
   state.macroCtrl?.redrawTheme();
   state.regimeCotCtrl?.redrawTheme();
   state.institutionsCtrl?.redrawTheme();
