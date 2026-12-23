@@ -50,6 +50,7 @@ import {
   renderYieldHistoryChart,
 } from "./simpleCharts.js";
 import { loadDrawings, renderDrawingsSvg, saveDrawings } from "./drawings.js";
+import { computeVrvpProfile, filterMacroMilestones, render4DOverlaysSvg } from "./chartOverlays.js";
 
 export {
   attachSimpleHover,
@@ -108,6 +109,13 @@ export class InteractiveTimeSeriesChart {
     this.draftDrawing = null;
     this.onDrawingsChanged = opts.onDrawingsChanged || null;
     this.onDrawToolChanged = opts.onDrawToolChanged || null;
+
+    // V16.0 4D real-world context overlays (FIFO position markers + V12 price ladder)
+    this.contextOverlays = {
+      positionOverlay: opts.positionOverlay || null,
+      ladderLevels: opts.ladderLevels || null,
+    };
+    this.hybridCanvasActive = false;
 
     // Persistent shell & incremental render state (Phase 3 B5)
     this.els = null;
@@ -219,6 +227,108 @@ export class InteractiveTimeSeriesChart {
     this.indParams = { ...DEFAULT_IND_PARAMS, ...(params || {}) };
     this.computeIndicatorsCache();
     this.render();
+  }
+
+  setContextOverlays({ positionOverlay = undefined, ladderLevels = undefined } = {}) {
+    if (positionOverlay !== undefined) this.contextOverlays.positionOverlay = positionOverlay;
+    if (ladderLevels !== undefined) this.contextOverlays.ladderLevels = ladderLevels;
+    this.render();
+  }
+
+  drawHybridCanvasLayer({ W, H, pad, cw, ch, slice, xPositions, yOf, candleW, upColor, downColor, vrvp, showVrvp, volTop, volH, maxVol }) {
+    const canvas = this.els?.canvas;
+    if (!canvas || typeof canvas.getContext !== "function") {
+      this.hybridCanvasActive = false;
+      return false;
+    }
+    let ctx = null;
+    try {
+      ctx = canvas.getContext("2d");
+    } catch (_) {
+      this.hybridCanvasActive = false;
+      return false;
+    }
+    if (!ctx) {
+      this.hybridCanvasActive = false;
+      return false;
+    }
+    const dpr = Math.min(2.5, Math.max(1, Number(globalThis.window?.devicePixelRatio) || 1));
+    const targetW = Math.round(W * dpr);
+    const targetH = Math.round(H * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // 1. VRVP Volume Profile histogram on right edge of plot
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, cw, ch);
+    ctx.clip();
+
+    if (showVrvp && vrvp && vrvp.bins?.length) {
+      const maxBarW = cw * 0.24;
+      const xRight = pad.left + cw;
+      for (const bin of vrvp.bins) {
+        if (bin.totalVol <= 0) continue;
+        const yHi = yOf(bin.high);
+        const yLo = yOf(bin.low);
+        const top = Math.min(yHi, yLo);
+        const bh = Math.max(1.5, Math.abs(yLo - yHi) - 1);
+        const totalW = (bin.totalVol / vrvp.maxBinVol) * maxBarW;
+        const upW = (bin.upVol / bin.totalVol) * totalW;
+        const dnW = totalW - upW;
+        ctx.globalAlpha = bin.idx === vrvp.pocIdx ? 0.42 : 0.22;
+        ctx.fillStyle = upColor;
+        ctx.fillRect(xRight - totalW, top, upW, bh);
+        ctx.fillStyle = downColor;
+        ctx.fillRect(xRight - dnW, top, dnW, bh);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 2. High-density OHLCV candlesticks (60fps GPU-accelerated for 3,750+ 15Y bars)
+    const halfW = candleW / 2;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < slice.length; i++) {
+      const [, o, h, l, c] = slice[i];
+      const x = xPositions[i];
+      const col = c >= o ? upColor : downColor;
+      const yH = yOf(h);
+      const yL = yOf(l);
+      const yO = yOf(o);
+      const yC = yOf(c);
+      const topY = Math.min(yO, yC);
+      const bodyH = Math.max(1.4, Math.abs(yC - yO));
+      ctx.strokeStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x, yH);
+      ctx.lineTo(x, yL);
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.fillRect(x - halfW, topY, candleW, bodyH);
+    }
+    ctx.restore();
+
+    // 3. Sub-Pane Volume Bars on Canvas2D
+    if (volH > 0 && maxVol > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      for (let i = 0; i < slice.length; i++) {
+        const b = slice[i];
+        const x = xPositions[i];
+        const col = b[4] >= b[1] ? upColor : downColor;
+        const vh = Math.max(1, ((b[5] || 0) / maxVol) * volH);
+        ctx.fillStyle = col;
+        ctx.fillRect(x - halfW, volTop + volH - vh, candleW, vh);
+      }
+      ctx.restore();
+    }
+
+    this.hybridCanvasActive = true;
+    return true;
   }
 
   computeIndicatorsCache() {
@@ -419,6 +529,7 @@ export class InteractiveTimeSeriesChart {
       this.container.innerHTML = `
         <div class="chart-legend-host"></div>
         <div class="chart-canvas-wrap" tabindex="0" aria-label="交互式金融图表（支持滚轮/双指缩放、鼠标/触摸拖动平移与左右键移动）">
+          <canvas class="chart-hybrid-canvas" aria-hidden="true"></canvas>
           <svg class="interactive-svg" viewBox="0 0 ${W} ${H}">
             <defs><clipPath id="${this.uid}"><rect class="clip-rect" x="${pad.left}" y="${pad.top}" width="${cw}" height="${ch}" /></clipPath></defs>
             <g class="layer-grid"></g>
@@ -440,6 +551,7 @@ export class InteractiveTimeSeriesChart {
         container: this.container,
         legendHost: this.container.querySelector(".chart-legend-host"),
         wrap: this.container.querySelector(".chart-canvas-wrap"),
+        canvas: this.container.querySelector(".chart-hybrid-canvas"),
         svg: this.container.querySelector(".interactive-svg"),
         clipRect: this.container.querySelector(".clip-rect"),
         layerGrid: this.container.querySelector(".layer-grid"),
@@ -533,6 +645,11 @@ export class InteractiveTimeSeriesChart {
     let nextLegendKey = "";
     let buildLegendUpdater = null;
     let priceDec = 2;
+    let hybridPayload = null;
+
+    // Ensure shell exists before Canvas2D hybrid paint check
+    this.ensureShell(W, H, pad, cw, ch);
+    const useHybridCanvas = isOhlc && Boolean(this.els?.canvas && typeof this.els.canvas.getContext === "function");
 
     if (isOhlc) {
       if (!this.indCache) this.computeIndicatorsCache();
@@ -607,27 +724,62 @@ export class InteractiveTimeSeriesChart {
         return d ? `<path d="${d}" fill="${fill}" opacity="${opacity}" />` : "";
       };
 
-      // 1. Candles
+      // 1. Candles (GPU Canvas2D in browser; SVG vector fallback in headless/export)
       let hiIdx = 0;
       let loIdx = 0;
-      const candles = slice
-        .map((b, i) => {
-          const [, o, h, l, c] = b;
-          if (h > slice[hiIdx][2]) hiIdx = i;
-          if (l < slice[loIdx][3]) loIdx = i;
-          const x = xPositions[i];
-          const isUp = c >= o;
-          const col = isUp ? upColor : downColor;
-          const yH = yOf(h);
-          const yL = yOf(l);
-          const yO = yOf(o);
-          const yC = yOf(c);
-          const topY = Math.min(yO, yC);
-          const bodyH = Math.max(1.4, Math.abs(yC - yO));
-          return `<line x1="${x.toFixed(1)}" y1="${yH.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yL.toFixed(1)}" stroke="${col}" stroke-width="1" />
-                  <rect x="${(x - candleW / 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${candleW.toFixed(1)}" height="${bodyH.toFixed(1)}" fill="${col}" />`;
-        })
-        .join("");
+      for (let i = 0; i < slice.length; i++) {
+        if (slice[i][2] > slice[hiIdx][2]) hiIdx = i;
+        if (slice[i][3] < slice[loIdx][3]) loIdx = i;
+      }
+      const candles = useHybridCanvas
+        ? ""
+        : slice
+            .map((b, i) => {
+              const [, o, h, l, c] = b;
+              const x = xPositions[i];
+              const isUp = c >= o;
+              const col = isUp ? upColor : downColor;
+              const yH = yOf(h);
+              const yL = yOf(l);
+              const yO = yOf(o);
+              const yC = yOf(c);
+              const topY = Math.min(yO, yC);
+              const bodyH = Math.max(1.4, Math.abs(yC - yO));
+              return `<line x1="${x.toFixed(1)}" y1="${yH.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yL.toFixed(1)}" stroke="${col}" stroke-width="1" />
+                      <rect x="${(x - candleW / 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${candleW.toFixed(1)}" height="${bodyH.toFixed(1)}" fill="${col}" />`;
+            })
+            .join("");
+
+      // 1B. V16.0 4D Real-World Overlays (VRVP + Personal FIFO Cost + V12 Price Ladder + Macro Milestones)
+      const showVrvp = this.overlays.has("VRVP");
+      const showPos = this.overlays.has("POS");
+      const showLadder = this.overlays.has("LADDER");
+      const showEvents = this.overlays.has("EVENTS");
+      const vrvp = showVrvp ? computeVrvpProfile(slice, 24) : null;
+      const milestones = showEvents && dates.length ? filterMacroMilestones(dates[0], dates[dates.length - 1]) : [];
+      const fourDSvg = render4DOverlaysSvg({
+        vrvp,
+        showVrvp,
+        positionOverlay: this.contextOverlays.positionOverlay,
+        showPosition: showPos,
+        ladderLevels: this.contextOverlays.ladderLevels,
+        showLadder,
+        milestones,
+        showMilestones: showEvents,
+        dates,
+        xPositions,
+        yOf,
+        pad,
+        W,
+        cw,
+        ch,
+        dec,
+        upColor,
+        downColor,
+        accentColor,
+        panelBg,
+        textPrimary,
+      });
 
       // 2. Active Overlays (theme-aware CSS token palette)
       let overlaySvg = "";
@@ -714,24 +866,32 @@ export class InteractiveTimeSeriesChart {
         <rect x="${W - pad.right + 2}" y="${(lastY - 9).toFixed(1)}" width="${pad.right - 4}" height="18" rx="3" fill="${panelBg}" stroke="${lastCol}" stroke-width="1" />
         <text x="${W - pad.right + 7}" y="${(lastY + 3.5).toFixed(1)}" fill="${textPrimary}" font-size="10" font-weight="700">${fmtNum(lastC, dec)}</text>`;
 
-      plotMarkup = `<g clip-path="url(#${this.uid})">${prevLine}${overlaySvg}${candles}${calloutsSvg}</g>${lastPriceTag}`;
+      plotMarkup = `<g clip-path="url(#${this.uid})">${prevLine}${overlaySvg}${candles}${fourDSvg}${calloutsSvg}</g>${lastPriceTag}`;
 
       // 6. Sub-Pane 1: Volume + MA(5) + MA(10)
       let curTop = pad.top + ch + 8;
+      let canvasVolTop = 0;
+      let canvasVolH = 0;
+      let canvasMaxVol = 0;
       if (volH > 0) {
         const vTop = curTop + 16;
         const vH = volH - 18;
         const sliceVols = slice.map((b) => Number(b[5]) || 0);
         const maxVol = Math.max(1, ...sliceVols, ...slice.map((_, i) => ic.volMa5[s0 + i] || 0), ...slice.map((_, i) => ic.volMa10[s0 + i] || 0));
+        canvasVolTop = vTop;
+        canvasVolH = vH;
+        canvasMaxVol = maxVol;
         const yV = (v) => vTop + vH - ((v || 0) / maxVol) * vH;
-        const vBars = slice
-          .map((b, i) => {
-            const x = xPositions[i];
-            const col = b[4] >= b[1] ? upColor : downColor;
-            const vh = Math.max(1, ((b[5] || 0) / maxVol) * vH);
-            return `<rect x="${(x - candleW / 2).toFixed(1)}" y="${(vTop + vH - vh).toFixed(1)}" width="${candleW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="0.78" />`;
-          })
-          .join("");
+        const vBars = useHybridCanvas
+          ? ""
+          : slice
+              .map((b, i) => {
+                const x = xPositions[i];
+                const col = b[4] >= b[1] ? upColor : downColor;
+                const vh = Math.max(1, ((b[5] || 0) / maxVol) * vH);
+                return `<rect x="${(x - candleW / 2).toFixed(1)}" y="${(vTop + vH - vh).toFixed(1)}" width="${candleW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="0.78" />`;
+              })
+              .join("");
         const vMa5Path = buildGapPath(slice.map((_, i) => (ic.volMa5[s0 + i] != null ? [xPositions[i], yV(ic.volMa5[s0 + i])] : null)));
         const vMa10Path = buildGapPath(slice.map((_, i) => (ic.volMa10[s0 + i] != null ? [xPositions[i], yV(ic.volMa10[s0 + i])] : null)));
         extraPanesMarkup += `
@@ -743,6 +903,27 @@ export class InteractiveTimeSeriesChart {
           ${vMa5Path ? `<path d="${vMa5Path}" fill="none" stroke="${pal.ma1}" stroke-width="1.1" />` : ""}
           ${vMa10Path ? `<path d="${vMa10Path}" fill="none" stroke="${pal.ma3}" stroke-width="1.1" />` : ""}`;
         curTop += volH + 8;
+      }
+
+      if (useHybridCanvas) {
+        hybridPayload = {
+          W,
+          H,
+          pad,
+          cw,
+          ch,
+          slice,
+          xPositions,
+          yOf,
+          candleW,
+          upColor,
+          downColor,
+          vrvp,
+          showVrvp,
+          volTop: canvasVolTop,
+          volH: canvasVolH,
+          maxVol: canvasMaxVol,
+        };
       }
 
       // 7. Sub-Pane 2: Oscillator (MACD / RSI / KDJ / ATR / OBV)
@@ -1027,8 +1208,16 @@ export class InteractiveTimeSeriesChart {
       )
       .join("");
 
-    // Mount or update persistent shell & SVG layers (no listener teardown)
-    this.ensureShell(W, H, pad, cw, ch);
+    // Update persistent SVG layers & paint 60fps Canvas2D hybrid layer if active
+    if (hybridPayload) {
+      this.drawHybridCanvasLayer(hybridPayload);
+    } else if (this.els?.canvas) {
+      this.hybridCanvasActive = false;
+      try {
+        const c2d = this.els.canvas.getContext?.("2d");
+        if (c2d) c2d.clearRect(0, 0, this.els.canvas.width, this.els.canvas.height);
+      } catch (_) {}
+    }
 
     if (nextLegendKey !== this._legendKey) {
       this.els.legendHost.innerHTML = legendHtml;

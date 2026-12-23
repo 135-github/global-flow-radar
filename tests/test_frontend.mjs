@@ -1961,3 +1961,100 @@ test("V15.0 No-Code 15Y Strategy Studio: zero look-ahead backtest, split guard, 
   assert.doesNotMatch(mainSrc, /from "\.\/views\/strategyLabView\.js"/, "main.js must not statically import strategyLabView.js");
   assert.match(mainSrc, /import\("\.\/views\/strategyLabView\.js"\)/, "strategyLabView.js must be dynamically lazy-loaded");
 });
+
+import {
+  computeVrvpProfile,
+  extractSymbolPositionOverlay,
+  filterMacroMilestones,
+  render4DOverlaysSvg,
+} from "../docs/js/chartOverlays.js";
+import {
+  WAR_ROOM_SCENARIOS,
+  computeMacroShockImpact,
+} from "../docs/js/macroWarRoom.js";
+import {
+  buildShockWaterfallSvg,
+  buildWarRoomTableHtml,
+} from "../docs/js/views/macroWarRoomView.js";
+
+test("V16.0 60fps 4D K-line overlays (VRVP, FIFO cost, V12 ladder, macro pins) & Macro Shock War Room", () => {
+  // 1. VRVP profile math
+  const sampleBars = [];
+  for (let i = 0; i < 60; i++) {
+    const px = 100 + Math.sin(i / 6) * 8;
+    const vol = i >= 20 && i <= 35 ? 900000 : 200000;
+    sampleBars.push([`2024-09-${String((i % 28) + 1).padStart(2, "0")}`, px - 0.5, px + 1.2, px - 1.1, px + 0.4, vol]);
+  }
+  const vrvp = computeVrvpProfile(sampleBars, 20);
+  assert.ok(vrvp && vrvp.bins.length === 20);
+  assert.ok(vrvp.vaLow <= vrvp.pocPrice && vrvp.pocPrice <= vrvp.vaHigh);
+  const sumBinVol = vrvp.bins.reduce((s, b) => s + b.totalVol, 0);
+  assert.ok(Math.abs(sumBinVol - vrvp.totalVol) < 1e-3);
+
+  // 2. FIFO local position overlay with partial sell
+  const txs = [
+    { date: "2024-09-05", type: "buy", symbol: "510300", shares: 1000, unitPrice: 3.5, fee: 0 },
+    { date: "2024-09-18", type: "buy", symbol: "510300", shares: 1000, unitPrice: 4.1, fee: 0 },
+    { date: "2024-09-25", type: "sell", symbol: "510300", shares: 500, unitPrice: 4.3, fee: 0 },
+  ];
+  const posOv = extractSymbolPositionOverlay("510300", txs, 4.2);
+  assert.equal(posOv.openShares, 1500);
+  // FIFO removes 500 @ 3.5 -> remaining 500 @ 3.5 + 1000 @ 4.1 -> avg = (1750 + 4100)/1500 = 3.9000
+  assert.equal(posOv.avgCost, 3.9);
+  assert.equal(posOv.markers.length, 3);
+  assert.ok(posOv.unrealizedPct > 7);
+
+  // 3. Macro milestones & 4D SVG overlay rendering
+  const pins = filterMacroMilestones("2024-01-01", "2024-12-31");
+  assert.ok(pins.some((p) => p.date === "2024-09-18") && pins.some((p) => p.date === "2024-09-24"));
+  const svg4d = render4DOverlaysSvg({
+    vrvp,
+    showVrvp: true,
+    positionOverlay: posOv,
+    showPosition: true,
+    ladderLevels: { tier1: { price: 98 }, tier2: { price: 95 }, tier3: { price: 92 }, overheat: { price: 109 } },
+    showLadder: true,
+    milestones: pins,
+    showMilestones: true,
+    dates: ["2024-09-01", "2024-09-18", "2024-09-24", "2024-09-30"],
+    xPositions: [20, 200, 400, 600],
+    yOf: (v) => 200 - v,
+    pad: { top: 20, right: 60, bottom: 26, left: 10 },
+    W: 820,
+    cw: 750,
+    ch: 250,
+    dec: 2,
+  });
+  assert.match(svg4d, /筹码峰值 POC/);
+  assert.match(svg4d, /一档支撑/);
+  assert.match(svg4d, /FOMC/);
+  assert.match(svg4d, /PBOC/);
+
+  // 4. Macro Shock War Room pricing: recession bonds/gold hedge vs equity drag, and zero baseline
+  const zeroRes = computeMacroShockImpact([], WAR_ROOM_SCENARIOS.reset_zero.shocks);
+  assert.equal(zeroRes.usingReference, true);
+  assert.equal(zeroRes.totalDeltaCny, 0);
+
+  const recRes = computeMacroShockImpact([], WAR_ROOM_SCENARIOS.us_recession.shocks);
+  const bondMid = recRes.items.find((x) => x.category === "bond_mid");
+  const goldItem = recRes.items.find((x) => x.category === "gold");
+  const eqItem = recRes.items.find((x) => x.category === "us_eq");
+  assert.ok(bondMid.deltaCny > 0, "Bonds must rally when rates drop in recession");
+  assert.ok(goldItem.deltaCny > 0, "Gold must hedge during real-rate drop + equity crash");
+  assert.ok(eqItem.deltaCny < 0, "Equities must decline under -25% ERP shock");
+  assert.ok(recRes.bestHedge && recRes.bestHedge.deltaCny > 0);
+  assert.ok(recRes.worstDrag && recRes.worstDrag.deltaCny < 0);
+
+  // 5. Pure SVG/HTML builders + XSS protection + zero first-paint bloat
+  assert.match(buildShockWaterfallSvg(recRes), /<svg class="v16-war-svg/);
+  const xssTable = buildWarRoomTableHtml({
+    ...recRes,
+    items: recRes.items.map((x, i) => (i === 0 ? { ...x, name: "<img onerror=1>" } : x)),
+  });
+  assert.doesNotMatch(xssTable, /<img/);
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/macroWarRoom\.js"/, "main.js must not statically import macroWarRoom.js");
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/macroWarRoomView\.js"/, "main.js must not statically import macroWarRoomView.js");
+  assert.match(mainSrc, /import\("\.\/views\/macroWarRoomView\.js"\)/, "macroWarRoomView.js must be dynamically lazy-loaded");
+});

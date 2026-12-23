@@ -14,6 +14,7 @@ import { cacheNotice, disclosureNotice } from "./quality.js";
 import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadLongHistory, loadMarketData, loadSymbolHistory } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { parseAdhocSymbol } from "./symbol.js";
+import { extractSymbolPositionOverlay } from "./chartOverlays.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "./indicators.js";
@@ -134,6 +135,7 @@ const state = {
   strategyLabCtrl: null,
   wealthOsCtrl: null,
   cashflowCtrl: null,
+  warRoomCtrl: null,
   sentinelCtrl: null,
   radarCtrl: null,
   lazyPromises: new Map(),
@@ -196,10 +198,11 @@ function activateTabLazy(target) {
     });
   } else if (target === "calc") {
     ensureLazyModule("calc", async () => {
-      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }] = await Promise.all([
+      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initMacroWarRoomView }] = await Promise.all([
         import("./portfolio.js"),
         import("./views/wealthOsView.js"),
         import("./views/cashflowRouterView.js"),
+        import("./views/macroWarRoomView.js"),
       ]);
       state.calcCtrl = initCalculator();
       state.portfolioCtrl = initPortfolioTracker({
@@ -213,10 +216,14 @@ function activateTabLazy(target) {
         getRtQuotes: () => state.rtQuotes,
         getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
         onSyncToCalculator: (totals) => state.calcCtrl?.syncFromPortfolio(totals),
-        onLedgerChanged: () => state.cashflowCtrl?.refresh(),
+        onLedgerChanged: () => {
+          state.cashflowCtrl?.refresh();
+          state.warRoomCtrl?.refresh();
+        },
         onVaultRestored: () => {
           state.portfolioCtrl?.refresh();
           state.cashflowCtrl?.reload();
+          state.warRoomCtrl?.refresh();
           state.strategyLabCtrl?.reload();
           redrawVisuals();
         },
@@ -229,12 +236,19 @@ function activateTabLazy(target) {
         onCommitted: () => {
           state.wealthOsCtrl?.reload?.();
           state.portfolioCtrl?.refresh();
+          state.warRoomCtrl?.refresh();
         },
+      });
+      state.warRoomCtrl = initMacroWarRoomView({
+        getLatest: () => state.latest,
+        getCatalog: () => state.catalog,
+        getRtQuotes: () => state.rtQuotes,
       });
     }).then(() => {
       state.portfolioCtrl?.refresh();
       state.wealthOsCtrl?.refresh();
       state.cashflowCtrl?.refresh();
+      state.warRoomCtrl?.refresh();
     });
   } else if (target === "sentinel") {
     ensureLazyModule("sentinel", async () => {
@@ -705,7 +719,26 @@ async function openSymbolDetail(symId) {
   state.detailChart.setDrawingScope(getDrawingScope(item.id, "1D"));
   document.querySelectorAll("#detail-gran-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.gran === "1D"));
   document.querySelectorAll("#detail-range-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.range === "1Y"));
+
+  // V16.0: Inject browser-local FIFO cost/trade markers + lazy V12 price ladder overlays
+  let posOverlay = null;
+  try {
+    const localTxs = JSON.parse(localStorage.getItem("gfr_wealth_lots_v1") || "[]");
+    posOverlay = extractSymbolPositionOverlay(item.id, localTxs, rt?.price ?? item.price);
+  } catch (_) {}
+  state.detailChart.contextOverlays = { positionOverlay: posOverlay, ladderLevels: null };
   state.detailChart.setData(histData.bars, { resetRange: true, defaultRange: "1Y", prevClose: null });
+  const engBadge = document.getElementById("detail-engine-badge");
+  if (engBadge) {
+    engBadge.textContent = state.detailChart.hybridCanvasActive ? "60fps Canvas2D 混合内核" : "SVG 矢量内核";
+  }
+  import("./signalScanner.js")
+    .then(({ evaluateInstrumentSetup }) => {
+      if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || !state.detailChart) return;
+      const ev = evaluateInstrumentSetup(item, state.detailDailyBars, { latest: state.latest });
+      if (ev?.ladder) state.detailChart.setContextOverlays({ ladderLevels: ev.ladder });
+    })
+    .catch(() => {});
 
   // Render single-ETF net flow sub-chart if available
   if (Array.isArray(histData.etf_flows) && histData.etf_flows.length > 0 && flowCard) {
@@ -1372,6 +1405,7 @@ function initRealtimePoller() {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
     state.cashflowCtrl?.refresh();
+    state.warRoomCtrl?.refresh();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
   if (state.activeTab === "radar") state.radarCtrl?.refresh();
@@ -1702,6 +1736,7 @@ function redrawVisuals() {
     state.portfolioCtrl?.refresh();
     state.wealthOsCtrl?.redrawTheme();
     state.cashflowCtrl?.redrawTheme();
+    state.warRoomCtrl?.redrawTheme();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
   if (state.activeTab === "radar") state.radarCtrl?.redrawTheme();

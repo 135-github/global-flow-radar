@@ -56,7 +56,7 @@ function resolveCssVarsInString(str) {
   });
 }
 
-export async function exportSvgToPng(svgEl, filename, { scale = 2, bgColor = null, padding = 16, title = "" } = {}) {
+export async function exportSvgToPng(svgEl, filename, { scale = 2, bgColor = null, padding = 16, title = "", underCanvas = null } = {}) {
   if (!svgEl) return false;
   const vbAttr = svgEl.getAttribute("viewBox");
   let w = Number(svgEl.getAttribute("width")) || 820;
@@ -110,6 +110,9 @@ export async function exportSvgToPng(svgEl, filename, { scale = 2, bgColor = nul
       ctx.fillText(title, padding, padding + 14);
     }
 
+    if (underCanvas && underCanvas.width > 0 && underCanvas.height > 0) {
+      ctx.drawImage(underCanvas, padding, padding + headerH, w, h);
+    }
     ctx.drawImage(img, padding, padding + headerH, w, h);
 
     ctx.fillStyle = mutedCol;
@@ -132,5 +135,6 @@ export async function exportSvgToPng(svgEl, filename, { scale = 2, bgColor = nul
 
 export function exportContainerSvgToPng(container, filename, opts = {}) {
   const svg = container?.querySelector("svg");
-  return exportSvgToPng(svg, filename, opts);
+  const underCanvas = container?.querySelector("canvas.chart-hybrid-canvas");
+  return exportSvgToPng(svg, filename, { ...opts, underCanvas });
 }

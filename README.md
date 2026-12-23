@@ -1,6 +1,16 @@
-# 全球资金雷达 V15.0.0（Global Flow Radar OS）
+# 全球资金雷达 V16.0.0（Global Flow Radar OS）
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [15年策略工坊 & 量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [发薪日执行台 & 财富 OS](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [条件观察雷达](https://135-github.github.io/global-flow-radar/#/tab/radar) · [全球宏观水龙头 & 13F](https://135-github.github.io/global-flow-radar/#/tab/macro) · [15年策略工坊 & 量化实验台](https://135-github.github.io/global-flow-radar/#/tab/research) · [发薪日执行台 & 宏观冲击作战室](https://135-github.github.io/global-flow-radar/#/tab/calc) · [主动哨兵与可核验副驾驶](https://135-github.github.io/global-flow-radar/#/tab/sentinel) · [查看数据健康中心](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V16.0.0 更新说明（60fps Canvas2D 混合 K 线内核、四维实景叠加与宏观冲击推演作战室）
+
+- **高 DPI Canvas2D + SVG 混合 60fps 图形内核（`docs/js/charts.js` · `docs/js/exporter.js`）**：将标的详情页 K 线核心渲染升级为双层架构——高密度 OHLCV 蜡烛图、成交量柱与 VRVP 筹码柱直绘 GPU 加速 `Canvas2D` 画布（15 年 3,750+ 根 K 线缩放拖动全程 60fps 丝滑无卡顿），上层轻量 SVG 专注承载技术指标线、画线与实时十字光标；PNG 导出器自动将 Canvas2D 数据层与 SVG 交互层合成为 2× 高清图像。
+- **K 线「四维实景叠加」工具栏（`docs/js/chartOverlays.js`）**：详情页技术指标栏新增四项实景开关：
+  1. **筹码 VRVP**：按可视区间价位分桶测算筹码成交密集区，绘制右侧双色分布柱与筹码峰值 `POC` 虚线；
+  2. **个人成本**：纯本地读取 V9.0 FIFO 账本，直接在 K 线对应交易日标出个人真实买卖点（`B/S` 三角）与加权持仓成本线；
+  3. **观察价位**：按需联动 V12.0 条件雷达将三档支撑位与高位过热警戒位直接投影到主图；
+  4. **宏观大事记**：在 K 线底部时间轴标注 2015–2026 美联储议息与中国人民银行降准降息关键拐点。
+- **宏观冲击推演作战室（`docs/js/macroWarRoom.js` · `docs/js/views/macroWarRoomView.js`）**：按需懒加载于「持仓与沙盒（`#/tab/calc`）」（首屏零增量），提供美债 10Y / 中债 10Y / 美元汇率 / 全球权益风险溢价 4 根交互滑杆与 6 套危机情景（如 `2022 滞胀股债双杀`、`国内超预期降息`、`海外硬着陆避险`），自动直连个人实时 FIFO 账本并以二阶久期凸性与多币种汇率联算，生成分大类拖累 vs 真实对冲护盾瀑布图与逐标的压力拆解表。
 
 ## V15.0.0 更新说明（零代码 15 年策略工坊与防过拟合验真实验室）
 
@@ -110,7 +120,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-15.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-16.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 33 份日线历史、宏观流动性、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

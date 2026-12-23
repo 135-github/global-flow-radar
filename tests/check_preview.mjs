@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "15.0.0";
+const RELEASE = "16.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -156,6 +156,15 @@ assert.ok(stratView.buildEquityCompareSvg(v15Job.backtest).includes("v15-equity-
 assert.ok(stratView.buildPlateauHeatmapSvg(v15Job.plateau).includes("v15-plateau-svg"));
 assert.ok(stratView.buildWalkForwardTableHtml(v15Job.walkForward).includes("tbody"));
 assert.ok(stratLab.buildSentinelRuleExport({ symbol: "SPY" }, latest).rules.length >= 1);
+const overlaysMod = modules.get("radar/js/chartOverlays.js").namespace;
+const vrvpTest = overlaysMod.computeVrvpProfile(snapshot.series.SPY.bars.slice(-120), 20);
+assert.ok(vrvpTest && vrvpTest.pocPrice >= vrvpTest.lo && vrvpTest.pocPrice <= vrvpTest.hi);
+const warMod = modules.get("radar/js/macroWarRoom.js").namespace;
+const warView = modules.get("radar/js/views/macroWarRoomView.js").namespace;
+const warRes = warMod.computeMacroShockImpact(demoLedger.positions, warMod.WAR_ROOM_SCENARIOS.us_recession.shocks);
+assert.ok(warRes.items.length >= 4 && warRes.bestHedge != null);
+assert.ok(warView.buildShockWaterfallSvg(warRes).includes("v16-war-svg"));
+assert.ok(warView.buildWarRoomTableHtml(warRes).includes("久期"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

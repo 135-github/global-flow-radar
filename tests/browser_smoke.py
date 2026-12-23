@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V15.0.0" in page.title(), "Old dashboard still served"
+        assert "V16.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -90,15 +90,21 @@ def check(browser, url, width, height):
         assert page.locator("#v8-crisis-tbody tr").count() == 5, "Crisis Replay rows missing"
         res_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert res_overflow <= 1, f"Research tab horizontal overflow: {res_overflow}px at {width}px"
-        # Verify V14.0 Payday Execution Router + V9.0 Private Wealth OS
+        # Verify V14.0 Payday Execution Router + V16.0 Macro Shock War Room + V9.0 Private Wealth OS
         calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
         calc_btn.click(timeout=5000)
         page.locator("#v14-payday-tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v14-payday-tbody tr").count() == 6, "V14 Payday sleeve rows missing"
         assert page.locator("#v14-drift-svg-host svg").count() == 1, "V14 Drift compare SVG missing"
+        page.locator("#v16-war-svg-host svg").wait_for(timeout=8000)
+        assert page.locator("#v16-war-svg-host svg").count() == 1, "V16 Macro War Room waterfall SVG missing"
+        assert page.locator("#v16-war-tbody tr").count() >= 4, "V16 Macro War Room rows missing"
+        page.locator('[data-v16-scen="cn_easing"]').click(timeout=5000)
+        assert "+" in page.locator("#v16-kpi-delta").inner_text(), "V16 cn_easing scenario did not update KPI"
         page.locator("#btn-v9-demo:not([disabled])").wait_for(timeout=5000)
         page.locator("#btn-v9-demo").click(timeout=5000)
         page.locator("#v9-lots-tbody tr").nth(5).wait_for(timeout=6000)
+        assert "已直连真实 FIFO 账本" in page.locator("#v16-war-source-badge").inner_text(), "V16 War Room did not sync with FIFO demo ledger"
         assert page.locator("#v9-lots-tbody tr").count() == 6, "V9 FIFO demo lots missing"
         assert "再等 2 天" in page.locator("#v9-wd-output").inner_text(), "V9 FIFO waiting savings missing"
         assert page.locator("#v9-xray-cat svg").count() == 1, "V9 Category X-Ray SVG missing"
