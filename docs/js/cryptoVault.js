@@ -16,6 +16,7 @@ export const PERSONAL_STORAGE_KEYS = [
   "gfr_wealth_journal_v1",
   "gfr_v14_payday_targets_v1",
   "gfr_v15_strategy_lab_v1",
+  "gfr_v17_life_plan_v1",
   "gfr_sentinel_rules_v1",
   "gfr_v12_radar_prefs_v1",
   "gfr_portfolio_v1",
@@ -215,9 +216,147 @@ export function collectLocalPersonalData(storage = typeof localStorage !== "unde
   };
 }
 
+const RECORD_ARRAY_KEYS = new Set([
+  "gfr_wealth_lots_v1",
+  "gfr_wealth_journal_v1",
+  "gfr_portfolio_v1",
+  "gfr_v3_alerts",
+  "gfr_sentinel_rules_v1",
+]);
+
+function safeParseJson(v) {
+  if (typeof v !== "string") return v;
+  try {
+    return JSON.parse(v);
+  } catch (_) {
+    return null;
+  }
+}
+
+function recordKey(item, storageKey) {
+  if (item && typeof item === "object") {
+    if (item.id) return `id:${item.id}`;
+    if (storageKey === "gfr_wealth_lots_v1") {
+      return `tx:${item.date || ""}|${item.type || ""}|${item.assetKey || item.symbol || ""}|${item.shares || 0}|${item.unitPrice || 0}`;
+    }
+    if (storageKey === "gfr_wealth_journal_v1") {
+      return `jrn:${item.date || ""}|${item.title || ""}|${item.assetRef || ""}`;
+    }
+    if (storageKey === "gfr_v3_alerts") {
+      return `al:${item.symbol || ""}|${item.op || ""}|${item.value || ""}`;
+    }
+  }
+  return JSON.stringify(item);
+}
+
+function recordTimestamp(item) {
+  if (!item || typeof item !== "object") return "";
+  return String(item.updated_at || item.created_at || item.date || "");
+}
+
+/**
+ * V17.0 Conflict-Free CRDT-style 3-way merge of two gfr-personal-v1 payloads (e.g. mobile + desktop).
+ * Unions records by canonical ID/fingerprint and resolves same-ID edits via deterministic Last-Write-Wins.
+ */
+export function mergePersonalRecordsCrdt(localPayload, remotePayload) {
+  const locKeys = localPayload?.keys || {};
+  const remKeys = remotePayload?.keys || {};
+  const locTs = String(localPayload?.exported_at || "");
+  const remTs = String(remotePayload?.exported_at || "");
+  const mergedKeys = {};
+  let addedLots = 0;
+  let addedJournals = 0;
+  let conflictsResolved = 0;
+
+  for (const key of PERSONAL_STORAGE_KEYS) {
+    const hasLoc = key in locKeys && locKeys[key] != null;
+    const hasRem = key in remKeys && remKeys[key] != null;
+    if (!hasLoc && !hasRem) continue;
+    if (!hasLoc) {
+      mergedKeys[key] = typeof remKeys[key] === "string" ? remKeys[key] : JSON.stringify(remKeys[key]);
+      if (key === "gfr_wealth_lots_v1") addedLots += (safeParseJson(remKeys[key]) || []).length;
+      if (key === "gfr_wealth_journal_v1") addedJournals += (safeParseJson(remKeys[key]) || []).length;
+      continue;
+    }
+    if (!hasRem) {
+      mergedKeys[key] = typeof locKeys[key] === "string" ? locKeys[key] : JSON.stringify(locKeys[key]);
+      continue;
+    }
+
+    const locVal = safeParseJson(locKeys[key]);
+    const remVal = safeParseJson(remKeys[key]);
+
+    if (RECORD_ARRAY_KEYS.has(key) && Array.isArray(locVal) && Array.isArray(remVal)) {
+      const map = new Map();
+      for (const item of locVal) {
+        map.set(recordKey(item, key), item);
+      }
+      for (const item of remVal) {
+        const rk = recordKey(item, key);
+        if (!map.has(rk)) {
+          map.set(rk, item);
+          if (key === "gfr_wealth_lots_v1") addedLots += 1;
+          if (key === "gfr_wealth_journal_v1") addedJournals += 1;
+        } else {
+          const prev = map.get(rk);
+          if (JSON.stringify(prev) !== JSON.stringify(item)) {
+            conflictsResolved += 1;
+            const prevT = recordTimestamp(prev);
+            const nextT = recordTimestamp(item);
+            if (nextT > prevT || (nextT === prevT && remTs >= locTs)) {
+              map.set(rk, item);
+            }
+          }
+        }
+      }
+      mergedKeys[key] = JSON.stringify(Array.from(map.values()));
+    } else if (key === "gfr_v3_watchlist" && Array.isArray(locVal) && Array.isArray(remVal)) {
+      const seen = new Set(locVal);
+      const merged = [...locVal];
+      for (const id of remVal) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          merged.push(id);
+        }
+      }
+      mergedKeys[key] = JSON.stringify(merged);
+    } else if (
+      locVal &&
+      remVal &&
+      typeof locVal === "object" &&
+      typeof remVal === "object" &&
+      !Array.isArray(locVal) &&
+      !Array.isArray(remVal)
+    ) {
+      // Field-level LWW object merge
+      const mergedObj = remTs >= locTs ? { ...locVal, ...remVal } : { ...remVal, ...locVal };
+      mergedKeys[key] = JSON.stringify(mergedObj);
+    } else {
+      mergedKeys[key] =
+        remTs >= locTs
+          ? typeof remKeys[key] === "string"
+            ? remKeys[key]
+            : JSON.stringify(remKeys[key])
+          : typeof locKeys[key] === "string"
+          ? locKeys[key]
+          : JSON.stringify(locKeys[key]);
+    }
+  }
+
+  return {
+    payload: {
+      schema: PERSONAL_SCHEMA,
+      exported_at: new Date().toISOString(),
+      key_count: Object.keys(mergedKeys).length,
+      keys: mergedKeys,
+    },
+    stats: { addedLots, addedJournals, conflictsResolved, mergedKeyCount: Object.keys(mergedKeys).length },
+  };
+}
+
 /**
  * Restore whitelisted personal localStorage keys from a decrypted payload.
- * mode: "replace" overwrites present keys and clears absent whitelisted keys; "merge" only writes present keys.
+ * mode: "replace" overwrites all whitelisted keys; "merge" writes present keys; "crdt" performs conflict-free record-level union.
  */
 export function restoreLocalPersonalData(
   payload,
@@ -230,21 +369,31 @@ export function restoreLocalPersonalData(
   if (!storage) {
     throw new Error("当前环境不可写入本地存储");
   }
+
+  let effectivePayload = payload;
+  let crdtStats = null;
+  if (mode === "crdt") {
+    const localNow = collectLocalPersonalData(storage);
+    const merged = mergePersonalRecordsCrdt(localNow, payload);
+    effectivePayload = merged.payload;
+    crdtStats = merged.stats;
+  }
+
   const restoredKeys = [];
   if (mode === "replace") {
     for (const k of PERSONAL_STORAGE_KEYS) {
-      if (!(k in payload.keys)) {
+      if (!(k in effectivePayload.keys)) {
         try { storage.removeItem(k); } catch (_) {}
       }
     }
   }
-  for (const [k, v] of Object.entries(payload.keys)) {
+  for (const [k, v] of Object.entries(effectivePayload.keys)) {
     if (!PERSONAL_KEY_SET.has(k)) continue;
     const strVal = typeof v === "string" ? v : JSON.stringify(v);
     storage.setItem(k, strVal);
     restoredKeys.push(k);
   }
-  return { restoredKeys, count: restoredKeys.length };
+  return { restoredKeys, count: restoredKeys.length, mode, crdtStats };
 }
 
 /**

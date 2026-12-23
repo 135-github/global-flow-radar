@@ -136,6 +136,7 @@ const state = {
   wealthOsCtrl: null,
   cashflowCtrl: null,
   warRoomCtrl: null,
+  lifePlannerCtrl: null,
   sentinelCtrl: null,
   radarCtrl: null,
   lazyPromises: new Map(),
@@ -198,11 +199,12 @@ function activateTabLazy(target) {
     });
   } else if (target === "calc") {
     ensureLazyModule("calc", async () => {
-      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initMacroWarRoomView }] = await Promise.all([
+      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initMacroWarRoomView }, { initLifePlannerView }] = await Promise.all([
         import("./portfolio.js"),
         import("./views/wealthOsView.js"),
         import("./views/cashflowRouterView.js"),
         import("./views/macroWarRoomView.js"),
+        import("./views/lifePlannerView.js"),
       ]);
       state.calcCtrl = initCalculator();
       state.portfolioCtrl = initPortfolioTracker({
@@ -219,11 +221,13 @@ function activateTabLazy(target) {
         onLedgerChanged: () => {
           state.cashflowCtrl?.refresh();
           state.warRoomCtrl?.refresh();
+          state.lifePlannerCtrl?.refresh();
         },
         onVaultRestored: () => {
           state.portfolioCtrl?.refresh();
           state.cashflowCtrl?.reload();
           state.warRoomCtrl?.refresh();
+          state.lifePlannerCtrl?.reload();
           state.strategyLabCtrl?.reload();
           redrawVisuals();
         },
@@ -237,6 +241,7 @@ function activateTabLazy(target) {
           state.wealthOsCtrl?.reload?.();
           state.portfolioCtrl?.refresh();
           state.warRoomCtrl?.refresh();
+          state.lifePlannerCtrl?.refresh();
         },
       });
       state.warRoomCtrl = initMacroWarRoomView({
@@ -244,11 +249,20 @@ function activateTabLazy(target) {
         getCatalog: () => state.catalog,
         getRtQuotes: () => state.rtQuotes,
       });
+      state.lifePlannerCtrl = initLifePlannerView({
+        onLedgerImported: () => {
+          state.wealthOsCtrl?.reload?.();
+          state.cashflowCtrl?.refresh();
+          state.warRoomCtrl?.refresh();
+          state.portfolioCtrl?.refresh();
+        },
+      });
     }).then(() => {
       state.portfolioCtrl?.refresh();
       state.wealthOsCtrl?.refresh();
       state.cashflowCtrl?.refresh();
       state.warRoomCtrl?.refresh();
+      state.lifePlannerCtrl?.refresh();
     });
   } else if (target === "sentinel") {
     ensureLazyModule("sentinel", async () => {
@@ -1737,6 +1751,7 @@ function redrawVisuals() {
     state.wealthOsCtrl?.redrawTheme();
     state.cashflowCtrl?.redrawTheme();
     state.warRoomCtrl?.redrawTheme();
+    state.lifePlannerCtrl?.redrawTheme();
   }
   if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
   if (state.activeTab === "radar") state.radarCtrl?.redrawTheme();

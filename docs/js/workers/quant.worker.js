@@ -14,6 +14,7 @@ import {
   runStrategyBacktest,
   runWalkForwardValidation,
 } from "../strategyLab.js";
+import { runLifecycleSimulation } from "../lifePlanner.js";
 
 export function executeQuantJob(task, payload) {
   if (task === "risk_crisis_mc") {
@@ -56,6 +57,10 @@ export function executeQuantJob(task, payload) {
     const plateau = runSensitivityGrid(bars, config, { divs });
     const walkForward = runWalkForwardValidation(bars, config, { divs });
     return { backtest, plateau, walkForward, engine: "worker" };
+  }
+  if (task === "life_swr") {
+    const res = runLifecycleSimulation(payload || {});
+    return { ...res, engine: "worker" };
   }
   throw new Error(`Unknown quant worker task: ${task}`);
 }

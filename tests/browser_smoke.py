@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V16.0.0" in page.title(), "Old dashboard still served"
+        assert "V17.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -118,6 +118,17 @@ def check(browser, url, width, height):
         page.locator('#v9-journal-form button[type="submit"]').click(timeout=5000)
         page.locator("#v9-journal-list .v9-journal-card").nth(1).wait_for(timeout=5000)
         assert page.locator("#v9-journal-list .v9-journal-card").count() >= 2, "V9 sealed journal card missing"
+        # Verify V17.0 Lifecycle SWR Monte Carlo + Zero-Upload Statement Adapter & Dedupe
+        page.locator("#v17-life-fan-host svg").wait_for(timeout=8000)
+        page.locator("#v17-swr-bar-host svg").wait_for(timeout=8000)
+        assert page.locator("#v17-life-fan-host svg").count() == 1, "V17 Lifecycle Fan SVG missing"
+        assert page.locator("#v17-swr-bar-host svg").count() == 1, "V17 SWR Bar SVG missing"
+        lots_before_stmt = page.locator("#v9-lots-tbody tr").count()
+        page.locator("#btn-v17-stmt-sample").click(timeout=5000)
+        page.locator("#v17-stmt-preview tbody tr").nth(4).wait_for(timeout=5000)
+        page.locator("#btn-v17-stmt-commit").click(timeout=5000)
+        assert page.locator("#v9-lots-tbody tr").count() == lots_before_stmt + 5, "V17 statement import did not append 5 lots"
+        assert "已过滤重复 5" in page.locator("#v17-stmt-preview").inner_text(), "V17 statement dedupe guard missing"
         calc_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert calc_overflow <= 1, f"Calc/Wealth OS tab horizontal overflow: {calc_overflow}px at {width}px"
         # Verify V10.0 Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot

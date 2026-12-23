@@ -973,6 +973,14 @@ export function initWealthOsView({
     return res;
   }
 
+  function formatRestoreToast(res, prefix) {
+    if (res?.mode === "crdt" && res.crdtStats) {
+      const s = res.crdtStats;
+      return `${prefix}（CRDT 无损合并：共 ${res.count} 项，新增 ${s.addedLots} 笔批次 / ${s.addedJournals} 条日记，自动消解 ${s.conflictsResolved} 处冲突）。`;
+    }
+    return `${prefix}，已恢复 ${res.count} 项本机个人数据（页面组件已即时刷新）。`;
+  }
+
   document.getElementById("btn-v9-vault-download")?.addEventListener("click", async () => {
     try {
       const vault = await encryptCurrentPersonalState();
@@ -1013,7 +1021,7 @@ export function initWealthOsView({
       const vaultObj = JSON.parse(text);
       const plain = await decryptVaultPayload(vaultObj, pass);
       const res = applyRestoredPersonalState(plain);
-      setVaultMessage(`AES-256-GCM 认证解密成功，已恢复 ${res.count} 项本机个人数据（页面组件已即时刷新）。`, "ok");
+      setVaultMessage(formatRestoreToast(res, "AES-256-GCM 认证解密成功"), "ok");
     } catch (err) {
       setVaultMessage(err?.message || "文件解密失败，请确认口令与 .gfrvault.json 文件", "warn");
     } finally {
@@ -1029,7 +1037,7 @@ export function initWealthOsView({
       const vaultObj = JSON.parse(text);
       const plain = await decryptVaultPayload(vaultObj, pass);
       const res = applyRestoredPersonalState(plain);
-      setVaultMessage(`密文解密并校验通过，已恢复 ${res.count} 项本机数据。`, "ok");
+      setVaultMessage(formatRestoreToast(res, "密文解密并校验通过"), "ok");
     } catch (err) {
       setVaultMessage(err?.message || "文本解密失败", "warn");
     }
@@ -1058,7 +1066,7 @@ export function initWealthOsView({
       const pulled = await syncVaultWithGist({ action: "pull", token, gistId });
       const plain = await decryptVaultPayload(pulled.vaultObj, pass);
       const res = applyRestoredPersonalState(plain);
-      setVaultMessage(`已从 Gist (${pulled.gistId}) 拉取密文并本地解密，恢复 ${res.count} 项本机数据。`, "ok");
+      setVaultMessage(formatRestoreToast(res, `已从 Gist (${pulled.gistId}) 拉取密文并本地解密`), "ok");
     } catch (err) {
       setVaultMessage(err?.message || "私有 Gist 拉取解密失败", "warn");
     }

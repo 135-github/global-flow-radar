@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "16.0.0";
+const RELEASE = "17.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -165,6 +165,15 @@ const warRes = warMod.computeMacroShockImpact(demoLedger.positions, warMod.WAR_R
 assert.ok(warRes.items.length >= 4 && warRes.bestHedge != null);
 assert.ok(warView.buildShockWaterfallSvg(warRes).includes("v16-war-svg"));
 assert.ok(warView.buildWarRoomTableHtml(warRes).includes("久期"));
+const stmtMod = modules.get("radar/js/statementParser.js").namespace;
+const parsedSample = stmtMod.parseBrokerStatement(stmtMod.SAMPLE_BROKER_STATEMENT);
+assert.equal(parsedSample.transactions.length, 5);
+const lifeJob = qWorker.executeQuantJob("life_swr", { currentAge: 30, retireAge: 50, horizonAge: 85, simulations: 300 });
+assert.ok(lifeJob.ages.length === 56 && lifeJob.swrMatrix.length === 6);
+const lifeView = modules.get("radar/js/views/lifePlannerView.js").namespace;
+assert.ok(lifeView.buildLifeFanSvg(lifeJob).includes("v17-life-svg"));
+assert.ok(lifeView.buildSwrBarSvg(lifeJob).includes("v17-swr-svg"));
+assert.equal(typeof vaultMod.mergePersonalRecordsCrdt, "function");
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

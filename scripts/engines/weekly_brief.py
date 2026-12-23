@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Global Flow Radar V16.0.0 — Automated Weekly IC Investment Committee Brief Generator
+Global Flow Radar V17.0.0 — Automated Weekly IC Investment Committee Brief Generator
 
 Builds a self-contained, zero-CDN, zero-emoji, print/PDF-friendly static HTML weekly archive
 under docs/briefs/YYYY-Www.html plus a machine-readable index at docs/briefs/index.json.
@@ -235,7 +235,7 @@ def build_weekly_brief_html(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{_esc(title)} · Global Flow Radar V16.0.0</title>
+  <title>{_esc(title)} · Global Flow Radar V17.0.0</title>
   <style>
     :root {{
       --bg:#0b1018; --panel:#121b27; --panel-alt:#1a2636; --border:#253344;
@@ -404,7 +404,7 @@ def build_weekly_brief_html(
     </section>
 
     <footer class="foot">
-      免责声明：本周报由 Global Flow Radar V16.0.0 自动归档，所有数据来源于官方及公开接口，仅供个人学习与客观复盘，不构成任何证券投资建议。
+      免责声明：本周报由 Global Flow Radar V17.0.0 自动归档，所有数据来源于官方及公开接口，仅供个人学习与客观复盘，不构成任何证券投资建议。
     </footer>
   </div>
 </body>
@@ -472,7 +472,7 @@ def generate_weekly_archive(week_id: Optional[str] = None) -> Dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Global Flow Radar V16.0.0 Weekly IC Brief Generator")
+    parser = argparse.ArgumentParser(description="Global Flow Radar V17.0.0 Weekly IC Brief Generator")
     parser.add_argument("--week", default=None, help="Explicit ISO week id, e.g. 2026-W52")
     args = parser.parse_args()
     generate_weekly_archive(week_id=args.week)

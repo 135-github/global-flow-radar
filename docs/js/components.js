@@ -86,10 +86,12 @@ export function renderSubNav(activeTab, onAction) {
     calc: [
       { label: "发薪日执行台", target: "sec-v14-payday" },
       { label: "宏观冲击作战室", target: "sec-v16-war-room" },
+      { label: "人生现金流沙盘", target: "sec-v17-life-planner" },
       { label: "FIFO提取雷达", target: "sec-v9-fifo" },
       { label: "X-Ray与宪章", target: "sec-v9-ips" },
       { label: "决策复盘日记", target: "sec-v9-journal" },
       { label: "加密保险箱", target: "sec-v9-vault" },
+      { label: "账单导入与IDB", target: "sec-v17-statement-import" },
       { label: "本地持仓明细", target: "sec-portfolio" },
       { label: "资产比例试算", target: "sec-calc-main" },
       { label: "情景压力测试沙盒", target: "sec-stress-sandbox" },

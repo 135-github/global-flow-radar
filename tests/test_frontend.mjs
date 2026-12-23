@@ -2058,3 +2058,130 @@ test("V16.0 60fps 4D K-line overlays (VRVP, FIFO cost, V12 ladder, macro pins) &
   assert.doesNotMatch(mainSrc, /from "\.\/views\/macroWarRoomView\.js"/, "main.js must not statically import macroWarRoomView.js");
   assert.match(mainSrc, /import\("\.\/views\/macroWarRoomView\.js"\)/, "macroWarRoomView.js must be dynamically lazy-loaded");
 });
+
+import { mergePersonalRecordsCrdt, restoreLocalPersonalData as restoreVaultV17 } from "../docs/js/cryptoVault.js";
+import {
+  SAMPLE_BROKER_STATEMENT,
+  dedupeParsedTransactions,
+  parseBrokerStatement,
+} from "../docs/js/statementParser.js";
+import {
+  LIFE_PLAN_STORAGE_KEY,
+  runLifecycleSimulation,
+} from "../docs/js/lifePlanner.js";
+import {
+  buildLifeFanSvg,
+  buildStatementPreviewHtml,
+  buildSwrBarSvg,
+} from "../docs/js/views/lifePlannerView.js";
+
+test("V17.0 Sovereign Ledger: CRDT conflict-free Vault 2.0 merge, local statement parser & dedupe, Lifecycle FIRE/SWR Monte Carlo & zero first-paint bloat", () => {
+  // 1. CRDT conflict-free 3-way merge across mobile + desktop edits
+  const desktopPayload = {
+    schema: "gfr-personal-v1",
+    exported_at: "2026-12-23T08:00:00Z",
+    keys: {
+      gfr_wealth_lots_v1: JSON.stringify([
+        { id: "lot_shared", date: "2026-01-10", type: "buy", symbol: "510300", shares: 100, unitPrice: 4.0, updated_at: "2026-12-22T10:00:00Z" },
+        { id: "lot_desktop", date: "2026-12-20", type: "buy", symbol: "511360", shares: 50, unitPrice: 114.0 },
+      ]),
+      gfr_wealth_journal_v1: JSON.stringify([{ id: "j_desk", date: "2026-12-20", title: "电脑复盘" }]),
+      gfr_v3_watchlist: JSON.stringify(["510300", "SPY"]),
+    },
+  };
+  const mobilePayload = {
+    schema: "gfr-personal-v1",
+    exported_at: "2026-12-23T09:00:00Z",
+    keys: {
+      gfr_wealth_lots_v1: JSON.stringify([
+        { id: "lot_shared", date: "2026-01-10", type: "buy", symbol: "510300", shares: 100, unitPrice: 4.0, note: "手机补备注", updated_at: "2026-12-23T08:30:00Z" },
+        { id: "lot_mobile", date: "2026-12-23", type: "buy", symbol: "518880", shares: 200, unitPrice: 10.2 },
+      ]),
+      gfr_wealth_journal_v1: JSON.stringify([{ id: "j_mob", date: "2026-12-23", title: "手机通勤记录" }]),
+      gfr_v3_watchlist: JSON.stringify(["SPY", "GLD"]),
+    },
+  };
+  const merged = mergePersonalRecordsCrdt(desktopPayload, mobilePayload);
+  const mLots = JSON.parse(merged.payload.keys.gfr_wealth_lots_v1);
+  const mJrn = JSON.parse(merged.payload.keys.gfr_wealth_journal_v1);
+  const mWatch = JSON.parse(merged.payload.keys.gfr_v3_watchlist);
+  assert.equal(mLots.length, 3, "Both desktop and mobile lots must be preserved");
+  assert.equal(mLots.find((x) => x.id === "lot_shared").note, "手机补备注", "Newer timestamp edit must win conflict");
+  assert.equal(mJrn.length, 2, "Both journals must be preserved");
+  assert.deepEqual(mWatch, ["510300", "SPY", "GLD"]);
+  assert.equal(merged.stats.addedLots, 1);
+  assert.equal(merged.stats.addedJournals, 1);
+  assert.equal(merged.stats.conflictsResolved, 1);
+
+  // Test restoreLocalPersonalData(..., "crdt") on in-memory mock Storage
+  const mem = new Map(Object.entries(desktopPayload.keys));
+  const mockStore = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  const restRes = restoreVaultV17(mobilePayload, mockStore, "crdt");
+  assert.equal(restRes.mode, "crdt");
+  assert.equal(JSON.parse(mockStore.getItem("gfr_wealth_lots_v1")).length, 3);
+
+  // 2. Zero-upload Chinese broker & OTC fund statement parser + deduplication
+  const withPreamble = "账户交割单导出 2026-12-23\n\n" + SAMPLE_BROKER_STATEMENT;
+  const parsed = parseBrokerStatement(withPreamble);
+  assert.equal(parsed.formatLabel, "券商场内交割单");
+  assert.equal(parsed.transactions.length, 5);
+  assert.equal(parsed.transactions[0].category, "cn_eq");
+  assert.equal(parsed.transactions[1].category, "bond_short");
+  assert.equal(parsed.transactions[2].category, "gold");
+  assert.equal(parsed.transactions[4].type, "reinvest");
+
+  const tsvFund = "确认日期\t基金代码\t基金名称\t业务类型\t确认份额\t确认净值\t手续费\n20260512\t012345\t示例纯债A\t申购\t5000\t1.1200\t5.00";
+  const parsedTsv = parseBrokerStatement(tsvFund);
+  assert.equal(parsedTsv.formatLabel, "公募基金对账单");
+  assert.equal(parsedTsv.transactions[0].date, "2026-05-12");
+  assert.equal(parsedTsv.transactions[0].category, "bond_mid");
+
+  const dd1 = dedupeParsedTransactions(parsed.transactions, []);
+  assert.equal(dd1.unique.length, 5);
+  const dd2 = dedupeParsedTransactions(parsed.transactions, dd1.unique);
+  assert.equal(dd2.unique.length, 0);
+  assert.equal(dd2.duplicateCount, 5);
+
+  // 3. Lifecycle Cashflow & FIRE / SWR Monte Carlo (via Web Worker entrypoint)
+  const lifeRes = executeQuantJob("life_swr", {
+    currentAge: 30,
+    retireAge: 52,
+    horizonAge: 85,
+    currentAssetsCny: 300000,
+    monthlySaveCny: 8000,
+    annualRetireSpendCny: 120000,
+    inflationPct: 2.2,
+    profileId: "balanced_30_70",
+    simulations: 600,
+    seed: 20261223,
+  });
+  assert.equal(lifeRes.ages.length, 56);
+  assert.ok(lifeRes.bands.p10.every((v, i) => v <= lifeRes.bands.p50[i] && lifeRes.bands.p50[i] <= lifeRes.bands.p90[i]));
+  assert.equal(lifeRes.swrMatrix.length, 6);
+  assert.ok(lifeRes.swrMatrix[0].survivalPct >= lifeRes.swrMatrix[5].survivalPct, "Lower SWR must have >= higher SWR survival");
+  assert.ok(lifeRes.summary.fireTargetCny > 0);
+  // Deterministic reproducibility
+  const lifeRes2 = runLifecycleSimulation({ currentAge: 30, retireAge: 52, horizonAge: 85, currentAssetsCny: 300000, monthlySaveCny: 8000, annualRetireSpendCny: 120000, inflationPct: 2.2, profileId: "balanced_30_70", simulations: 600, seed: 20261223 });
+  assert.equal(lifeRes2.summary.retireMedianCny, lifeRes.summary.retireMedianCny);
+
+  // 4. Pure SVG/HTML builders + XSS protection + Vault whitelist + zero first-paint bloat
+  assert.match(buildLifeFanSvg(lifeRes), /<svg class="v17-life-svg/);
+  assert.match(buildSwrBarSvg(lifeRes), /<svg class="v17-swr-svg/);
+  const xssPrev = buildStatementPreviewHtml(
+    { formatLabel: "<script>x</script>", transactions: [{ date: "2026-01-01", name: "<img src=x>", symbol: "510300", type: "buy", category: "cn_eq", shares: 10, unitPrice: 4, fee: 0, note: "" }], skipped: 0 },
+    { unique: [{ date: "2026-01-01", name: "<img src=x>", symbol: "510300", type: "buy", category: "cn_eq", shares: 10, unitPrice: 4, fee: 0, note: "" }], duplicateCount: 0 }
+  );
+  assert.doesNotMatch(xssPrev, /<script>|<img/);
+
+  assert.ok(VAULT_KEYS_V14.includes(LIFE_PLAN_STORAGE_KEY), "Life plan key must be in AES-256-GCM Vault whitelist");
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from "\.\/lifePlanner\.js"/);
+  assert.doesNotMatch(mainSrc, /from "\.\/statementParser\.js"/);
+  assert.doesNotMatch(mainSrc, /from "\.\/views\/lifePlannerView\.js"/);
+  assert.match(mainSrc, /import\("\.\/views\/lifePlannerView\.js"\)/);
+});
