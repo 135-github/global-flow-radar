@@ -24,24 +24,24 @@ export function fmtSignedCompactVol(v) {
 export function getIndPalette() {
   const c = (name, fb) => getCssVar(name) || fb;
   return {
-    ma1: c("--ind-ma1", "#F0B90B"),
-    ma2: c("--ind-ma2", "#EC4899"),
-    ma3: c("--ind-ma3", "#A78BFA"),
-    ema1: c("--ind-ema1", "#38BDF8"),
-    ema2: c("--ind-ema2", "#FB923C"),
-    ema3: c("--ind-ema3", "#2DD4BF"),
-    v12: c("--ind-v12", "#F0B90B"),
-    v144: c("--ind-v144", "#22D3EE"),
-    v169: c("--ind-v169", "#0284C7"),
-    v576: c("--ind-v576", "#C084FC"),
-    v676: c("--ind-v676", "#7C3AED"),
-    bollU: c("--ind-boll-u", "#F59E0B"),
-    bollM: c("--ind-boll-m", "#94A3B8"),
-    bollL: c("--ind-boll-l", "#38BDF8"),
-    vwap: c("--ind-vwap", "#F472B6"),
-    avl: c("--ind-avl", "#34D399"),
-    atr: c("--ind-atr", "#FB923C"),
-    obv: c("--ind-obv", "#38BDF8"),
+    ma1: c("--ind-ma1", "#CFAF70"),
+    ma2: c("--ind-ma2", "#D4749C"),
+    ma3: c("--ind-ma3", "#9B8AD4"),
+    ema1: c("--ind-ema1", "#5D9CEC"),
+    ema2: c("--ind-ema2", "#DC8E55"),
+    ema3: c("--ind-ema3", "#3EB4A6"),
+    v12: c("--ind-v12", "#CFAF70"),
+    v144: c("--ind-v144", "#56B4D3"),
+    v169: c("--ind-v169", "#3A7BD5"),
+    v576: c("--ind-v576", "#A98EDA"),
+    v676: c("--ind-v676", "#7B62B8"),
+    bollU: c("--ind-boll-u", "#D4A959"),
+    bollM: c("--ind-boll-m", "#8C9BB0"),
+    bollL: c("--ind-boll-l", "#5D9CEC"),
+    vwap: c("--ind-vwap", "#D4749C"),
+    avl: c("--ind-avl", "#24B38A"),
+    atr: c("--ind-atr", "#DC8E55"),
+    obv: c("--ind-obv", "#5D9CEC"),
   };
 }
 
@@ -266,9 +266,9 @@ export function renderSparklineSvg(values, changePct) {
     .join(" ");
   const stroke =
     Number(changePct) > 0
-      ? getCssVar("--up") || "#F6465D"
+      ? getCssVar("--up") || "#E05A6A"
       : Number(changePct) < 0
-      ? getCssVar("--down") || "#0ECB81"
+      ? getCssVar("--down") || "#24B38A"
       : getCssVar("--text-sec") || "#848E9C";
   return `<svg class="spark-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" points="${pts}" /></svg>`;
 }

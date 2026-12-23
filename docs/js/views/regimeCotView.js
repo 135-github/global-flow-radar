@@ -105,10 +105,10 @@ export function buildRegimePhaseSvg(regime) {
 
   const gridColor = cssColor("--grid", "rgba(132,142,156,0.16)");
   const textColor = cssColor("--text-sec", "#848E9C");
-  const cGold = cssColor("--s-1", "#F0B90B");
-  const cBlue = cssColor("--s-2", "#38BDF8");
-  const cRed = cssColor("--s-3", "#F6465D");
-  const cGreen = cssColor("--s-4", "#0ECB81");
+  const cGold = cssColor("--s-1", "#CFAF70");
+  const cBlue = cssColor("--s-2", "#5D9CEC");
+  const cRed = cssColor("--s-3", "#E05A6A");
+  const cGreen = cssColor("--s-4", "#24B38A");
 
   const qById = Object.fromEntries((regime.quadrants || []).map((q) => [q.id, q]));
 
@@ -278,10 +278,10 @@ export function initRegimeCotView() {
     const oi = rows.map((r) => r[3]);
     const oiPct = rows.map((r) => r[4]);
 
-    const cGold = cssColor("--s-1", "#F0B90B");
-    const cBlue = cssColor("--s-2", "#38BDF8");
-    const cRed = cssColor("--s-3", "#F6465D");
-    const cGreen = cssColor("--s-4", "#0ECB81");
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
+    const cRed = cssColor("--s-3", "#E05A6A");
+    const cGreen = cssColor("--s-4", "#24B38A");
 
     const { html, xPos } = buildMacroChartSvg({
       W: 880,

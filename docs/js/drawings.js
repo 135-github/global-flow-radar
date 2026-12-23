@@ -10,7 +10,7 @@ const STORAGE_KEY = "gfr_drawings_v1";
 const MAX_PER_SCOPE = 40;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const FIB_COLORS = ["#94A3B8", "#38BDF8", "#2DD4BF", "#F0B90B", "#FB923C", "#F472B6", "#94A3B8"];
+const FIB_COLORS = ["#8C9BB0", "#5D9CEC", "#3EB4A6", "#CFAF70", "#DC8E55", "#D4749C", "#8C9BB0"];
 
 function readAll() {
   try {
@@ -71,9 +71,9 @@ export function renderDrawingsSvg({
   yOf,
   dec = 2,
   clipUid,
-  accentColor = "#F0B90B",
-  panelBg = "#161A1E",
-  textPrimary = "#EAECEF",
+  accentColor = "#CFAF70",
+  panelBg = "#10151E",
+  textPrimary = "#EDF1F7",
 }) {
   const items = draft ? [...drawings, { ...draft, _draft: true }] : drawings;
   if (!items.length) return "";
@@ -98,7 +98,7 @@ export function renderDrawingsSvg({
         const cy = Math.max(yTop + 8, Math.min(yBot - 8, y));
         axisTags += `<g opacity="${op}">
           <rect x="${xRight + 2}" y="${(cy - 8).toFixed(1)}" width="${Math.max(36, pad.right - 4)}" height="16" rx="2.5" fill="${strokeCol}" />
-          <text x="${xRight + 5}" y="${(cy + 3).toFixed(1)}" fill="#0B0E11" font-size="9" font-weight="700">${fmtNum(d.p1.price, dec)}</text>
+          <text x="${xRight + 5}" y="${(cy + 3).toFixed(1)}" fill="#090C11" font-size="9" font-weight="700">${fmtNum(d.p1.price, dec)}</text>
         </g>`;
       }
       continue;

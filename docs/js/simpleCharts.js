@@ -31,8 +31,8 @@ export function renderYieldCurveChart(container, bonds) {
 
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const usColor = getCssVar("--s-2") || "#38BDF8";
-  const cnColor = getCssVar("--s-3") || "#F6465D";
+  const usColor = getCssVar("--s-2") || "#5D9CEC";
+  const cnColor = getCssVar("--s-3") || "#E05A6A";
 
   const yGrid = yInfo.ticks
     .map((v) => {
@@ -94,9 +94,9 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
   const dates = rows.map((r) => r.date);
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const usColor = getCssVar("--s-2") || "#38BDF8";
-  const cnColor = getCssVar("--s-3") || "#F6465D";
-  const accentColor = getCssVar("--s-1") || "#F0B90B";
+  const usColor = getCssVar("--s-2") || "#5D9CEC";
+  const cnColor = getCssVar("--s-3") || "#E05A6A";
+  const accentColor = getCssVar("--s-1") || "#CFAF70";
 
   if (spreadMode) {
     const spreads = rows.map((r) =>
@@ -194,9 +194,9 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
   const yBar = (v) => zeroY - (v / maxBar) * (ch / 2);
   const yCum = (v) => pad.top + ch - ((v - cInfo.min) / Math.max(1, cInfo.max - cInfo.min)) * ch;
 
-  const upColor = getCssVar("--up") || "#F6465D";
-  const downColor = getCssVar("--down") || "#0ECB81";
-  const accentColor = getCssVar("--s-1") || "#F0B90B";
+  const upColor = getCssVar("--up") || "#E05A6A";
+  const downColor = getCssVar("--down") || "#24B38A";
+  const accentColor = getCssVar("--s-1") || "#CFAF70";
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
 
@@ -261,8 +261,8 @@ export function renderTemperatureHistoryChart(container, tempObj) {
 
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const tempColor = getCssVar("--s-1") || "#F0B90B";
-  const pxColor = getCssVar("--s-2") || "#38BDF8";
+  const tempColor = getCssVar("--s-1") || "#CFAF70";
+  const pxColor = getCssVar("--s-2") || "#5D9CEC";
   const uid = `tg-${Math.random().toString(36).slice(2, 7)}`;
 
   const tempTicks = [0, 20, 40, 65, 80, 100];
@@ -341,9 +341,9 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
   const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const eqColor = getCssVar("--s-3") || "#F6465D";
-  const bdColor = getCssVar("--s-2") || "#38BDF8";
-  const ratioColor = getCssVar("--s-1") || "#F0B90B";
+  const eqColor = getCssVar("--s-3") || "#E05A6A";
+  const bdColor = getCssVar("--s-2") || "#5D9CEC";
+  const ratioColor = getCssVar("--s-1") || "#CFAF70";
 
   if (mode === "ratio") {
     const vals = rows.map((r) => Number(r[3]));

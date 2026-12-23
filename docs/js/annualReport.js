@@ -34,10 +34,10 @@ function buildInlineBarRows(items) {
     .map((it) => {
       const pct = Math.max(0, Math.min(100, Number(it.weightPct) || 0));
       return `<tr>
-        <td><span class="dot" style="background:${escHtml(it.color || "#38BDF8")}"></span><strong>${escHtml(it.label || it.id)}</strong></td>
+        <td><span class="dot" style="background:${escHtml(it.color || "#5D9CEC")}"></span><strong>${escHtml(it.label || it.id)}</strong></td>
         <td class="num">${fmtCny(it.valueCny, 2)}</td>
         <td class="num"><strong>${pct.toFixed(1)}%</strong></td>
-        <td><div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${escHtml(it.color || "#38BDF8")}"></div></div></td>
+        <td><div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${escHtml(it.color || "#5D9CEC")}"></div></div></td>
       </tr>`;
     })
     .join("");
@@ -112,48 +112,54 @@ export function generatePrivateAnnualReportHtml({
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escHtml(title)} · Global Flow Radar V18.0.0</title>
   <style>
-    :root { --bg:#f8fafc; --card:#ffffff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b; --accent:#b45309; --ok:#047857; --warn:#b91c1c; }
+    :root { --bg:#F4F2EC; --card:#FFFFFF; --inset:#F8F6F1; --border:#E2DDD3; --border-strong:#C9C1B3; --ink:#141C26; --navy:#101722; --muted:#526072; --accent:#8F6B26; --brass:#CFAF70; --ok:#148361; --warn:#C03B4B; }
     * { box-sizing:border-box; }
-    body { margin:0; padding:28px 18px 48px; background:var(--bg); color:var(--text); font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif; font-variant-numeric:tabular-nums; line-height:1.55; }
-    .wrap { max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
-    .hero { background:var(--card); border:1px solid var(--border); border-top:4px solid var(--accent); border-radius:10px; padding:20px 24px; display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; }
-    .hero h1 { margin:0 0 6px; font-size:20px; }
-    .muted { color:var(--muted); font-size:12.5px; }
-    .btn-print { background:#0f172a; color:#fff; border:none; border-radius:6px; padding:8px 14px; font-size:13px; font-weight:600; cursor:pointer; }
+    body { margin:0; padding:32px 20px 56px; background:var(--bg); color:var(--ink); font-family:"Inter","Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; line-height:1.58; -webkit-font-smoothing:antialiased; }
+    .wrap { max-width:980px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+    .hero { background:var(--navy); color:#F4F2EC; border:1px solid #222E3F; border-top:3px solid var(--brass); border-radius:8px; padding:24px 28px; display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; box-shadow:0 8px 26px rgba(16,23,34,0.12); }
+    .hero-eyebrow { font-size:10.5px; letter-spacing:0.14em; text-transform:uppercase; color:var(--brass); font-weight:600; margin-bottom:6px; }
+    .hero h1 { margin:0 0 8px; font-size:21px; font-weight:680; letter-spacing:0.015em; color:#FFFFFF; }
+    .hero .muted { color:#A7B4C6; font-size:12px; }
+    .muted { color:var(--muted); font-size:12px; }
+    .btn-print { background:var(--brass); color:#0E141D; border:none; border-radius:5px; padding:9px 16px; font-size:12.5px; font-weight:700; letter-spacing:0.02em; cursor:pointer; }
+    .btn-print:hover { opacity:0.92; }
     .kpi-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
-    .kpi { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px 14px; }
-    .kpi span { display:block; font-size:11.5px; color:var(--muted); }
-    .kpi strong { display:block; font-size:18px; margin:4px 0 2px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px 20px; }
-    .card h2 { margin:0 0 10px; font-size:15px; border-bottom:1px solid var(--border); padding-bottom:6px; }
-    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-top:2px solid var(--border-strong); border-radius:7px; padding:14px 16px; box-shadow:0 1px 3px rgba(20,28,38,0.04); }
+    .kpi span { display:block; font-size:11px; color:var(--muted); letter-spacing:0.02em; }
+    .kpi strong { display:block; font-size:19px; font-weight:700; letter-spacing:-0.015em; margin:5px 0 3px; color:var(--ink); }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:18px 22px; box-shadow:0 1px 3px rgba(20,28,38,0.04); }
+    .card h2 { margin:0 0 12px; font-size:14.5px; font-weight:680; letter-spacing:0.02em; color:var(--ink); border-bottom:1px solid var(--border); padding-bottom:8px; display:flex; align-items:center; gap:8px; }
+    .card h2::before { content:""; width:3px; height:14px; border-radius:2px; background:var(--accent); display:inline-block; }
+    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
     table { width:100%; border-collapse:collapse; font-size:12.5px; }
-    th, td { padding:7px 8px; border-bottom:1px solid var(--border); text-align:left; }
-    th { font-size:11.5px; color:var(--muted); background:#f1f5f9; }
+    th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; }
+    th { font-size:11px; font-weight:600; letter-spacing:0.03em; color:var(--muted); background:var(--inset); border-bottom:1px solid var(--border-strong); }
+    tbody tr:nth-child(even) td { background:rgba(248,246,241,0.55); }
     .num { text-align:right; }
-    .code { font-family:ui-monospace,monospace; font-size:11px; color:var(--muted); }
-    .pos { color:var(--ok); font-weight:600; }
-    .neg { color:var(--warn); font-weight:600; }
-    .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
-    .bar-track { width:100%; height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+    .code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px; color:var(--muted); }
+    .pos { color:var(--ok); font-weight:650; }
+    .neg { color:var(--warn); font-weight:650; }
+    .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+    .bar-track { width:100%; height:7px; background:#EAE5DB; border-radius:999px; overflow:hidden; }
     .bar-fill { height:100%; border-radius:999px; }
-    .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
-    .pill-ok { background:#d1fae5; color:#065f46; }
-    .pill-warn { background:#fee2e2; color:#991b1b; }
-    .jrn-item { padding:10px 0; border-bottom:1px dashed var(--border); }
+    .pill { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:600; }
+    .pill-ok { background:rgba(20,131,97,0.11); color:var(--ok); border:1px solid rgba(20,131,97,0.25); }
+    .pill-warn { background:rgba(192,59,75,0.10); color:var(--warn); border:1px solid rgba(192,59,75,0.25); }
+    .jrn-item { padding:11px 0; border-bottom:1px dashed var(--border); }
     .jrn-item:last-child { border-bottom:none; }
     .jrn-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px; }
     .jrn-item p { margin:3px 0; font-size:12.5px; }
-    .snap-line { font-size:11px; color:var(--muted); background:#f8fafc; padding:4px 8px; border-radius:4px; margin-top:4px; }
-    .foot { text-align:center; font-size:11.5px; color:var(--muted); padding-top:8px; }
+    .snap-line { font-size:11px; color:var(--muted); background:var(--inset); border-left:2px solid var(--accent); padding:5px 9px; border-radius:0 4px 4px 0; margin-top:6px; }
+    .foot { text-align:center; font-size:11px; color:var(--muted); padding:10px 12px 0; border-top:1px solid var(--border); letter-spacing:0.01em; }
     @media (max-width:768px) { .kpi-grid { grid-template-columns:repeat(2,1fr); } .grid-2 { grid-template-columns:1fr; } }
-    @media print { body { background:#fff; padding:0; } .no-print { display:none !important; } .card, .hero, .kpi { break-inside:avoid; box-shadow:none; } }
+    @media print { body { background:#fff; padding:0; } .no-print { display:none !important; } .hero { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .card, .hero, .kpi { break-inside:avoid; box-shadow:none; } }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header class="hero">
       <div>
+        <div class="hero-eyebrow">GLOBAL FLOW RADAR OS · PRIVATE WEALTH CHECKUP · LOCAL SOVEREIGN EDITION</div>
         <h1>${escHtml(title)}</h1>
         <div class="muted">生成日期：${escHtml(todayIso)} · 纯本机浏览器离线生成（个人财务数据零离机）· 行情参考批次 ${escHtml(batchId)}</div>
       </div>

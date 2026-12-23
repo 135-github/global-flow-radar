@@ -43,9 +43,9 @@ export function buildEquityCompareSvg(bt) {
   if (n < 2) return `<div class="chart-empty">样本点不足</div>`;
 
   const W = 720;
-  const mainH = 195;
+  const mainH = 192;
   const ddH = 74;
-  const gap = 16;
+  const gap = 28;
   const pad = { top: 26, right: 18, bottom: 26, left: 60 };
   const H = pad.top + mainH + gap + ddH + pad.bottom;
   const cw = W - pad.left - pad.right;
@@ -61,16 +61,18 @@ export function buildEquityCompareSvg(bt) {
   const minDd = Math.min(-10, ...stratDd, ...dcaDd) * 1.08;
   const yDd = (v) => ddTop + (Math.min(0, v) / minDd) * ddH;
 
-  const cStrat = cssColor("--s-1", "#F0B90B");
-  const cDca = cssColor("--s-2", "#38BDF8");
-  const cInv = cssColor("--text-dim", "#6B7280");
-  const cDdS = cssColor("--s-4", "#0ECB81");
-  const cDdD = cssColor("--s-3", "#F6465D");
-  const cGrid = cssColor("--grid", "rgba(132,142,156,0.14)");
-  const cTxt = cssColor("--text-sec", "#848E9C");
+  const cStrat = cssColor("--s-1", "#CFAF70");
+  const cDca = cssColor("--s-2", "#5D9CEC");
+  const cInv = cssColor("--text-dim", "#69798F");
+  const cDdS = cssColor("--s-4", "#24B38A");
+  const cDdD = cssColor("--s-3", "#E05A6A");
+  const cGrid = cssColor("--grid", "rgba(150,164,184,0.12)");
+  const cTxt = cssColor("--text-sec", "#96A4B8");
 
   const mkPath = (arr, yFn) =>
     arr.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yFn(v).toFixed(1)}`).join(" ");
+  const stratPath = mkPath(strategy, yOf);
+  const stratArea = `${stratPath} L${xAt(n - 1).toFixed(1)},${(pad.top + mainH).toFixed(1)} L${xAt(0).toFixed(1)},${(pad.top + mainH).toFixed(1)} Z`;
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1]
     .map((f) => {
@@ -103,10 +105,11 @@ export function buildEquityCompareSvg(bt) {
       <tspan dx="14">区间 ${escHtml(bt.startDate)} ~ ${escHtml(bt.endDate)} (${bt.years}年)</tspan>
     </text>
     ${yTicks}
-    <path d="${mkPath(invested, yOf)}" fill="none" stroke="${cInv}" stroke-width="1.3" stroke-dasharray="4,3" />
-    <path d="${mkPath(naiveDca, yOf)}" fill="none" stroke="${cDca}" stroke-width="1.8" opacity="0.9" />
-    <path d="${mkPath(strategy, yOf)}" fill="none" stroke="${cStrat}" stroke-width="2.2" />
-    <text x="${pad.left}" y="${(ddTop - 3).toFixed(1)}" fill="${cTxt}" font-size="9.5">水下回撤曲线（TWR 口径）：<tspan fill="${cDdS}">绿=规则策略</tspan> · <tspan fill="${cDdD}">红=机械定投</tspan></text>
+    <path d="${stratArea}" fill="${cStrat}" opacity="0.08" />
+    <path d="${mkPath(invested, yOf)}" fill="none" stroke="${cInv}" stroke-width="1.25" stroke-dasharray="4,3" />
+    <path d="${mkPath(naiveDca, yOf)}" fill="none" stroke="${cDca}" stroke-width="1.7" opacity="0.88" />
+    <path d="${stratPath}" fill="none" stroke="${cStrat}" stroke-width="2.1" />
+    <text x="${pad.left}" y="${(ddTop - 9).toFixed(1)}" fill="${cTxt}" font-size="9.5">水下回撤曲线（TWR 口径）：<tspan fill="${cDdS}">绿=规则策略</tspan> · <tspan fill="${cDdD}">红=机械定投</tspan></text>
     ${ddGrid}
     <path d="${mkPath(dcaDd, yDd)}" fill="none" stroke="${cDdD}" stroke-width="1.4" opacity="0.75" />
     <path d="${mkPath(stratDd, yDd)}" fill="none" stroke="${cDdS}" stroke-width="1.7" />
@@ -129,9 +132,9 @@ export function buildPlateauHeatmapSvg(grid) {
   const cellW = (W - padL - padR) / 5;
   const cellH = 38;
   const H = padT + 5 * cellH + padB;
-  const cTxt = cssColor("--text-sec", "#848E9C");
-  const cMain = cssColor("--text", "#EAECEF");
-  const cAccent = cssColor("--accent", "#F0B90B");
+  const cTxt = cssColor("--text-sec", "#96A4B8");
+  const cMain = cssColor("--text", "#EDF1F7");
+  const cAccent = cssColor("--accent", "#CFAF70");
 
   const rects = [];
   for (let yi = 0; yi < 5; yi++) {
@@ -145,13 +148,13 @@ export function buildPlateauHeatmapSvg(grid) {
       const d = cell.calmarDelta;
       const fill =
         d >= 0.08
-          ? "rgba(14,203,129,0.42)"
+          ? "rgba(36,179,138,0.34)"
           : d >= -0.02 || cell.ddImprovePct >= 1.5
-          ? "rgba(14,203,129,0.20)"
+          ? "rgba(36,179,138,0.17)"
           : d >= -0.12
-          ? "rgba(240,185,11,0.22)"
-          : "rgba(246,70,93,0.28)";
-      const stroke = cell.isCenter ? cAccent : "rgba(132,142,156,0.25)";
+          ? "rgba(207,175,112,0.20)"
+          : "rgba(224,90,106,0.24)";
+      const stroke = cell.isCenter ? cAccent : "rgba(150,164,184,0.22)";
       const sw = cell.isCenter ? 2.2 : 1;
       const label = `${fmtSigned(cell.calmarDelta, 2)}`;
       const sub = `DD ${cell.maxDdPct.toFixed(0)}%`;

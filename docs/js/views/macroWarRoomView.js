@@ -63,12 +63,12 @@ export function buildShockWaterfallSvg(res) {
   const zeroX = padL + plotW / 2;
   const scaleX = (plotW / 2) / maxAbs;
 
-  const cDown = cssColor("--st-err", "#F6465D");
-  const cUp = cssColor("--st-ok", "#0ECB81");
-  const cAccent = cssColor("--accent", "#F0B90B");
-  const cTxt = cssColor("--text", "#EAECEF");
-  const cMuted = cssColor("--text-sec", "#848E9C");
-  const cBorder = cssColor("--border-strong", "#3B424D");
+  const cDown = cssColor("--st-err", "#E05A6A");
+  const cUp = cssColor("--st-ok", "#24B38A");
+  const cAccent = cssColor("--accent", "#CFAF70");
+  const cTxt = cssColor("--text", "#EDF1F7");
+  const cMuted = cssColor("--text-sec", "#96A4B8");
+  const cBorder = cssColor("--border-strong", "#324156");
 
   const bars = rows
     .map((r, i) => {

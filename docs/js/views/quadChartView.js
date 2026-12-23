@@ -48,7 +48,7 @@ function sliceBarsByRange(bars, rangeKey) {
 /**
  * Pure SVG builder for one synced quad pane (exported for Node unit tests).
  */
-export function buildQuadPaneSvg({ id, bars, showEvents = true, color = "#F0B90B", emaColor = "#38BDF8" }) {
+export function buildQuadPaneSvg({ id, bars, showEvents = true, color = "#CFAF70", emaColor = "#5D9CEC" }) {
   if (!Array.isArray(bars) || bars.length < 2) {
     return { html: `<div class="chart-empty">暂无 ${escHtml(id)} 历史数据</div>`, dates: [], xPos: [] };
   }
@@ -67,9 +67,10 @@ export function buildQuadPaneSvg({ id, bars, showEvents = true, color = "#F0B90B
   const yOf = (v) => pad.top + ch - ((v - ticks.min) / Math.max(1e-6, ticks.max - ticks.min)) * ch;
 
   const dec = validC[validC.length - 1] < 20 ? 3 : 2;
-  const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
-  const textColor = cssColor("--text-sec", "#848E9C");
-  const evColor = cssColor("--s-3", "#F6465D");
+  const gridColor = cssColor("--grid", "rgba(150,164,184,0.12)");
+  const textColor = cssColor("--text-sec", "#96A4B8");
+  const evColor = cssColor("--s-3", "#E05A6A");
+  const dotStroke = cssColor("--panel", "#10151E");
 
   const yGrid = ticks.ticks
     .map((v) => {
@@ -121,7 +122,7 @@ export function buildQuadPaneSvg({ id, bars, showEvents = true, color = "#F0B90B
       ${emaD ? `<path d="${emaD}" fill="none" stroke="${emaColor}" stroke-width="1.2" stroke-dasharray="4 2" opacity="0.85" />` : ""}
       ${lineD ? `<path d="${lineD}" fill="none" stroke="${color}" stroke-width="1.9" />` : ""}
       <line class="quad-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3 2" opacity="0" />
-      <circle class="quad-dot" cx="0" cy="0" r="3.6" fill="${color}" stroke="#0b1018" stroke-width="1.2" opacity="0" />
+      <circle class="quad-dot" cx="0" cy="0" r="3.6" fill="${color}" stroke="${dotStroke}" stroke-width="1.2" opacity="0" />
       ${xLabels}
     </svg>`;
   return { html, dates, xPos, closes, yOf };
@@ -195,10 +196,10 @@ export function initQuadChartView() {
     await ensureBars(ui.symbols);
 
     const palette = [
-      cssColor("--s-1", "#F0B90B"),
-      cssColor("--s-2", "#38BDF8"),
-      cssColor("--s-4", "#0ECB81"),
-      cssColor("--s-3", "#F6465D"),
+      cssColor("--s-1", "#CFAF70"),
+      cssColor("--s-2", "#5D9CEC"),
+      cssColor("--s-4", "#24B38A"),
+      cssColor("--s-3", "#E05A6A"),
     ];
     const emaCol = cssColor("--text-sec", "#94A3B8");
     ui.paneMeta = [];

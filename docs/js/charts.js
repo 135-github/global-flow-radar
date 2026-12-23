@@ -627,9 +627,9 @@ export class InteractiveTimeSeriesChart {
     const pal = getIndPalette();
     const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
     const textColor = getCssVar("--text-sec") || "#848E9C";
-    const upColor = getCssVar("--up") || "#F6465D";
-    const downColor = getCssVar("--down") || "#0ECB81";
-    const accentColor = getCssVar("--s-1") || "#F0B90B";
+    const upColor = getCssVar("--up") || "#E05A6A";
+    const downColor = getCssVar("--down") || "#24B38A";
+    const accentColor = getCssVar("--s-1") || "#CFAF70";
     const panelBg = getCssVar("--panel") || "#161A1E";
     const textPrimary = getCssVar("--text") || "#EAECEF";
     const borderStrong = getCssVar("--border-strong") || "#3B424D";
@@ -777,6 +777,10 @@ export class InteractiveTimeSeriesChart {
         upColor,
         downColor,
         accentColor,
+        infoColor: getCssVar("--st-info") || "#5D9CEC",
+        okColor: getCssVar("--st-ok") || "#24B38A",
+        errColor: getCssVar("--st-err") || "#E05A6A",
+        milestoneUsColor: getCssVar("--s-5") || "#9B8AD4",
         panelBg,
         textPrimary,
       });

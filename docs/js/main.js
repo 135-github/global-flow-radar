@@ -361,7 +361,7 @@ function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   const lbl = document.getElementById("theme-label");
   if (lbl) lbl.textContent = t === "dark" ? "浅色" : "深色";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#0B0E11" : "#F5F7FA");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#090C11" : "#F4F2EC");
 }
 
 function applyScheme(s) {
@@ -1574,11 +1574,11 @@ function renderHeaderStatus(errorMsg = null) {
 
 function getOverviewSeriesConfig() {
   return [
-    { key: "etf_spy_close", label: `${getShortName("SPY")} (SPY)`, color: getCssVar("--s-2") || "#38BDF8" },
-    { key: "etf_qqq_close", label: `${getShortName("QQQ")} (QQQ)`, color: getCssVar("--s-3") || "#F6465D" },
-    { key: "etf_510300_close", label: `${getShortName("510300")} (510300)`, color: getCssVar("--s-4") || "#0ECB81" },
+    { key: "etf_spy_close", label: `${getShortName("SPY")} (SPY)`, color: getCssVar("--s-2") || "#5D9CEC" },
+    { key: "etf_qqq_close", label: `${getShortName("QQQ")} (QQQ)`, color: getCssVar("--s-3") || "#E05A6A" },
+    { key: "etf_510300_close", label: `${getShortName("510300")} (510300)`, color: getCssVar("--s-4") || "#24B38A" },
     { key: "idx_hsi_close", label: `${getShortName("HSI")} (HSI)`, color: getCssVar("--s-5") || "#A78BFA" },
-    { key: "etf_gld_close", label: `${getShortName("GLD")} (GLD)`, color: getCssVar("--s-1") || "#F0B90B" },
+    { key: "etf_gld_close", label: `${getShortName("GLD")} (GLD)`, color: getCssVar("--s-1") || "#CFAF70" },
   ];
 }
 
@@ -1746,15 +1746,15 @@ function redrawVisuals() {
   state.macroCtrl?.redrawTheme();
   state.regimeCotCtrl?.redrawTheme();
   state.institutionsCtrl?.redrawTheme();
+  state.wealthOsCtrl?.redrawTheme();
+  state.cashflowCtrl?.redrawTheme();
+  state.warRoomCtrl?.redrawTheme();
+  state.lifePlannerCtrl?.redrawTheme();
+  state.sentinelCtrl?.redrawTheme();
+  state.radarCtrl?.redrawTheme();
   if (state.activeTab === "calc") {
     state.portfolioCtrl?.refresh();
-    state.wealthOsCtrl?.redrawTheme();
-    state.cashflowCtrl?.redrawTheme();
-    state.warRoomCtrl?.redrawTheme();
-    state.lifePlannerCtrl?.redrawTheme();
   }
-  if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
-  if (state.activeTab === "radar") state.radarCtrl?.redrawTheme();
 }
 
 let refreshRun = null;

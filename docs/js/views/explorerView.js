@@ -130,8 +130,8 @@ export function initExplorerView() {
         const cVals = bars.map((b) => b[4]);
         const vVals = bars.map((b) => b[5] || 0);
         const ema20 = calcSimpleEma(cVals, 20);
-        const cGold = cssColor("--s-1", "#F0B90B");
-        const cBlue = cssColor("--s-2", "#38BDF8");
+        const cGold = cssColor("--s-1", "#CFAF70");
+        const cBlue = cssColor("--s-2", "#5D9CEC");
         const { html, xPos } = buildMacroChartSvg({
           W: 880,
           H: 290,

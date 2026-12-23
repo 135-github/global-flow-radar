@@ -72,10 +72,10 @@ export function buildPriceLadderSvg(ladder) {
   }
   const d = ladder.digits ?? 2;
   const pts = [
-    { key: "t3", label: "三档深度位", price: ladder.tier3.price, color: "#0ECB81" },
-    { key: "t2", label: "二档中度位", price: ladder.tier2.price, color: "#22C55E" },
-    { key: "t1", label: "一档轻度位", price: ladder.tier1.price, color: "#38BDF8" },
-    { key: "oh", label: "过热警戒位", price: ladder.overheat.price, color: "#F6465D" },
+    { key: "t3", label: "三档深度位", price: ladder.tier3.price, color: "var(--st-ok)" },
+    { key: "t2", label: "二档中度位", price: ladder.tier2.price, color: "var(--st-ok)" },
+    { key: "t1", label: "一档轻度位", price: ladder.tier1.price, color: "var(--st-info)" },
+    { key: "oh", label: "过热警戒位", price: ladder.overheat.price, color: "var(--st-err)" },
   ];
   const allPrices = [...pts.map((p) => p.price), ladder.currentPrice];
   const rawMin = Math.min(...allPrices);
@@ -85,9 +85,9 @@ export function buildPriceLadderSvg(ladder) {
   const maxP = rawMax + span * 0.1;
 
   const W = 720;
-  const H = 108;
-  const padL = 44;
-  const padR = 44;
+  const H = 110;
+  const padL = 54;
+  const padR = 54;
   const xOf = (p) => padL + ((p - minP) / (maxP - minP)) * (W - padL - padR);
 
   const trackY = 52;
@@ -99,24 +99,25 @@ export function buildPriceLadderSvg(ladder) {
   const markers = pts
     .map((p, idx) => {
       const x = xOf(p.price);
-      const labelY = idx % 2 === 0 ? 84 : 98;
+      const tx = Math.max(58, Math.min(W - 58, x));
+      const labelY = idx % 2 === 0 ? 84 : 100;
       return `<g>
         <line x1="${x.toFixed(1)}" y1="${trackY - 8}" x2="${x.toFixed(1)}" y2="${trackY + 12}" stroke="${p.color}" stroke-width="2" />
-        <circle cx="${x.toFixed(1)}" cy="${trackY}" r="4.5" fill="${p.color}" />
-        <text x="${x.toFixed(1)}" y="${labelY}" text-anchor="middle" fill="var(--text-sec)" font-size="10.5">${escHtml(p.label)} ${p.price.toFixed(d)}</text>
+        <circle cx="${x.toFixed(1)}" cy="${trackY}" r="4.2" fill="${p.color}" />
+        <text x="${tx.toFixed(1)}" y="${labelY}" text-anchor="middle" fill="var(--text-sec)" font-size="10.5">${escHtml(p.label)} ${p.price.toFixed(d)}</text>
       </g>`;
     })
     .join("");
 
   return `<svg class="v12-ladder-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="客观价格触发阶梯标尺">
-    <rect x="${padL}" y="${trackY - 4}" width="${W - padL - padR}" height="8" rx="4" fill="var(--border)" opacity="0.65" />
-    <rect x="${Math.min(t3X, t1X).toFixed(1)}" y="${trackY - 4}" width="${Math.max(4, Math.abs(t1X - t3X)).toFixed(1)}" height="8" rx="4" fill="#0ECB81" opacity="0.32" />
-    <rect x="${ohX.toFixed(1)}" y="${trackY - 4}" width="${Math.max(4, W - padR - ohX).toFixed(1)}" height="8" rx="4" fill="#F6465D" opacity="0.28" />
+    <rect x="${padL}" y="${trackY - 4}" width="${W - padL - padR}" height="8" rx="4" fill="var(--border)" opacity="0.6" />
+    <rect x="${Math.min(t3X, t1X).toFixed(1)}" y="${trackY - 4}" width="${Math.max(4, Math.abs(t1X - t3X)).toFixed(1)}" height="8" rx="4" fill="var(--st-ok)" opacity="0.28" />
+    <rect x="${ohX.toFixed(1)}" y="${trackY - 4}" width="${Math.max(4, W - padR - ohX).toFixed(1)}" height="8" rx="4" fill="var(--st-err)" opacity="0.24" />
     ${markers}
     <g>
       <polygon points="${curX.toFixed(1)},${trackY - 10} ${(curX - 6).toFixed(1)},${trackY - 20} ${(curX + 6).toFixed(1)},${trackY - 20}" fill="var(--accent)" />
-      <rect x="${Math.max(8, Math.min(W - 124, curX - 58)).toFixed(1)}" y="4" width="116" height="22" rx="5" fill="var(--accent)" />
-      <text x="${Math.max(66, Math.min(W - 66, curX)).toFixed(1)}" y="19" text-anchor="middle" fill="#0B0E11" font-size="11.5" font-weight="700">当前 ${ladder.currentPrice.toFixed(d)}</text>
+      <rect x="${Math.max(8, Math.min(W - 124, curX - 58)).toFixed(1)}" y="4" width="116" height="22" rx="5" fill="var(--btn-primary-bg)" />
+      <text x="${Math.max(66, Math.min(W - 66, curX)).toFixed(1)}" y="19" text-anchor="middle" fill="var(--btn-primary-ink)" font-size="11.5" font-weight="700">当前 ${ladder.currentPrice.toFixed(d)}</text>
     </g>
   </svg>`;
 }

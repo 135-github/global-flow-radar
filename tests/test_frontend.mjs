@@ -2286,3 +2286,69 @@ test("V18.0 3-Seat Grounded IC Committee, Print-Ready Private Annual Report, Wor
   assert.doesNotMatch(mainSrc, /from "\.\/annualReport\.js"/, "main.js must not statically import annualReport.js");
   assert.ok(fs.existsSync(path.join(rootDir, "jsconfig.json")), "jsconfig.json must exist");
 });
+
+test("Executive 300% UI polish: zero neon hex leaks, non-wrapping clock bar, chart collision guards & Private Bank report", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
+  assert.match(css, /--accent:\s*#CFAF70/, "Dark theme must use brushed champagne brass accent");
+  assert.match(css, /--bg:\s*#F4F2EC/, "Light theme must use warm editorial ivory canvas");
+  assert.match(css, /\.clock-inner[\s\S]*flex-wrap:\s*nowrap/, "Market clock bar must stay single-line");
+  assert.doesNotMatch(css, /#F0B90B|#F6465D|#0ECB81/i, "styles.css must not contain legacy neon hex colors");
+
+  // Chart 4D overlay collision guards: tightly clustered milestones must suppress overlapping labels
+  const { render4DOverlaysSvg } = await import("../docs/js/chartOverlays.js");
+  const denseDates = ["2024-09-18", "2024-09-24", "2024-11-07", "2024-12-18"];
+  const tightXs = [100, 108, 114, 120];
+  const overlaySvg = render4DOverlaysSvg({
+    vrvp: { pocPrice: 4.0 },
+    showVrvp: true,
+    positionOverlay: { avgCost: 4.01, unrealizedPct: 1.5, markers: [] },
+    showPosition: true,
+    ladderLevels: {
+      overheat: { price: 4.2 },
+      tier1: { price: 3.9 },
+      tier2: { price: 3.89 },
+      tier3: { price: 3.88 },
+    },
+    showLadder: true,
+    milestones: [
+      { date: "2024-09-18", tag: "FOMC", title: "A", region: "US" },
+      { date: "2024-09-24", tag: "PBOC", title: "B", region: "CN" },
+      { date: "2024-11-07", tag: "FOMC", title: "C", region: "US" },
+      { date: "2024-12-18", tag: "FOMC", title: "D", region: "US" },
+    ],
+    showMilestones: true,
+    dates: denseDates,
+    xPositions: tightXs,
+    yOf: (p) => 200 - (p - 3.5) * 150,
+    pad: { top: 20, right: 60, bottom: 20, left: 40 },
+    W: 700,
+    cw: 600,
+    ch: 240,
+    dec: 3,
+  });
+  const pinMatches = overlaySvg.match(/class="v16-milestone-pin"/g) || [];
+  const msTextMatches = overlaySvg.match(/font-size="8\.3"/g) || [];
+  assert.equal(pinMatches.length, 4, "All 4 milestone diamonds with hover titles should remain rendered");
+  assert.ok(msTextMatches.length <= 2, "Tightly clustered milestones must suppress overlapping text tags");
+  // Ladder pill vertical separation check
+  const ladderYs = [...overlaySvg.matchAll(/y="([\d.]+)" text-anchor="end"/g)].map((m) => Number(m[1]));
+  assert.equal(ladderYs.length, 4);
+  for (let i = 1; i < ladderYs.length; i++) {
+    assert.ok(ladderYs[i] - ladderYs[i - 1] >= 15.5, `Ladder labels must maintain >=16px vertical clearance (${ladderYs})`);
+  }
+
+  // Lifecycle SWR fan chart X-axis anti-collision check (ages 30..85 must not render colliding 84岁 + 85岁)
+  const { buildLifeFanSvg } = await import("../docs/js/views/lifePlannerView.js");
+  const { runLifecycleSimulation } = await import("../docs/js/lifePlanner.js");
+  const mc = runLifecycleSimulation({ currentAge: 30, retireAge: 52, endAge: 85, simulations: 120 });
+  const fanSvg = buildLifeFanSvg(mc);
+  assert.match(fanSvg, />85岁</, "Final endAge 85岁 tick must be visible");
+  assert.doesNotMatch(fanSvg, />84岁</, "Penultimate 84岁 tick must yield to 85岁 to prevent overlap");
+
+  // Private Bank Annual Report masthead check
+  const { generatePrivateAnnualReportHtml } = await import("../docs/js/annualReport.js");
+  const execHtml = generatePrivateAnnualReportHtml({ ledger: { summary: {}, positions: [] }, todayIso: "2026-12-23" });
+  assert.match(execHtml, /PRIVATE WEALTH CHECKUP/);
+  assert.match(execHtml, /--bg:#F4F2EC/);
+});

@@ -121,7 +121,7 @@ export function buildBerkshireCashSvg(series) {
         ? `${item.date}: 股票组合 $${v.toFixed(1)}B (占总资产 ${item.equity_assets_pct ?? "—"}%) · 现金+固收 $${Number(item.total_cash_tbills_b || 0).toFixed(1)}B`
         : `${item.date}: 现金+固收 $${v.toFixed(1)}B`;
       return `<g>
-        <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${isLast ? "#F0B90B" : "#38BDF8"}" opacity="${isLast ? "0.95" : "0.72"}">
+        <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${isLast ? "var(--accent)" : "var(--s-2)"}" opacity="${isLast ? "0.95" : "0.70"}">
           <title>${escHtml(tip)}</title>
         </rect>
         ${showLbl ? `<text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="var(--text-sec)" font-size="9.5">${escHtml(String(item.date).slice(0, 7))}</text>` : ""}
@@ -137,13 +137,13 @@ export function buildBerkshireCashSvg(series) {
     const cx = padL + stepX * (i + 0.5);
     const cy = yRat(r);
     linePath += `${linePath ? " L" : "M"}${cx.toFixed(1)},${cy.toFixed(1)}`;
-    dots.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.8" fill="#0ECB81" />`);
+    dots.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.8" fill="var(--st-ok)" />`);
   });
 
   const lastItem = list[list.length - 1];
   const rAxisLbls = validRatios.length
-    ? `<text x="${W - padR + 6}" y="${padT + 4}" fill="#0ECB81" font-size="10">${maxR.toFixed(0)}%</text>
-       <text x="${W - padR + 6}" y="${padT + plotH + 3}" fill="#0ECB81" font-size="10">${minR.toFixed(0)}%</text>`
+    ? `<text x="${W - padR + 6}" y="${padT + 4}" fill="var(--st-ok)" font-size="10">${maxR.toFixed(0)}%</text>
+       <text x="${W - padR + 6}" y="${padT + plotH + 3}" fill="var(--st-ok)" font-size="10">${minR.toFixed(0)}%</text>`
     : "";
 
   const headerTxt = hasEquity
@@ -153,7 +153,7 @@ export function buildBerkshireCashSvg(series) {
   return `<svg class="v13-cash-svg simple-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="伯克希尔季度公开股票组合与总资产占比">
     ${grids}
     ${bars}
-    ${linePath ? `<path d="${linePath}" fill="none" stroke="#0ECB81" stroke-width="2" />` : ""}
+    ${linePath ? `<path d="${linePath}" fill="none" stroke="var(--st-ok)" stroke-width="2" />` : ""}
     ${dots.join("")}
     ${rAxisLbls}
     <text x="${padL}" y="15" fill="var(--text-sec)" font-size="11">${headerTxt}</text>

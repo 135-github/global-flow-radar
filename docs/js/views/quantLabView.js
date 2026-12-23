@@ -65,9 +65,9 @@ export function buildRiskParitySvg(res) {
   const cw = W - pad.left - pad.right;
   const maxPct = Math.max(50, ...items.flatMap((x) => [x.weightPct, x.riskSharePct]));
 
-  const cBlue = cssColor("--s-2", "#38BDF8");
-  const cGold = cssColor("--s-1", "#F0B90B");
-  const cRed = cssColor("--s-3", "#F6465D");
+  const cBlue = cssColor("--s-2", "#5D9CEC");
+  const cGold = cssColor("--s-1", "#CFAF70");
+  const cRed = cssColor("--s-3", "#E05A6A");
   const textColor = cssColor("--text-sec", "#848E9C");
   const mainText = cssColor("--text", "#EAECEF");
   const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
@@ -128,10 +128,10 @@ export function buildBondConvexitySvg(sim) {
   const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
   const textColor = cssColor("--text-sec", "#848E9C");
   const colors = [
-    cssColor("--s-4", "#0ECB81"),
-    cssColor("--s-2", "#38BDF8"),
-    cssColor("--s-1", "#F0B90B"),
-    cssColor("--s-3", "#F6465D"),
+    cssColor("--s-4", "#24B38A"),
+    cssColor("--s-2", "#5D9CEC"),
+    cssColor("--s-1", "#CFAF70"),
+    cssColor("--s-3", "#E05A6A"),
   ];
 
   const yGrid = yTicks.ticks
@@ -184,8 +184,8 @@ export function buildBondConvexitySvg(sim) {
       ${xAxisMarks}
       <line x1="${pad.left}" y1="${zeroY}" x2="${W - pad.right}" y2="${zeroY}" stroke="${textColor}" stroke-dasharray="4 3" opacity="0.55" />
       <line x1="${zeroX}" y1="${pad.top}" x2="${zeroX}" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="4 3" opacity="0.4" />
-      <line x1="${shockX}" y1="${pad.top}" x2="${shockX}" y2="${pad.top + ch}" stroke="${cssColor("--accent", "#F0B90B")}" stroke-width="1.4" opacity="0.85" />
-      <text x="${shockX}" y="${pad.top + 11}" text-anchor="${sim.shockBp > 100 ? "end" : "start"}" dx="${sim.shockBp > 100 ? -4 : 4}" fill="${cssColor("--accent", "#F0B90B")}" font-size="9.8" font-weight="700">当前模拟 ${sim.shockBp > 0 ? "+" : ""}${sim.shockBp}bp</text>
+      <line x1="${shockX}" y1="${pad.top}" x2="${shockX}" y2="${pad.top + ch}" stroke="${cssColor("--accent", "#CFAF70")}" stroke-width="1.4" opacity="0.85" />
+      <text x="${shockX}" y="${pad.top + 11}" text-anchor="${sim.shockBp > 100 ? "end" : "start"}" dx="${sim.shockBp > 100 ? -4 : 4}" fill="${cssColor("--accent", "#CFAF70")}" font-size="9.8" font-weight="700">当前模拟 ${sim.shockBp > 0 ? "+" : ""}${sim.shockBp}bp</text>
       ${lines}
     </svg>`;
 }
@@ -243,8 +243,8 @@ export function buildMcFanSvg(mc) {
 
   const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
   const textColor = cssColor("--text-sec", "#848E9C");
-  const cGold = cssColor("--s-1", "#F0B90B");
-  const cBlue = cssColor("--s-2", "#38BDF8");
+  const cGold = cssColor("--s-1", "#CFAF70");
+  const cBlue = cssColor("--s-2", "#5D9CEC");
 
   const poly = (upper, lower) => {
     const up = upper.map((v, i) => `${xPos[i].toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");

@@ -15,13 +15,13 @@ export const STORAGE_KEYS = {
 };
 
 export const ASSET_CATEGORIES = [
-  { id: "bond_short", label: "短债 / 现金垫", color: "#38BDF8", group: "bond" },
-  { id: "bond_mid", label: "中长利率 / 纯债", color: "#60A5FA", group: "bond" },
-  { id: "cn_eq", label: "境内权益 / 红利", color: "#0ECB81", group: "equity" },
-  { id: "us_eq", label: "海外权益指数", color: "#F6465D", group: "equity" },
-  { id: "gold", label: "黄金 / 避险商品", color: "#F0B90B", group: "gold" },
-  { id: "cash", label: "活期 / 货币现金", color: "#2DD4BF", group: "cash" },
-  { id: "other", label: "其他资产", color: "#A78BFA", group: "other" },
+  { id: "bond_short", label: "短债 / 现金垫", color: "#5D9CEC", group: "bond" },
+  { id: "bond_mid", label: "中长利率 / 纯债", color: "#4375B8", group: "bond" },
+  { id: "cn_eq", label: "境内权益 / 红利", color: "#24B38A", group: "equity" },
+  { id: "us_eq", label: "海外权益指数", color: "#E05A6A", group: "equity" },
+  { id: "gold", label: "黄金 / 避险商品", color: "#CFAF70", group: "gold" },
+  { id: "cash", label: "活期 / 货币现金", color: "#3EB4A6", group: "cash" },
+  { id: "other", label: "其他资产", color: "#9B8AD4", group: "other" },
 ];
 
 export const CATEGORY_MAP = Object.fromEntries(ASSET_CATEGORIES.map((c) => [c.id, c]));
@@ -491,7 +491,7 @@ export function computeFifoLedger(transactions, options = {}) {
     weightPct: totalMarketValueCny > 0 ? ((catTotals[c.id] || 0) / totalMarketValueCny) * 100 : 0,
   })).filter((c) => c.valueCny > 0);
 
-  const curColors = { CNY: "#0ECB81", USD: "#F6465D", HKD: "#38BDF8" };
+  const curColors = { CNY: "#24B38A", USD: "#E05A6A", HKD: "#5D9CEC" };
   const currencyXray = Object.entries(curTotals)
     .map(([cur, val]) => ({
       id: cur,

@@ -89,12 +89,12 @@ const BT_PRESETS = {
 
 function getSeriesColors() {
   return [
-    getCssVar("--s-1") || "#F0B90B",
-    getCssVar("--s-2") || "#38BDF8",
-    getCssVar("--s-3") || "#F6465D",
-    getCssVar("--s-4") || "#0ECB81",
-    getCssVar("--s-5") || "#A78BFA",
-    getCssVar("--ind-ema3") || "#2DD4BF",
+    getCssVar("--s-1") || "#CFAF70",
+    getCssVar("--s-2") || "#5D9CEC",
+    getCssVar("--s-3") || "#E05A6A",
+    getCssVar("--s-4") || "#24B38A",
+    getCssVar("--s-5") || "#9B8AD4",
+    getCssVar("--ind-ema3") || "#3EB4A6",
   ];
 }
 
@@ -105,9 +105,9 @@ function renderBacktestChart(container, res) {
   if (n < 2) return;
 
   const W = 880;
-  const mainH = 225;
+  const mainH = 222;
   const ddH = 82;
-  const gap = 14;
+  const gap = 24;
   const pad = { top: 24, right: 20, bottom: 26, left: 66 };
   const H = pad.top + mainH + gap + ddH + pad.bottom;
   const cw = W - pad.left - pad.right;
@@ -122,12 +122,12 @@ function renderBacktestChart(container, res) {
   const minDd = Math.min(-5, ...drawdownCurve) * 1.1;
   const yDd = (v) => ddTop + (v / minDd) * ddH;
 
-  const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
-  const textColor = getCssVar("--text-sec") || "#848E9C";
-  const eqCol = getCssVar("--s-1") || "#F0B90B";
-  const invCol = getCssVar("--text-dim") || "#6B7280";
-  const benchCol = getCssVar("--s-2") || "#38BDF8";
-  const ddCol = getCssVar("--s-3") || "#F6465D";
+  const gridColor = getCssVar("--grid") || "rgba(150,164,184,0.12)";
+  const textColor = getCssVar("--text-sec") || "#96A4B8";
+  const eqCol = getCssVar("--s-1") || "#CFAF70";
+  const invCol = getCssVar("--text-dim") || "#69798F";
+  const benchCol = getCssVar("--s-2") || "#5D9CEC";
+  const ddCol = getCssVar("--s-3") || "#E05A6A";
 
   const fmtAxisMoney = (v) => (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : Math.round(v).toString());
   const yGrid = yInfo.ticks

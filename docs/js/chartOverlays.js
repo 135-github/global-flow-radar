@@ -225,57 +225,81 @@ export function render4DOverlaysSvg({
   cw,
   ch,
   dec = 2,
-  upColor = "#F6465D",
-  downColor = "#0ECB81",
-  accentColor = "#F0B90B",
-  panelBg = "#161A1E",
-  textPrimary = "#EAECEF",
+  upColor = "#E05A6A",
+  downColor = "#24B38A",
+  accentColor = "#CFAF70",
+  infoColor = "#5D9CEC",
+  okColor = "#24B38A",
+  errColor = "#E05A6A",
+  milestoneUsColor = "#9B8AD4",
+  panelBg = "#10151E",
+  textPrimary = "#EDF1F7",
 }) {
   const parts = [];
   const xEnd = W - pad.right;
+  let pocLabelY = null;
 
   // 1. VRVP POC & Value Area reference lines (bars themselves are rendered on Canvas2D or SVG fallback)
   if (showVrvp && vrvp) {
     const yPoc = yOf(vrvp.pocPrice);
     if (yPoc >= pad.top && yPoc <= pad.top + ch) {
+      pocLabelY = Math.max(pad.top + 9, Math.min(pad.top + ch - 9, yPoc));
       parts.push(
-        `<line x1="${pad.left}" y1="${yPoc.toFixed(1)}" x2="${xEnd}" y2="${yPoc.toFixed(1)}" stroke="${accentColor}" stroke-width="1.2" stroke-dasharray="5,3" opacity="0.85" />`,
-        `<rect x="${pad.left + 4}" y="${(yPoc - 9).toFixed(1)}" width="114" height="15" rx="3" fill="${panelBg}" opacity="0.88" />`,
-        `<text x="${pad.left + 8}" y="${(yPoc + 2).toFixed(1)}" fill="${accentColor}" font-size="9.5" font-weight="700">筹码峰值 POC ${fmtNum(vrvp.pocPrice, dec)}</text>`
+        `<line x1="${pad.left}" y1="${yPoc.toFixed(1)}" x2="${xEnd}" y2="${yPoc.toFixed(1)}" stroke="${accentColor}" stroke-width="1.15" stroke-dasharray="5,3" opacity="0.82" />`,
+        `<rect x="${pad.left + 4}" y="${(pocLabelY - 8.5).toFixed(1)}" width="118" height="16" rx="3" fill="${panelBg}" stroke="${accentColor}" stroke-opacity="0.45" stroke-width="0.8" opacity="0.92" />`,
+        `<text x="${pad.left + 9}" y="${(pocLabelY + 2.5).toFixed(1)}" fill="${accentColor}" font-size="9.2" font-weight="650">筹码峰值 POC ${fmtNum(vrvp.pocPrice, dec)}</text>`
       );
     }
   }
 
-  // 2. V12.0 Price Ladder Levels (T1 / T2 / T3 / Overheat)
+  // 2. V12.0 Price Ladder Levels (T1 / T2 / T3 / Overheat) with vertical collision guard & crisp pill backdrop
   if (showLadder && ladderLevels) {
-    const items = [
-      { key: "overheat", label: "过热警戒", color: "#F6465D", data: ladderLevels.overheat },
-      { key: "tier1", label: "一档支撑", color: "#38BDF8", data: ladderLevels.tier1 },
-      { key: "tier2", label: "二档支撑", color: "#22C55E", data: ladderLevels.tier2 },
-      { key: "tier3", label: "三档深跌", color: "#0ECB81", data: ladderLevels.tier3 },
-    ];
-    for (const lv of items) {
-      const px = Number(lv.data?.price);
-      if (!Number.isFinite(px)) continue;
-      const y = yOf(px);
-      if (y < pad.top + 4 || y > pad.top + ch - 4) continue;
+    const rawItems = [
+      { key: "overheat", label: "过热警戒", color: errColor, data: ladderLevels.overheat },
+      { key: "tier1", label: "一档支撑", color: infoColor, data: ladderLevels.tier1 },
+      { key: "tier2", label: "二档支撑", color: okColor, data: ladderLevels.tier2 },
+      { key: "tier3", label: "三档深跌", color: okColor, data: ladderLevels.tier3 },
+    ]
+      .map((lv) => {
+        const px = Number(lv.data?.price);
+        if (!Number.isFinite(px)) return null;
+        const y = yOf(px);
+        if (y < pad.top + 4 || y > pad.top + ch - 4) return null;
+        return { ...lv, px, y };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.y - b.y);
+
+    let lastY = pad.top + 2;
+    for (const lv of rawItems) {
+      const lblY = Math.min(pad.top + ch - 10, Math.max(lv.y, lastY + 16));
+      lastY = lblY;
+      const txt = `${lv.label} ${fmtNum(lv.px, dec)}`;
+      const pillW = Math.max(76, txt.length * 6.8 + 12);
       parts.push(
-        `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${xEnd}" y2="${y.toFixed(1)}" stroke="${lv.color}" stroke-width="1" stroke-dasharray="4,4" opacity="0.72" />`,
-        `<text x="${(xEnd - 4).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="end" fill="${lv.color}" font-size="9.2" font-weight="600">${escHtml(lv.label)} ${fmtNum(px, dec)}</text>`
+        `<line x1="${pad.left}" y1="${lv.y.toFixed(1)}" x2="${xEnd}" y2="${lv.y.toFixed(1)}" stroke="${lv.color}" stroke-width="0.95" stroke-dasharray="4,4" opacity="0.65" />`,
+        `<rect x="${(xEnd - pillW - 3).toFixed(1)}" y="${(lblY - 8.5).toFixed(1)}" width="${pillW.toFixed(1)}" height="15" rx="3" fill="${panelBg}" stroke="${lv.color}" stroke-opacity="0.45" stroke-width="0.75" opacity="0.92" />`,
+        `<text x="${(xEnd - 7).toFixed(1)}" y="${(lblY + 2).toFixed(1)}" text-anchor="end" fill="${lv.color}" font-size="9" font-weight="650">${escHtml(txt)}</text>`
       );
     }
   }
 
-  // 3. Personal Local FIFO Weighted Cost Line & Buy/Sell Markers
+  // 3. Personal Local FIFO Weighted Cost Line & Buy/Sell Markers (with POC collision avoidance)
   if (showPosition && positionOverlay) {
     if (isValidNum(positionOverlay.avgCost)) {
       const yC = yOf(positionOverlay.avgCost);
       if (yC >= pad.top && yC <= pad.top + ch) {
+        let boxY = Math.max(pad.top + 10, Math.min(pad.top + ch - 10, yC));
+        if (pocLabelY != null && Math.abs(boxY - pocLabelY) < 19) {
+          boxY = boxY >= pocLabelY ? Math.min(pad.top + ch - 10, pocLabelY + 19) : Math.max(pad.top + 10, pocLabelY - 19);
+        }
         const pnlTxt = positionOverlay.unrealizedPct != null ? ` (${fmtSigned(positionOverlay.unrealizedPct, 1, "%")})` : "";
+        const costTxt = `FIFO成本 ${fmtNum(positionOverlay.avgCost, dec)}${pnlTxt}`;
+        const boxW = Math.max(138, costTxt.length * 6.5 + 18);
         parts.push(
-          `<line x1="${pad.left}" y1="${yC.toFixed(1)}" x2="${xEnd}" y2="${yC.toFixed(1)}" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="6,3" />`,
-          `<rect x="${pad.left + 4}" y="${(yC - 9).toFixed(1)}" width="152" height="16" rx="3" fill="#0B1929" stroke="#38BDF8" stroke-width="0.9" />`,
-          `<text x="${pad.left + 8}" y="${(yC + 2.5).toFixed(1)}" fill="#38BDF8" font-size="9.5" font-weight="700">FIFO成本 ${fmtNum(positionOverlay.avgCost, dec)}${escHtml(pnlTxt)}</text>`
+          `<line x1="${pad.left}" y1="${yC.toFixed(1)}" x2="${xEnd}" y2="${yC.toFixed(1)}" stroke="${infoColor}" stroke-width="1.35" stroke-dasharray="6,3" />`,
+          `<rect x="${pad.left + 4}" y="${(boxY - 9).toFixed(1)}" width="${boxW.toFixed(1)}" height="17" rx="3" fill="${panelBg}" stroke="${infoColor}" stroke-width="0.95" opacity="0.95" />`,
+          `<text x="${pad.left + 9}" y="${(boxY + 2.8).toFixed(1)}" fill="${infoColor}" font-size="9.3" font-weight="700">${escHtml(costTxt)}</text>`
         );
       }
     }
@@ -305,19 +329,34 @@ export function render4DOverlaysSvg({
     }
   }
 
-  // 4. Historical Macro Milestones on bottom plot edge
+  // 4. Historical Macro Milestones on bottom plot edge (with horizontal label de-overlapping)
   if (showMilestones && milestones.length && dates.length) {
     const yBase = pad.top + ch - 8;
-    for (const ms of milestones) {
-      const idx = dates.findIndex((d) => d.slice(0, 10) >= ms.date);
-      if (idx < 0) continue;
-      const x = xPositions[idx];
-      const col = ms.region === "CN" ? "#F0B90B" : "#A78BFA";
+    let lastLblX0 = -1e9;
+    let lastLblX1 = -1e9;
+    const plotted = milestones
+      .map((ms) => {
+        const idx = dates.findIndex((d) => d.slice(0, 10) >= ms.date);
+        return idx >= 0 ? { ms, x: xPositions[idx] } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.x - b.x);
+
+    for (const { ms, x } of plotted) {
+      const col = ms.region === "CN" ? accentColor : milestoneUsColor;
+      let textMarkup = "";
+      if (x - lastLblX0 >= 40) {
+        lastLblX0 = x;
+        textMarkup = `<text x="${x.toFixed(1)}" y="${(yBase - 8).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="8.3" font-weight="650">${escHtml(ms.tag)}</text>`;
+      } else if (x - lastLblX1 >= 40) {
+        lastLblX1 = x;
+        textMarkup = `<text x="${x.toFixed(1)}" y="${(yBase - 19).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="8.3" font-weight="650" opacity="0.92">${escHtml(ms.tag)}</text>`;
+      }
       parts.push(
         `<g class="v16-milestone-pin"><title>${escHtml(ms.date)} [${escHtml(ms.tag)}] ${escHtml(ms.title)}</title>` +
-          `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${(pad.top + ch).toFixed(1)}" stroke="${col}" stroke-width="0.8" stroke-dasharray="2,3" opacity="0.35" />` +
-          `<polygon points="${x.toFixed(1)},${(yBase - 5).toFixed(1)} ${(x + 4.5).toFixed(1)},${yBase.toFixed(1)} ${x.toFixed(1)},${(yBase + 5).toFixed(1)} ${(x - 4.5).toFixed(1)},${yBase.toFixed(1)}" fill="${col}" stroke="${panelBg}" stroke-width="1" />` +
-          `<text x="${x.toFixed(1)}" y="${(yBase - 7).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="8.5" font-weight="700">${escHtml(ms.tag)}</text></g>`
+          `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${(pad.top + ch).toFixed(1)}" stroke="${col}" stroke-width="0.75" stroke-dasharray="2,3" opacity="0.28" />` +
+          `<polygon points="${x.toFixed(1)},${(yBase - 4.5).toFixed(1)} ${(x + 4).toFixed(1)},${yBase.toFixed(1)} ${x.toFixed(1)},${(yBase + 4.5).toFixed(1)} ${(x - 4).toFixed(1)},${yBase.toFixed(1)}" fill="${col}" stroke="${panelBg}" stroke-width="0.9" />` +
+          `${textMarkup}</g>`
       );
     }
   }

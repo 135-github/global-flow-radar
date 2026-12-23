@@ -49,12 +49,12 @@ export function buildLifeFanSvg(res) {
   const xAt = (i) => pad.left + (i / (n - 1)) * cw;
   const yOf = (v) => pad.top + ch - (Math.max(0, v) / maxV) * ch;
 
-  const cAccent = cssColor("--accent", "#F0B90B");
-  const cBlue = cssColor("--s-2", "#38BDF8");
-  const cGreen = cssColor("--st-ok", "#0ECB81");
-  const cRed = cssColor("--st-err", "#F6465D");
-  const cGrid = cssColor("--grid", "rgba(132,142,156,0.14)");
-  const cTxt = cssColor("--text-sec", "#848E9C");
+  const cAccent = cssColor("--accent", "#CFAF70");
+  const cBlue = cssColor("--s-2", "#5D9CEC");
+  const cGreen = cssColor("--st-ok", "#24B38A");
+  const cRed = cssColor("--st-err", "#E05A6A");
+  const cGrid = cssColor("--grid", "rgba(150,164,184,0.12)");
+  const cTxt = cssColor("--text-sec", "#96A4B8");
 
   const areaPoly = (upper, lower) => {
     const fwd = upper.map((v, i) => `${xAt(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
@@ -73,13 +73,19 @@ export function buildLifeFanSvg(res) {
     .join("");
 
   const xStep = Math.max(1, Math.floor((n - 1) / 6));
-  const xTicks = [];
-  for (let i = 0; i < n; i += xStep) {
-    xTicks.push(`<text x="${xAt(i).toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="${cTxt}" font-size="9.5">${ages[i]}岁</text>`);
+  const xTickIndices = [];
+  for (let i = 0; i < n; i += xStep) xTickIndices.push(i);
+  const lastTick = xTickIndices[xTickIndices.length - 1];
+  if (lastTick !== n - 1) {
+    if ((n - 1) - lastTick < Math.max(3, Math.ceil(xStep * 0.55))) {
+      xTickIndices[xTickIndices.length - 1] = n - 1;
+    } else {
+      xTickIndices.push(n - 1);
+    }
   }
-  if ((n - 1) % xStep !== 0) {
-    xTicks.push(`<text x="${xAt(n - 1).toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="${cTxt}" font-size="9.5">${ages[n - 1]}岁</text>`);
-  }
+  const xTicks = xTickIndices.map(
+    (idx) => `<text x="${xAt(idx).toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="${cTxt}" font-size="9.5">${ages[idx]}岁</text>`
+  );
 
   // Retirement vertical line
   const retIdx = Math.max(0, Math.min(n - 1, plan.retireAge - plan.currentAge));
@@ -130,11 +136,11 @@ export function buildSwrBarSvg(res) {
   const H = padT + list.length * rowH + 10;
   const plotW = W - padL - padR;
 
-  const cOk = cssColor("--st-ok", "#0ECB81");
-  const cWarn = cssColor("--st-warn", "#F0B90B");
-  const cErr = cssColor("--st-err", "#F6465D");
-  const cTxt = cssColor("--text", "#EAECEF");
-  const cMuted = cssColor("--text-sec", "#848E9C");
+  const cOk = cssColor("--st-ok", "#24B38A");
+  const cWarn = cssColor("--st-warn", "#D4A959");
+  const cErr = cssColor("--st-err", "#E05A6A");
+  const cTxt = cssColor("--text", "#EDF1F7");
+  const cMuted = cssColor("--text-sec", "#96A4B8");
 
   const rows = list
     .map((r, i) => {

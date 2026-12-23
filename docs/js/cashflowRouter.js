@@ -298,7 +298,7 @@ export function computePaydayExecutionPlan({
     return {
       category: s.category,
       label: s.label,
-      color: CATEGORY_MAP[s.category]?.color || "#38BDF8",
+      color: CATEGORY_MAP[s.category]?.color || "#5D9CEC",
       symbol: item.id,
       symbolName: item.name || item.id,
       currency: item.currency || "CNY",

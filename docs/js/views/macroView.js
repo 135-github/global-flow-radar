@@ -211,7 +211,7 @@ export function buildMacroChartSvg(cfg) {
         const yv = fn(n);
         const top = Math.min(y0, yv);
         const h = Math.max(1, Math.abs(yv - y0));
-        const fill = n >= 0 ? (bars.posColor || "#F0B90B") : (bars.negColor || "#38BDF8");
+        const fill = n >= 0 ? (bars.posColor || "#CFAF70") : (bars.negColor || "#5D9CEC");
         return `<rect x="${(xPos[i] - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}" opacity="${bars.opacity ?? 0.38}" />`;
       })
       .join("");
@@ -238,7 +238,7 @@ export function buildMacroChartSvg(cfg) {
       .join("");
 
   const legendItems = [
-    ...(bars ? [{ label: bars.label, color: bars.posColor || "#F0B90B", isBar: true }] : []),
+    ...(bars ? [{ label: bars.label, color: bars.posColor || "#CFAF70", isBar: true }] : []),
     ...leftSeries.map((s) => ({ label: s.label, color: s.color, dashed: s.dashed })),
     ...rightSeries.map((s) => ({ label: `${s.label}(右)`, color: s.color, dashed: s.dashed })),
   ];
@@ -337,10 +337,10 @@ export function initMacroView() {
       strip.innerHTML = cells.map(([l, v]) => `<div class="macro-mini-cell"><span>${escHtml(l)}</span><strong>${escHtml(v)}</strong></div>`).join("");
     }
 
-    const cGold = cssColor("--s-1", "#F0B90B");
-    const cBlue = cssColor("--s-2", "#38BDF8");
-    const cRed = cssColor("--s-3", "#F6465D");
-    const cGreen = cssColor("--s-4", "#0ECB81");
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
+    const cRed = cssColor("--s-3", "#E05A6A");
+    const cGreen = cssColor("--s-4", "#24B38A");
 
     if (ui.liqOverlay === "COMPONENTS") {
       mountChart(
@@ -412,9 +412,9 @@ export function initMacroView() {
     const r10 = rows.map((r) => r[1]);
     const n10 = rows.map((r) => r[2]);
     const be10 = rows.map((r) => r[3]);
-    const cRed = cssColor("--s-3", "#F6465D");
-    const cGold = cssColor("--s-1", "#F0B90B");
-    const cBlue = cssColor("--s-2", "#38BDF8");
+    const cRed = cssColor("--s-3", "#E05A6A");
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
 
     mountChart(
       el,
@@ -445,10 +445,10 @@ export function initMacroView() {
     const el = document.getElementById("chart-macro-stress");
     const foot = document.getElementById("foot-macro-stress");
     if (!el) return;
-    const cGold = cssColor("--s-1", "#F0B90B");
-    const cBlue = cssColor("--s-2", "#38BDF8");
-    const cRed = cssColor("--s-3", "#F6465D");
-    const cGreen = cssColor("--s-4", "#0ECB81");
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
+    const cRed = cssColor("--s-3", "#E05A6A");
+    const cGreen = cssColor("--s-4", "#24B38A");
 
     if (ui.stressMode === "sofr") {
       const s = ui.macro?.series?.us_funding;
@@ -530,10 +530,10 @@ export function initMacroView() {
     const el = document.getElementById("chart-macro-cn-money");
     const foot = document.getElementById("foot-macro-cn-money");
     if (!el) return;
-    const cGold = cssColor("--s-1", "#F0B90B");
-    const cBlue = cssColor("--s-2", "#38BDF8");
-    const cRed = cssColor("--s-3", "#F6465D");
-    const cGreen = cssColor("--s-4", "#0ECB81");
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
+    const cRed = cssColor("--s-3", "#E05A6A");
+    const cGreen = cssColor("--s-4", "#24B38A");
 
     if (ui.cnMode === "money") {
       const s = ui.macro?.series?.cn_money_supply;
@@ -658,8 +658,8 @@ export function initMacroView() {
     const share = s.rows.map((r) => r[3]);
     const yoy = s.rows.map((r) => r[4]);
     const delta = s.rows.map((r) => r[6]);
-    const cGold = cssColor("--s-1", "#F0B90B");
-    const cBlue = cssColor("--s-2", "#38BDF8");
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
 
     mountChart(
       el,

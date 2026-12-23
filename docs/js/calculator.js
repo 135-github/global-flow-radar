@@ -7,19 +7,19 @@ import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum, valClass } from "./f
 const CALC_STORAGE_KEY = "gfr_calc_v3";
 
 const EQUAL_PRESET = [
-  { id: "bond_short", name: "短期利率债 / 现金类", color: "#38BDF8", amount: 0, target: 20 },
-  { id: "bond_mid", name: "中长期利率 / 纯债类", color: "#60A5FA", amount: 0, target: 20 },
-  { id: "us_eq", name: "海外大盘股票指数", color: "#F6465D", amount: 0, target: 20 },
-  { id: "cn_eq", name: "境内大盘 / 红利指数", color: "#0ECB81", amount: 0, target: 20 },
-  { id: "gold", name: "黄金 / 避险商品", color: "#F0B90B", amount: 0, target: 20 },
+  { id: "bond_short", name: "短期利率债 / 现金类", color: "#5D9CEC", amount: 0, target: 20 },
+  { id: "bond_mid", name: "中长期利率 / 纯债类", color: "#4375B8", amount: 0, target: 20 },
+  { id: "us_eq", name: "海外大盘股票指数", color: "#E05A6A", amount: 0, target: 20 },
+  { id: "cn_eq", name: "境内大盘 / 红利指数", color: "#24B38A", amount: 0, target: 20 },
+  { id: "gold", name: "黄金 / 避险商品", color: "#CFAF70", amount: 0, target: 20 },
 ];
 
 const CLASSIC_60_30_10_PRESET = [
-  { id: "bond_short", name: "短期利率债 / 现金类", color: "#38BDF8", amount: 0, target: 25 },
-  { id: "bond_mid", name: "中长期利率 / 纯债类", color: "#60A5FA", amount: 0, target: 35 },
-  { id: "us_eq", name: "海外大盘股票指数", color: "#F6465D", amount: 0, target: 15 },
-  { id: "cn_eq", name: "境内大盘 / 红利指数", color: "#0ECB81", amount: 0, target: 15 },
-  { id: "gold", name: "黄金 / 避险商品", color: "#F0B90B", amount: 0, target: 10 },
+  { id: "bond_short", name: "短期利率债 / 现金类", color: "#5D9CEC", amount: 0, target: 25 },
+  { id: "bond_mid", name: "中长期利率 / 纯债类", color: "#4375B8", amount: 0, target: 35 },
+  { id: "us_eq", name: "海外大盘股票指数", color: "#E05A6A", amount: 0, target: 15 },
+  { id: "cn_eq", name: "境内大盘 / 红利指数", color: "#24B38A", amount: 0, target: 15 },
+  { id: "gold", name: "黄金 / 避险商品", color: "#CFAF70", amount: 0, target: 10 },
 ];
 
 export function initCalculator() {

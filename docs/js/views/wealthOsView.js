@@ -95,14 +95,14 @@ export function buildXrayBarSvg(items, emptyText = "暂无持仓数据") {
     const frac = Math.max(0, Number(it.valueCny) / total);
     const w = frac * W;
     rects.push(
-      `<rect x="${cursor.toFixed(2)}" y="2" width="${Math.max(0, w - 1).toFixed(2)}" height="${H - 4}" rx="3" fill="${escHtml(it.color || "#38BDF8")}"><title>${escHtml(it.label)}: ${fmtCny(it.valueCny, 0)} (${(frac * 100).toFixed(1)}%)</title></rect>`
+      `<rect x="${cursor.toFixed(2)}" y="2" width="${Math.max(0, w - 1).toFixed(2)}" height="${H - 4}" rx="3" fill="${escHtml(it.color || "#5D9CEC")}"><title>${escHtml(it.label)}: ${fmtCny(it.valueCny, 0)} (${(frac * 100).toFixed(1)}%)</title></rect>`
     );
     cursor += w;
   }
   const legend = list
     .map(
       (it) => `<span class="v9-xray-leg-item">
-        <i class="v9-xray-dot" style="background:${escHtml(it.color || "#38BDF8")}"></i>
+        <i class="v9-xray-dot" style="background:${escHtml(it.color || "#5D9CEC")}"></i>
         <span>${escHtml(it.label)}</span>
         <strong>${Number(it.weightPct || 0).toFixed(1)}%</strong>
         <span class="muted">${fmtCny(it.valueCny, 0)}</span>
