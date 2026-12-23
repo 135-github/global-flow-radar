@@ -326,8 +326,9 @@ kbd { font-family: ui-monospace, monospace; font-size: 10.5px; padding: 1px 5px;
 
 .panel-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.card-head > div { min-width: 0; }
 .wrap-head { flex-wrap: wrap; }
-.card-head h3 { margin: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.card-head h3 { margin: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .card-sub { margin: 2px 0 0; font-size: 11.5px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 600px; }
 .card-head-right, .chart-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -1689,4 +1690,5 @@ body { font-family:Inter,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-seri
  .v15-controls-grid, .v15-blocks-grid, .v15-split { grid-template-columns:1fr; }
  .v15-run-bar { flex-direction:column; align-items:stretch; }
  .v15-run-bar .btn-primary { width:100%; text-align:center; }
+ .card-head h3 .badge { white-space:normal; line-height:1.35; }
 }
