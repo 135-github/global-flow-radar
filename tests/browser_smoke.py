@@ -38,7 +38,8 @@ def check(browser, url, width, height):
         if width > 768:
             page.locator("#tab-radar").click(timeout=5000)
         else:
-            page.locator("#v12-overview-strip .v12-ov-cta").click(timeout=5000)
+            assert page.locator(".mobile-nav .mnav-btn").count() == 10, "Mobile nav must expose all 10 tabs including Radar"
+            page.locator('.mnav-btn[data-tab="radar"]').click(timeout=5000)
         page.locator("#v12-radar-tbody tr").first.wait_for(timeout=8000)
         page.locator("#v12-spotlight .v12-ladder-svg").wait_for(timeout=8000)
         assert page.locator("#v12-radar-tbody tr").count() >= 15, "V12 Radar scan rows missing"
@@ -152,6 +153,32 @@ def check(browser, url, width, height):
         page.locator("#cmd-input").fill("NVDA")
         assert page.locator(".cmd-item-explore").is_visible(), "Ad-hoc Explorer entry missing in Cmd+K"
         page.keyboard.press("Escape")
+        page.locator("#cmd-modal.hidden").wait_for(state="attached", timeout=3000)
+        # Verify modularized Symbol Detail (#/symbol/512480): no stale tab highlight, contextual subnav & K-line
+        page.evaluate('window.location.hash = "#/symbol/512480"')
+        page.locator("#symbol-detail-view:not(.hidden)").wait_for(timeout=6000)
+        page.locator("#chart-detail-kline canvas, #chart-detail-kline svg").first.wait_for(timeout=8000)
+        page.locator("#detail-period-returns .period-cell").first.wait_for(timeout=6000)
+        assert page.locator('.tab-btn[role="tab"].active').count() == 0, "Stale main tab remained active on #/symbol/512480"
+        assert page.locator(".mnav-btn.active").count() == 0, "Stale mobile tab remained active on #/symbol/512480"
+        detail_subnav = page.locator("#subnav-inner").text_content() or ""
+        assert "核心报价与指标" in detail_subnav and "阶段涨跌收益" in detail_subnav, f"Detail contextual subnav missing: {detail_subnav}"
+        if width > 768:
+            assert page.locator("#subnav-inner .subnav-pill").count() == 5, "Detail subnav pill count mismatch"
+        detail_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert detail_overflow <= 1, f"Symbol detail horizontal overflow: {detail_overflow}px at {width}px"
+        # Verify Ad-hoc Explorer (#/explore/NVDA): no stale tab highlight, contextual subnav & theme toggle
+        page.evaluate('window.location.hash = "#/explore/NVDA"')
+        page.locator("#explorer-view:not(.hidden)").wait_for(timeout=6000)
+        assert page.locator('.tab-btn[role="tab"].active').count() == 0, "Stale main tab remained active on #/explore/NVDA"
+        exp_subnav = page.locator("#subnav-inner").text_content() or ""
+        assert "即时行情概览" in exp_subnav and "纳入永久跟踪" in exp_subnav, f"Explorer contextual subnav missing: {exp_subnav}"
+        page.locator("#btn-theme").click(timeout=5000)
+        page.locator("#btn-theme").click(timeout=5000)
+        exp_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert exp_overflow <= 1, f"Explorer view horizontal overflow: {exp_overflow}px at {width}px"
+        page.evaluate('window.location.hash = "#/tab/overview"')
+        page.locator("#panel-overview.active").wait_for(timeout=6000)
         page.locator("#global-status-pill").click()
         page.locator(".qa-close-dates a").first.wait_for(timeout=6000)
         assert page.locator(".qa-close-dates a").count() == 4
