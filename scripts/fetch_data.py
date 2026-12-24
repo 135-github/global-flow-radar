@@ -1469,7 +1469,7 @@ def fetch_global_markets_live(
     if missing_syms:
         missing_fields.append(f"缺失标的({','.join(missing_syms)})")
     if delayed:
-        missing_fields.append("日线延迟 " + ",".join(delayed))
+        missing_fields.append("日线延迟 " + "、".join(delayed))
     if cached_stale_syms:
         missing_fields.append(f"缓存降级({','.join(cached_stale_syms)})")
     status = (

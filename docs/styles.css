@@ -421,7 +421,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px; b
 }
 .alert-bar.error { border-left-color: var(--st-err); background: color-mix(in srgb, var(--st-err) 5%, var(--panel)); }
 .alert-bar.hidden, .hidden { display: none !important; }
-.alert-msg { flex: 1; line-height: 1.45; }
+.alert-msg { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
 
 .status-dot, .src-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: var(--st-muted); }
 .dot-ok { background: var(--st-ok); }
@@ -866,7 +866,9 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
 .sim-bar-fill { height: 100%; border-radius: 3px; transition: width 0.15s ease; }
 
 .source-list { display: flex; flex-direction: column; gap: 8px; }
-.source-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
+.source-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; min-width: 0; }
+.source-item > div { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.source-item > .badge { flex-shrink: 0; }
 .method-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; color: var(--text-sec); }
 
 /* ==================== MODALS & COMMAND PALETTE ==================== */
@@ -1436,6 +1438,7 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
 .v9-alert-banner {
  padding:8px 11px; border-radius:var(--radius-sm); font-size:12px; margin-bottom:8px;
  border:1px solid var(--border); background:var(--panel-alt);
+ overflow-wrap:anywhere; word-break:break-word;
 }
 .v9-alert-ok { border-color:color-mix(in srgb, var(--up) 45%, var(--border)); color:var(--text); }
 .v9-alert-warn { border-color:color-mix(in srgb, var(--accent) 55%, var(--border)); color:var(--text); }

@@ -1321,11 +1321,14 @@ function initWorkerConfigPanel() {
 }
 
 async function bootApp() {
-  // Cold-start recovery: if localStorage was evicted by browser while IndexedDB mirror survived, hydrate first
+  // Cold-start recovery: if localStorage was evicted by browser while IndexedDB mirror survived, hydrate first (400ms bounded)
   try {
     if (!localStorage.getItem("gfr_wealth_lots_v1") && !localStorage.getItem(KEYS.watchlist)) {
       const { hydrateLocalFromIdb } = await import("./storage/idb.js");
-      const res = await hydrateLocalFromIdb();
+      const res = await Promise.race([
+        hydrateLocalFromIdb(),
+        new Promise((r) => setTimeout(() => r(null), 400)),
+      ]);
       if (res?.hydratedCount > 0) {
         state.watchlist = loadList(KEYS.watchlist, state.watchlist);
         state.alerts = loadList(KEYS.alerts, state.alerts);

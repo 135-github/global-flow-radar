@@ -2585,4 +2585,9 @@ test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme s
   const intraIdx = workerSrc.indexOf('url.pathname === "/api/intraday"');
   assert.ok(intraIdx > 0);
   assert.match(workerSrc.slice(intraIdx), /If-None-Match/);
+
+  // 7. Alert banner & method-sources flex containers enforce min-width:0 + overflow-wrap:anywhere to prevent 390px overflow on long ticker lists
+  const cssSrc = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
+  assert.match(cssSrc, /\.alert-msg\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/);
+  assert.match(cssSrc, /\.source-item\s*>\s*div\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/);
 });
