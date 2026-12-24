@@ -2507,6 +2507,82 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-3/);
-  assert.match(swSrc, /gfr-data-v180-exec-3/);
+  assert.match(swSrc, /gfr-shell-v180-exec-4/);
+  assert.match(swSrc, /gfr-data-v180-exec-4/);
+});
+
+test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+  // 1. Worker /api/intraday supports If-None-Match 304 & client fetchWorkerIntraday caches by ETag
+  const { fetchWorkerIntraday, setWorkerBaseUrl, DEFAULT_WORKER_URL } = await import("../docs/js/providers/worker.js");
+  const origFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    setWorkerBaseUrl(DEFAULT_WORKER_URL);
+    globalThis.fetch = async (_url, opts) => {
+      calls += 1;
+      if (opts?.headers?.["If-None-Match"] === 'W/"intra-1"') {
+        return new Response(null, { status: 304 });
+      }
+      return new Response(
+        JSON.stringify({ ok: true, symbol: "SPY", bars: [["2026-12-23 15:00", 600, 601, 599, 600.5, 1000]] }),
+        { status: 200, headers: { "Content-Type": "application/json", ETag: 'W/"intra-1"' } }
+      );
+    };
+    const i1 = await fetchWorkerIntraday("SPY", "5m", "5d", 2000);
+    const i2 = await fetchWorkerIntraday("SPY", "5m", "5d", 2000);
+    assert.equal(i1.bars.length, 1);
+    assert.equal(i2.bars[0][4], 600.5);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 2. callByokProvider aborts cleanly on timeoutMs instead of hanging forever
+  const { callByokProvider } = await import("../docs/js/copilotEngine.js");
+  await assert.rejects(
+    () =>
+      callByokProvider({
+        provider: "ollama",
+        systemPrompt: "sys",
+        userPrompt: "usr",
+        timeoutMs: 25,
+        fetchImpl: (_url, opts) =>
+          new Promise((_res, rej) => {
+            opts.signal.addEventListener("abort", () => {
+              const e = new Error("aborted");
+              e.name = "AbortError";
+              rej(e);
+            });
+          }),
+      }),
+    /超时/
+  );
+
+  // 3. No hardcoded dark #0b1018 stroke leaks in Light-theme SVG renderers
+  for (const rel of ["views/quantLabView.js", "views/regimeCotView.js"]) {
+    const src = fs.readFileSync(path.join(rootDir, "docs", "js", rel), "utf8");
+    assert.doesNotMatch(src, /stroke="#0b1018"/i, `${rel} must use theme-aware --panel stroke`);
+  }
+  const drawSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "drawings.js"), "utf8");
+  assert.match(drawSrc, /--btn-primary-ink/);
+
+  // 4. Incremental realtime quote merge, cold-start IDB hydration & V12 held-symbol net-share check
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.match(mainSrc, /state\.rtQuotes = \{ \.\.\.state\.rtQuotes, \.\.\.quotes \}/);
+  assert.match(mainSrc, /hydrateLocalFromIdb/);
+  const radarSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "signalRadarView.js"), "utf8");
+  assert.match(radarSrc, /h\?\.symbolId \|\| h\?\.id/);
+  assert.match(radarSrc, /netShares/);
+
+  // 5. build_preview.py validateBatch matches data.js pack signature
+  const previewSrc = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
+  assert.match(previewSrc, /export function validateBatch\(pack\)/);
+
+  // 6. Worker /api/intraday passes If-None-Match into cachedCoalesced
+  const workerSrc = fs.readFileSync(path.join(rootDir, "worker", "index.js"), "utf8");
+  const intraIdx = workerSrc.indexOf('url.pathname === "/api/intraday"');
+  assert.ok(intraIdx > 0);
+  assert.match(workerSrc.slice(intraIdx), /If-None-Match/);
 });

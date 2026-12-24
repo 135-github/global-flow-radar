@@ -44,7 +44,8 @@ def build(output_path=None):
         if path.name == "data.js":
             source = """
 export function clearAnalyticsCache() {}
-export function validateBatch(latest, history) {
+export function validateBatch(pack) {
+  const { latest, history } = pack || {};
   return Boolean(latest?.batch_id && history?.batch_id && latest.batch_id === history.batch_id);
 }
 export async function loadMarketData() {

@@ -883,7 +883,8 @@ function initRealtimePoller() {
         const cur = lookupRtQuote(item, state.rtQuotes)?.price ?? item.price;
         if (isValidNum(cur)) state.prevPrices.set(id, cur);
       }
-      state.rtQuotes = quotes;
+      // Preserve fresh cross-asset/equity quotes from the other channel during partial or cross-only ticks
+      state.rtQuotes = { ...state.rtQuotes, ...quotes };
       state.lastLiveSyncIso = new Date().toISOString();
       updateMetaLine();
       renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
@@ -1320,6 +1321,19 @@ function initWorkerConfigPanel() {
 }
 
 async function bootApp() {
+  // Cold-start recovery: if localStorage was evicted by browser while IndexedDB mirror survived, hydrate first
+  try {
+    if (!localStorage.getItem("gfr_wealth_lots_v1") && !localStorage.getItem(KEYS.watchlist)) {
+      const { hydrateLocalFromIdb } = await import("./storage/idb.js");
+      const res = await hydrateLocalFromIdb();
+      if (res?.hydratedCount > 0) {
+        state.watchlist = loadList(KEYS.watchlist, state.watchlist);
+        state.alerts = loadList(KEYS.alerts, state.alerts);
+        state.klinePrefs = loadKlinePrefs();
+      }
+    }
+  } catch (_) {}
+
   desk = createDesk(state, syncWatch, lookupRtQuote);
   initPreferences();
   startMarketClocks();

@@ -165,3 +165,21 @@ class ScheduleChecks(unittest.TestCase):
             for i in range(1, len(bars)):
                 ratio = bars[i][4] / bars[i - 1][4]
                 self.assertTrue(0.65 <= ratio <= 1.45, f"{fp.stem} {bars[i][0]} residual jump {ratio:.3f}")
+
+    def test_ohlc_envelope_invariant_and_published_histories(self):
+        # Upstream FX feeds can emit inverted High/Low relative to Open/Close
+        glitched = [
+            ["2025-11-04", 7.172, 7.120, 7.120, 7.172, 0],
+            ["2026-06-09", 6.783, 6.783, 6.783, 6.766, 0],
+        ]
+        norm = op._normalize_bars(glitched, has_volume=False)
+        self.assertEqual(norm[0], ["2025-11-04", 7.172, 7.172, 7.120, 7.172, 0])
+        self.assertEqual(norm[1], ["2026-06-09", 6.783, 6.783, 6.766, 6.766, 0])
+
+        # Every published 5Y history file must obey H >= max(O, C) and L <= min(O, C)
+        for fp in sorted((ROOT / "docs" / "data" / "history").glob("*.json")):
+            bars = json.loads(fp.read_text(encoding="utf-8")).get("bars") or []
+            for b in bars:
+                self.assertGreaterEqual(b[2], max(b[1], b[4]), f"{fp.stem} {b[0]} High < max(O,C)")
+                self.assertLessEqual(b[3], min(b[1], b[4]), f"{fp.stem} {b[0]} Low > min(O,C)")
+                self.assertLessEqual(b[3], b[2], f"{fp.stem} {b[0]} Low > High")

@@ -101,6 +101,7 @@ export function buildRegimePhaseSvg(regime) {
 
   const gridColor = cssColor("--grid", "rgba(132,142,156,0.16)");
   const textColor = cssColor("--text-sec", "#848E9C");
+  const dotStroke = cssColor("--panel", "#10151E");
   const cGold = cssColor("--s-1", "#CFAF70");
   const cBlue = cssColor("--s-2", "#5D9CEC");
   const cRed = cssColor("--s-3", "#E05A6A");
@@ -176,7 +177,7 @@ export function buildRegimePhaseSvg(regime) {
       if (isLast) {
         return `
           <circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="9" fill="${cGold}" opacity="0.22" />
-          <circle class="phase-dot" data-pidx="${i}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="4.8" fill="${cGold}" stroke="#0b1018" stroke-width="1.5" />
+          <circle class="phase-dot" data-pidx="${i}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="4.8" fill="${cGold}" stroke="${dotStroke}" stroke-width="1.5" />
           <text x="${(p.px - 6).toFixed(1)}" y="${(p.py - 10).toFixed(1)}" text-anchor="end" fill="${cGold}" font-size="10.5" font-weight="700">当前 ${escHtml(p.month)}</text>`;
       }
       const r = i > pts.length - 12 ? 3.0 : 2.2;

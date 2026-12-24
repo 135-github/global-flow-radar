@@ -124,6 +124,7 @@ export function buildBondConvexitySvg(sim) {
 
   const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
   const textColor = cssColor("--text-sec", "#848E9C");
+  const dotStroke = cssColor("--panel", "#10151E");
   const colors = [
     cssColor("--s-4", "#24B38A"),
     cssColor("--s-2", "#5D9CEC"),
@@ -158,7 +159,7 @@ export function buildBondConvexitySvg(sim) {
       const sx = xOf(sim.shockBp).toFixed(1);
       const sy = yOf(b.priceChgPct).toFixed(1);
       return `<polyline fill="none" stroke="${col}" stroke-width="2" points="${pts}" />
-              <circle cx="${sx}" cy="${sy}" r="3.8" fill="${col}" stroke="#0b1018" stroke-width="1.2" />`;
+              <circle cx="${sx}" cy="${sy}" r="3.8" fill="${col}" stroke="${dotStroke}" stroke-width="1.2" />`;
     })
     .join("");
 

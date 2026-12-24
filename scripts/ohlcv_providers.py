@@ -167,10 +167,17 @@ def _normalize_bars(raw_bars: List[List[Any]], has_volume: bool = True) -> List[
             h = max(o, c)
         if l is None or l <= 0:
             l = min(o, c)
+        # Enforce mathematical OHLC envelope invariant (H >= max(O, C) and L <= min(O, C))
+        # so raw upstream FX glitches (e.g. Yahoo CNY=X where High < Open or Low > Close) never leak
+        h = max(h, o, c)
+        l = min(l, o, c)
         dec = 3 if c < 20 else 2
         v_raw = _safe_float(row[5]) if (has_volume and len(row) > 5) else 0.0
         vol = int(round(max(0.0, v_raw or 0.0)))
-        by_date[d] = [d, round(o, dec), round(h, dec), round(l, dec), round(c, dec), vol]
+        o_r, c_r = round(o, dec), round(c, dec)
+        h_r = round(max(h, o_r, c_r), dec)
+        l_r = round(min(l, o_r, c_r), dec)
+        by_date[d] = [d, o_r, h_r, l_r, c_r, vol]
     return [by_date[d] for d in sorted(by_date.keys())]
 
 

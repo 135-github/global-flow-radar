@@ -530,6 +530,7 @@ export default {
       cleanUrl.searchParams.set("symbol", symbol);
       cleanUrl.searchParams.set("interval", interval);
       cleanUrl.searchParams.set("range", range);
+      const inm = request.headers.get("If-None-Match") || "";
 
       return cachedCoalesced(
         cleanUrl.toString(),
@@ -561,7 +562,8 @@ export default {
           }
         },
         corsOrigin,
-        ctx
+        ctx,
+        inm
       );
     }
 

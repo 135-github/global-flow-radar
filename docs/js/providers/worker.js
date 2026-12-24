@@ -13,6 +13,7 @@ const WORKER_COOLDOWN_MS = 5 * 60 * 1000;
 let workerFailCount = 0;
 let workerCooldownUntil = 0;
 const quoteEtagCache = new Map(); // url -> { etag, quotes }
+const intradayEtagCache = new Map(); // url -> { etag, data }
 
 export function isWorkerQuotesCoolingDown(nowMs = Date.now()) {
   return workerCooldownUntil > nowMs;
@@ -50,6 +51,7 @@ export function setWorkerBaseUrl(url) {
   const cleaned = String(url || "").trim().replace(/\/+$/, "");
   resetWorkerCircuitBreaker();
   quoteEtagCache.clear();
+  intradayEtagCache.clear();
   try {
     if (!cleaned) {
       localStorage.setItem(WORKER_URL_KEY, "OFF");
@@ -171,9 +173,30 @@ export async function fetchWorkerIntraday(yfSymbol, interval = "1m", range = nul
   const defaultRangeMap = { "1m": "5d", "5m": "1mo", "15m": "1mo", "30m": "1mo", "60m": "6mo", "1h": "6mo" };
   const effRange = range || defaultRangeMap[interval] || "5d";
   const url = `${base}/api/intraday?symbol=${encodeURIComponent(yfSymbol)}&interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(effRange)}`;
-  const data = await fetchJsonWithTimeout(url, timeoutMs);
-  if (!data?.ok || !Array.isArray(data.bars)) {
-    throw new Error(data?.error || "分时数据为空");
+  const cached = intradayEtagCache.get(url);
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const headers = {};
+    if (cached?.etag) headers["If-None-Match"] = cached.etag;
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store", headers });
+    if (res.status === 304 && cached?.data) return cached.data;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.ok || !Array.isArray(data.bars)) {
+      throw new Error(data?.error || "分时数据为空");
+    }
+    const etag = res.headers?.get?.("ETag") || null;
+    if (etag) {
+      if (intradayEtagCache.size >= 40) {
+        const firstKey = intradayEtagCache.keys().next().value;
+        if (firstKey !== undefined) intradayEtagCache.delete(firstKey);
+      }
+      intradayEtagCache.set(url, { etag, data });
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }

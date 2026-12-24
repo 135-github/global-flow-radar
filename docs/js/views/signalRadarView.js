@@ -37,14 +37,27 @@ function loadHeldSymbolSet() {
   try {
     const lots = JSON.parse(localStorage.getItem("gfr_wealth_lots_v1") || "[]");
     if (Array.isArray(lots)) {
+      // Only treat symbols with positive net open shares (buy/reinvest - sell > 0) as currently held
+      const netShares = new Map();
       for (const tx of lots) {
-        if (tx?.symbol) held.add(String(tx.symbol).trim().toUpperCase());
+        const key = String(tx?.symbol || tx?.assetKey || "").trim().toUpperCase();
+        if (!key) continue;
+        const sh = Number(tx?.shares) || 0;
+        if (tx?.type === "buy" || tx?.type === "reinvest") {
+          netShares.set(key, (netShares.get(key) || 0) + sh);
+        } else if (tx?.type === "sell") {
+          netShares.set(key, (netShares.get(key) || 0) - sh);
+        }
+      }
+      for (const [k, qty] of netShares.entries()) {
+        if (qty > 1e-6) held.add(k);
       }
     }
     const pf = JSON.parse(localStorage.getItem("gfr_portfolio_v1") || "[]");
     if (Array.isArray(pf)) {
       for (const h of pf) {
-        if (h?.id && Number(h.amount || h.shares || 0) > 0) held.add(String(h.id).trim());
+        const sym = String(h?.symbolId || h?.id || "").trim().toUpperCase();
+        if (sym && Number(h?.shares || h?.amount || 0) > 0) held.add(sym);
       }
     }
   } catch (_) {}

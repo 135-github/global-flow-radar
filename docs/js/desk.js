@@ -93,7 +93,7 @@ export function createDesk(state,sync,quote) {
     host.querySelector("[data-sort-watch]").textContent=({manual:"自定义排序 ⇅",up:"涨幅优先 ↓",down:"跌幅优先 ↑"})[sort];
     const rows=$("v5-watch-rows");
     rows.innerHTML=items.map(x=>`<a class="v5-watch-row" href="#/symbol/${encodeURIComponent(x.id)}">
-      <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?x.as_of.slice(5):x.delay)}</small></span>
+      <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?String(x.as_of||"—").slice(5):x.delay)}</small></span>
       ${renderSparklineSvg(x.sparkline,x.chg)}<span>${fmtNum(x.px,x.px<20?3:2)}<strong class="${valClass(x.chg)}">${fmtSigned(x.chg,2,"%")}</strong></span>
     </a>`).join("") || '<button type="button" class="v5-empty" data-edit>添加第一个关注标的 →</button>';
     rows.scrollTop=old;

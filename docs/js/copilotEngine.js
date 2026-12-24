@@ -573,18 +573,33 @@ export async function callByokProvider({
   model = "",
   systemPrompt,
   userPrompt,
+  timeoutMs = 35000,
   fetchImpl = globalThis.fetch,
 }) {
   if (typeof fetchImpl !== "function") {
     throw new Error("当前环境不支持网络请求");
   }
   const cleanKey = String(apiKey || "").trim();
+  const fetchWithTimeout = async (url, init) => {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      return await fetchImpl(url, ctrl ? { ...init, signal: ctrl.signal } : init);
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw new Error(`模型接口请求超时（>${Math.round(timeoutMs / 1000)}s），请检查网络或模型地址`);
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
 
   if (provider === "gemini") {
     if (!cleanKey) throw new Error("调用 Gemini API 需要填写您的临时 API Key（仅驻留内存）");
     const mdl = String(model || "gemini-2.5-flash").trim();
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const resp = await fetchImpl(url, {
+    const resp = await fetchWithTimeout(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -604,7 +619,7 @@ export async function callByokProvider({
     if (!cleanKey) throw new Error("调用 OpenAI 兼容接口需要填写临时 API Key");
     const root = String(baseUrl || "https://api.deepseek.com/v1").trim().replace(/\/+$/, "");
     const mdl = String(model || "deepseek-chat").trim();
-    const resp = await fetchImpl(`${root}/chat/completions`, {
+    const resp = await fetchWithTimeout(`${root}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -629,7 +644,7 @@ export async function callByokProvider({
   if (provider === "ollama") {
     const root = String(baseUrl || "http://127.0.0.1:11434").trim().replace(/\/+$/, "");
     const mdl = String(model || "qwen2.5:7b").trim();
-    const resp = await fetchImpl(`${root}/api/chat`, {
+    const resp = await fetchWithTimeout(`${root}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

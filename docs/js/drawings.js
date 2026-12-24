@@ -98,7 +98,7 @@ export function renderDrawingsSvg({
         const cy = Math.max(yTop + 8, Math.min(yBot - 8, y));
         axisTags += `<g opacity="${op}">
           <rect x="${xRight + 2}" y="${(cy - 8).toFixed(1)}" width="${Math.max(36, pad.right - 4)}" height="16" rx="2.5" fill="${strokeCol}" />
-          <text x="${xRight + 5}" y="${(cy + 3).toFixed(1)}" fill="#090C11" font-size="9" font-weight="700">${fmtNum(d.p1.price, dec)}</text>
+          <text x="${xRight + 5}" y="${(cy + 3).toFixed(1)}" fill="var(--btn-primary-ink, #090C11)" font-size="9" font-weight="700">${fmtNum(d.p1.price, dec)}</text>
         </g>`;
       }
       continue;

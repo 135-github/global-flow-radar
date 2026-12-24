@@ -443,7 +443,8 @@ export function initSymbolDetailView({
     document.getElementById("detail-draw-bar")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-tool]");
       if (!btn || !state.detailChart) return;
-      state.detailChart.setDrawTool(btn.dataset.tool);
+      const tool = btn.dataset.tool;
+      state.detailChart.setDrawTool(state.detailChart.drawTool === tool && tool !== "none" ? "none" : tool);
     });
     document.getElementById("btn-draw-undo")?.addEventListener("click", () => state.detailChart?.undoDrawing());
     document.getElementById("btn-draw-clear")?.addEventListener("click", () => state.detailChart?.clearDrawings());
