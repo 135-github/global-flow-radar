@@ -7,9 +7,10 @@
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v180-exec-4";
-const DATA_CACHE = "gfr-data-v180-exec-4";
+const SHELL_CACHE = "gfr-shell-v180-exec-5";
+const DATA_CACHE = "gfr-data-v180-exec-5";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
+const SHELL_NET_TIMEOUT_MS = 2500;
 
 const PRECACHE_URLS = [
   "./",
@@ -75,22 +76,39 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-First for HTML navigation and core JS/CSS so upgrades never mix old HTML with new modules
+  // Timeout-bounded Network-First for HTML navigation and core JS/CSS:
+  // Fast networks always get fresh version-matched assets; slow/stalled connections fall back to cache within 2.5s
   const isNav = req.mode === "navigate" || url.pathname === "/" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
   const isCoreShell = isNav || url.pathname.endsWith(".js") || url.pathname.endsWith(".css");
   if (isCoreShell) {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
-        try {
-          const fresh = await fetch(req);
-          if (fresh && fresh.ok && fresh.type === "basic") {
-            cache.put(cleanKey, fresh.clone()).catch(() => {});
-          }
-          return fresh;
-        } catch (_) {
-          const cached = (await cache.match(cleanKey)) || (isNav ? await cache.match("./index.html") : null);
-          return cached || Response.error();
+        const cached = (await cache.match(cleanKey)) || (isNav ? await cache.match("./index.html") : null);
+        const networkPromise = fetch(req)
+          .then((fresh) => {
+            if (fresh && fresh.ok && fresh.type === "basic") {
+              cache.put(cleanKey, fresh.clone()).catch(() => {});
+            }
+            return fresh;
+          })
+          .catch(() => null);
+
+        if (!cached || typeof setTimeout !== "function") {
+          const fresh = await networkPromise;
+          return fresh || cached || Response.error();
         }
+
+        let timerId = null;
+        const timeoutFallback = new Promise((resolve) => {
+          timerId = setTimeout(() => resolve("__TIMEOUT__"), SHELL_NET_TIMEOUT_MS);
+        });
+        const winner = await Promise.race([networkPromise, timeoutFallback]);
+        if (timerId != null && typeof clearTimeout === "function") clearTimeout(timerId);
+        if (winner && winner !== "__TIMEOUT__") return winner;
+        if (winner === "__TIMEOUT__" && typeof event.waitUntil === "function") {
+          event.waitUntil(networkPromise);
+        }
+        return cached;
       })
     );
     return;

@@ -11,7 +11,7 @@ import { cacheNotice, disclosureNotice } from "./quality.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadMarketData } from "./data.js";
+import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadCachedMarketData, loadMarketData } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
@@ -295,6 +295,7 @@ function activateTabLazy(target) {
     });
   } else if (target === "method") {
     loadAuditLog().then((doc) => renderSlaAuditMatrix(doc)).catch(() => {});
+    state.runWorkerHealthCheck?.();
   }
 }
 
@@ -327,7 +328,8 @@ function buildCatalog(latest) {
 
 // ==================== THEME, DENSITY & CLOCK ====================
 function initPreferences() {
-  applyTheme(pref(KEYS.theme) || "dark");
+  const savedTheme = pref(KEYS.theme);
+  applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : "light");
   applyScheme(pref(KEYS.scheme) || "cn");
   applyDensity(pref(KEYS.density) || "comfortable");
   applySubnavCollapsed(pref(KEYS.subnav) === "1");
@@ -1246,13 +1248,21 @@ function redrawVisuals() {
   }
 }
 
-let refreshRun = null;
-function refreshSnapshot() {
-  if (!refreshRun) refreshRun = applySnapshot().finally(() => { refreshRun = null; });
-  return refreshRun;
-}
+function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
+  const prevBatchId = state.latest?.batch_id || null;
+  const nextBatchId = res?.latest?.batch_id || null;
+  state.latest = res.latest;
+  state.history = res.history;
+  state.isOfflineBundle = res.isOfflineBundle;
 
-async function applySnapshot() {
+  renderHeaderStatus(res.error);
+  if (!state.latest) return;
+
+  // Background revalidation returned the exact same batch already painted from warm cache: skip redundant full re-render
+  if (preserveIfSameBatch && prevBatchId && nextBatchId === prevBatchId) {
+    return;
+  }
+
   state.analyticsLoaded = false;
   clearAnalyticsCache();
   state.macroCtrl?.reset();
@@ -1263,15 +1273,7 @@ async function applySnapshot() {
   state.strategyLabCtrl?.reset();
   state.sentinelCtrl?.reset();
   state.radarCtrl?.reset();
-  const res = await loadMarketData();
-  state.latest = res.latest;
-  state.history = res.history;
-  state.isOfflineBundle = res.isOfflineBundle;
   state.catalog = buildCatalog(state.latest);
-
-  renderHeaderStatus(res.error);
-  if (!state.latest) return;
-
   state.renderedTabs.clear();
   state.overviewDataDirty = true;
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
@@ -1281,6 +1283,17 @@ async function applySnapshot() {
   evaluateAlerts();
 }
 
+let refreshRun = null;
+function refreshSnapshot(opts = {}) {
+  if (!refreshRun) refreshRun = applySnapshot(opts).finally(() => { refreshRun = null; });
+  return refreshRun;
+}
+
+async function applySnapshot({ background = false } = {}) {
+  const res = await loadMarketData();
+  commitSnapshotToUI(res, { preserveIfSameBatch: background });
+}
+
 function initWorkerConfigPanel() {
   const inp = document.getElementById("worker-url-input");
   const badge = document.getElementById("worker-health-badge");
@@ -1288,8 +1301,10 @@ function initWorkerConfigPanel() {
   if (!inp) return;
 
   inp.value = getWorkerBaseUrl();
+  let testedOnce = false;
 
   const runHealth = async (urlToTest) => {
+    testedOnce = true;
     if (badge) { badge.className = "badge badge-neutral"; badge.textContent = "检测中..."; }
     const res = await checkWorkerHealth(urlToTest);
     if (res.disabled) {
@@ -1317,26 +1332,43 @@ function initWorkerConfigPanel() {
     state.poller?.triggerNow(true);
   });
 
-  runHealth(getWorkerBaseUrl());
+  // Defer automatic Worker health probe until the user opens #/tab/method so boot stays free of cross-origin contention
+  state.runWorkerHealthCheck = () => {
+    if (!testedOnce) runHealth(getWorkerBaseUrl());
+  };
 }
 
-async function bootApp() {
-  // Cold-start recovery: if localStorage was evicted by browser while IndexedDB mirror survived, hydrate first (400ms bounded)
+function scheduleIdbColdRecovery() {
   try {
-    if (!localStorage.getItem("gfr_wealth_lots_v1") && !localStorage.getItem(KEYS.watchlist)) {
+    if (localStorage.getItem("gfr_wealth_lots_v1") || localStorage.getItem(KEYS.watchlist)) return;
+  } catch (_) {
+    return;
+  }
+  const run = async () => {
+    try {
       const { hydrateLocalFromIdb } = await import("./storage/idb.js");
       const res = await Promise.race([
         hydrateLocalFromIdb(),
-        new Promise((r) => setTimeout(() => r(null), 400)),
+        new Promise((r) => setTimeout(() => r(null), 800)),
       ]);
       if (res?.hydratedCount > 0) {
+        const savedTheme = pref(KEYS.theme);
+        if (savedTheme === "dark" || savedTheme === "light") applyTheme(savedTheme);
         state.watchlist = loadList(KEYS.watchlist, state.watchlist);
         state.alerts = loadList(KEYS.alerts, state.alerts);
         state.klinePrefs = loadKlinePrefs();
+        if (state.latest) {
+          refreshSidePanel();
+          redrawVisuals();
+        }
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => run(), { timeout: 1500 });
+  else setTimeout(run, 600);
+}
 
+async function bootApp() {
   desk = createDesk(state, syncWatch, lookupRtQuote);
   initPreferences();
   startMarketClocks();
@@ -1351,8 +1383,20 @@ async function bootApp() {
   initControls();
   initDisclaimerModal();
   initWorkerConfigPanel();
-  await refreshSnapshot();
-  initRealtimePoller();
+
+  // Instant 0ms warm-start from locally validated snapshot when available, then revalidate silently in background
+  const warm = loadCachedMarketData();
+  if (warm) {
+    commitSnapshotToUI(warm);
+    refreshSnapshot({ background: true });
+  } else {
+    await refreshSnapshot();
+  }
+
+  // Defer live polling and IDB recovery past initial paint so first frame stays fluid
+  setTimeout(() => initRealtimePoller(), 350);
+  scheduleIdbColdRecovery();
+
   window.addEventListener("online", () => {
     if (state.isOfflineBundle && window.location.protocol !== "file:") refreshSnapshot();
   });

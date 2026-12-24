@@ -100,6 +100,19 @@ function loadOfflineBundleFallback() {
   });
 }
 
+export function loadCachedMarketData() {
+  const saved = current || savedPack();
+  if (!saved) return null;
+  current = saved;
+  return {
+    latest: saved.latest,
+    history: saved.history,
+    isOfflineBundle: false,
+    isCachedWarmStart: true,
+    error: null,
+  };
+}
+
 export async function loadMarketData() {
   const stamp = Date.now();
   const previous = current || savedPack();
@@ -108,13 +121,25 @@ export async function loadMarketData() {
     const timer = setTimeout(() => controller.abort(), 12000);
     let responses;
     try {
-      responses = await Promise.all(
-        ["latest", "history", "analytics"].map(async (name) => {
-          const response = await fetch(`./data/${name}.json?t=${stamp}`, { cache: "no-store", signal: controller.signal });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.json();
-        })
-      );
+      const prefetched = globalThis.window?.__GFR_PREFETCH__;
+      if (prefetched && Array.isArray(prefetched.promises) && prefetched.promises.length === 3 && Date.now() - prefetched.stamp < 15000) {
+        delete globalThis.window.__GFR_PREFETCH__;
+        responses = await Promise.race([
+          Promise.all(prefetched.promises),
+          new Promise((_, rej) => {
+            controller.signal.addEventListener("abort", () => rej(new Error("快照请求超时")), { once: true });
+          }),
+        ]);
+      } else {
+        if (globalThis.window?.__GFR_PREFETCH__) delete globalThis.window.__GFR_PREFETCH__;
+        responses = await Promise.all(
+          ["latest", "history", "analytics"].map(async (name) => {
+            const response = await fetch(`./data/${name}.json?t=${stamp}`, { cache: "no-store", signal: controller.signal });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+          })
+        );
+      }
     } finally {
       clearTimeout(timer);
     }

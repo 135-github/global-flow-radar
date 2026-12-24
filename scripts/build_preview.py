@@ -23,7 +23,8 @@ def minify_css(css):
 
 def build(output_path=None):
     html = read(DOCS / "index.html")
-    html = re.sub(r'<link rel="(icon|manifest)"[^>]*>', "", html)
+    html = re.sub(r'<link rel="(icon|manifest|modulepreload)"[^>]*>\s*', "", html)
+    html = re.sub(r'<script data-gfr-prefetch>[\s\S]*?</script>\s*', "", html)
     html = html.replace(
         '<link rel="stylesheet" href="./styles.css" />',
         "<style>" + minify_css(read(DOCS / "styles.css")) + "</style>",
@@ -44,6 +45,7 @@ def build(output_path=None):
         if path.name == "data.js":
             source = """
 export function clearAnalyticsCache() {}
+export function loadCachedMarketData() { return null; }
 export function validateBatch(pack) {
   const { latest, history } = pack || {};
   return Boolean(latest?.batch_id && history?.batch_id && latest.batch_id === history.batch_id);
@@ -63,7 +65,7 @@ export async function loadInstitutionsData() { return window.snapshot.institutio
 export async function loadLongHistory(id) { return (window.snapshot.long_series || {})[id] || null; }
 """
         if path.name == "main.js":
-            source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
+            source = source.replace("  initWorkerConfigPanel();", "").replace("  setTimeout(() => initRealtimePoller(), 350);", "")
             source = source.replace(
                 '${errorMsg || "联网更新未完成"}，保留已通过校验的快照。',
                 "仅供离线查看，实时行情与分钟线已停用。",

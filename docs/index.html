@@ -1,11 +1,19 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark" data-color-scheme="cn" data-density="comfortable">
+<html lang="zh-CN" data-theme="light" data-color-scheme="cn" data-density="comfortable">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>全球资金雷达 V18.0.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
   <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
-  <meta name="theme-color" content="#090C11" />
+  <meta name="theme-color" content="#F4F2EC" />
+  <!-- Zero-FOUC synchronous theme/preference bootstrap (runs before CSS paint) -->
+  <script>
+    (function(){try{var d=document.documentElement;var t=localStorage.getItem("gfr_v3_theme");t=(t==="dark"||t==="light")?t:"light";d.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#090C11":"#F4F2EC");var s=localStorage.getItem("gfr_v3_scheme");if(s==="cn"||s==="intl")d.setAttribute("data-color-scheme",s);var den=localStorage.getItem("gfr_v3_density");if(den==="compact"||den==="comfortable")d.setAttribute("data-density",den);}catch(_){}})();
+  </script>
+  <!-- Early parallel snapshot prefetch (runs while CSS & ES modules download) -->
+  <script data-gfr-prefetch>
+    (function(){try{if(!location||!location.protocol||!location.protocol.startsWith("http"))return;var st=Date.now();window.__GFR_PREFETCH__={stamp:st,promises:["latest","history","analytics"].map(function(n){return fetch("./data/"+n+".json?t="+st,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});})};}catch(_){}})();
+  </script>
   <meta property="og:type" content="website" />
   <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v18.0.0" />
   <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台、隐私本地财富 OS 与主动哨兵/IC周报/可核验投研副驾驶。" />
@@ -13,6 +21,20 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="modulepreload" href="./js/main.js" />
+  <link rel="modulepreload" href="./js/data.js" />
+  <link rel="modulepreload" href="./js/desk.js" />
+  <link rel="modulepreload" href="./js/components.js" />
+  <link rel="modulepreload" href="./js/charts.js" />
+  <link rel="modulepreload" href="./js/quality.js" />
+  <link rel="modulepreload" href="./js/format.js" />
+  <link rel="modulepreload" href="./js/chartUtils.js" />
+  <link rel="modulepreload" href="./js/simpleCharts.js" />
+  <link rel="modulepreload" href="./js/marketClock.js" />
+  <link rel="modulepreload" href="./js/marketDesk.js" />
+  <link rel="modulepreload" href="./js/indicators.js" />
+  <link rel="modulepreload" href="./js/views/commandPalette.js" />
+  <link rel="modulepreload" href="./js/views/symbolDetailView.js" />
 </head>
 <body>
   <div class="terminal-shell">
@@ -55,7 +77,7 @@
           <a class="status-pill status-missing" href="#/tab/method" id="global-status-pill" title="查看各模块覆盖率和缺失原因">检测中</a>
           <button class="ctrl-btn" id="btn-refresh" type="button" title="立即刷新行情与快照">刷新</button>
           <button class="ctrl-btn" id="btn-color-scheme" type="button"><span id="color-scheme-label">红涨绿跌</span></button>
-          <button class="ctrl-btn" id="btn-theme" type="button"><span id="theme-label">浅色</span></button>
+          <button class="ctrl-btn" id="btn-theme" type="button"><span id="theme-label">深色</span></button>
         </div>
       </div>
 

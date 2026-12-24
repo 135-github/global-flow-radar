@@ -2507,8 +2507,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-4/);
-  assert.match(swSrc, /gfr-data-v180-exec-4/);
+  assert.match(swSrc, /gfr-shell-v180-exec-5/);
+  assert.match(swSrc, /gfr-data-v180-exec-5/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2590,4 +2590,77 @@ test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme s
   const cssSrc = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
   assert.match(cssSrc, /\.alert-msg\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/);
   assert.match(cssSrc, /\.source-item\s*>\s*div\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/);
+});
+
+test("Instant Light-theme first paint: zero-FOUC bootstrap, modulepreload, early JSON prefetch, warm-start cache & SW timeout fallback", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const html = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
+
+  // 1. Default theme is clean Light Private Bank ivory & synchronous theme script executes BEFORE styles.css
+  assert.match(html, /<html[^>]+data-theme="light"/);
+  assert.match(html, /<meta name="theme-color" content="#F4F2EC"/);
+  const bootIdx = html.indexOf('localStorage.getItem("gfr_v3_theme")');
+  const cssIdx = html.indexOf('href="./styles.css"');
+  assert.ok(bootIdx > 0 && cssIdx > bootIdx, "Zero-FOUC theme bootstrap must execute before styles.css");
+  assert.match(html, /window\.__GFR_PREFETCH__/);
+  assert.ok((html.match(/rel="modulepreload"/g) || []).length >= 10, "Core ES modules must be modulepreloaded");
+  assert.match(css, /html\[data-theme="light"\]\s*\.modal-backdrop/);
+
+  // 2. main.js defaults to light, supports warm-start cache + non-blocking IDB recovery & lazy Worker probe
+  assert.match(mainSrc, /loadCachedMarketData/);
+  assert.match(mainSrc, /scheduleIdbColdRecovery/);
+  assert.match(mainSrc, /savedTheme === "dark" \|\| savedTheme === "light" \? savedTheme : "light"/);
+  assert.match(mainSrc, /state\.runWorkerHealthCheck/);
+
+  // 3. data.js loadCachedMarketData returns warm cache immediately & loadMarketData consumes early prefetch
+  const { loadCachedMarketData } = await import("../docs/js/data.js");
+  const warm = loadCachedMarketData();
+  assert.ok(warm && warm.latest?.batch_id && warm.isCachedWarmStart === true);
+
+  // 4. Service Worker falls back to cached shell when network stalls beyond timeout (instead of hanging blank)
+  const vm = await import("node:vm");
+  const swText = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8").replace("2500", "25");
+  const listeners = {};
+  const cacheStore = new Map();
+  const makeResp = (body) => ({ body, ok: true, type: "basic", clone() { return makeResp(body); } });
+  const pageUrl = "https://135-github.github.io/global-flow-radar/";
+  cacheStore.set(pageUrl, makeResp("cached:shell"));
+  let bgUpdated = false;
+  const ctx = {
+    URL,
+    setTimeout,
+    clearTimeout,
+    Request: class FakeReq { constructor(url, opts = {}) { this.url = url; this.method = opts.method || "GET"; this.mode = opts.mode || "cors"; } },
+    Response: { error: () => ({ error: true }) },
+    caches: {
+      open: async () => ({
+        async match(k) { return cacheStore.get(typeof k === "string" ? k : k.url) || null; },
+        async put(k, v) { cacheStore.set(typeof k === "string" ? k : k.url, v); bgUpdated = true; },
+        async addAll() {},
+      }),
+      keys: async () => [],
+      delete: async () => true,
+    },
+    fetch: () => new Promise((resolve) => setTimeout(() => resolve(makeResp("slow:fresh")), 120)),
+    self: {
+      location: { origin: "https://135-github.github.io" },
+      addEventListener(name, fn) { listeners[name] = fn; },
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+    },
+  };
+  vm.runInNewContext(swText, ctx);
+  let waitPromise = null;
+  let respPromise = null;
+  listeners.fetch({
+    request: new ctx.Request(pageUrl, { mode: "navigate" }),
+    respondWith(p) { respPromise = p; },
+    waitUntil(p) { waitPromise = p; },
+  });
+  const fastResp = await respPromise;
+  assert.equal(fastResp.body, "cached:shell", "Stalled network must fall back to cached shell within timeout");
+  await waitPromise;
+  assert.equal(bgUpdated, true, "Background network response must still update cache for next load");
 });
