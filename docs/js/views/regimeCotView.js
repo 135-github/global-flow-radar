@@ -5,15 +5,11 @@
  */
 
 import { loadPositioningData } from "../data.js";
-import { badgeHtml, escHtml, fmtNum, fmtSigned, getCssVar, isValidNum, valClass } from "../format.js";
+import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
 import { attachSimpleHover, computeNiceTicks, hideTooltip, showTooltip } from "../chartUtils.js";
 import { exportContainerSvgToPng, exportCsv } from "../exporter.js";
 import { buildMacroChartSvg } from "./macroView.js";
-
-function cssColor(name, fallback) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fallback;
-  return getCssVar(name) || fallback;
-}
+import { cssColor } from "../services/wealthContext.js";
 
 function fmtContracts(v) {
   if (!isValidNum(v)) return "—";
@@ -432,6 +428,8 @@ export function initRegimeCotView() {
 
   bindControls();
 
+  let loadSeq = 0;
+
   async function activate(force = false) {
     if (ui.loading) return;
     if (ui.loaded && !force) {
@@ -439,8 +437,10 @@ export function initRegimeCotView() {
       return;
     }
     ui.loading = true;
+    const seq = ++loadSeq;
     try {
       const data = await loadPositioningData();
+      if (seq !== loadSeq) return;
       if (data) {
         ui.data = data;
         ui.loaded = true;
@@ -452,6 +452,7 @@ export function initRegimeCotView() {
   }
 
   function reset() {
+    loadSeq += 1;
     ui.loaded = false;
     ui.data = null;
   }

@@ -576,6 +576,11 @@ export function initStrategyLabView(deps = {}) {
       syncControlsFromConfig();
       if (activated) runLab();
     },
+    reset() {
+      activeRunSeq += 1;
+      activated = false;
+      lastResult = null;
+    },
     redrawTheme() {
       if (lastResult) renderResult(lastResult);
     },

@@ -109,6 +109,19 @@ export function renderSubNav(activeTab, onAction) {
       { label: "权威机构佐证", target: "sec-authority-sources" },
       { label: "中转节点配置", target: "sec-worker-config" },
     ],
+    detail: [
+      { label: "← 返回列表", action: "detail-back" },
+      { label: "核心报价与指标", target: "sec-detail-hero" },
+      { label: "交互K线与叠加", target: "sec-detail-kline" },
+      { label: "阶段涨跌收益", target: "detail-period-returns" },
+      { label: "净申赎估算", target: "detail-etf-flow-card" },
+    ],
+    explorer: [
+      { label: "← 返回上页", action: "detail-back" },
+      { label: "即时行情概览", target: "sec-explorer-hero" },
+      { label: "EMA20 走势图", target: "sec-explorer-chart" },
+      { label: "纳入永久跟踪", target: "sec-explorer-config" },
+    ],
   };
   const items = map[activeTab] || [];
   inner.innerHTML =

@@ -1728,10 +1728,12 @@ test("V13.0 columnar 15Y decoder, dividends, QDII premium guard, 13F views & zer
 
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  const detailSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "symbolDetailView.js"), "utf8");
   assert.doesNotMatch(mainSrc, /from "\.\/columnar\.js"/);
+  assert.doesNotMatch(detailSrc, /from "\.\.\/columnar\.js"/);
   assert.doesNotMatch(mainSrc, /from "\.\/views\/institutionsView\.js"/);
   assert.match(mainSrc, /import\("\.\/views\/institutionsView\.js"\)/);
-  assert.match(mainSrc, /import\("\.\/columnar\.js"\)/);
+  assert.match(detailSrc, /import\("\.\.\/columnar\.js"\)/);
 });
 
 import {
@@ -2439,4 +2441,72 @@ test("Deep architecture hardening: shared pooled Worker client, live FX wealthCo
     globalThis.fetch = origFetch;
     resetWorkerCircuitBreaker();
   }
+});
+
+test("Horizontal & vertical refactor: main.js modularization, detail/explorer subnav, mobile radar nav, helper dedupe & async race guards", () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const viewsDir = path.join(rootDir, "docs", "js", "views");
+
+  // 1. main.js decomposed into dedicated commandPalette.js & symbolDetailView.js
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  const mainLines = mainSrc.split(/\r?\n/).length;
+  assert.ok(mainLines < 1450, `main.js should stay lean after decomposition (<1450 lines), got ${mainLines}`);
+  assert.match(mainSrc, /initCommandPalette/);
+  assert.match(mainSrc, /initSymbolDetailView/);
+  assert.match(mainSrc, /renderSubNav\("detail"/);
+  assert.match(mainSrc, /renderSubNav\("explorer"/);
+  assert.match(mainSrc, /explorerCtrl\?\.redrawTheme\(\)/);
+  assert.match(mainSrc, /quadChartCtrl\?\.reset\(\)/);
+  assert.match(mainSrc, /quantLabCtrl\?\.reset\(\)/);
+  assert.match(mainSrc, /strategyLabCtrl\?\.reset\(\)/);
+  assert.ok(fs.existsSync(path.join(viewsDir, "commandPalette.js")));
+  assert.ok(fs.existsSync(path.join(viewsDir, "symbolDetailView.js")));
+
+  // 2. Zero duplicated cssColor / fmtCny / fmtSignedCny definitions across all views
+  for (const fname of fs.readdirSync(viewsDir)) {
+    if (!fname.endsWith(".js")) continue;
+    const src = fs.readFileSync(path.join(viewsDir, fname), "utf8");
+    assert.doesNotMatch(src, /function cssColor\s*\(/, `${fname} must import cssColor from services/wealthContext.js`);
+    assert.doesNotMatch(src, /function fmtCny\s*\(/, `${fname} must import fmtCny from services/wealthContext.js`);
+    assert.doesNotMatch(src, /function fmtSignedCny\s*\(/, `${fname} must import fmtSignedCny from services/wealthContext.js`);
+  }
+
+  // 3. Mobile navigation exposes all 10 tabs including Condition Radar, and detail/explorer anchors exist
+  const html = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
+  assert.match(html, /class="mnav-btn"[^>]*data-tab="radar"/);
+  assert.match(css, /grid-template-columns:\s*repeat\(10,\s*minmax\(0,\s*1fr\)\)/);
+  for (const id of ["sec-detail-hero", "sec-detail-kline", "sec-explorer-hero", "sec-explorer-chart", "sec-explorer-config"]) {
+    assert.match(html, new RegExp(`id="${id}"`), `Missing subnav anchor #${id} in docs/index.html`);
+  }
+
+  // 4. Contextual subnav definitions cover detail & explorer views
+  const compSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "components.js"), "utf8");
+  assert.match(compSrc, /detail:\s*\[/);
+  assert.match(compSrc, /explorer:\s*\[/);
+  assert.match(compSrc, /action:\s*"detail-back"/);
+
+  // 5. Async race guards, re-entrancy guards, live FX sync & reset() cache invalidation across views
+  const checks = [
+    ["explorerView.js", [/redrawTheme/, /reqSeq/]],
+    ["quadChartView.js", [/renderSeq/, /reset\(\)/, /barsCache\.clear\(\)/]],
+    ["quantLabView.js", [/runSeq/, /reset\(\)/, /barsCache\.clear\(\)/]],
+    ["lifePlannerView.js", [/simSeq/, /loadLiveFifoLedger/]],
+    ["institutionsView.js", [/let loading = false/, /loadSeq/, /reset\(\)/]],
+    ["strategyLabView.js", [/activeRunSeq/, /reset\(\)/]],
+    ["macroView.js", [/loadSeq/, /reset\(\)/]],
+    ["regimeCotView.js", [/loadSeq/, /reset\(\)/]],
+    ["sentinelCopilotView.js", [/loadSeq/, /reset\(\)/]],
+  ];
+  for (const [fname, patterns] of checks) {
+    const src = fs.readFileSync(path.join(viewsDir, fname), "utf8");
+    for (const pat of patterns) {
+      assert.match(src, pat, `${fname} missing expected resilience contract ${pat}`);
+    }
+  }
+
+  // 6. Service Worker cache version bumped for clean rollout
+  const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
+  assert.match(swSrc, /gfr-shell-v180-exec-3/);
+  assert.match(swSrc, /gfr-data-v180-exec-3/);
 });

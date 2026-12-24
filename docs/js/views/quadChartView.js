@@ -5,9 +5,10 @@
  */
 
 import { loadSymbolHistory } from "../data.js";
-import { escHtml, fmtNum, fmtSigned, getCssVar, getShortName, isValidNum, valClass } from "../format.js";
+import { escHtml, fmtNum, fmtSigned, getShortName, isValidNum, valClass } from "../format.js";
 import { buildGapPath, computeNiceTicks, selectNaturalDateLabels } from "../chartUtils.js";
 import { BASE_MACRO_EVENTS } from "../macroCalendar.js";
+import { cssColor } from "../services/wealthContext.js";
 
 export const QUAD_PRESETS = {
   core: ["510300", "SPY", "511090", "GLD"],
@@ -21,11 +22,6 @@ const QUAD_OPTIONS = [
   "511010", "511090", "518880", "513100", "513500", "513130",
   "SPY", "QQQ", "DJI", "HSI", "2800", "3033", "GLD", "TLT", "BRENT", "DXY", "USDCNY",
 ];
-
-function cssColor(name, fallback) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fallback;
-  return getCssVar(name) || fallback;
-}
 
 function calcEma(closes, period = 20) {
   const k = 2 / (period + 1);
@@ -136,6 +132,7 @@ export function initQuadChartView() {
     barsCache: new Map(),
     paneMeta: [],
     activated: false,
+    renderSeq: 0,
   };
 
   async function ensureBars(ids) {
@@ -193,7 +190,9 @@ export function initQuadChartView() {
   async function renderAll() {
     const grid = document.getElementById("v8-quad-grid");
     if (!grid) return;
+    const seq = ++ui.renderSeq;
     await ensureBars(ui.symbols);
+    if (seq !== ui.renderSeq) return;
 
     const palette = [
       cssColor("--s-1", "#CFAF70"),
@@ -305,6 +304,10 @@ export function initQuadChartView() {
     async activate() {
       ui.activated = true;
       await renderAll();
+    },
+    reset() {
+      ui.renderSeq += 1;
+      ui.barsCache.clear();
     },
     redrawTheme() {
       if (ui.activated) renderAll();

@@ -38,28 +38,7 @@ import {
   restoreLocalPersonalData,
   syncVaultWithGist,
 } from "../cryptoVault.js";
-
-function fmtCny(val, dec = 2) {
-  if (!isValidNum(val)) return "—";
-  const n = Number(val);
-  const absStr = Math.abs(n).toLocaleString("zh-CN", {
-    minimumFractionDigits: dec,
-    maximumFractionDigits: dec,
-  });
-  return n < 0 ? `-¥${absStr}` : `¥${absStr}`;
-}
-
-function fmtSignedCny(val, dec = 2) {
-  if (!isValidNum(val)) return "—";
-  const n = Number(val);
-  const absStr = Math.abs(n).toLocaleString("zh-CN", {
-    minimumFractionDigits: dec,
-    maximumFractionDigits: dec,
-  });
-  if (n > 0) return `+¥${absStr}`;
-  if (n < 0) return `-¥${absStr}`;
-  return `¥${absStr}`;
-}
+import { buildLivePriceMap, fmtCny, fmtSignedCny, resolveLiveFxRates } from "../services/wealthContext.js";
 
 function tierBadgeHtml(tier) {
   if (!tier) return badgeHtml("—", "neutral");
@@ -442,25 +421,12 @@ export function initWealthOsView({
   }
 
   function getLiveFxAndPrices() {
+    const latest = getLatest?.();
     const catalog = getCatalog?.() || new Map();
-    const rt = getRtQuotes?.() || {};
-    const priceMap = {};
-    for (const [id, item] of catalog.entries()) {
-      const q = (item.qt && rt[item.qt]) || (item.symbol && rt[item.symbol]) || null;
-      const px = q?.price ?? item.price;
-      if (isValidNum(px) && Number(px) > 0) priceMap[id] = Number(px);
-    }
-    const usdItem = catalog.get("USDCNY");
-    const hkdItem = catalog.get("HKDCNY");
-    const usdPx = (usdItem?.qt && rt[usdItem.qt]?.price) || (usdItem?.symbol && rt[usdItem.symbol]?.price) || usdItem?.price || 7.25;
-    const hkdPx = (hkdItem?.qt && rt[hkdItem.qt]?.price) || (hkdItem?.symbol && rt[hkdItem.symbol]?.price) || hkdItem?.price || 0.93;
+    const rtQuotes = getRtQuotes?.() || {};
     return {
-      priceMap,
-      fxRates: {
-        CNY: 1,
-        USD: isValidNum(usdPx) && Number(usdPx) > 0 ? Number(usdPx) : 7.25,
-        HKD: isValidNum(hkdPx) && Number(hkdPx) > 0 ? Number(hkdPx) : 0.93,
-      },
+      priceMap: buildLivePriceMap({ catalog, rtQuotes }),
+      fxRates: resolveLiveFxRates({ latest, catalog, rtQuotes }),
     };
   }
 

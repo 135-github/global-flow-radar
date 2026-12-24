@@ -7,7 +7,7 @@
  */
 
 import { loadSymbolHistory } from "../data.js";
-import { badgeHtml, escHtml, fmtNum, fmtSigned, getCssVar, getShortName, isValidNum, valClass } from "../format.js";
+import { badgeHtml, escHtml, fmtNum, fmtSigned, getShortName, isValidNum, valClass } from "../format.js";
 import { attachSimpleHover, computeNiceTicks } from "../chartUtils.js";
 import {
   computeBondDurationConvexity,
@@ -16,6 +16,7 @@ import {
   runCrisisReplay,
 } from "../quantLab.js";
 import { runQuantWorkerJob } from "../services/quantWorkerClient.js";
+import { cssColor } from "../services/wealthContext.js";
 
 export const RISK_PRESETS = {
   bond70: [
@@ -44,11 +45,6 @@ export const RISK_PRESETS = {
     { id: "GLD", weight: 25 },
   ],
 };
-
-function cssColor(name, fallback) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fallback;
-  return getCssVar(name) || fallback;
-}
 
 // ============================================================================
 // PURE HTML & SVG BUILDERS (Exported for Node unit tests)
@@ -312,6 +308,7 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
     mcSimulations: 1200,
     barsCache: new Map(),
     activated: false,
+    runSeq: 0,
   };
 
   function computeQuantBundleOffThread(payload) {
@@ -337,8 +334,10 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
   }
 
   async function renderRiskAndCrisisAndMc() {
+    const seq = ++ui.runSeq;
     const needed = Array.from(new Set([...ui.holdings.map((h) => h.id), "510300"]));
     await ensureBars(needed);
+    if (seq !== ui.runSeq) return;
     const seriesMap = buildSeriesMap(needed);
 
     const job = await computeQuantBundleOffThread({
@@ -352,6 +351,7 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
       simulations: ui.mcSimulations,
       blockSize: 10,
     });
+    if (seq !== ui.runSeq) return;
 
     // 1. Risk Parity X-Ray
     const risk = job.risk;
@@ -495,6 +495,10 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
       ui.activated = true;
       renderBondSim();
       await renderRiskAndCrisisAndMc();
+    },
+    reset() {
+      ui.runSeq += 1;
+      ui.barsCache.clear();
     },
     redrawTheme() {
       if (!ui.activated) return;

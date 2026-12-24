@@ -9,14 +9,10 @@
  */
 
 import { loadMacroData, loadSymbolHistory } from "../data.js";
-import { badgeHtml, escHtml, fmtAbsTime, fmtNum, fmtSigned, getCssVar, isValidNum, sourceDotClass, sourceStatus } from "../format.js";
+import { badgeHtml, escHtml, fmtAbsTime, fmtNum, fmtSigned, isValidNum, sourceDotClass, sourceStatus } from "../format.js";
 import { attachSimpleHover, buildGapPath, computeNiceTicks, selectNaturalDateLabels } from "../chartUtils.js";
 import { exportContainerSvgToPng, exportCsv } from "../exporter.js";
-
-function cssColor(name, fallback) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fallback;
-  return getCssVar(name) || fallback;
-}
+import { cssColor } from "../services/wealthContext.js";
 
 function sliceByYears(rows, rangeKey) {
   if (!Array.isArray(rows) || !rows.length || rangeKey === "ALL") return rows || [];
@@ -389,7 +385,7 @@ export function initMacroView() {
           <div class="tt-row"><span>SOMA / TGA / RRP</span><span>$${fmtNum(soma[i], 2)}T / $${fmtNum(tga[i], 0)}B / $${fmtNum(rrp[i], 1)}B</span></div>`
       );
       if (!bars) {
-        ensureSymbol(sym).then((loaded) => { if (loaded) renderUsLiquidity(); });
+        ensureSymbol(sym).then((loaded) => { if (loaded && ui.liqOverlay === sym && ui.loaded) renderUsLiquidity(); });
       }
     }
 
@@ -763,6 +759,8 @@ export function initMacroView() {
 
   bindControls();
 
+  let loadSeq = 0;
+
   async function activate(force = false) {
     if (ui.loading) return;
     if (ui.loaded && !force) {
@@ -770,12 +768,14 @@ export function initMacroView() {
       return;
     }
     ui.loading = true;
+    const seq = ++loadSeq;
     const kpiEl = document.getElementById("macro-kpi-grid");
     if (kpiEl && !ui.macro) {
       kpiEl.innerHTML = `<div class="chart-empty" style="grid-column:1/-1">正在按需加载全球宏观流动性官方数据...</div>`;
     }
     try {
       const data = await loadMacroData();
+      if (seq !== loadSeq) return;
       if (data) {
         ui.macro = data;
         ui.loaded = true;
@@ -789,6 +789,7 @@ export function initMacroView() {
   }
 
   function reset() {
+    loadSeq += 1;
     ui.loaded = false;
     ui.macro = null;
     ui.symbolCache = {};

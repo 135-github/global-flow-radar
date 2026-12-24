@@ -1218,8 +1218,8 @@ html[data-density="compact"] .market-table td { padding: 5px 8px; font-size: 12p
  #v5-watch-rows { max-height:290px; }
 }
 @media (max-width:768px) {
- .mobile-nav { grid-template-columns:repeat(9,minmax(0,1fr)); box-shadow:0 -3px 20px #0001; }
- .mnav-btn { min-height:48px; font-size:10.5px; padding:4px 1px; }
+ .mobile-nav { grid-template-columns:repeat(10,minmax(0,1fr)); box-shadow:0 -3px 20px #0001; }
+ .mnav-btn { min-height:48px; font-size:10px; padding:4px 1px; white-space:nowrap; }
  .topbar-inner { gap:6px; padding:10px 12px 7px; }
  .topbar-controls { width:100%; flex-wrap:wrap; gap:5px; padding-bottom:4px; }
  .topbar-controls>* { flex:1 0 auto; justify-content:center; text-align:center; }

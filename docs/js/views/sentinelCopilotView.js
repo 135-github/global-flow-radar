@@ -511,6 +511,8 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     }
   });
 
+  let loadSeq = 0;
+
   async function activate(force = false) {
     if (ui.loading) return;
     if (ui.loaded && !force) {
@@ -518,6 +520,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
       return;
     }
     ui.loading = true;
+    const seq = ++loadSeq;
     try {
       const [macro, positioning, sentinel, briefs] = await Promise.all([
         loadMacroData().catch(() => null),
@@ -525,6 +528,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
         loadSentinelData().catch(() => null),
         loadBriefsIndex().catch(() => null),
       ]);
+      if (seq !== loadSeq) return;
       ui.macro = macro;
       ui.positioning = positioning;
       ui.sentinel = sentinel;
@@ -537,6 +541,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
   }
 
   function reset() {
+    loadSeq += 1;
     ui.loaded = false;
     ui.macro = null;
     ui.positioning = null;

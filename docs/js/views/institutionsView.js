@@ -229,6 +229,8 @@ export function initInstitutionsView({ getLatest } = {}) {
   let instData = null;
   let activeMgrId = "berkshire";
   let loaded = false;
+  let loading = false;
+  let loadSeq = 0;
 
   function renderQdii() {
     const latest = getLatest?.();
@@ -268,20 +270,29 @@ export function initInstitutionsView({ getLatest } = {}) {
 
   async function activate() {
     renderQdii();
+    if (loading) return;
     if (loaded && instData) {
       render13f();
       return;
     }
+    loading = true;
+    const seq = ++loadSeq;
     if (tableHost) tableHost.innerHTML = `<div class="chart-empty">正在按需加载 SEC EDGAR 13F 顶级机构持仓与巴菲特现金水位...</div>`;
-    const data = await loadInstitutionsData();
-    loaded = true;
-    instData = data;
-    render13f();
+    try {
+      const data = await loadInstitutionsData();
+      if (seq !== loadSeq) return;
+      loaded = true;
+      instData = data;
+      render13f();
+    } finally {
+      loading = false;
+    }
   }
 
   return {
     activate,
     reset() {
+      loadSeq += 1;
       loaded = false;
       instData = null;
     },

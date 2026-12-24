@@ -63,11 +63,12 @@ export async function loadLongHistory(id) { return (window.snapshot.long_series 
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  initRealtimePoller();", "")
-            source = source.replace("const yfSym = getYahooSymbolForItem(item);", "const yfSym = null;")
             source = source.replace(
                 '${errorMsg || "联网更新未完成"}，保留已通过校验的快照。',
                 "仅供离线查看，实时行情与分钟线已停用。",
             )
+        if path.name == "symbolDetailView.js":
+            source = source.replace("const yfSym = getYahooSymbolForItem(item);", "const yfSym = null;")
 
         def resolve(match):
             target = (path.parent / match[1]).resolve().relative_to(DOCS)

@@ -5,19 +5,15 @@
  * official exchange/SEC/CNINFO/HKEXnews links, and a 1-click custom_symbols.json snippet.
  */
 
-import { escHtml, fmtArrowChange, fmtNum, fmtSigned, getCssVar, isValidNum, valClass } from "../format.js";
+import { escHtml, fmtArrowChange, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
 import { attachSimpleHover, fmtCompactVol } from "../chartUtils.js";
 import { getOfficialLinks } from "../links.js";
 import { fetchWorkerIntraday, fetchWorkerQuotes } from "../providers/worker.js";
 import { buildMacroChartSvg } from "./macroView.js";
 import { buildCustomSymbolSnippet, parseAdhocSymbol } from "../symbol.js";
+import { cssColor } from "../services/wealthContext.js";
 
 export { buildCustomSymbolSnippet, parseAdhocSymbol };
-
-function cssColor(name, fallback) {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return fallback;
-  return getCssVar(name) || fallback;
-}
 
 function calcSimpleEma(values, period = 20) {
   const k = 2 / (period + 1);
@@ -36,7 +32,42 @@ export function initExplorerView() {
     gran: "60m",
     range: "6mo",
     reqSeq: 0,
+    lastChart: null,
   };
+
+  function renderExplorerChart(chartEl, p, bars, dec) {
+    if (!chartEl || !bars || bars.length < 2) return;
+    const dates = bars.map((b) => b[0]);
+    const cVals = bars.map((b) => b[4]);
+    const vVals = bars.map((b) => b[5] || 0);
+    const ema20 = calcSimpleEma(cVals, 20);
+    const cGold = cssColor("--s-1", "#CFAF70");
+    const cBlue = cssColor("--s-2", "#5D9CEC");
+    const { html, xPos } = buildMacroChartSvg({
+      W: 880,
+      H: 290,
+      dates,
+      bars: vVals.some((v) => v > 0) ? { label: "成交量", values: vVals, posColor: cBlue, negColor: cBlue, axis: "right", opacity: 0.22 } : null,
+      leftSeries: [
+        { label: `${p.symbol} 收盘`, values: cVals, color: cGold, area: true, width: 2.1 },
+        { label: "EMA20", values: ema20, color: cBlue, dashed: true, width: 1.4 },
+      ],
+      leftFmt: (v) => v.toFixed(dec),
+      rightFmt: (v) => fmtCompactVol(v),
+      ariaLabel: `${p.symbol} 即时走势图`,
+    });
+    chartEl.innerHTML = html;
+    if (xPos.length) {
+      attachSimpleHover(chartEl, xPos, (i) => {
+        const b = bars[i];
+        return `
+          <div class="tt-date">${escHtml(b[0])}</div>
+          <div class="tt-row"><span style="color:${cGold}">收盘</span><strong>${fmtNum(b[4], dec)}</strong></div>
+          <div class="tt-row"><span>开 / 高 / 低</span><span>${fmtNum(b[1], dec)} / ${fmtNum(b[2], dec)} / ${fmtNum(b[3], dec)}</span></div>
+          ${b[5] > 0 ? `<div class="tt-row"><span style="color:${cBlue}">成交量</span><span>${escHtml(fmtCompactVol(b[5]))}</span></div>` : ""}`;
+      });
+    }
+  }
 
   async function loadAndRender() {
     if (!ui.parsed) return;
@@ -123,39 +154,12 @@ export function initExplorerView() {
 
     if (chartEl) {
       if (bars.length < 2) {
+        ui.lastChart = null;
         const errMsg = chartRes.status === "rejected" ? chartRes.reason?.message || "中转拉取失败" : "未返回有效走势数据";
         chartEl.innerHTML = `<div class="chart-empty">暂未获取到 ${escHtml(p.symbol)} 的历史走势（${escHtml(errMsg)}）。你仍可使用上方官方链接直达交易所 / SEC / 巨潮公告核验。</div>`;
       } else {
-        const dates = bars.map((b) => b[0]);
-        const cVals = bars.map((b) => b[4]);
-        const vVals = bars.map((b) => b[5] || 0);
-        const ema20 = calcSimpleEma(cVals, 20);
-        const cGold = cssColor("--s-1", "#CFAF70");
-        const cBlue = cssColor("--s-2", "#5D9CEC");
-        const { html, xPos } = buildMacroChartSvg({
-          W: 880,
-          H: 290,
-          dates,
-          bars: vVals.some((v) => v > 0) ? { label: "成交量", values: vVals, posColor: cBlue, negColor: cBlue, axis: "right", opacity: 0.22 } : null,
-          leftSeries: [
-            { label: `${p.symbol} 收盘`, values: cVals, color: cGold, area: true, width: 2.1 },
-            { label: "EMA20", values: ema20, color: cBlue, dashed: true, width: 1.4 },
-          ],
-          leftFmt: (v) => v.toFixed(dec),
-          rightFmt: (v) => fmtCompactVol(v),
-          ariaLabel: `${p.symbol} 即时走势图`,
-        });
-        chartEl.innerHTML = html;
-        if (xPos.length) {
-          attachSimpleHover(chartEl, xPos, (i) => {
-            const b = bars[i];
-            return `
-              <div class="tt-date">${escHtml(b[0])}</div>
-              <div class="tt-row"><span style="color:${cGold}">收盘</span><strong>${fmtNum(b[4], dec)}</strong></div>
-              <div class="tt-row"><span>开 / 高 / 低</span><span>${fmtNum(b[1], dec)} / ${fmtNum(b[2], dec)} / ${fmtNum(b[3], dec)}</span></div>
-              ${b[5] > 0 ? `<div class="tt-row"><span style="color:${cBlue}">成交量</span><span>${escHtml(fmtCompactVol(b[5]))}</span></div>` : ""}`;
-          });
-        }
+        ui.lastChart = { p, bars, dec };
+        renderExplorerChart(chartEl, p, bars, dec);
       }
     }
 
@@ -204,5 +208,11 @@ export function initExplorerView() {
     loadAndRender();
   }
 
-  return { open };
+  function redrawTheme() {
+    if (!ui.lastChart) return;
+    const chartEl = document.getElementById("chart-explorer");
+    renderExplorerChart(chartEl, ui.lastChart.p, ui.lastChart.bars, ui.lastChart.dec);
+  }
+
+  return { open, redrawTheme };
 }

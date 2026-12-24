@@ -4,7 +4,7 @@
  */
 
 import { escHtml, fmtSigned } from "../format.js";
-import { CATEGORY_MAP, STORAGE_KEYS, computeFifoLedger, loadLocalJson, saveLocalJson, todayIsoLocal } from "../wealthOs.js";
+import { CATEGORY_MAP, STORAGE_KEYS, loadLocalJson, saveLocalJson } from "../wealthOs.js";
 import { getSovereignStorageStats, mirrorLocalToIdb } from "../storage/idb.js";
 import {
   SAMPLE_BROKER_STATEMENT,
@@ -17,7 +17,7 @@ import {
   normalizeLifePlan,
 } from "../lifePlanner.js";
 import { runQuantWorkerJob } from "../services/quantWorkerClient.js";
-import { cssColor, fmtWan } from "../services/wealthContext.js";
+import { cssColor, fmtWan, loadLiveFifoLedger } from "../services/wealthContext.js";
 
 /**
  * Pure SVG Fan Chart for Real Purchasing-Power Wealth Trajectories (P10-P90) + Retirement & Life Events.
@@ -203,6 +203,7 @@ export function initLifePlannerView(deps = {}) {
   let lastParsed = null;
   let lastDeduped = null;
   let lastLifeRes = null;
+  let simSeq = 0;
 
   const $ = (id) => document.getElementById(id);
 
@@ -298,8 +299,10 @@ export function initLifePlannerView(deps = {}) {
   }
 
   async function runLifeSim() {
+    const seq = ++simSeq;
     readLifeControls();
     const res = await runLifeWorkerOrMain(plan);
+    if (seq !== simSeq) return;
     lastLifeRes = res;
     renderLifeOutput(res);
   }
@@ -375,9 +378,12 @@ export function initLifePlannerView(deps = {}) {
         return;
       }
       if (e.target.closest("#btn-v17-sync-ledger")) {
-        const txs = loadLocalJson(STORAGE_KEYS.lots, []);
-        const ledger = computeFifoLedger(Array.isArray(txs) ? txs : [], { refDateIso: todayIsoLocal() });
-        if (ledger.summary.totalMarketValueCny > 0) {
+        const ledger = loadLiveFifoLedger({
+          latest: deps.getLatest?.(),
+          catalog: deps.getCatalog?.(),
+          rtQuotes: deps.getRtQuotes?.() || {},
+        });
+        if (ledger && ledger.summary.totalMarketValueCny > 0) {
           plan.currentAssetsCny = Math.round(ledger.summary.totalMarketValueCny);
           syncLifeControls();
           runLifeSim();

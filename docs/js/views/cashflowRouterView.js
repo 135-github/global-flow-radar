@@ -23,12 +23,7 @@ import {
   computePaydayExecutionPlan,
   normalizePaydayConfig,
 } from "../cashflowRouter.js";
-
-function fmtCny(v, d = 0) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "—";
-  return `¥${n.toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
-}
+import { buildLivePriceMap, fmtCny, resolveLiveFxRates } from "../services/wealthContext.js";
 
 /**
  * Pure SVG comparing Before vs After weight drift vs user's Target % across all sleeves.
@@ -188,21 +183,8 @@ export function initCashflowRouterView(deps = {}) {
     const catalog = deps.getCatalog?.();
     const rtQuotes = deps.getRtQuotes?.() || {};
     const txs = loadLocalJson(STORAGE_KEYS.lots, []);
-    const fxRates = { CNY: 1, USD: 7.25, HKD: 0.93 };
-    const usdRow = catalog?.get?.("USDCNY") || (latest?.global_markets || []).find((g) => g.id === "USDCNY");
-    const hkdCnyRow = catalog?.get?.("HKDCNY") || (latest?.global_markets || []).find((g) => g.id === "HKDCNY");
-    const usdHkdRow = (latest?.global_markets || []).find((g) => g.id === "USDHKD");
-    if (usdRow?.price > 5 && usdRow.price < 10) fxRates.USD = usdRow.price;
-    if (hkdCnyRow?.price > 0.5 && hkdCnyRow.price < 1.5) fxRates.HKD = hkdCnyRow.price;
-    else if (usdHkdRow?.price > 5 && usdHkdRow.price < 10) fxRates.HKD = Number((fxRates.USD / usdHkdRow.price).toFixed(4));
-
-    const priceMap = {};
-    if (catalog) {
-      for (const [id, it] of catalog.entries()) {
-        const rt = it.qt && rtQuotes[it.qt]?.price ? rtQuotes[it.qt].price : null;
-        if (rt || it.price) priceMap[id] = rt || it.price;
-      }
-    }
+    const fxRates = resolveLiveFxRates({ latest, catalog, rtQuotes });
+    const priceMap = buildLivePriceMap({ catalog, rtQuotes });
     return {
       ledger: computeFifoLedger(Array.isArray(txs) ? txs : [], { priceMap, fxRates, refDateIso: todayIsoLocal() }),
       fxRates,
