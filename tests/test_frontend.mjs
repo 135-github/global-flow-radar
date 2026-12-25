@@ -2509,8 +2509,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-11/);
-  assert.match(swSrc, /gfr-data-v180-exec-11/);
+  assert.match(swSrc, /gfr-shell-v194-exec-1/);
+  assert.match(swSrc, /gfr-data-v194-exec-1/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3031,4 +3031,13 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V19\.4\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 19\.4\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v19\.4\.0/);
+  const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
+  assert.match(annualSrc, /Global Flow Radar V19\.4\.0/);
+  const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
+  assert.match(previewPy, /RELEASE\s*=\s*"19\.4\.0"/);
+  const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
+  assert.match(smokePy, /"V19\.4\.0"\s+in\s+page\.title\(\)/);
 });
