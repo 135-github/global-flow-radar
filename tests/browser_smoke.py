@@ -44,6 +44,7 @@ def check(browser, url, width, height):
         page.locator("#v12-spotlight .v12-ladder-svg").wait_for(timeout=8000)
         assert page.locator("#v12-radar-tbody tr").count() >= 15, "V12 Radar scan rows missing"
         assert page.locator("#v12-spotlight .v12-ladder-svg").count() == 1, "V12 Price Ladder SVG missing"
+        assert page.locator("#v12-spotlight .v19-rv-card").count() == 1, "V19.1 Regime Validity card missing in V12 Radar"
         radar_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert radar_overflow <= 1, f"Radar tab horizontal overflow: {radar_overflow}px at {width}px"
         # Verify V6.0 + V7.0 Macro Liquidity, CFTC COT & Macro Regime Time Machine
@@ -79,6 +80,7 @@ def check(browser, url, width, height):
         page.locator("#v15-wf-host tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v15-equity-host svg").count() == 1, "V15 Equity Compare SVG missing"
         assert page.locator("#v15-plateau-host svg").count() == 1, "V15 2D Plateau Heatmap SVG missing"
+        assert page.locator("#v15-regime-host .v19-rv-card").count() == 1, "V19.1 Regime Validity card missing in V15 Strategy Lab"
         assert page.locator("#v15-wf-host tbody tr").count() >= 1, "V15 Walk-Forward OOS rows missing"
         page.locator("#btn-v15-export-sentinel").click(timeout=5000)
         page.locator("#v15-sentinel-export-box").wait_for(state="visible", timeout=5000)

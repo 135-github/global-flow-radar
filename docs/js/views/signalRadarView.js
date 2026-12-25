@@ -17,6 +17,7 @@ import {
   runSetupEventStudy,
   scanAllInstruments,
 } from "../signalScanner.js";
+import { buildRegimeValidityHtml, evaluateBacktestRegimeValidity } from "../regimeValidity.js";
 
 function loadRadarPrefs() {
   try {
@@ -332,6 +333,14 @@ export function initSignalRadarView(deps = {}) {
     const activeStudyMode = studyModeOverride || rules.eventMode;
     const bars = seriesCache[row.id] || null;
     const study = bars ? runSetupEventStudy(bars, activeStudyMode, rules, row) : null;
+    const validity = evaluateBacktestRegimeValidity({
+      item: row,
+      bars,
+      latest: deps.getLatest?.(),
+      macro: macroCache,
+      positioning: positioningCache,
+      backtestYears: 5,
+    });
     const ladder = row.ladder;
     const tranche = buildTranchePlan(ladder, prefs.budget || 10000, prefs.trancheStyle || "pyramid");
     const d = ladder?.digits ?? 2;
@@ -476,6 +485,7 @@ export function initSignalRadarView(deps = {}) {
         <div class="v12-sec-title" style="margin:0">4. 近 5 年历史同类条件真实走势检验（事实证据）</div>
         <div class="range-group">${modeBtns}</div>
       </div>
+      ${buildRegimeValidityHtml(validity, { compact: true })}
       <div id="v12-study-body">${buildEventStudyHtml(study)}</div>
     `;
   }

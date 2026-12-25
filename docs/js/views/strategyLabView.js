@@ -6,13 +6,14 @@
  * and exports validated rules directly to Cloud Sentinel JSON.
  */
 
-import { loadLongHistory, loadSymbolHistory } from "../data.js";
+import { loadLongHistory, loadMacroData, loadPositioningData, loadSymbolHistory } from "../data.js";
 import { decodeColumnarBars } from "../columnar.js";
 import { escHtml, fmtNum, fmtSigned, getShortName, valClass } from "../format.js";
 import { exportCsv } from "../exporter.js";
 import { loadLocalJson, saveLocalJson, todayIsoLocal } from "../wealthOs.js";
 import { runQuantWorkerJob } from "../services/quantWorkerClient.js";
 import { cssColor } from "../services/wealthContext.js";
+import { buildRegimeValidityHtml, evaluateBacktestRegimeValidity } from "../regimeValidity.js";
 import {
   STRATEGY_STORAGE_KEY,
   STRATEGY_TEMPLATES,
@@ -309,6 +310,9 @@ export function initStrategyLabView(deps = {}) {
   let config = normalizeStrategyConfig(loadLocalJson(STRATEGY_STORAGE_KEY, null));
   let activated = false;
   let lastResult = null;
+  let lastBars = null;
+  let macroSnap = null;
+  let posSnap = null;
   let lastMeta = { sourceTag: "", barCount: 0, divCount: 0 };
   let activeRunSeq = 0;
 
@@ -444,6 +448,20 @@ export function initStrategyLabView(deps = {}) {
       verd.className = `badge badge-${plateau.verdict.level}`;
     }
 
+    const regHost = $("v15-regime-host");
+    if (regHost) {
+      const catItem = deps.getCatalog?.()?.get(config.symbol) || { id: config.symbol };
+      const validity = evaluateBacktestRegimeValidity({
+        item: catItem,
+        bars: lastBars,
+        latest: deps.getLatest?.(),
+        macro: macroSnap,
+        positioning: posSnap,
+        backtestYears: bt?.years || config.horizonYears || 10,
+      });
+      regHost.innerHTML = buildRegimeValidityHtml(validity);
+    }
+
     const eqHost = $("v15-equity-host");
     if (eqHost) eqHost.innerHTML = buildEquityCompareSvg(bt);
 
@@ -466,6 +484,10 @@ export function initStrategyLabView(deps = {}) {
     let bars = [];
     let divs = [];
     let sourceTag = "5Y 历史";
+
+    // Prefetch macro & COT positioning in parallel so Regime Validity Audit adds 0ms latency
+    const macroPromise = macroSnap ? Promise.resolve(macroSnap) : loadMacroData().catch(() => null);
+    const posPromise = posSnap ? Promise.resolve(posSnap) : loadPositioningData().catch(() => null);
 
     const longShard = await loadLongHistory(config.symbol);
     if (seq !== activeRunSeq) return;
@@ -495,6 +517,12 @@ export function initStrategyLabView(deps = {}) {
       if (seq !== activeRunSeq) return;
     }
 
+    const [mData, pData] = await Promise.all([macroPromise, posPromise]);
+    if (seq !== activeRunSeq) return;
+    if (mData) macroSnap = mData;
+    if (pData) posSnap = pData;
+
+    lastBars = bars;
     lastMeta = { sourceTag, barCount: bars.length, divCount: divs.length };
     const result = await runInWorkerOrMain({
       bars,
@@ -580,6 +608,9 @@ export function initStrategyLabView(deps = {}) {
       activeRunSeq += 1;
       activated = false;
       lastResult = null;
+      lastBars = null;
+      macroSnap = null;
+      posSnap = null;
     },
     redrawTheme() {
       if (lastResult) renderResult(lastResult);

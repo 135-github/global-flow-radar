@@ -2507,8 +2507,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-5/);
-  assert.match(swSrc, /gfr-data-v180-exec-5/);
+  assert.match(swSrc, /gfr-shell-v180-exec-6/);
+  assert.match(swSrc, /gfr-data-v180-exec-6/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2663,4 +2663,120 @@ test("Instant Light-theme first paint: zero-FOUC bootstrap, modulepreload, early
   assert.equal(fastResp.body, "cached:shell", "Stalled network must fall back to cached shell within timeout");
   await waitPromise;
   assert.equal(bgUpdated, true, "Background network response must still update cache for next load");
+});
+
+test("V19.1 Backtest Regime Validity Auditor: CN low-rate bond drift, US high real-yield drift, QDII premium penalty, XSS escape & zero first-paint bloat", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const {
+    classifyRegimeFamily,
+    evaluateBacktestRegimeValidity,
+    buildRegimeValidityHtml,
+  } = await import("../docs/js/regimeValidity.js");
+
+  // 1. Instrument family classification matches economic rate drivers
+  assert.equal(classifyRegimeFamily({ id: "511090", name: "30年国债ETF", category: "债券" }).family, "cn_bond");
+  assert.equal(classifyRegimeFamily({ id: "TLT", region: "美债" }).family, "us_bond");
+  assert.equal(classifyRegimeFamily({ id: "GLD", region: "商品" }).family, "commodity");
+  assert.equal(classifyRegimeFamily({ id: "513100", region: "跨境" }).family, "qdii");
+  assert.equal(classifyRegimeFamily({ id: "SPY", market: "US" }).family, "us_equity");
+  assert.equal(classifyRegimeFamily({ id: "2800", market: "HK" }).family, "hk_equity");
+  assert.equal(classifyRegimeFamily({ id: "510300", region: "A股" }).family, "cn_equity");
+
+  // Synthetic 320-day bars helper
+  const mkSmoothBars = (n = 320, start = 100, step = 0.05) =>
+    Array.from({ length: n }, (_, i) => {
+      const c = Number((start + i * step + Math.sin(i / 6) * 0.4).toFixed(3));
+      return [`2025-01-01`, c, c * 1.005, c * 0.995, c, 1000];
+    });
+
+  // 2. CN long-duration bond under structural low CN 10Y + weak PMI/CPI flags rate & cycle drift
+  const cnBondReport = evaluateBacktestRegimeValidity({
+    item: { id: "511090", name: "30年国债ETF", category: "债券" },
+    bars: mkSmoothBars(),
+    latest: { bonds: { cn_curve: [{ tenor: "10Y", yield: 1.68 }] } },
+    macro: {
+      series: {
+        cn_money_supply: { latest: { m1_m2_scissors: -2.9 } },
+        cn_inflation_pmi: { latest: { cpi_yoy: 0.6, pmi_mfg: 49.4 } },
+      },
+    },
+    backtestYears: 5,
+  });
+  assert.equal(cnBondReport.family, "cn_bond");
+  assert.ok(cnBondReport.factors.some((f) => f.id === "rate_cn" && f.severity === "err"));
+  assert.ok(cnBondReport.factors.some((f) => f.id === "cycle_cn" && f.severity === "warn"));
+  assert.ok(cnBondReport.score <= 65 && cnBondReport.suggestedBacktestWeightPct <= 55);
+  assert.equal(cnBondReport.suggestedBacktestWeightPct + cnBondReport.suggestedForwardWeightPct, 100);
+
+  // 3. US equity over 15Y horizon under high real TIPS yield (2.86%, 97th pct) + JPY carry extreme
+  const usEqReport = evaluateBacktestRegimeValidity({
+    item: { id: "SPY", region: "美股", market: "US" },
+    bars: mkSmoothBars(),
+    macro: {
+      series: {
+        us_real_yields: { latest: { real_10y: 2.86, real_10y_pct_3y: 97.0 } },
+        us_net_liquidity: { latest: { delta_4w_b: -37.6 } },
+        jp_carry: { latest: { usdjpy: 161.97, percentile_3y: 97.4 } },
+      },
+    },
+    backtestYears: 15,
+  });
+  assert.ok(usEqReport.factors.some((f) => f.id === "rate_us" && f.severity === "err"));
+  assert.ok(usEqReport.factors.some((f) => f.id === "cycle_us" && f.severity === "warn"));
+  assert.ok(usEqReport.score <= 65 && usEqReport.suggestedBacktestWeightPct <= 55);
+
+  // 4. QDII high secondary-market premium severely distorts price levels -> level="err", weight=35%
+  const qdiiReport = evaluateBacktestRegimeValidity({
+    item: { id: "513100", region: "跨境" },
+    bars: mkSmoothBars(),
+    latest: { qdii_monitor: { items: [{ id: "513100", premium_pct: 12.5 }] } },
+    macro: {
+      series: {
+        us_real_yields: { latest: { real_10y: 2.5, real_10y_pct_3y: 92.0 } },
+        us_net_liquidity: { latest: { delta_4w_b: -120 } },
+      },
+    },
+    backtestYears: 5,
+  });
+  assert.equal(qdiiReport.level, "err");
+  assert.equal(qdiiReport.suggestedBacktestWeightPct, 35);
+  assert.ok(qdiiReport.factors.some((f) => f.id === "qdii_prem" && f.severity === "err"));
+
+  // 5. Stable regime scores high with 75% historical quant weight
+  const stableReport = evaluateBacktestRegimeValidity({
+    item: { id: "510300", region: "A股" },
+    bars: mkSmoothBars(),
+    latest: { bonds: { cn_curve: [{ tenor: "10Y", yield: 2.55 }] } },
+    macro: {
+      series: {
+        cn_money_supply: { latest: { m1_m2_scissors: -0.8 } },
+        cn_inflation_pmi: { latest: { cpi_yoy: 1.5, pmi_mfg: 50.8 } },
+      },
+    },
+    backtestYears: 5,
+  });
+  assert.equal(stableReport.level, "ok");
+  assert.equal(stableReport.suggestedBacktestWeightPct, 75);
+  assert.ok(stableReport.score >= 85);
+
+  // 6. HTML renderer outputs .v19-rv-card and escapes XSS payloads
+  const safeHtml = buildRegimeValidityHtml({
+    ...qdiiReport,
+    statusLabel: '<script>alert("xss")</script>',
+    headline: 'Test <img src=x onerror=1>',
+  });
+  assert.match(safeHtml, /class="v19-rv-card is-err /);
+  assert.doesNotMatch(safeHtml, /<script>alert/);
+  assert.doesNotMatch(safeHtml, /<img src=x/);
+  assert.match(safeHtml, /&lt;script&gt;/);
+
+  // 7. Zero first-paint bloat: main.js must NOT statically import regimeValidity.js
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  const radarSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "signalRadarView.js"), "utf8");
+  const labSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "strategyLabView.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  assert.doesNotMatch(mainSrc, /regimeValidity\.js/, "regimeValidity.js must stay lazy inside views");
+  assert.match(radarSrc, /evaluateBacktestRegimeValidity/);
+  assert.match(labSrc, /evaluateBacktestRegimeValidity/);
+  assert.match(htmlSrc, /id="v15-regime-host"/);
 });
