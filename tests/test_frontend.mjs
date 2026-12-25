@@ -2508,8 +2508,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-7/);
-  assert.match(swSrc, /gfr-data-v180-exec-7/);
+  assert.match(swSrc, /gfr-shell-v180-exec-8/);
+  assert.match(swSrc, /gfr-data-v180-exec-8/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2872,4 +2872,65 @@ test("V19.2 Authoritative Policy Minutes & 2027 Direction Compass: 40/60 weighti
   assert.doesNotMatch(mainSrc, /from\s+["']\.\/views\/policyCompassView\.js["']/);
   assert.match(mainSrc, /import\("\.\/views\/policyCompassView\.js"\)/);
   assert.ok(mainSrc.split(/\r?\n/).length < 1450);
+});
+
+test("V19.3 Classic Book-to-Rule Lenses: Dalio/Marks/Koo/Buffett live scoring, Pendulum SVG, IC Debate [D#] grounding & zero first-paint bloat", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const {
+    evaluateBookLenses,
+    buildMarksPendulumSvg,
+    buildBookLensesHtml,
+  } = await import("../docs/js/bookLenses.js");
+  const {
+    buildGroundedContextPacket,
+    generateIcDebate,
+    auditCopilotResponse,
+  } = await import("../docs/js/copilotEngine.js");
+
+  const latest = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "latest.json"), "utf8"));
+  const macro = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "macro.json"), "utf8"));
+  const positioning = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "positioning.json"), "utf8"));
+  const institutions = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "institutions.json"), "utf8"));
+
+  // 1. All 4 classic lenses evaluate deterministically against live snapshots
+  const report = evaluateBookLenses({ latest, macro, positioning, institutions });
+  assert.equal(report.lenses.length, 4);
+  assert.deepEqual(
+    report.lenses.map((l) => l.id),
+    ["dalio_debt", "marks_pendulum", "koo_balance_sheet", "buffett_margin"]
+  );
+  for (const l of report.lenses) {
+    assert.ok(l.score >= 10 && l.score <= 95, `Lens ${l.id} score out of range: ${l.score}`);
+    assert.ok(l.metrics.length >= 3, `Lens ${l.id} should cite >=3 live metrics`);
+    assert.ok(l.debatePrompt.length > 10);
+  }
+  assert.equal(report.summary.quantWeightPct + report.summary.frameworkWeightPct, 100);
+  assert.ok(report.summary.quantWeightPct >= 65 && report.summary.narrativeWeightPct === 0);
+
+  // 2. Marks Pendulum SVG plots CN/HK/US pins and Book Lenses HTML escapes XSS cleanly
+  const marks = report.lenses.find((l) => l.id === "marks_pendulum");
+  assert.equal(marks.pendulumPins.length, 3);
+  const svg = buildMarksPendulumSvg(marks);
+  assert.match(svg, /class="v19-bl-pendulum simple-svg"/);
+  const html = buildBookLensesHtml({
+    ...report,
+    lenses: report.lenses.map((l, idx) => (idx === 0 ? { ...l, stage: '<script>alert(1)</script>' } : l)),
+  });
+  assert.doesNotMatch(html, /<script>alert/);
+  assert.match(html, /&lt;script&gt;/);
+
+  // 3. Grounded Context Packet & V18 3-Seat IC Debate cite Book Lenses with 0 hallucinations
+  const packet = buildGroundedContextPacket({ latest, macro, positioning, institutions });
+  const bookFact = packet.facts.find((f) => f.key === "book_lenses");
+  assert.ok(bookFact && /达利欧/.test(bookFact.valueText) && /巴菲特/.test(bookFact.valueText));
+  const debate = generateIcDebate(packet, marks.debatePrompt);
+  assert.equal(debate.seats.length, 3);
+  assert.ok(debate.markdown.includes(`[${bookFact.id}]`));
+  const audit = auditCopilotResponse(debate.markdown, packet);
+  assert.equal(audit.unknownIds.length, 0);
+  assert.equal(audit.compliant, true);
+
+  // 4. Zero first-paint bloat: main.js must never statically import bookLenses.js
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /bookLenses\.js/);
 });

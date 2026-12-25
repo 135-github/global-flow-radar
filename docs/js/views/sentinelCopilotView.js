@@ -7,9 +7,10 @@
  */
 
 import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum } from "../format.js";
-import { loadBriefsIndex, loadMacroData, loadPositioningData, loadSentinelData } from "../data.js";
+import { loadBriefsIndex, loadInstitutionsData, loadMacroData, loadPositioningData, loadSentinelData } from "../data.js";
 import { loadLocalJson, saveLocalJson } from "../wealthOs.js";
 import { loadLiveFifoLedger } from "../services/wealthContext.js";
+import { buildBookLensesHtml, evaluateBookLenses } from "../bookLenses.js";
 import {
   COPILOT_MODES,
   SENTINEL_METRIC_OPTIONS,
@@ -206,8 +207,10 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     loading: false,
     macro: null,
     positioning: null,
+    institutions: null,
     sentinel: null,
     briefs: null,
+    bookReport: null,
     localRules: loadLocalRules(),
     mode: "plain_explainer",
     includeWealth: false,
@@ -320,6 +323,24 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     if (listEl) listEl.innerHTML = buildBriefArchiveHtml(ui.briefs);
   }
 
+  function renderBookLensesSection() {
+    const bodyEl = document.getElementById("v19-bl-body");
+    if (!bodyEl) return;
+    const report = evaluateBookLenses({
+      latest: getLatest?.(),
+      macro: ui.macro,
+      positioning: ui.positioning,
+      institutions: ui.institutions,
+    });
+    ui.bookReport = report;
+    const badgeEl = document.getElementById("v19-bl-badge");
+    if (badgeEl && report?.summary) {
+      badgeEl.textContent = `量化 ${report.summary.quantWeightPct}% · 框架 ${report.summary.frameworkWeightPct}%`;
+      badgeEl.className = `badge ${report.summary.warnCount >= 3 ? "badge-warn" : "badge-ok"}`;
+    }
+    bodyEl.innerHTML = buildBookLensesHtml(report);
+  }
+
   function refreshCopilotContext() {
     const packet = buildGroundedContextPacket({
       latest: getLatest?.(),
@@ -327,6 +348,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
       positioning: ui.positioning,
       sentinel: ui.sentinel,
       wealthSummary: getOptionalWealthSummary(),
+      institutions: ui.institutions,
     });
     ui.lastPacket = packet;
     const chipsEl = document.getElementById("v10-copilot-facts");
@@ -362,6 +384,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
   function renderAll() {
     renderSentinelSection();
     renderBriefsSection();
+    renderBookLensesSection();
     const packet = refreshCopilotContext();
     const outEl = document.getElementById("v10-copilot-output");
     if (outEl && !ui.customByokRendered && packet.facts.length) {
@@ -430,6 +453,20 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     } catch (_) {
       if (notice) { notice.textContent = "请检查浏览器剪贴板权限。"; notice.classList.remove("hidden"); }
     }
+  });
+
+  // V19.3 Book Lens -> 1-click bring into V18 3-Seat IC Committee Debate
+  document.getElementById("sec-v19-book-lenses")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-bl-debate]");
+    if (!btn || !ui.bookReport) return;
+    const lens = (ui.bookReport.lenses || []).find((l) => l.id === btn.dataset.blDebate);
+    if (!lens) return;
+    const inp = document.getElementById("v10-copilot-input");
+    if (inp) inp.value = lens.debatePrompt;
+    ui.mode = "ic_debate";
+    document.querySelectorAll("[data-v10-mode]").forEach((b) => b.classList.toggle("active", b.dataset.v10Mode === "ic_debate"));
+    renderCurrentModeOutput();
+    document.getElementById("sec-v10-copilot")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   // Copilot mode switchers
@@ -522,17 +559,19 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     ui.loading = true;
     const seq = ++loadSeq;
     try {
-      const [macro, positioning, sentinel, briefs] = await Promise.all([
+      const [macro, positioning, sentinel, briefs, institutions] = await Promise.all([
         loadMacroData().catch(() => null),
         loadPositioningData().catch(() => null),
         loadSentinelData().catch(() => null),
         loadBriefsIndex().catch(() => null),
+        loadInstitutionsData().catch(() => null),
       ]);
       if (seq !== loadSeq) return;
       ui.macro = macro;
       ui.positioning = positioning;
       ui.sentinel = sentinel;
       ui.briefs = briefs;
+      ui.institutions = institutions;
       ui.loaded = true;
       renderAll();
     } finally {
@@ -545,8 +584,10 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     ui.loaded = false;
     ui.macro = null;
     ui.positioning = null;
+    ui.institutions = null;
     ui.sentinel = null;
     ui.briefs = null;
+    ui.bookReport = null;
   }
 
   return { activate, reset, redrawTheme: () => ui.loaded && renderAll() };

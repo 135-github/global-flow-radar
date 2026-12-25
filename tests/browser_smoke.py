@@ -148,6 +148,13 @@ def check(browser, url, width, height):
         page.locator("#v10-briefs-list .v10-brief-card").first.wait_for(timeout=8000)
         assert page.locator("#v10-sentinel-tbody tr").count() >= 6, "V10 Sentinel rows missing"
         assert page.locator("#v10-briefs-list .v10-brief-card").count() >= 1, "V10 Weekly IC Brief card missing"
+        page.locator("#v19-bl-body .v19-bl-card").nth(3).wait_for(timeout=6000)
+        assert page.locator("#v19-bl-body .v19-bl-card").count() == 4, "V19.3 4 Classic Book Lenses missing"
+        assert page.locator("#v19-bl-body svg.v19-bl-pendulum").count() == 1, "V19.3 Marks Pendulum SVG missing"
+        page.locator('[data-bl-debate="dalio_debt"]').click(timeout=5000)
+        page.locator("#v10-copilot-output .v18-ic-seat").nth(2).wait_for(timeout=5000)
+        assert "名著周期框架实盘对照" in page.locator("#v10-copilot-output").inner_text(), "V19.3 Book Lens citation missing in IC debate"
+        assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V19.3 IC debate citation audit failed"
         page.locator('[data-v10-mode="devils_advocate"]').click(timeout=5000)
         assert "魔鬼代言人" in page.locator("#v10-copilot-output").inner_text(), "V10 Copilot devils_advocate missing"
         assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V10 Copilot citation audit missing"

@@ -11,6 +11,8 @@
  *  - Post-response citation & neutrality auditor
  */
 
+import { evaluateBookLenses } from "./bookLenses.js";
+
 export const SENTINEL_STORAGE_KEY = "gfr_sentinel_rules_v1";
 
 export const SENTINEL_METRIC_OPTIONS = [
@@ -193,7 +195,7 @@ export function evaluateLocalSentinelRules(rules, latest, macro = null, position
 /**
  * Compile a strictly verified, citation-indexed fact packet from current snapshots.
  */
-export function buildGroundedContextPacket({ latest, macro = null, positioning = null, sentinel = null, wealthSummary = null } = {}) {
+export function buildGroundedContextPacket({ latest, macro = null, positioning = null, sentinel = null, wealthSummary = null, institutions = null } = {}) {
   const lt = latest || {};
   const batchId = lt.batch_id || "—";
   const tradeDate = lt.meta?.trade_date || "—";
@@ -284,6 +286,13 @@ export function buildGroundedContextPacket({ latest, macro = null, positioning =
       "本机 V9.0 隐私账本",
       "local_xray"
     );
+  }
+
+  if (latest || macro) {
+    const bl = evaluateBookLenses({ latest, macro, positioning, institutions });
+    if (bl?.summary?.compactLine) {
+      addFact("四大名著规则透镜实测", bl.summary.compactLine, tradeDate, "V19.3 名著量化规则引擎", "book_lenses");
+    }
   }
 
   return { batch_id: batchId, trade_date: tradeDate, facts };
@@ -432,6 +441,7 @@ export function generateIcDebate(packet, userInput = "") {
   const fGold = findFact(packet, "cot_gold");
   const fQdii = findFact(packet, "qdii_max_prem");
   const fXray = findFact(packet, "local_xray");
+  const fBooks = findFact(packet, "book_lenses");
   const ref = (f) => (f ? `[${f.id}]` : "");
 
   const seats = [
@@ -449,6 +459,7 @@ export function generateIcDebate(packet, userInput = "") {
         fFlow
           ? `资金流层面，A 股宽基 ETF 近期净申赎 ${fFlow.valueText} ${ref(fFlow)}，CFTC 黄金机构净持仓 3 年分位 ${fGold ? `${fGold.valueText} ${ref(fGold)}` : "跟踪中"}。`
           : `宽基 ETF 官方份额申赎与 CFTC 期货持仓可交叉印证机构资金流向。`,
+        ...(fBooks ? [`名著周期框架实盘对照（达利欧/辜朝明）：${fBooks.valueText} ${ref(fBooks)}。`] : []),
       ],
     },
     {

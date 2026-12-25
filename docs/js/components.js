@@ -101,6 +101,7 @@ export function renderSubNav(activeTab, onAction) {
     sentinel: [
       { label: "主动哨兵规则", target: "sec-v10-sentinel" },
       { label: "每周IC周报归档", target: "sec-v10-briefs" },
+      { label: "名著规则透镜", target: "sec-v19-book-lenses" },
       { label: "可核验研究副驾驶", target: "sec-v10-copilot" },
     ],
     method: [
