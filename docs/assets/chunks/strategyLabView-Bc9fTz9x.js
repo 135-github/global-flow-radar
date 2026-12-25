@@ -1,4 +1,4 @@
-import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from"../main.js";import{decodeColumnarBars as U}from"./columnar-C2sGCWnL.js";import{l as j,s as it,t as ct}from"./wealthOs-Th9I156C.js";import{r as rt}from"./quantWorkerClient-DLPNVjFZ.js";import{c as M}from"./wealthContext-DatyCMX1.js";import{e as dt,b as pt}from"./regimeValidity-D7_vRVnm.js";import{n as W,S as J,b as ut,a as V}from"../workers/quant.worker.js";function R(n){const l=Number(n);return Number.isFinite(l)?Math.abs(l)>=1e4?`${(l/1e4).toFixed(2)}万`:l.toLocaleString("zh-CN",{maximumFractionDigits:0}):"—"}function Q(n){if(!n||n.error||!n.series?.dates?.length)return`<div class="chart-empty">${d(n?.error||"点击上方按钮开始 15 年跨周期验真")}</div>`;const{dates:l,strategy:t,naiveDca:o,invested:y,stratDd:q,dcaDd:x}=n.series,m=l.length;if(m<2)return'<div class="chart-empty">样本点不足</div>';const w=720,v=192,r=74,H=28,p={top:26,right:18,bottom:26,left:60},E=p.top+v+H+r+p.bottom,k=w-p.left-p.right,$=f=>p.left+f/(m-1)*k,T=[...t,...o,...y],u=Math.min(...T)*.95,a=Math.max(...T)*1.04,e=Math.max(1,a-u),s=f=>p.top+v-(f-u)/e*v,i=p.top+v+H,c=Math.min(-10,...q,...x)*1.08,b=f=>i+Math.min(0,f)/c*r,C=M("--s-1","#CFAF70"),P=M("--s-2","#5D9CEC"),L=M("--text-dim","#69798F"),z=M("--s-4","#24B38A"),A=M("--s-3","#E05A6A"),B=M("--grid","rgba(150,164,184,0.12)"),D=M("--text-sec","#96A4B8"),g=(f,N)=>f.map((Y,O)=>`${O===0?"M":"L"}${$(O).toFixed(1)},${N(Y).toFixed(1)}`).join(" "),F=g(t,s),I=`${F} L${$(m-1).toFixed(1)},${(p.top+v).toFixed(1)} L${$(0).toFixed(1)},${(p.top+v).toFixed(1)} Z`,tt=[0,.25,.5,.75,1].map(f=>{const N=u+e*f,Y=s(N).toFixed(1);return`<line x1="${p.left}" y1="${Y}" x2="${w-p.right}" y2="${Y}" stroke="${B}" />
+import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from"../main.js";import{decodeColumnarBars as U}from"./columnar-C2sGCWnL.js";import{l as j,s as it,t as ct}from"./wealthOs-Th9I156C.js";import{r as rt}from"./quantWorkerClient-DLPNVjFZ.js";import{c as M}from"./wealthContext-DatyCMX1.js";import{e as dt,b as pt}from"./regimeValidity-D7_vRVnm.js";import{n as W,S as J,b as ut,a as V}from"../workers/quant.worker.js";function R(n){const l=Number(n);return Number.isFinite(l)?Math.abs(l)>=1e4?`${(l/1e4).toFixed(2)}万`:l.toLocaleString("zh-CN",{maximumFractionDigits:0}):"—"}function Q(n){if(!n||n.error||!n.series?.dates?.length)return`<div class="chart-empty">${d(n?.error||"点击上方按钮开始 15 年跨周期验真")}</div>`;const{dates:l,strategy:t,naiveDca:o,invested:y,stratDd:q,dcaDd:x}=n.series,m=l.length;if(m<2)return'<div class="chart-empty">样本点不足</div>';const w=720,v=192,r=74,H=28,p={top:26,right:18,bottom:26,left:60},E=p.top+v+H+r+p.bottom,k=w-p.left-p.right,$=f=>p.left+f/(m-1)*k,T=[...t,...o,...y],u=Math.min(...T)*.95,a=Math.max(...T)*1.04,e=Math.max(1,a-u),s=f=>p.top+v-(f-u)/e*v,i=p.top+v+H,c=Math.min(-10,...q,...x)*1.08,b=f=>i+Math.min(0,f)/c*r,C=M("--s-1","#CFAF70"),P=M("--s-2","#5D9CEC"),L=M("--text-dim","#69798F"),z=M("--s-4","#24B38A"),A=M("--s-3","#E05A6A"),B=M("--grid","rgba(150,164,184,0.12)"),D=M("--text-sec","#96A4B8"),g=(f,N)=>f.map((Y,O)=>`${O===0?"M":"L"}${$(O).toFixed(1)},${N(Y).toFixed(1)}`).join(" "),F=g(t,s),I=`${F} L${$(m-1).toFixed(1)},${(p.top+v).toFixed(1)} L${$(0).toFixed(1)},${(p.top+v).toFixed(1)} Z`,tt=[0,.25,.5,.75,1].map(f=>{const N=u+e*f,Y=s(N).toFixed(1);return`<line x1="${p.left}" y1="${Y}" x2="${w-p.right}" y2="${Y}" stroke="${B}" />
               <text x="${p.left-6}" y="${(Number(Y)+3).toFixed(1)}" text-anchor="end" fill="${D}" font-size="9.5">${d(R(N))}</text>`}).join(""),nt=[0,Math.floor(m*.25),Math.floor(m*.5),Math.floor(m*.75),m-1].map(f=>`<text x="${$(f).toFixed(1)}" y="${E-7}" text-anchor="middle" fill="${D}" font-size="9.5">${d(l[f].slice(0,7))}</text>`).join(""),at=[0,.5,1].map(f=>{const N=c*f,Y=b(N).toFixed(1);return`<line x1="${p.left}" y1="${Y}" x2="${w-p.right}" y2="${Y}" stroke="${B}" />
               <text x="${p.left-6}" y="${(Number(Y)+3).toFixed(1)}" text-anchor="end" fill="${D}" font-size="9">${N.toFixed(0)}%</text>`}).join("");return`<svg class="v15-equity-svg simple-svg" viewBox="0 0 ${w} ${E}" width="100%" height="${E}" role="img" aria-label="规则策略与机械定投15年净值及水下回撤对比图">
     <text x="${p.left}" y="14" fill="${D}" font-size="10.5">
@@ -121,8 +121,8 @@ import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from".
   </div>`}function bt(n={}){const l=document.getElementById("sec-v15-strategy-lab");if(!l)return{activate(){},redrawTheme(){},reload(){}};let t=W(j(V,null)),o=!1,y=null,q=null,x=null,m=null,w={sourceTag:"",barCount:0},v=0;const r=a=>document.getElementById(a);function H(){it(V,t)}function p(a){return rt("strategy_lab",a)}function E(){const a=r("v15-sym-select");if(!a)return;const e=n.getCatalog?.(),s=e&&e.size?Array.from(e.values()):[{id:"510300",name:"华泰柏瑞沪深300ETF"},{id:"SPY",name:"标普500ETF"},{id:"QQQ",name:"纳指100ETF"},{id:"GLD",name:"黄金现货ETF"},{id:"511010",name:"国债5年期ETF"},{id:"512890",name:"红利低波ETF"}];if(a.options.length===s.length){a.value=t.symbol;return}a.innerHTML=s.map(i=>`<option value="${d(i.id)}">${d(i.id)} · ${d(ot(i.id)||i.name)}</option>`).join(""),s.some(i=>i.id===t.symbol)||(t.symbol=s[0]?.id||"510300"),a.value=t.symbol}function k(){E();const a=(s,i)=>{const c=r(s);c&&(c.value=String(i))},e=(s,i)=>{const c=r(s);c&&(c.checked=!!i)};a("v15-sym-select",t.symbol),a("v15-mode",t.mode),a("v15-combinator",t.combinator),a("v15-horizon",t.horizonYears),a("v15-init-cap",t.initialCapital),a("v15-monthly",t.monthlyCash),a("v15-fee-bps",t.feeBps),e("v15-reinvest",t.reinvestDivs),e("v15-use-dd",t.useDrawdown),a("v15-dd-pct",t.ddThreshPct),e("v15-use-rsi",t.useRsi),a("v15-rsi-val",t.rsiThresh),e("v15-use-ma",t.useMa),a("v15-ma-win",t.maWindow),e("v15-use-boll",t.useBoll),e("v15-use-pct3y",t.usePct3y),a("v15-pct3y-val",t.pct3yThresh),a("v15-deploy-pct",t.deployFracPct),a("v15-cooldown",t.cooldownDays),e("v15-use-overheat",t.useOverheatExit),a("v15-overheat-rsi",t.overheatRsi),a("v15-overheat-ma",t.overheatMaPct),l.querySelectorAll("[data-v15-tpl]").forEach(s=>{s.classList.toggle("active",s.dataset.v15Tpl===t.templateId)})}function $(){const a=(s,i)=>{const c=Number(r(s)?.value);return Number.isFinite(c)?c:i},e=s=>!!r(s)?.checked;t=W({...t,symbol:r("v15-sym-select")?.value||t.symbol,mode:r("v15-mode")?.value||t.mode,combinator:r("v15-combinator")?.value||t.combinator,horizonYears:a("v15-horizon",t.horizonYears),initialCapital:a("v15-init-cap",t.initialCapital),monthlyCash:a("v15-monthly",t.monthlyCash),feeBps:a("v15-fee-bps",t.feeBps),reinvestDivs:e("v15-reinvest"),useDrawdown:e("v15-use-dd"),ddThreshPct:a("v15-dd-pct",t.ddThreshPct),useRsi:e("v15-use-rsi"),rsiThresh:a("v15-rsi-val",t.rsiThresh),useMa:e("v15-use-ma"),maWindow:a("v15-ma-win",t.maWindow),useBoll:e("v15-use-boll"),usePct3y:e("v15-use-pct3y"),pct3yThresh:a("v15-pct3y-val",t.pct3yThresh),deployFracPct:a("v15-deploy-pct",t.deployFracPct),cooldownDays:a("v15-cooldown",t.cooldownDays),useOverheatExit:e("v15-use-overheat"),overheatRsi:a("v15-overheat-rsi",t.overheatRsi),overheatMaPct:a("v15-overheat-ma",t.overheatMaPct)}),H()}function T(a){if(!a)return;const{backtest:e,plateau:s,walkForward:i,engine:c}=a,b=(g,F)=>{const I=r(g);I&&(I.textContent=F)},C=r("v15-source-badge");if(C&&(C.textContent=`${w.sourceTag} · ${w.barCount} 日线 · ${c==="worker"?"Web Worker 并行":"主线程"}`,C.className="badge badge-ok"),e?.error){b("v15-kpi-cagr","—"),b("v15-kpi-dd","—"),b("v15-kpi-plateau","—"),b("v15-kpi-wf","—");const g=r("v15-equity-host");g&&(g.innerHTML=`<div class="chart-empty">${d(e.error)}</div>`);return}b("v15-kpi-cagr",`${h(e.strategy.cagrPct,2,"%")} (vs ${h(e.naiveDca.cagrPct,2,"%")})`),b("v15-kpi-dd",`${e.strategy.maxDrawdownPct.toFixed(1)}% (${h(e.drawdownImprovementPct,1,"%")})`),b("v15-kpi-plateau",s&&!s.error?`${s.stabilityScore}/100 · ${s.sturdyCount}/25格`:"—"),b("v15-kpi-wf",i&&!i.error?`${i.oosWinRatePct}% (${i.winCount}/${i.foldCount}折)`:"样本不足");const P=r("v15-plateau-verdict");P&&s?.verdict&&(P.textContent=s.verdict.label,P.className=`badge badge-${s.verdict.level}`);const L=r("v15-regime-host");if(L){const g=n.getCatalog?.()?.get(t.symbol)||{id:t.symbol},F=dt({item:g,bars:q,latest:n.getLatest?.(),macro:x,positioning:m,backtestYears:e?.years||t.horizonYears||10});L.innerHTML=pt(F)}const z=r("v15-equity-host");z&&(z.innerHTML=Q(e));const A=r("v15-plateau-host");A&&(A.innerHTML=K(s));const B=r("v15-metrics-host");B&&(B.innerHTML=X(e));const D=r("v15-wf-host");D&&(D.innerHTML=Z(i))}async function u(){$();const a=++v,e=r("v15-equity-host");e&&(e.innerHTML=`<div class="chart-empty">正在加载 ${d(t.symbol)} 15 年列式日线并在 Web Worker 中执行回测、25 点参数高原与滚动样本外实考...</div>`);let s=[],i=[],c="5Y 历史";const b=x?Promise.resolve(x):st().catch(()=>null),C=m?Promise.resolve(m):et().catch(()=>null),P=await G(t.symbol);if(a!==v)return;if(P?.c?.length)s=U(P),i=Array.isArray(P.divs)?P.divs:[],c=`15Y 列式湖 (${s[0]?.[0]?.slice(0,4)||""}~${s[s.length-1]?.[0]?.slice(0,4)||""})`;else{const F=await _(t.symbol);if(a!==v)return;s=F?.bars||[],c="5Y 日线快照"}const L=n.getCatalog?.()?.get(t.symbol),z=!!(L&&(L.market==="US"||["美股","美债","商品"].includes(L.region))&&!/^\d{6}$/.test(t.symbol));let A=null;if(z){const F=await G("USDCNY");if(F?.c?.length?A=U(F):A=(await _("USDCNY"))?.bars||null,a!==v)return}const[B,D]=await Promise.all([b,C]);if(a!==v)return;B&&(x=B),D&&(m=D),q=s,w={sourceTag:c,barCount:s.length,divCount:i.length};const g=await p({bars:s,divs:i,fxBars:A,currency:z?"USD":"CNY",config:t});a===v&&(y=g,T(g))}return l.addEventListener("click",a=>{const e=a.target.closest("[data-v15-tpl]");if(e){const s=e.dataset.v15Tpl;J[s]&&(t=W({...J[s].config,templateId:s}),H(),k(),u());return}if(a.target.closest("#btn-v15-run")){u();return}if(a.target.closest("#btn-v15-export-sentinel")){$();const s=ut(t,n.getLatest?.()),i=JSON.stringify(s,null,2),c=r("v15-sentinel-export-box");c&&(c.textContent=i,c.classList.remove("hidden")),navigator.clipboard?.writeText&&navigator.clipboard.writeText(i).catch(()=>{});const b=r("v15-toast");b&&(b.textContent=`已生成 ${t.symbol} 的云端哨兵规则 JSON（已复制到剪贴板，可直接粘贴至 config/sentinel_rules.json）。`,b.classList.remove("hidden"));return}if(a.target.closest("#btn-v15-export-csv")){const s=y?.backtest?.series;if(!s?.dates?.length)return;lt(`strategy-lab-${t.symbol}-${ct()}.csv`,["日期","规则策略净值","机械定投净值","累计投入本金","策略回撤(%)","定投回撤(%)"],s.dates.map((i,c)=>[i,s.strategy[c],s.naiveDca[c],s.invested[c],s.stratDd[c],s.dcaDd[c]]))}}),l.addEventListener("change",a=>{(a.target.id==="v15-sym-select"||a.target.id==="v15-mode"||a.target.id==="v15-horizon")&&u()}),{activate(){k(),o||(o=!0,u())},reload(){t=W(j(V,null)),k(),o&&u()},reset(){v+=1,o=!1,y=null,q=null,x=null,m=null},redrawTheme(){y&&T(y)}}}{const n=document.querySelector("#panel-research[data-deferred]");n&&(n.innerHTML=`<div class="panel-card anchor-sec" id="sec-v15-strategy-lab">
 <div class="card-head wrap-head">
 <div>
-<h3>15 年策略回测工坊与防过拟合验真 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
-<p class="card-sub">零未来函数对照「规则策略 vs 机械定投 vs 买入持有」，附 2D 参数高原与样本外盲考</p>
+<h3>策略回测与过拟合检验 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
+<p class="card-sub">对比规则策略、定期定投和买入持有，检查参数敏感性和样本外表现。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs active" data-v15-tpl="dip_value_dca" type="button">深跌分批定投</button>
@@ -254,6 +254,59 @@ import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from".
 <div id="v15-wf-host"></div>
 <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有策略回测、参数高原热力图与样本外滚动实考均基于历史公开行情进行确定性数学验证（严格 T 日收盘触发、T+1 执行，杜绝未来函数），历史统计规律绝不代表未来收益，不构成任何投资建议。</p>
 </div>
+<div class="panel-card anchor-sec" id="sec-backtest">
+<div class="card-head wrap-head">
+<div>
+<h3>定投与再平衡回测 <span class="badge badge-warn">历史数学模拟 · 不代表未来</span></h3>
+<p class="card-sub">基于 5 年真实日线收盘价验证初始本金、每月定期投入与周期再平衡的净值与回撤表现</p>
+</div>
+<div class="toolbar">
+<button class="ctrl-btn btn-xs" data-bt-preset="balanced50" type="button">50/40/10 示例</button>
+<button class="ctrl-btn btn-xs" data-bt-preset="classic60" type="button">60/30/10 示例</button>
+<button class="ctrl-btn btn-xs" data-bt-preset="equal4" type="button">等权 4 资产</button>
+<button class="ctrl-btn btn-xs" data-bt-preset="eqbond50" type="button">股债 50/50</button>
+<button class="ctrl-btn btn-xs" id="btn-bt-png" type="button">导出PNG</button>
+<button class="ctrl-btn btn-xs" id="btn-bt-csv" type="button">导出CSV</button>
+</div>
+</div>
+<div class="bt-grid">
+<div class="bt-config">
+<div class="bt-holdings-rows" id="bt-holdings-rows"></div>
+<div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+<button class="ctrl-btn btn-xs" id="btn-bt-add" type="button">+ 添加资产</button>
+</div>
+<div class="sum-status" id="bt-weight-sum"></div>
+<div class="bt-params-grid">
+<label class="ind-param-field"><span>初始本金 (元)</span><input class="num-input" id="bt-init-cap" type="number" min="0" step="1000" value="10000" /></label>
+<label class="ind-param-field"><span>每月定期投入 (元)</span><input class="num-input" id="bt-monthly" type="number" min="0" step="100" value="1000" /></label>
+<label class="ind-param-field"><span>再平衡频率</span>
+<select class="ctrl-select" id="bt-freq">
+<option value="none">不再平衡 (买入持有)</option>
+<option value="monthly">每月再平衡</option>
+<option value="quarterly" selected>每季再平衡</option>
+<option value="yearly">每年再平衡</option>
+</select>
+</label>
+<label class="ind-param-field"><span>对照基准 (同现金流)</span>
+<select class="ctrl-select" id="bt-bench">
+<option value="510300" selected>510300 (沪深300ETF)</option>
+<option value="SPY">SPY (标普500ETF)</option>
+<option value="GLD">GLD (黄金ETF)</option>
+<option value="">不显示基准</option>
+</select>
+</label>
+<label class="ind-param-field"><span>开始日期</span><input class="num-input" id="bt-start" type="date" /></label>
+<label class="ind-param-field"><span>结束日期 (留空为最新)</span><input class="num-input" id="bt-end" type="date" /></label>
+</div>
+<button class="btn-primary" id="btn-bt-run" type="button" style="width:100%;margin-top:10px">运行历史回测</button>
+</div>
+<div class="bt-result">
+<div class="bt-kpis" id="bt-kpis"></div>
+<div class="chart-stage" id="chart-backtest"></div>
+</div>
+</div>
+<div class="chart-foot" id="foot-backtest">注：纯历史收盘价数学模拟，不含交易费率、分红税与滑点，不构成投资建议。</div>
+</div>
 <div class="panel-card anchor-sec" id="sec-compare">
 <div class="card-head wrap-head">
 <div>
@@ -323,63 +376,30 @@ import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from".
 </div>
 <div class="quad-grid" id="v8-quad-grid"></div>
 </div>
-<div class="panel-card anchor-sec" id="sec-backtest">
+<div class="panel-card anchor-sec" id="sec-corr">
 <div class="card-head wrap-head">
 <div>
-<h3>历史定投 / 再平衡回测模拟 <span class="badge badge-warn">历史数学模拟 · 不代表未来</span></h3>
-<p class="card-sub">基于 5 年真实日线收盘价验证初始本金、每月定期投入与周期再平衡的净值与回撤表现</p>
+<h3>跨资产相关性矩阵热力图（日收益率 Pearson r）</h3>
+<p class="card-sub">严格按两两资产重合交易日收益率计算（不填充休市日 0 收益）；暖色正相关，冷色负相关，用于分散度检查</p>
 </div>
 <div class="toolbar">
-<button class="ctrl-btn btn-xs" data-bt-preset="balanced50" type="button">50/40/10 示例</button>
-<button class="ctrl-btn btn-xs" data-bt-preset="classic60" type="button">60/30/10 示例</button>
-<button class="ctrl-btn btn-xs" data-bt-preset="equal4" type="button">等权 4 资产</button>
-<button class="ctrl-btn btn-xs" data-bt-preset="eqbond50" type="button">股债 50/50</button>
-<button class="ctrl-btn btn-xs" id="btn-bt-png" type="button">导出PNG</button>
-<button class="ctrl-btn btn-xs" id="btn-bt-csv" type="button">导出CSV</button>
+<div class="range-group" id="corr-win-group">
+<button class="range-btn" data-win="60" type="button">60日</button>
+<button class="range-btn" data-win="120" type="button">120日</button>
+<button class="range-btn active" data-win="252" type="button">252日</button>
+<button class="range-btn" data-win="756" type="button">3年</button>
+</div>
+<button class="ctrl-btn btn-xs" id="btn-corr-png" type="button">导出PNG</button>
+<button class="ctrl-btn btn-xs" id="btn-corr-csv" type="button">导出CSV</button>
 </div>
 </div>
-<div class="bt-grid">
-<div class="bt-config">
-<div class="bt-holdings-rows" id="bt-holdings-rows"></div>
-<div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-<button class="ctrl-btn btn-xs" id="btn-bt-add" type="button">+ 添加资产</button>
-</div>
-<div class="sum-status" id="bt-weight-sum"></div>
-<div class="bt-params-grid">
-<label class="ind-param-field"><span>初始本金 (元)</span><input class="num-input" id="bt-init-cap" type="number" min="0" step="1000" value="10000" /></label>
-<label class="ind-param-field"><span>每月定期投入 (元)</span><input class="num-input" id="bt-monthly" type="number" min="0" step="100" value="1000" /></label>
-<label class="ind-param-field"><span>再平衡频率</span>
-<select class="ctrl-select" id="bt-freq">
-<option value="none">不再平衡 (买入持有)</option>
-<option value="monthly">每月再平衡</option>
-<option value="quarterly" selected>每季再平衡</option>
-<option value="yearly">每年再平衡</option>
-</select>
-</label>
-<label class="ind-param-field"><span>对照基准 (同现金流)</span>
-<select class="ctrl-select" id="bt-bench">
-<option value="510300" selected>510300 (沪深300ETF)</option>
-<option value="SPY">SPY (标普500ETF)</option>
-<option value="GLD">GLD (黄金ETF)</option>
-<option value="">不显示基准</option>
-</select>
-</label>
-<label class="ind-param-field"><span>开始日期</span><input class="num-input" id="bt-start" type="date" /></label>
-<label class="ind-param-field"><span>结束日期 (留空为最新)</span><input class="num-input" id="bt-end" type="date" /></label>
-</div>
-<button class="btn-primary" id="btn-bt-run" type="button" style="width:100%;margin-top:10px">运行历史回测</button>
-</div>
-<div class="bt-result">
-<div class="bt-kpis" id="bt-kpis"></div>
-<div class="chart-stage" id="chart-backtest"></div>
-</div>
-</div>
-<div class="chart-foot" id="foot-backtest">注：纯历史收盘价数学模拟，不含交易费率、分红税与滑点，不构成投资建议。</div>
+<div class="corr-summary" id="corr-summary"></div>
+<div class="table-scroll"><div class="corr-stage" id="chart-corr"></div></div>
 </div>
 <div class="panel-card anchor-sec" id="sec-v8-risk">
 <div class="card-head wrap-head">
 <div>
-<h3>风险平价透视（资金权重 vs 真实风险占比）</h3>
+<h3>风险平价与资金权重</h3>
 <p class="card-sub">按历史协方差矩阵拆解每项资产的真实波动贡献，识别“名义低股比、高波动占比”</p>
 </div>
 <div class="toolbar">
@@ -490,26 +510,6 @@ import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from".
 <div class="chart-stage" id="chart-v8-mc"></div>
 </div>
 <div class="chart-foot">注：Block-Bootstrap 按 10 个连续交易日为块从真实历史收益中放回抽样（固定随机种子可复现），优于正态分布假设，但历史分布绝不代表未来实际收益。</div>
-</div>
-<div class="panel-card anchor-sec" id="sec-corr">
-<div class="card-head wrap-head">
-<div>
-<h3>跨资产相关性矩阵热力图（日收益率 Pearson r）</h3>
-<p class="card-sub">严格按两两资产重合交易日收益率计算（不填充休市日 0 收益）；暖色正相关，冷色负相关，用于分散度检查</p>
-</div>
-<div class="toolbar">
-<div class="range-group" id="corr-win-group">
-<button class="range-btn" data-win="60" type="button">60日</button>
-<button class="range-btn" data-win="120" type="button">120日</button>
-<button class="range-btn active" data-win="252" type="button">252日</button>
-<button class="range-btn" data-win="756" type="button">3年</button>
-</div>
-<button class="ctrl-btn btn-xs" id="btn-corr-png" type="button">导出PNG</button>
-<button class="ctrl-btn btn-xs" id="btn-corr-csv" type="button">导出CSV</button>
-</div>
-</div>
-<div class="corr-summary" id="corr-summary"></div>
-<div class="table-scroll"><div class="corr-stage" id="chart-corr"></div></div>
 </div>
 <div class="panel-card anchor-sec" id="sec-macro">
 <div class="card-head wrap-head">

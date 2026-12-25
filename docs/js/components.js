@@ -1,3 +1,4 @@
+import { workspaceHeading, workspaceClock, workspaceMeta } from "./workspace.js";
 import { auditView, cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
 /**
  * Global Flow Radar v4 — UI Component Renderers
@@ -25,6 +26,7 @@ export { initCalculator } from "./calculator.js";
 
 export function updateMetaLine(state) {
   const meta = state.latest?.meta || {};
+  workspaceMeta(meta, state.lastLiveSyncIso);
   const md = meta.market_dates || {};
   const usClose = state.latest?.global_markets?.find(x => x.id === "SPY")?.as_of || md.US;
   const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, usClose && `美股代表 SPY ${usClose}`].filter(Boolean).join(" · ");
@@ -68,6 +70,16 @@ export function renderHeaderStatus(state, errorMsg = null) {
     bar.className = !description ? "alert-bar hidden" : status === "missing" ? "alert-bar error" : "alert-bar";
     dot.className = status === "missing" ? "status-dot dot-err" : "status-dot dot-warn";
     msg.textContent = description || "";
+    const summary = document.getElementById("alert-summary");
+    if (summary) {
+      const showCoverage = label === "份额待披露" || (state.isOfflineBundle && disclosure.pending);
+      summary.textContent = showCoverage
+        ? disclosure.overview.slice(5).replaceAll("　"," · ").replace("可计算申赎","申赎") + " · 申赎截至 " + (state.latest.dashboard?.anchor?.slice(5) || "—")
+        : status === "missing" || overdue ? description + "　查看" : "查看说明";
+      summary.title = description || "";
+      summary.classList.toggle("urgent", status === "missing" || overdue);
+      summary.closest(".health-line").classList.toggle("pending", showCoverage);
+    }
   };
   if (!state.latest) show("加载失败", `数据加载失败（${errorMsg}），请点击重试。`, "missing");
   else if (state.isOfflineBundle) show("离线快照", `已保留截至 ${fmtAbsTime(meta.generated_at)} 的快照。${errorMsg || "联网更新未完成"}`);
@@ -109,15 +121,17 @@ export function renderHeaderStatus(state, errorMsg = null) {
 }
 
 export function renderSubNav(activeTab, onAction) {
+  workspaceHeading(activeTab);
   const inner = document.getElementById("subnav-inner");
   if (!inner) return;
   const map = {
     overview: [
-      { label: "每日三项变化", target: "v5-brief" },
+      { label: "市场走势", target: "quotes-focus" },
+      { label: "自选", target: "v5-watch" },
+      { label: "市场宽度与变化", target: "v5-brief" },
       { label: "核心指标", target: "overview-kpis" },
       { label: "观察位速览", target: "v12-overview-strip" },
       { label: "全球热力图", target: "v5-heat" },
-      { label: "自选", target: "v5-watch" },
       { label: "资金轮动", target: "v5-flow-preview" },
       { label: "市场温度计", target: "sec-temp-gauge" },
       { label: "跨市场对比", target: "sec-ov-norm" },
@@ -129,17 +143,17 @@ export function renderSubNav(activeTab, onAction) {
       { label: "具体价格阶梯与历史胜率", target: "sec-v12-spotlight" },
     ],
     macro: [
-      { label: "核心指标", target: "macro-kpi-grid" },
-      { label: "2027政策罗盘", target: "sec-v19-policy-compass" },
-      { label: "美元净流动性", target: "sec-macro-us-liq" },
-      { label: "实际利率与资金面", target: "sec-macro-rates" },
+      { label: "核心指标", target: "macro-kpi-grid", group: "流动性" },
+      { label: "美元流动性", target: "sec-macro-us-liq" },
+      { label: "实际利率", target: "sec-macro-rates" },
       { label: "中国货币与储备", target: "sec-macro-cn" },
-      { label: "三维资金共振", target: "sec-v7-resonance" },
-      { label: "CFTC机构持仓", target: "sec-v7-cot" },
-      { label: "宏观四象限", target: "sec-v7-regime" },
-      { label: "QDII溢价哨兵", target: "sec-v13-qdii" },
-      { label: "顶级机构13F", target: "sec-v13-13f" },
-      { label: "官方口径核验", target: "sec-macro-sources" },
+      { label: "政策纪要", target: "sec-v19-policy-compass", group: "政策与周期" },
+      { label: "跨市场资金", target: "sec-v7-resonance" },
+      { label: "周期四象限", target: "sec-v7-regime" },
+      { label: "CFTC 持仓", target: "sec-v7-cot", group: "机构与跨境" },
+      { label: "QDII 溢价", target: "sec-v13-qdii" },
+      { label: "13F 持仓", target: "sec-v13-13f" },
+      { label: "官方来源", target: "sec-macro-sources", group: "数据" },
     ],
     etf: [
       { label: "披露核对", target: "etf-coverage" },
@@ -162,30 +176,30 @@ export function renderSubNav(activeTab, onAction) {
       { label: "商品与外汇", action: "global-商品" },
     ],
     research: [
-      { label: "15年策略工坊", target: "sec-v15-strategy-lab" },
-      { label: "多标的对比", target: "sec-compare" },
-      { label: "2×2联动", target: "sec-v8-quad" },
-      { label: "定投回测", target: "sec-backtest" },
-      { label: "风险平价透视", target: "sec-v8-risk" },
-      { label: "债券久期凸性", target: "sec-v8-bond-sim" },
-      { label: "危机与蒙特卡洛", target: "sec-v8-mc" },
-      { label: "相关性热力图", target: "sec-corr" },
-      { label: "宏观经济日历", target: "sec-macro" },
+      { label: "策略验证", target: "sec-v15-strategy-lab", group: "回测" },
+      { label: "定投与再平衡", target: "sec-backtest" },
+      { label: "多标的叠加", target: "sec-compare", group: "跨市场对比" },
+      { label: "四图联动", target: "sec-v8-quad" },
+      { label: "相关性矩阵", target: "sec-corr" },
+      { label: "风险平价", target: "sec-v8-risk", group: "风险测算" },
+      { label: "债券久期", target: "sec-v8-bond-sim" },
+      { label: "危机模拟", target: "sec-v8-mc" },
+      { label: "经济日历", target: "sec-macro", group: "事件" },
     ],
     calc: [
-      { label: "发薪日执行台", target: "sec-v14-payday" },
-      { label: "BL权重再分析", target: "sec-v19-rebalance" },
-      { label: "宏观冲击作战室", target: "sec-v16-war-room" },
-      { label: "人生现金流沙盘", target: "sec-v17-life-planner" },
-      { label: "FIFO提取雷达", target: "sec-v9-fifo" },
-      { label: "X-Ray与宪章", target: "sec-v9-ips" },
-      { label: "决策复盘日记", target: "sec-v9-journal" },
-      { label: "加密保险箱", target: "sec-v9-vault" },
-      { label: "账单导入与IDB", target: "sec-v17-statement-import" },
-      { label: "本地持仓明细", target: "sec-portfolio" },
-      { label: "资产比例试算", target: "sec-calc-main" },
-      { label: "情景压力测试沙盒", target: "sec-stress-sandbox" },
-      { label: "基础知识备忘", target: "sec-calc-memo" },
+      { label: "持仓盈亏", target: "sec-portfolio", group: "持仓与账本" },
+      { label: "分批账本", target: "sec-v9-fifo" },
+      { label: "账单导入", target: "sec-v17-statement-import" },
+      { label: "比例试算", target: "sec-calc-main", group: "配置与再平衡" },
+      { label: "新增资金", target: "sec-v14-payday" },
+      { label: "权重分析", target: "sec-v19-rebalance" },
+      { label: "投资纪律", target: "sec-v9-ips" },
+      { label: "宏观冲击", target: "sec-v16-war-room", group: "风险与规划" },
+      { label: "压力测试", target: "sec-stress-sandbox" },
+      { label: "长期现金流", target: "sec-v17-life-planner" },
+      { label: "复盘日记", target: "sec-v9-journal", group: "记录与隐私" },
+      { label: "加密备份", target: "sec-v9-vault" },
+      { label: "知识备忘", target: "sec-calc-memo" },
     ],
     sentinel: [
       { label: "主动哨兵规则", target: "sec-v10-sentinel" },
@@ -215,8 +229,13 @@ export function renderSubNav(activeTab, onAction) {
     ],
   };
   const items = map[activeTab] || [];
+  const shortcuts = document.getElementById("section-shortcuts");
+  if (shortcuts) {
+    const chapters = items.filter(it=>it.group);
+    shortcuts.hidden = !chapters.length;
+    shortcuts.innerHTML = chapters.map(it=>`<button type="button" data-scroll="${it.target}">${it.group}</button>`).join("");
+  }
   inner.innerHTML =
-    `<span class="subnav-label">本页快捷跳转：</span>` +
     items
       .map((it) =>
         it.target
@@ -225,9 +244,11 @@ export function renderSubNav(activeTab, onAction) {
       )
       .join("");
 
-  inner.querySelectorAll("[data-scroll]").forEach((btn) => {
+  document.querySelectorAll("#section-shortcuts [data-scroll], #subnav-inner [data-scroll]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.getElementById(btn.dataset.scroll)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const section = document.getElementById(btn.dataset.scroll);
+      if (section?.tagName === "DETAILS") section.open = true;
+      section?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
     });
   });
   inner.querySelectorAll("[data-action]").forEach((btn) => {
@@ -306,6 +327,7 @@ export function renderTemperatureGauge(latest, activeMarket = "CN") {
 }
 
 export function renderMarketClockBar(sessions) {
+  workspaceClock(sessions);
   const el = document.getElementById("market-clock-bar");
   if (!el) return;
   el.innerHTML = sessions
@@ -894,17 +916,17 @@ export function renderGlobalTable(latest, { filter, query, sort, rtQuotes, prevP
         <tr class="${flashCls}" data-nav="${escHtml(g.id)}">
           <td class="sticky-col">
             <div style="display:flex;align-items:center;gap:6px">
-              <button class="star-btn ${starred ? "starred" : ""}" data-star="${escHtml(g.id)}" type="button">${starred ? "&#9733;" : "&#9734;"}</button>
+              <button class="star-btn ${starred ? "starred" : ""}" aria-label="切换自选 ${escHtml(g.id)}" aria-pressed="${starred}" data-star="${escHtml(g.id)}" type="button">${starred ? "&#9733;" : "&#9734;"}</button>
               <div>
                 <div class="cell-primary">${escHtml(g.name)}</div>
                 <div class="cell-code">${escHtml(g.id)} · ${escHtml(g.region)} · ${escHtml(g.as_of || "—")}</div>
               </div>
             </div>
           </td>
-          <td><span class="muted">${escHtml(g.tracked_index)}</span></td>
           <td class="num" title="${escHtml(g._delayLabel)}">${fmtNum(g._livePrice, dec)}</td>
           <td class="num ${valClass(g._liveChg)}">${fmtArrowChange(g._liveChg, 2, "%")}</td>
           <td>${renderSparklineSvg(g.sparkline, g._liveChg)}</td>
+          <td><span class="muted">${escHtml(g.tracked_index)}</span></td>
           <td class="num">${fmtSigned(g.drawdown_52w_pct, 2, "%")}</td>
           <td class="num">${isValidNum(g.percentile_52w) ? `${Number(g.percentile_52w).toFixed(1)}%` : "—"}</td>
           <td class="num" title="${g.volume_ratio == null ? "该类型标的无适用成交量比" : "相对近20日均量"}">${isValidNum(g.volume_ratio) ? `${Number(g.volume_ratio).toFixed(2)}x` : "—"}</td>

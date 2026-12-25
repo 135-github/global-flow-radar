@@ -1,4 +1,4 @@
-import{p as G,n as ct,l as dt,w as ot,f as A,e as d,o as ut,h as Y,v as z}from"../main.js";import{RADAR_PRESETS as Z,RADAR_STORAGE_KEY as tt,TRANCHE_STYLES as et,resolveRules as at,scanAllInstruments as vt,runSetupEventStudy as pt,buildTranchePlan as ht}from"./signalScanner-BZTXBUnU.js";import{e as mt,b as bt}from"./regimeValidity-D7_vRVnm.js";function gt(){try{const e=JSON.parse(localStorage.getItem(tt)||"null");if(e&&typeof e=="object")return{...e,budget:Number.isFinite(e.budget)&&e.budget>=100?e.budget:1e4,trancheStyle:Object.hasOwn(et,e.trancheStyle)?e.trancheStyle:"pyramid"}}catch{}return{presetId:"balanced",budget:1e4,trancheStyle:"pyramid"}}function D(e){try{localStorage.setItem(tt,JSON.stringify(e))}catch{}}function yt(){const e=new Set;try{const g=JSON.parse(localStorage.getItem("gfr_wealth_lots_v1")||"[]");if(Array.isArray(g)){const n=new Map;for(const o of g){const u=String(o?.symbol||o?.assetKey||"").trim().toUpperCase();if(!u)continue;const k=Number(o?.shares)||0;o?.type==="buy"||o?.type==="reinvest"?n.set(u,(n.get(u)||0)+k):o?.type==="sell"&&n.set(u,(n.get(u)||0)-k)}for(const[o,u]of n.entries())u>1e-6&&e.add(o)}const a=JSON.parse(localStorage.getItem("gfr_portfolio_v1")||"[]");if(Array.isArray(a))for(const n of a){const o=String(n?.symbolId||n?.id||"").trim().toUpperCase();o&&Number(n?.shares||n?.amount||0)>0&&e.add(o)}}catch{}return e}function st(e){return`<span class="v12-status-pill ${{strong:"v12-pill-strong",entry:"v12-pill-entry",trend:"v12-pill-trend",overheat:"v12-pill-overheat",neutral:"v12-pill-neutral"}[e.statusTone]||"v12-pill-neutral"}">${d(e.statusLabel)}</span>`}function nt(e){if(!e?.tier3||!e?.overheat||!e.currentPrice)return'<div class="chart-empty">暂无可用价格阶梯数据</div>';const g=e.digits??2,a=[{key:"t3",label:"三档深度位",price:e.tier3.price,color:"var(--st-ok)"},{key:"t2",label:"二档中度位",price:e.tier2.price,color:"var(--st-ok)"},{key:"t1",label:"一档轻度位",price:e.tier1.price,color:"var(--st-info)"},{key:"oh",label:"过热警戒位",price:e.overheat.price,color:"var(--st-err)"}],n=[...a.map(w=>w.price),e.currentPrice],o=Math.min(...n),u=Math.max(...n),k=Math.max(u-o,e.currentPrice*.04,.001),E=o-k*.1,I=u+k*.1,S=720,_=110,P=54,$=54,R=w=>P+(w-E)/(I-E)*(S-P-$),C=52,T=R(e.currentPrice),q=R(e.tier3.price),H=R(e.tier1.price),B=R(e.overheat.price),W=a.map((w,b)=>{const L=R(w.price),N=Math.max(58,Math.min(S-58,L)),V=b%2===0?84:100;return`<g>
+import"./studio-panel-styles-CZ0QUySt.js";import{p as G,n as ct,l as dt,w as ot,f as A,e as d,o as ut,h as Y,v as z}from"../main.js";import{RADAR_PRESETS as Z,RADAR_STORAGE_KEY as tt,TRANCHE_STYLES as et,resolveRules as at,scanAllInstruments as vt,runSetupEventStudy as pt,buildTranchePlan as ht}from"./signalScanner-BZTXBUnU.js";import{e as mt,b as bt}from"./regimeValidity-D7_vRVnm.js";function gt(){try{const e=JSON.parse(localStorage.getItem(tt)||"null");if(e&&typeof e=="object")return{...e,budget:Number.isFinite(e.budget)&&e.budget>=100?e.budget:1e4,trancheStyle:Object.hasOwn(et,e.trancheStyle)?e.trancheStyle:"pyramid"}}catch{}return{presetId:"balanced",budget:1e4,trancheStyle:"pyramid"}}function D(e){try{localStorage.setItem(tt,JSON.stringify(e))}catch{}}function yt(){const e=new Set;try{const g=JSON.parse(localStorage.getItem("gfr_wealth_lots_v1")||"[]");if(Array.isArray(g)){const n=new Map;for(const o of g){const u=String(o?.symbol||o?.assetKey||"").trim().toUpperCase();if(!u)continue;const k=Number(o?.shares)||0;o?.type==="buy"||o?.type==="reinvest"?n.set(u,(n.get(u)||0)+k):o?.type==="sell"&&n.set(u,(n.get(u)||0)-k)}for(const[o,u]of n.entries())u>1e-6&&e.add(o)}const a=JSON.parse(localStorage.getItem("gfr_portfolio_v1")||"[]");if(Array.isArray(a))for(const n of a){const o=String(n?.symbolId||n?.id||"").trim().toUpperCase();o&&Number(n?.shares||n?.amount||0)>0&&e.add(o)}}catch{}return e}function st(e){return`<span class="v12-status-pill ${{strong:"v12-pill-strong",entry:"v12-pill-entry",trend:"v12-pill-trend",overheat:"v12-pill-overheat",neutral:"v12-pill-neutral"}[e.statusTone]||"v12-pill-neutral"}">${d(e.statusLabel)}</span>`}function nt(e){if(!e?.tier3||!e?.overheat||!e.currentPrice)return'<div class="chart-empty">暂无可用价格阶梯数据</div>';const g=e.digits??2,a=[{key:"t3",label:"三档深度位",price:e.tier3.price,color:"var(--st-ok)"},{key:"t2",label:"二档中度位",price:e.tier2.price,color:"var(--st-ok)"},{key:"t1",label:"一档轻度位",price:e.tier1.price,color:"var(--st-info)"},{key:"oh",label:"过热警戒位",price:e.overheat.price,color:"var(--st-err)"}],n=[...a.map(w=>w.price),e.currentPrice],o=Math.min(...n),u=Math.max(...n),k=Math.max(u-o,e.currentPrice*.04,.001),E=o-k*.1,I=u+k*.1,S=720,_=110,P=54,$=54,R=w=>P+(w-E)/(I-E)*(S-P-$),C=52,T=R(e.currentPrice),q=R(e.tier3.price),H=R(e.tier1.price),B=R(e.overheat.price),W=a.map((w,b)=>{const L=R(w.price),N=Math.max(58,Math.min(S-58,L)),V=b%2===0?84:100;return`<g>
         <line x1="${L.toFixed(1)}" y1="${C-8}" x2="${L.toFixed(1)}" y2="${C+12}" stroke="${w.color}" stroke-width="2" />
         <circle cx="${L.toFixed(1)}" cy="${C}" r="4.2" fill="${w.color}" />
         <text x="${N.toFixed(1)}" y="${V}" text-anchor="middle" fill="var(--text-sec)" font-size="10.5">${d(w.label)} ${w.price.toFixed(g)}</text>
@@ -182,48 +182,48 @@ import{p as G,n as ct,l as dt,w as ot,f as A,e as d,o as ut,h as Y,v as z}from".
         </tr>`).join(""))}return g.addEventListener("input",t=>{if(t.target.id==="v12-radar-search")o=t.target.value,O();else if(t.target.id==="v12-tranche-budget"){const s=Number(t.target.value);t.target.validity.valid&&(a.budget=s,D(a)),J()}}),g.addEventListener("change",t=>{t.target.id==="v12-tranche-style"&&(a.trancheStyle=t.target.value,D(a),J())}),b("btn-v12-apply-rules")?.addEventListener("click",()=>{for(const t of g.querySelectorAll('input[id^="v12-rule-"]'))if(t.required=!0,!t.reportValidity())return;a={...a,ddMin:Number(b("v12-rule-dd")?.value),rsiMax:Number(b("v12-rule-rsi")?.value),vegasBandPct:Number(b("v12-rule-vegas")?.value),tempMax:Number(b("v12-rule-temp")?.value),overheatRsi:Number(b("v12-rule-oh-rsi")?.value),overheatMa250Pct:Number(b("v12-rule-oh-ma250")?.value)},D(a),N(),F(),L("已应用自定义条件门槛并重新扫描全部标的（保存在本机浏览器）")}),b("btn-v12-reset-rules")?.addEventListener("click",()=>{a={...Z.balanced,presetId:"balanced",budget:1e4,trancheStyle:"pyramid"},k=null,D(a),N(),F(),L("已恢复默认稳健回调条件配置")}),N(),{activate(t=null){X(t),K()},selectSymbol(t){t&&(X(t),O(!0))},refresh(){F()},reset(){P++,$=null,q=null,H.clear(),E=null,I={},S=null,_=null},redrawTheme(){F()}}}{const e=document.querySelector("#panel-radar[data-deferred]");e&&(e.innerHTML=`<div class="panel-card anchor-sec" id="sec-v12-presets">
 <div class="card-head wrap-head">
 <div>
-<h3>条件观察雷达 · 价格阶梯与历史胜率 <span class="badge badge-ok">规则透明</span></h3>
-<p class="card-sub">按自选客观阈值扫描全市场，生成精确价格触发线并回溯近 5 年同类胜率</p>
+<h3>筛选条件与历史表现 <span class="badge badge-ok">规则透明</span></h3>
+<p class="card-sub">选择观察条件，查看触发价格和过去 5 年的同类表现。</p>
 </div>
 <span class="muted" id="v12-scan-progress" role="status">等待初始化扫描…</span>
 <button class="ctrl-btn" id="v12-retry" type="button" hidden>重试缺失日线</button>
 </div>
 <div class="v12-compliance-note">
-客观边界：按公开行情数学条件筛选并回溯历史统计，所有阈值可自由修改，不构成投资建议。
+筛选使用公开行情。阈值可调整，历史结果仅供参考，不构成投资建议。
 </div>
-<div class="v12-preset-grid" role="group" aria-label="一键切换大白话观察模式">
+<div class="v12-preset-grid" role="group" aria-label="切换观察模式">
 <button class="v12-preset-card active" type="button" data-v12-preset="balanced">
-<strong>稳健回调型（默认）</strong>
-<span>兼顾回撤性价比、均线/维加斯支撑与资金流入，适合常规分批定投观察</span>
+<strong>稳健回调</strong>
+<span>综合回撤、均线支撑与资金流入</span>
 </button>
 <button class="v12-preset-card" type="button" data-v12-preset="value_dip">
-<strong>深跌左侧型</strong>
-<span>聚焦深度回撤（&ge;12%）、低 3 年分位与 RSI 超卖区间的逆向位置观察</span>
+<strong>深度回撤</strong>
+<span>回撤 ≥ 12%、近 3 年低分位与 RSI 超卖</span>
 </button>
 <button class="v12-preset-card" type="button" data-v12-preset="trend_pullback">
-<strong>趋势回踩型</strong>
-<span>聚焦大趋势仍在多头、短线回踩 MA60 / 维加斯通道的测试位置</span>
+<strong>趋势回踩</strong>
+<span>上升趋势中回踩 MA60 或维加斯通道</span>
 </button>
 <button class="v12-preset-card" type="button" data-v12-preset="overheat_watch">
 <strong>高位过热复核</strong>
-<span>按短线偏离度、RSI 与持仓拥挤度排序，辅助核对再平衡与止盈纪律</span>
+<span>复核短线偏离、RSI 与持仓拥挤度</span>
 </button>
 </div>
 <div class="v12-kpi-grid">
 <div class="v12-kpi-card">
-<div class="v12-kpi-lbl">命中低位 / 回踩观察条件</div>
+<div class="v12-kpi-lbl">低位或回踩</div>
 <div class="v12-kpi-val val-up" id="v12-kpi-entry">—</div>
 </div>
 <div class="v12-kpi-card">
-<div class="v12-kpi-lbl">多条件共振（重点观察）</div>
+<div class="v12-kpi-lbl">多条件同时满足</div>
 <div class="v12-kpi-val" id="v12-kpi-resonance">—</div>
 </div>
 <div class="v12-kpi-card">
-<div class="v12-kpi-lbl">高位过热（复核再平衡）</div>
+<div class="v12-kpi-lbl">高位过热</div>
 <div class="v12-kpi-val val-down" id="v12-kpi-overheat">—</div>
 </div>
 <div class="v12-kpi-card">
-<div class="v12-kpi-lbl">中性区间（耐心等待）</div>
+<div class="v12-kpi-lbl">中性区间</div>
 <div class="v12-kpi-val muted" id="v12-kpi-neutral">—</div>
 </div>
 </div>

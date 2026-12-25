@@ -58,7 +58,7 @@ export function benchmarkGrid(latest) {
     }).join("")}</tr>`;
   }).join("");
   if (!rows) return "";
-  return `<div class="benchmarks"><table aria-label="跨市场区间涨跌幅"><thead><tr><th scope="col">基准 · 收盘</th>
+  return `<div class="benchmarks"><div class="v5-super">区间表现<span>按收盘价</span></div><table aria-label="跨市场区间涨跌幅"><thead><tr><th scope="col">基准 · 收盘</th>
     ${periods.map(p => `<th scope="col">${p} 日</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -67,11 +67,10 @@ export function briefHTML(latest, records = []) {
   const dates = [...new Set(latest.global_markets.map(e=>e.as_of).filter(Boolean))].sort();
   const range = dates.length > 1 ? dates[0] + " 至 " + dates.at(-1) : dates[0] || "待核验";
   return `<div class="v5-lead" role="group" aria-label="每日市场摘要">
-    <div class="v5-super">市场宽度 <span>收盘日 ${h(range)}</span></div>
-    <h1 aria-label="${h(headline)}">${s.total ? `<span>上涨 <b class="val-up">${s.up}</b></span>
-      <span>持平 <b>${s.flat}</b></span><span>下跌 <b class="val-down">${s.down}</b></span>` : h(headline)}</h1>
-    <div class="v5-breadth" aria-hidden="true"><i style="flex:${s.up};background:var(--up)"></i><i style="flex:${s.flat};background:var(--text-dim)"></i><i style="flex:${s.down};background:var(--down)"></i></div>
-    <div class="v5-sub"><span>共 ${s.total} 个标的 · 按各自最近收盘</span><a href="#/tab/method">核验数据 ↗</a></div>
+    <div class="v5-super">市场宽度 <span title="收盘日 ${h(range)}">${h(dates.map(shortDay).filter((_,i,a)=>!i||i===a.length-1).join(" – "))}</span></div>
+    <div class="breadth-row"><div class="width-ring" style="--u:${s.total ? 100*s.up/s.total:0}%;--f:${s.total ? 100*(s.up+s.flat)/s.total:100}%" aria-hidden="true"><span>${s.total}<small>个标的</small></span></div><h1 aria-label="${h(headline)}">${s.total ? `<span>上涨 <b class="val-up">${s.up}</b></span>
+      <span>持平 <b>${s.flat}</b></span><span>下跌 <b class="val-down">${s.down}</b></span>` : h(headline)}</h1></div>
+    <div class="v5-sub"><span>按各自最近收盘</span><a href="#/tab/method">核验数据 ↗</a></div>
   </div>${benchmarkGrid(latest)}${changesHTML(latest,records,lines)}`;
 }
 

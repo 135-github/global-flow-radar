@@ -1,4 +1,4 @@
-import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as it,n as ct,f as P,K as dt,g as pt,p as vt,a as ut}from"../main.js";import{c as M}from"./wealthContext-DatyCMX1.js";import"./wealthOs-Th9I156C.js";function W(s,w){if(!Array.isArray(s)||!s.length||w==="ALL")return s||[];const p=w==="1Y"?1:w==="3Y"?3:5,F=s[s.length-1]?.[0];if(!F)return s;const S=Date.parse(F)-p*365.25*864e5,R=s.filter(x=>Date.parse(x[0])>=S);return R.length>=4?R:s}function mt(s,w){if(!Array.isArray(w)||!w.length)return s.map(()=>null);const p=new Map,F=[];for(const S of w)S&&S[0]&&L(S[4])&&(p.set(S[0],Number(S[4])),F.push(S[0]));return F.sort(),s.map(S=>{if(p.has(S))return p.get(S);const R=Date.parse(S);let x=0,k=F.length-1,B=-1;for(;x<=k;){const C=x+k>>1;F[C]<=S?(B=C,x=C+1):k=C-1}return B<0?null:(R-Date.parse(F[B]))/864e5<=7?p.get(F[B]):null})}function X(s){const w=s?.kpis||[];return w.length?w.map(p=>`
+import"./studio-panel-styles-CZ0QUySt.js";import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as it,n as ct,f as P,K as dt,g as pt,p as vt,a as ut}from"../main.js";import{c as M}from"./wealthContext-DatyCMX1.js";import"./wealthOs-Th9I156C.js";function W(s,w){if(!Array.isArray(s)||!s.length||w==="ALL")return s||[];const p=w==="1Y"?1:w==="3Y"?3:5,F=s[s.length-1]?.[0];if(!F)return s;const S=Date.parse(F)-p*365.25*864e5,R=s.filter(x=>Date.parse(x[0])>=S);return R.length>=4?R:s}function mt(s,w){if(!Array.isArray(w)||!w.length)return s.map(()=>null);const p=new Map,F=[];for(const S of w)S&&S[0]&&L(S[4])&&(p.set(S[0],Number(S[4])),F.push(S[0]));return F.sort(),s.map(S=>{if(p.has(S))return p.get(S);const R=Date.parse(S);let x=0,k=F.length-1,B=-1;for(;x<=k;){const C=x+k>>1;F[C]<=S?(B=C,x=C+1):k=C-1}return B<0?null:(R-Date.parse(F[B]))/864e5<=7?p.get(F[B]):null})}function X(s){const w=s?.kpis||[];return w.length?w.map(p=>`
       <article class="kpi-card macro-kpi-card">
         <div class="kpi-top">
           <span class="kpi-title">${b(p.title)}</span>
@@ -82,7 +82,7 @@ import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as i
         <div class="tt-row"><span>国家外汇储备</span><span>$${d($[t],2)} 亿</span></div>
         <div class="tt-row"><span>单月估值变动 / 同比</span><span>${P(v[t],1," 亿")} / ${P(c[t],1,"%")}</span></div>`),n){const t=i.latest||{};n.textContent=`${i.formula} · 截至 ${t.month_label||i.as_of} · 近 1 年占比变动 ${P(t.gold_share_chg_1y_pp,2," pp")}`}}function k(){const a=document.getElementById("macro-kpi-grid"),n=document.getElementById("macro-sources-list"),i=document.getElementById("macro-coverage-badge"),g=document.getElementById("macro-header-sub");if(s.macro){if(a&&(a.innerHTML=X(s.macro)),n&&(n.innerHTML=tt(s.macro)),i){const m=s.macro.coverage||{},$=s.macro.status==="ok"?"ok":s.macro.status==="missing"?"err":"warn";i.className=`badge badge-${$}`,i.textContent=`${m.ok||0}/${m.total||0} 项官方口径同步正常`}g&&(g.textContent=`全部来自纽约联储、美国财政部、中国人民银行、国家外汇管理局与国家统计局公开接口，明确标注日频 / 周频 / 月频，绝不插值伪造 · 采集于 ${dt(s.macro.updated_at)}`),p(),F(),S(),R(),x()}}function B(){document.querySelectorAll("[data-macro-liq-range]").forEach(a=>{a.addEventListener("click",()=>{s.liqRange=a.dataset.macroLiqRange,document.querySelectorAll("[data-macro-liq-range]").forEach(n=>n.classList.toggle("active",n===a)),p()})}),document.querySelectorAll("[data-macro-liq-ov]").forEach(a=>{a.addEventListener("click",()=>{s.liqOverlay=a.dataset.macroLiqOv,document.querySelectorAll("[data-macro-liq-ov]").forEach(n=>n.classList.toggle("active",n===a)),p()})}),document.querySelectorAll("[data-macro-real-range]").forEach(a=>{a.addEventListener("click",()=>{s.realRange=a.dataset.macroRealRange,document.querySelectorAll("[data-macro-real-range]").forEach(n=>n.classList.toggle("active",n===a)),F()})}),document.querySelectorAll("[data-macro-stress]").forEach(a=>{a.addEventListener("click",()=>{s.stressMode=a.dataset.macroStress,document.querySelectorAll("[data-macro-stress]").forEach(n=>n.classList.toggle("active",n===a)),S()})}),document.querySelectorAll("[data-macro-cn]").forEach(a=>{a.addEventListener("click",()=>{s.cnMode=a.dataset.macroCn,document.querySelectorAll("[data-macro-cn]").forEach(n=>n.classList.toggle("active",n===a)),R()})}),document.getElementById("btn-export-macro-liq-csv")?.addEventListener("click",()=>{const a=s.macro?.series?.us_net_liquidity;a?.rows?.length&&ut("us-net-liquidity.csv",["日期","美联储SOMA持仓($T)","财政部TGA($B)","隔夜逆回购RRP($B)","美元净流动性($T)"],a.rows.map(n=>[n[0],n[1],n[2],n[3],n[4]]))}),document.getElementById("btn-export-macro-liq-png")?.addEventListener("click",()=>{it(document.getElementById("chart-macro-us-liq"),"us-net-liquidity.png")})}B();let T=0;async function C(a=!1){if(s.loading)return;if(s.loaded&&!a){k();return}s.loading=!0;const n=++T,i=document.getElementById("macro-kpi-grid");i&&!s.macro&&(i.innerHTML='<div class="chart-empty" style="grid-column:1/-1">正在按需加载全球宏观流动性官方数据...</div>');try{const g=await ct();if(n!==T)return;g?(s.macro=g,s.loaded=!0,k()):i&&(i.innerHTML='<div class="chart-empty" style="grid-column:1/-1">宏观流动性快照暂不可用，请点击顶部“刷新”重试。</div>')}finally{s.loading=!1}}function V(){T+=1,s.loaded=!1,s.macro=null,s.symbolCache={}}function j(){s.loaded&&s.macro&&k()}return{activate:C,reset:V,redrawTheme:j,getSnapshot:()=>s.macro}}{const s=document.querySelector("#panel-macro[data-deferred]");s&&(s.innerHTML=`<div class="panel-header">
 <div>
-<h2>全球宏观流动性水龙头</h2>
+<h2>宏观指标概览</h2>
 <p class="panel-sub" id="macro-header-sub">直连美联储、美国财政部、中国央行与统计局官方口径，同步跟踪流动性、利率与政策兑现。</p>
 </div>
 <div class="card-head-right">
@@ -91,6 +91,92 @@ import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as i
 </div>
 </div>
 <div class="kpi-grid macro-kpi-grid anchor-sec" id="macro-kpi-grid"></div>
+<div class="panel-card anchor-sec" id="sec-macro-us-liq">
+<div class="card-head wrap-head">
+<div>
+<h3>美联储美元净流动性（SOMA − TGA − ON RRP）</h3>
+<p class="card-sub">逐期对齐官方资产负债表、财政存款与逆回购，可叠加对比 SPY 或黄金</p>
+</div>
+<div class="toolbar">
+<div class="range-group" role="group" aria-label="净流动性叠加标的">
+<button class="range-btn active" data-macro-liq-ov="SPY" type="button">对比 SPY</button>
+<button class="range-btn" data-macro-liq-ov="GLD" type="button">对比 GLD</button>
+<button class="range-btn" data-macro-liq-ov="COMPONENTS" type="button">拆解 SOMA/TGA/RRP</button>
+</div>
+<div class="range-group" role="group" aria-label="净流动性时间窗口">
+<button class="range-btn" data-macro-liq-range="1Y" type="button">1Y</button>
+<button class="range-btn active" data-macro-liq-range="3Y" type="button">3Y</button>
+<button class="range-btn" data-macro-liq-range="ALL" type="button">全部</button>
+</div>
+<button class="ctrl-btn btn-xs" id="btn-export-macro-liq-csv" type="button">导出 CSV</button>
+<button class="ctrl-btn btn-xs" id="btn-export-macro-liq-png" type="button">导出 PNG</button>
+</div>
+</div>
+<div class="macro-mini-strip" id="macro-us-liq-strip"></div>
+<div class="chart-stage" id="chart-macro-us-liq"></div>
+<div class="chart-foot" id="foot-macro-us-liq"></div>
+</div>
+<div class="grid-2 anchor-sec" id="sec-macro-rates">
+<div class="panel-card">
+<div class="card-head wrap-head">
+<div>
+<h3>美国 10Y 实际利率（TIPS）与通胀预期</h3>
+<p class="card-sub">美国财政部官方每日 TIPS 实际收益率与名义收益率差值（10Y Breakeven）</p>
+</div>
+<div class="range-group" role="group" aria-label="实际利率时间窗口">
+<button class="range-btn" data-macro-real-range="1Y" type="button">1Y</button>
+<button class="range-btn active" data-macro-real-range="3Y" type="button">3Y</button>
+<button class="range-btn" data-macro-real-range="ALL" type="button">全部</button>
+</div>
+</div>
+<div class="chart-stage" id="chart-macro-real-yield"></div>
+<div class="chart-foot" id="foot-macro-real-yield"></div>
+</div>
+<div class="panel-card">
+<div class="card-head wrap-head">
+<div>
+<h3>美元资金面、信用偏好与日元套息</h3>
+<p class="card-sub">一键切换纽约联储 SOFR−EFFR 资金利差、高收益信用偏好比 (HYG/IEF) 与 USD/JPY 波动率</p>
+</div>
+<div class="range-group" role="group" aria-label="压力指标切换">
+<button class="range-btn active" data-macro-stress="sofr" type="button">SOFR−EFFR</button>
+<button class="range-btn" data-macro-stress="credit" type="button">HYG/IEF 信用</button>
+<button class="range-btn" data-macro-stress="carry" type="button">日元套息</button>
+</div>
+</div>
+<div class="chart-stage" id="chart-macro-stress"></div>
+<div class="chart-foot" id="foot-macro-stress"></div>
+</div>
+</div>
+<div class="grid-2 anchor-sec" id="sec-macro-cn">
+<div class="panel-card">
+<div class="card-head wrap-head">
+<div>
+<h3>中国货币信用传导与场内杠杆</h3>
+<p class="card-sub">涵盖央行 M1/M2 剪刀差、LPR 报价、统计局 CPI/PPI/PMI 与沪深两融余额及 SHIBOR</p>
+</div>
+<div class="range-group" role="group" aria-label="中国宏观维度切换">
+<button class="range-btn active" data-macro-cn="money" type="button">M1−M2</button>
+<button class="range-btn" data-macro-cn="lpr" type="button">LPR</button>
+<button class="range-btn" data-macro-cn="inf" type="button">CPI/PPI/PMI</button>
+<button class="range-btn" data-macro-cn="shibor" type="button">两融/SHIBOR</button>
+</div>
+</div>
+<div class="chart-stage" id="chart-macro-cn-money"></div>
+<div class="chart-foot" id="foot-macro-cn-money"></div>
+</div>
+<div class="panel-card">
+<div class="card-head wrap-head">
+<div>
+<h3>中国官方黄金储备估值与外储占比</h3>
+<p class="card-sub">国家外汇管理局月度官方黄金储备美元估值（亿美元）及其占总外储与黄金之和的比例</p>
+</div>
+<span class="freq-pill">月频官方披露</span>
+</div>
+<div class="chart-stage" id="chart-macro-cn-reserves"></div>
+<div class="chart-foot" id="foot-macro-cn-reserves"></div>
+</div>
+</div>
 <div class="panel-card anchor-sec" id="sec-v19-policy-compass">
 <div class="card-head wrap-head">
 <div>
@@ -194,92 +280,6 @@ import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as i
 <div class="v19-pc-diff-list" id="v19-pc-diff-list"></div>
 <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有政策表述均来自公开权威机构政策框架与用户本机补充记录，高频兑现指标由本机实盘数据确定性计算，仅供宏观方向与预期差研究复盘，不构成任何投资建议。</p>
 </div>
-<div class="panel-card anchor-sec" id="sec-macro-us-liq">
-<div class="card-head wrap-head">
-<div>
-<h3>美联储美元净流动性（SOMA − TGA − ON RRP）</h3>
-<p class="card-sub">逐期对齐官方资产负债表、财政存款与逆回购，可叠加对比 SPY 或黄金</p>
-</div>
-<div class="toolbar">
-<div class="range-group" role="group" aria-label="净流动性叠加标的">
-<button class="range-btn active" data-macro-liq-ov="SPY" type="button">对比 SPY</button>
-<button class="range-btn" data-macro-liq-ov="GLD" type="button">对比 GLD</button>
-<button class="range-btn" data-macro-liq-ov="COMPONENTS" type="button">拆解 SOMA/TGA/RRP</button>
-</div>
-<div class="range-group" role="group" aria-label="净流动性时间窗口">
-<button class="range-btn" data-macro-liq-range="1Y" type="button">1Y</button>
-<button class="range-btn active" data-macro-liq-range="3Y" type="button">3Y</button>
-<button class="range-btn" data-macro-liq-range="ALL" type="button">全部</button>
-</div>
-<button class="ctrl-btn btn-xs" id="btn-export-macro-liq-csv" type="button">导出 CSV</button>
-<button class="ctrl-btn btn-xs" id="btn-export-macro-liq-png" type="button">导出 PNG</button>
-</div>
-</div>
-<div class="macro-mini-strip" id="macro-us-liq-strip"></div>
-<div class="chart-stage" id="chart-macro-us-liq"></div>
-<div class="chart-foot" id="foot-macro-us-liq"></div>
-</div>
-<div class="grid-2 anchor-sec" id="sec-macro-rates">
-<div class="panel-card">
-<div class="card-head wrap-head">
-<div>
-<h3>美国 10Y 实际利率（TIPS）与通胀预期</h3>
-<p class="card-sub">美国财政部官方每日 TIPS 实际收益率与名义收益率差值（10Y Breakeven）</p>
-</div>
-<div class="range-group" role="group" aria-label="实际利率时间窗口">
-<button class="range-btn" data-macro-real-range="1Y" type="button">1Y</button>
-<button class="range-btn active" data-macro-real-range="3Y" type="button">3Y</button>
-<button class="range-btn" data-macro-real-range="ALL" type="button">全部</button>
-</div>
-</div>
-<div class="chart-stage" id="chart-macro-real-yield"></div>
-<div class="chart-foot" id="foot-macro-real-yield"></div>
-</div>
-<div class="panel-card">
-<div class="card-head wrap-head">
-<div>
-<h3>美元资金面、信用偏好与日元套息</h3>
-<p class="card-sub">一键切换纽约联储 SOFR−EFFR 资金利差、高收益信用偏好比 (HYG/IEF) 与 USD/JPY 波动率</p>
-</div>
-<div class="range-group" role="group" aria-label="压力指标切换">
-<button class="range-btn active" data-macro-stress="sofr" type="button">SOFR−EFFR</button>
-<button class="range-btn" data-macro-stress="credit" type="button">HYG/IEF 信用</button>
-<button class="range-btn" data-macro-stress="carry" type="button">日元套息</button>
-</div>
-</div>
-<div class="chart-stage" id="chart-macro-stress"></div>
-<div class="chart-foot" id="foot-macro-stress"></div>
-</div>
-</div>
-<div class="grid-2 anchor-sec" id="sec-macro-cn">
-<div class="panel-card">
-<div class="card-head wrap-head">
-<div>
-<h3>中国货币信用传导与场内杠杆</h3>
-<p class="card-sub">涵盖央行 M1/M2 剪刀差、LPR 报价、统计局 CPI/PPI/PMI 与沪深两融余额及 SHIBOR</p>
-</div>
-<div class="range-group" role="group" aria-label="中国宏观维度切换">
-<button class="range-btn active" data-macro-cn="money" type="button">M1−M2</button>
-<button class="range-btn" data-macro-cn="lpr" type="button">LPR</button>
-<button class="range-btn" data-macro-cn="inf" type="button">CPI/PPI/PMI</button>
-<button class="range-btn" data-macro-cn="shibor" type="button">两融/SHIBOR</button>
-</div>
-</div>
-<div class="chart-stage" id="chart-macro-cn-money"></div>
-<div class="chart-foot" id="foot-macro-cn-money"></div>
-</div>
-<div class="panel-card">
-<div class="card-head wrap-head">
-<div>
-<h3>中国官方黄金储备估值与外储占比</h3>
-<p class="card-sub">国家外汇管理局月度官方黄金储备美元估值（亿美元）及其占总外储与黄金之和的比例</p>
-</div>
-<span class="freq-pill">月频官方披露</span>
-</div>
-<div class="chart-stage" id="chart-macro-cn-reserves"></div>
-<div class="chart-foot" id="foot-macro-cn-reserves"></div>
-</div>
-</div>
 <div class="panel-card anchor-sec" id="sec-v7-resonance">
 <div class="card-head wrap-head">
 <div>
@@ -288,27 +288,6 @@ import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as i
 </div>
 </div>
 <div class="res-grid" id="v7-resonance-grid"></div>
-</div>
-<div class="panel-card anchor-sec" id="sec-v7-cot">
-<div class="card-head wrap-head">
-<div>
-<h3>CFTC 官方期货机构持仓雷达</h3>
-<p class="card-sub">直连 CFTC 官方周报，点击合约查看近 3–5 年机构净持仓分位</p>
-</div>
-<div class="toolbar">
-<span class="badge badge-neutral" id="v7-cot-badge">等待加载</span>
-<div class="range-group" role="group" aria-label="CFTC 持仓时间窗口">
-<button class="range-btn" data-cot-range="1Y" type="button">1Y</button>
-<button class="range-btn active" data-cot-range="3Y" type="button">3Y</button>
-<button class="range-btn" data-cot-range="ALL" type="button">5Y</button>
-</div>
-<button class="ctrl-btn btn-xs" id="btn-export-cot-csv" type="button">导出 CSV</button>
-<button class="ctrl-btn btn-xs" id="btn-export-cot-png" type="button">导出 PNG</button>
-</div>
-</div>
-<div class="cot-grid" id="v7-cot-grid"></div>
-<div class="chart-stage" id="chart-v7-cot" style="margin-top:12px"></div>
-<div class="chart-foot" id="foot-v7-cot"></div>
 </div>
 <div class="panel-card anchor-sec" id="sec-v7-regime">
 <div class="card-head wrap-head">
@@ -333,14 +312,26 @@ import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as i
 </div>
 </div>
 </div>
-<div class="panel-card anchor-sec" id="sec-macro-sources">
+<div class="panel-card anchor-sec" id="sec-v7-cot">
 <div class="card-head wrap-head">
 <div>
-<h3>宏观流动性数据源口径、更新频次与官网核验</h3>
-<p class="card-sub">严格按日频（≤14日）、周频（≤18日）、月频（≤75日）分别评估新鲜度，上游故障时保留上次核验值并标为延迟，绝不编造</p>
+<h3>CFTC 官方期货机构持仓雷达</h3>
+<p class="card-sub">直连 CFTC 官方周报，点击合约查看近 3–5 年机构净持仓分位</p>
+</div>
+<div class="toolbar">
+<span class="badge badge-neutral" id="v7-cot-badge">等待加载</span>
+<div class="range-group" role="group" aria-label="CFTC 持仓时间窗口">
+<button class="range-btn" data-cot-range="1Y" type="button">1Y</button>
+<button class="range-btn active" data-cot-range="3Y" type="button">3Y</button>
+<button class="range-btn" data-cot-range="ALL" type="button">5Y</button>
+</div>
+<button class="ctrl-btn btn-xs" id="btn-export-cot-csv" type="button">导出 CSV</button>
+<button class="ctrl-btn btn-xs" id="btn-export-cot-png" type="button">导出 PNG</button>
 </div>
 </div>
-<div class="source-list macro-sources-grid" id="macro-sources-list"></div>
+<div class="cot-grid" id="v7-cot-grid"></div>
+<div class="chart-stage" id="chart-v7-cot" style="margin-top:12px"></div>
+<div class="chart-foot" id="foot-v7-cot"></div>
 </div>
 <div class="panel-card anchor-sec" id="sec-v13-qdii">
 <div class="card-head wrap-head">
@@ -364,4 +355,13 @@ import{h as d,i as L,c as Z,e as b,t as nt,b as K,I as ot,J as rt,r as lt,d as i
 </div>
 <div class="chart-stage" id="chart-v13-brk-cash" style="min-height:210px;margin-bottom:12px"></div>
 <div id="v13-13f-body"></div>
+</div>
+<div class="panel-card anchor-sec" id="sec-macro-sources">
+<div class="card-head wrap-head">
+<div>
+<h3>宏观流动性数据源口径、更新频次与官网核验</h3>
+<p class="card-sub">严格按日频（≤14日）、周频（≤18日）、月频（≤75日）分别评估新鲜度，上游故障时保留上次核验值并标为延迟，绝不编造</p>
+</div>
+</div>
+<div class="source-list macro-sources-grid" id="macro-sources-list"></div>
 </div>`,s.removeAttribute("data-deferred"))}export{at as buildMacroChartSvg,X as buildMacroKpisHtml,tt as buildMacroSourcesHtml,gt as initMacroView};

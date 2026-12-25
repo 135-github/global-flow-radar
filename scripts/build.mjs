@@ -25,17 +25,34 @@ const html = readFileSync("src/index.html", "utf8").replace(/\r\n/g, "\n").repla
       return tag.slice(0,-1) + ' data-deferred><p role="status" class="chart-empty">正在加载…</p></section>';
     });
 if (fragments.size !== Object.keys(views).length) throw Error("Unexpected panel count");
+// Keep one CSS source for both targets. Only the five deferred controllers
+// import the shared style module. It runs once, before they mount their HTML.
+const panelStyles = [];
+const cssSource = read("styles.css").replace(/\/\* @panels \*\/([\s\S]*?)\/\* @endpanels \*\//g,
+  (_, block) => { panelStyles.push(block); return ""; });
+if (!panelStyles.length || /@(?:end)?panels/.test(cssSource)) throw Error("Unpaired panel CSS");
+const minCss = async text => (await transform(text, {...options, loader:"css"})).code;
+const [css, deferredCss] = await Promise.all([minCss(cssSource), minCss(panelStyles.join("\n"))]);
+const styleModule = "studio-panel-styles";
 const bundle = await rollup({
   input: { "assets/main": "docs/js/main.js", "assets/workers/quant.worker": "docs/js/workers/quant.worker.js" },
   preserveEntrySignatures: false,
   plugins: [{
     name: "dashboard",
+    resolveId(id) { if (id === styleModule) return id; },
+    load(id) {
+      if (id !== styleModule) return;
+      return `const style = document.createElement("style");
+        style.dataset.studio = "panels";
+        style.textContent = ${JSON.stringify(deferredCss)};
+        document.head.prepend(style);`;
+    },
     transform(code, id) {
       const key = id.split(/[\\/]/).at(-1);
       const view = fragments.get(key);
       if (!view) return;
       fragments.delete(key);
-      return code + `\n{
+      return "import " + JSON.stringify(styleModule) + ";\n" + code + `\n{
         const host = document.querySelector("#panel-${view.tab}[data-deferred]");
         if (host) {
           host.innerHTML = ${JSON.stringify(view.fragment)};
@@ -75,7 +92,7 @@ function visit(path) {
   outputs.get(path).imports.forEach(visit);
 }
 visit(entry);
-const css = (await transform(read("styles.css"), { ...options, loader: "css" })).code;
+
 if (fragments.size) throw Error("Unbound panels: " + [...fragments.keys()].join(", "));
 // Shared chunks import ../main.js. Use exactly that module URL everywhere or
 // the browser would bootstrap the application a second time on tab change.

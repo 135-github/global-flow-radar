@@ -1,3 +1,5 @@
+import { initWorkspace } from "./workspace.js";
+import { mountMarkets } from "./markets.js";
 import { createDesk } from "./desk.js";
 /**
  * Global Flow Radar v4 — Main Terminal Controller
@@ -348,7 +350,7 @@ function initPreferences() {
   applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : "light");
   applyScheme(pref(KEYS.scheme) || "cn");
   applyDensity(pref(KEYS.density) || "comfortable");
-  applySubnavCollapsed(pref(KEYS.subnav) === "1");
+  applySubnavCollapsed(pref(KEYS.subnav) !== "0");
 
   document.getElementById("btn-toggle-subnav")?.addEventListener("click", () => {
     const bar = document.getElementById("subnav-bar");
@@ -400,7 +402,7 @@ function applySubnavCollapsed(flag) {
   const bar = document.getElementById("subnav-bar");
   const btn = document.getElementById("btn-toggle-subnav");
   if (bar) bar.classList.toggle("collapsed", flag);
-  if (btn) btn.textContent = flag ? "展开子导航" : "收起子导航";
+  if (btn) btn.setAttribute("aria-expanded",String(!flag));
 }
 
 function startMarketClocks() {
@@ -537,6 +539,7 @@ function renderTabStaticContent(target) {
   if (!state.latest || state.renderedTabs.has(target)) return;
   state.renderedTabs.add(target);
   if (target === "overview") {
+    mountMarkets(state.latest);
     renderOverviewKpis(state.latest);
     renderOverviewBottomCards(state.latest);
     renderOverviewRadarStrip(state.latest);
@@ -578,12 +581,12 @@ function initNavigation() {
       window.location.hash = `#/tab/${tab.dataset.tab}`;
     });
     tab.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight") {
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
         e.preventDefault();
         const next = tabs[(idx + 1) % tabs.length];
         window.location.hash = `#/tab/${next.dataset.tab}`;
         next.focus();
-      } else if (e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
         e.preventDefault();
         const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
         window.location.hash = `#/tab/${prev.dataset.tab}`;
@@ -872,12 +875,14 @@ function initControls() {
   document.getElementById("btn-refresh")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    btn.textContent = "同步中...";
+    const label = btn.querySelector("span") || btn;
+    label.textContent = "同步中...";
     try {
       await refreshSnapshot();
       await state.poller?.triggerNow(true);
-      btn.textContent = state.poller?.quoteState === "live" ? "已同步" : "已检查";
-      setTimeout(() => { btn.textContent = "刷新"; }, 1200);
+      label.textContent = state.poller?.quoteState === "live" ? "已同步" : "已检查";
+      btn.title = label.textContent;
+      setTimeout(() => { label.textContent = btn.title = "刷新"; }, 1200);
     } finally {
       btn.disabled = false;
     }
@@ -912,9 +917,16 @@ function bindTableSort(tableId, sortObj, cb) {
 
 function initDisclaimerModal() {
   const modal = document.getElementById("disclaimer-modal");
-  const open = () => modal?.classList.remove("hidden");
+  const shell = document.querySelector(".terminal-shell");
+  const open = () => {
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    shell.inert = true;
+    modal.querySelector(".modal-box")?.focus({preventScroll:true});
+  };
   const close = () => {
     modal?.classList.add("hidden");
+    shell.inert = false;
     try { localStorage.setItem(KEYS.disclaimer, "1"); } catch (_) {}
   };
   if (!pref(KEYS.disclaimer)) open();
@@ -952,7 +964,7 @@ function initRealtimePoller() {
       state.rtQuotes = { ...state.rtQuotes, ...quotes };
       state.lastLiveSyncIso = new Date().toISOString();
       updateMetaLine(state);
-      renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
+      refreshTicker();
       desk?.quotes();
       refreshSidePanel();
       redrawTables();
@@ -1174,6 +1186,11 @@ function redrawChartsOnly(returning = false) {
   }
 }
 
+function refreshTicker() {
+  if (state.latest && !document.getElementById("market-pop")?.hidden)
+    renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
+}
+
 function refreshSidePanel() {
   renderSidePanel({
     activeTab: state.sideTab,
@@ -1210,7 +1227,7 @@ function redrawVisuals() {
   invalidateViews();
   if (!state.latest) return;
   desk?.quotes();
-  renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
+  refreshTicker();
   redrawTables();
   redrawChartsOnly();
   state.researchCtrl?.redrawTheme();
@@ -1264,7 +1281,7 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   state.renderedTabs.clear();
   invalidateViews();
   state.overviewDataDirty = true;
-  renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
+  refreshTicker();
   desk?.render();
   refreshSidePanel();
   handleRoute();
@@ -1359,6 +1376,7 @@ function scheduleIdbColdRecovery() {
 async function bootApp() {
   desk = createDesk(state, syncWatch, lookupRtQuote);
   initPreferences();
+  initWorkspace(refreshTicker);
   startMarketClocks();
   initNavigation();
   initCommandPalette({ getCatalog: () => state.catalog });

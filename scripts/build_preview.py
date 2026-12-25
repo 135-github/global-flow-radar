@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-RELEASE = "20.0.0"
+RELEASE = "20.1.0"
 
 
 def read(path):
@@ -33,7 +33,7 @@ def build(output_path=None):
         "</head>",
         """
 <style>
-#poll-interval-select, #btn-alert-retry, #btn-refresh, #sec-worker-config, #btn-detail-intraday-refresh,
+label[for="poll-interval-select"], #poll-interval-select, #btn-alert-retry, #btn-refresh, #sec-worker-config, #btn-detail-intraday-refresh,
 [data-gran="1m"], [data-gran="5m"], [data-gran="15m"], [data-gran="60m"], [data-gran="4H"]
 { display: none !important; }
 </style></head>""",

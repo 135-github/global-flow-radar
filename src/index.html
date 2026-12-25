@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>全球资金雷达 V20.0.0 · Global Flow Radar OS 全栈跨市场研究与个人财富终端</title>
-  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、全球宏观流动性水龙头、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
+  <title>全球资金雷达 V20 Studio · V20.1.0 · Global Flow Radar</title>
+  <meta name="description" content="覆盖 A股/港股/美股核心ETF与指数、宏观指标概览、CFTC官方期货持仓(COT)、宏观四象限、2x2多市场联动、机构级量化实验台、隐私本地优先财富 OS，以及主动哨兵规则引擎、每周自动 IC 周报归档与可核验防幻觉投研副驾驶。" />
   <meta name="theme-color" content="#102946" />
   <!-- Zero-FOUC synchronous theme/preference bootstrap (runs before CSS paint) -->
   <script>
@@ -23,10 +23,16 @@
       // A failed request can settle before the module graph has loaded.
       Promise.all(promises).catch(() => controller.abort());
       window.__GFR_PREFETCH__ = {stamp, promises, controller};
+      // The chart is independent of the summary requests. Its batch is checked in data.js.
+      if (!location.hash || /^#\/tab\/overview(?:\?|$)/.test(location.hash)) {
+        const request = fetch("./data/history/000001.json?t=" + stamp,
+          {cache:"no-store", signal:controller.signal}).then(r => r.ok ? r.json() : null).catch(() => null);
+        window.__GFR_TREND__ = {stamp, request};
+      }
     }
   </script>
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="全球资金雷达 · Global Flow Radar OS v20.0.0" />
+  <meta property="og:title" content="全球资金雷达 V20 Studio · Global Flow Radar OS v20.1.0" />
   <meta property="og:description" content="跨市场准实时行情、全球宏观流动性、CFTC 机构持仓、2x2多图联动、量化实验台、隐私本地财富 OS 与主动哨兵/IC周报/可核验投研副驾驶。" />
   <meta property="og:image" content="./favicon.svg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -47,56 +53,73 @@
 </head>
 <body>
   <div class="terminal-shell">
-    <!-- Top Fixed Terminal Header -->
-    <header class="topbar">
-      <!-- Row 1: Brand + Status + Controls -->
-      <div class="topbar-inner">
-        <div class="brand">
-          <a href="#/tab/overview" class="brand-link" aria-label="返回市场总览">
-            <span class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="9" opacity="0.35"></circle>
-                <circle cx="12" cy="12" r="5" opacity="0.65"></circle>
-                <path d="M12 12L18 6" stroke-linecap="round"></path>
-                <circle cx="12" cy="12" r="1.8" fill="currentColor"></circle>
-              </svg>
-            </span>
-            <span>
-              <span class="brand-title">全球资金雷达 <span class="brand-code">GLOBAL FLOW RADAR · 20.0.0</span></span>
-              <span class="brand-meta" id="meta-line" title="快照更新时间">正在加载数据快照...</span>
-            </span>
-          </a>
-        </div>
+    <aside class="rail" id="rail">
+      <a href="#/tab/overview" class="brand-link" aria-label="全球资金雷达 · 返回总览">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg>
+        <span class="brand-title">全球资金雷达<small title="GLOBAL FLOW RADAR · 20.1.0">GLOBAL FLOW RADAR</small></span>
+      </a>
+      <nav class="tab-bar" role="tablist" aria-label="终端主视图" aria-orientation="vertical">
+        <span role="presentation" class="rail-group">市场</span>
+          <button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0" title="市场总览"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg><span>市场总览</span></button>
 
+          <button class="tab-btn" id="tab-radar" data-tab="radar" role="tab" aria-selected="false" aria-controls="panel-radar" tabindex="-1" title="条件雷达"><svg class="ui-icon ui-radar" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21.5 12A9.5 9.5 0 1 1 12 2.5M17.5 12A5.5 5.5 0 1 1 12 6.5M12 12l8-8M13 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0"/></svg><span>条件雷达</span></button>
+
+          <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1" title="资金轮动"><svg class="ui-icon ui-etf" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg><span>资金轮动</span></button>
+
+          <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1" title="全球行情"><svg class="ui-icon ui-global" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20c6-5 6-15 0-20"/></svg><span>全球行情</span></button>
+        <span role="presentation" class="rail-group">分析</span>
+          <button class="tab-btn" id="tab-macro" data-tab="macro" role="tab" aria-selected="false" aria-controls="panel-macro" tabindex="-1" title="宏观流动性"><svg class="ui-icon ui-macro" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4v16h18M6.5 14.5l4-5 3 2.5 6.5-8M15 4h5v5"/></svg><span>宏观流动性</span></button>
+
+          <button class="tab-btn" id="tab-bonds" data-tab="bonds" role="tab" aria-selected="false" aria-controls="panel-bonds" tabindex="-1" title="利率与股债"><svg class="ui-icon ui-bonds" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8l9-5 9 5v1H3ZM6 12v6m6-6v6m6-6v6M3 21h18"/></svg><span>利率与股债</span></button>
+
+          <button class="tab-btn" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1" title="策略研究"><svg class="ui-icon ui-research" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h8M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M7.5 14h9"/></svg><span>策略研究</span></button>
+        <span role="presentation" class="rail-group">我的工作区</span>
+          <button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1" title="持仓管理"><svg class="ui-icon ui-calc" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8q0-2 2-2h14q2 0 2 2v11q0 2-2 2H5q-2 0-2-2ZM8 6V4q0-2 2-2h4q2 0 2 2v2M3 11c4 3 14 3 18 0m-9 1v3"/></svg><span>持仓管理</span></button>
+
+          <button class="tab-btn" id="tab-sentinel" data-tab="sentinel" role="tab" aria-selected="false" aria-controls="panel-sentinel" tabindex="-1" title="预警与投研"><svg class="ui-icon ui-sentinel" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M18.5 10a6.5 6.5 0 0 0-13 0c0 4-1 5-2.5 7.5h18c-1.5-2.5-2.5-3.5-2.5-7.5M10 20a2 2 0 0 0 4 0M12 2v1"/></svg><span>预警与投研</span></button>
+
+          <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1" title="数据中心"><svg class="ui-icon ui-method" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M20 6a8 3 0 1 1-16 0a8 3 0 1 1 16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></svg><span>数据中心</span></button>
+      </nav>
+      <div class="rail-tail">
+        <button type="button" class="rail-watch v5-open-watch" title="自选管理"><svg class="ui-icon ui-star" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l3 6.4 7 .9-5.1 5 1.3 7-6.2-3.4-6.2 3.4 1.3-7-5.1-5 7-.9Z"/></svg><span>自选管理</span></button>
+        <div class="session-board"><b>交易时段</b><div id="rail-clocks"></div></div>
+        <span class="build-label">V20 Studio　·　20.1.0</span>
+      </div>
+    </aside>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button class="icon-btn" id="fold-rail" type="button" aria-controls="rail" title="收起或展开侧栏" aria-label="收起或展开侧栏"><svg class="ui-icon ui-fold" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5q0-1 1-1h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1ZM9 4v16"/></svg></button>
+        <a class="phone-logo" href="#/tab/overview" aria-label="全球资金雷达"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="phone-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#phone-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><strong>全球资金雷达</strong></a>
+        <button class="cmd-trigger" id="btn-open-cmd" type="button" title="搜索标的 (Ctrl+K)" aria-label="搜索标的">
+          <svg class="ui-icon ui-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M17.7 10.3a7.4 7.4 0 1 1-14.8 0a7.4 7.4 0 1 1 14.8 0M16 16l5 5"/></svg><span>搜索代码、名称或指数</span><kbd>Ctrl K</kbd>
+        </button>
+        <button class="ctrl-btn" type="button" id="directory" title="返回本页目录" aria-controls="subnav-bar">目录</button>
         <div class="topbar-controls">
-          <button class="cmd-trigger" id="btn-open-cmd" type="button" title="快捷键 Ctrl+K 或 Cmd+K 搜索标的">
-            <span>搜索标的...</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <button class="ctrl-btn v5-open-watch" type="button">自选管理</button>
-          <span class="rt-pill" id="rt-status-pill" title="盘中准实时轮询状态">等待检测</span>
-          <select class="ctrl-select" id="poll-interval-select" aria-label="盘中自动刷新频率" title="切换盘中准实时刷新频率（休市时自动停止网络轮询，开盘自动唤醒）">
+          <button class="icon-btn clock-trigger" type="button" data-pop="market-pop" aria-expanded="false" aria-label="全球时钟与行情条" title="全球时钟与行情条"><svg class="ui-icon ui-time" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 6v6l4 2"/></svg><span id="now-bj"></span><svg class="ui-icon ui-down" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button class="icon-btn" id="btn-refresh" type="button" title="立即刷新行情与快照"><svg class="ui-icon ui-refresh" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M20.5 10A8.8 8.8 0 0 0 5 6L3 9m0-6v6h6M3.5 14A8.8 8.8 0 0 0 19 18l2-3m0 6v-6h-6"/></svg><span class="sr-only" aria-live="polite">刷新</span></button>
+          <button class="icon-btn" id="btn-theme" type="button" title="切换明暗主题"><svg class="ui-icon ui-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M20.8 14A9.3 9.3 0 0 1 10 3.1 9 9 0 1 0 20.8 14Z"/></svg><svg class="ui-icon ui-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M17 12a5 5 0 1 1-10 0a5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg><span class="sr-only" id="theme-label">深色</span></button>
+          <button class="icon-btn" type="button" data-pop="preferences" aria-expanded="false" aria-label="显示与更新设置" title="显示与更新设置"><svg class="ui-icon ui-settings" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11M10 6a2 2 0 1 1-4 0a2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0"/></svg></button>
+        </div>
+        <div class="popover prefs" id="preferences" hidden>
+          <b>显示与更新</b>
+          <label for="poll-interval-select">自动刷新<select class="ctrl-select" id="poll-interval-select" aria-label="盘中自动刷新频率" title="切换盘中准实时刷新频率（休市时自动停止网络轮询，开盘自动唤醒）">
             <option value="5000">5秒</option>
             <option value="10000" selected>10秒</option>
             <option value="30000">30秒</option>
             <option value="60000">1分钟</option>
             <option value="300000">5分钟</option>
             <option value="0">手动</option>
-          </select>
-          <a class="status-pill status-missing" href="#/tab/method" id="global-status-pill" title="查看各模块覆盖率和缺失原因">检测中</a>
-          <button class="ctrl-btn" id="btn-refresh" type="button" title="立即刷新行情与快照">刷新</button>
-          <button class="ctrl-btn" id="btn-color-scheme" type="button"><span id="color-scheme-label">红涨绿跌</span></button>
-          <button class="ctrl-btn" id="btn-theme" type="button"><span id="theme-label">深色</span></button>
+          </select></label>
+          <span class="rt-pill" id="rt-status-pill">等待检测</span>
+          <label>涨跌配色<button class="ctrl-btn" id="btn-color-scheme" type="button"><span id="color-scheme-label">红涨绿跌</span></button></label>
+          <button class="ctrl-btn v5-open-watch" type="button">管理自选分组</button>
+          <a href="#/tab/method">查看数据源与连接设置 →</a>
         </div>
-      </div>
-
-      <!-- Row 2: Live Market Clock Bar (CN / HK / US) -->
-      <div class="clock-bar" aria-label="全球主要交易所市场时钟">
-        <div class="clock-inner" id="market-clock-bar"></div>
-      </div>
-
-      <!-- Row 3: Clickable Scrollable Ticker Strip -->
-      <div class="ticker-shell" aria-label="核心行情条（点击查看详情）">
+        <div class="popover market-pop" id="market-pop" hidden>
+          <b>交易时钟</b>
+          <div class="clock-inner" id="market-clock-bar"></div>
+          <b>核心行情</b>
+          <div class="ticker-shell" aria-label="核心行情条（点击查看详情）">
         <button class="ticker-nav ticker-nav-l" id="ticker-prev" type="button" aria-label="向左滚动行情条">&#8249;</button>
         <div class="ticker-strip" id="ticker-strip">
           <div class="ticker-track" id="ticker-track">
@@ -108,35 +131,28 @@
         </div>
         <button class="ticker-nav ticker-nav-r" id="ticker-next" type="button" aria-label="向右滚动行情条">&#8250;</button>
       </div>
-
-      <!-- Row 4: Desktop Tab Navigation + Collapsible Sub-Nav Toggle -->
-      <div class="tab-bar-wrap">
-        <nav class="tab-bar" role="tablist" aria-label="终端主视图">
-          <button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">市场总览</button>
-          <button class="tab-btn" id="tab-radar" data-tab="radar" role="tab" aria-selected="false" aria-controls="panel-radar" tabindex="-1">条件雷达</button>
-          <button class="tab-btn" id="tab-macro" data-tab="macro" role="tab" aria-selected="false" aria-controls="panel-macro" tabindex="-1">宏观水龙头</button>
-          <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1">资金与轮动</button>
-          <button class="tab-btn" id="tab-bonds" data-tab="bonds" role="tab" aria-selected="false" aria-controls="panel-bonds" tabindex="-1">利率与股债</button>
-          <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1">全球与港股</button>
-          <button class="tab-btn" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1">研究与回测</button>
-          <button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1">持仓与沙盒</button>
-          <button class="tab-btn" id="tab-sentinel" data-tab="sentinel" role="tab" aria-selected="false" aria-controls="panel-sentinel" tabindex="-1">哨兵与副驾驶</button>
-          <button class="tab-btn" id="tab-method" data-tab="method" role="tab" aria-selected="false" aria-controls="panel-method" tabindex="-1">数据健康与来源</button>
-        </nav>
-        <button class="ctrl-btn btn-xs subnav-toggle" id="btn-toggle-subnav" type="button" title="展开或收起当前视图的快捷子导航">收起子导航</button>
-      </div>
-
-      <!-- Row 5: Collapsible Contextual Secondary Navigation -->
-      <div class="subnav-bar" id="subnav-bar" aria-label="视图内快捷锚点导航">
-        <div class="subnav-inner" id="subnav-inner"></div>
+          <div id="meta-line">正在加载快照…</div>
+        </div>
       </div>
     </header>
-
-    <!-- Degraded / Offline Banner -->
-    <div class="alert-bar hidden" id="alert-bar" role="status">
-      <span class="status-dot dot-warn" id="alert-dot"></span>
-      <span class="alert-msg" id="alert-msg"></span>
-      <button class="ctrl-btn btn-xs" id="btn-alert-retry" type="button">重试</button>
+    <div class="page-band">
+      <div class="page-caption">
+        <button class="page-index" id="btn-toggle-subnav" type="button" aria-label="展开或收起本页目录" aria-controls="subnav-bar" title="展开或收起本页目录"><span id="page-name">市场总览</span><svg class="ui-icon ui-down" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+        <span id="sync-time"></span>
+      </div>
+      <div class="health-line">
+        <a class="status-pill status-missing" href="#/tab/method" id="global-status-pill" title="查看各模块覆盖率和缺失原因">检测中</a>
+        <div class="alert-bar hidden" id="alert-bar" role="status">
+          <span class="status-dot dot-warn" id="alert-dot"></span>
+          <button id="alert-summary" data-pop="notice" type="button" aria-expanded="false">数据说明</button>
+          <div id="notice" class="popover" hidden><span class="alert-msg" id="alert-msg"></span>
+            <button class="ctrl-btn btn-xs" id="btn-alert-retry" type="button">重试</button></div>
+        </div>
+      </div>
+      <div id="section-shortcuts" hidden></div>
+      <nav class="subnav-bar collapsed" id="subnav-bar" aria-label="视图内快捷锚点导航">
+        <div class="subnav-inner" id="subnav-inner"></div>
+      </nav>
     </div>
 
     <!-- Main 1600px Workspace -->
@@ -345,6 +361,21 @@
 
       <!-- ==================== TAB 1: MARKET OVERVIEW (12-COL GRID) ==================== -->
       <section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <div id="quotes-focus" class="anchor-sec" role="group" aria-label="核心市场收盘行情，选择以切换走势"></div>
+        <div class="focus-layout">
+          <section class="panel-card anchor-sec" id="trend" aria-label="收盘走势">
+            <div class="trend-top">
+              <div class="trend-label"><h2>市场走势</h2><a id="trend-link"></a></div>
+              <div class="trend-actions">
+                <div id="trend-period" role="group" aria-label="走势区间"><button type="button" aria-pressed="false" data-months="1">1个月</button><button type="button" aria-pressed="false" data-months="3">3个月</button><button type="button" aria-pressed="true" data-months="6">6个月</button><button type="button" aria-pressed="false" data-months="12">1年</button><button type="button" aria-pressed="false" data-months="36">3年</button></div>
+                <button type="button" class="icon-btn" id="expand-trend" aria-label="放大或还原走势图" title="放大或还原走势图" aria-pressed="false"><svg class="ui-icon ui-expand" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+              </div>
+            </div>
+            <div id="trend-data" aria-live="polite"></div>
+            <div id="trend-canvas" tabindex="0" role="group" aria-label="日收盘价与成交，按左右方向键逐日查看"></div>
+          </section>
+          <section class="v5-card anchor-sec" id="v5-watch" aria-label="我的自选"></section>
+        </div>
         <div id="v5-brief" class="anchor-sec"></div>
         <div class="kpi-grid anchor-sec" id="overview-kpis">
           <div class="skeleton skeleton-card"></div>
@@ -355,7 +386,6 @@
         <section class="v5-card v12-ov-strip anchor-sec" id="v12-overview-strip" aria-label="今日客观观察位速览"></section>
         <div class="v5-desk">
           <section class="v5-card anchor-sec" id="v5-heat" aria-label="全球资产涨跌热力图"></section>
-          <section class="v5-card anchor-sec" id="v5-watch" aria-label="我的自选"></section>
         </div>
         <section class="v5-card anchor-sec" id="v5-flow-preview" aria-label="资金轮动速览"></section>
 
@@ -480,51 +510,51 @@
         <div class="panel-card anchor-sec" id="sec-v12-presets">
           <div class="card-head wrap-head">
             <div>
-              <h3>条件观察雷达 · 价格阶梯与历史胜率 <span class="badge badge-ok">规则透明</span></h3>
-              <p class="card-sub">按自选客观阈值扫描全市场，生成精确价格触发线并回溯近 5 年同类胜率</p>
+              <h3>筛选条件与历史表现 <span class="badge badge-ok">规则透明</span></h3>
+              <p class="card-sub">选择观察条件，查看触发价格和过去 5 年的同类表现。</p>
             </div>
             <span class="muted" id="v12-scan-progress" role="status">等待初始化扫描…</span>
             <button class="ctrl-btn" id="v12-retry" type="button" hidden>重试缺失日线</button>
           </div>
 
           <div class="v12-compliance-note">
-            客观边界：按公开行情数学条件筛选并回溯历史统计，所有阈值可自由修改，不构成投资建议。
+            筛选使用公开行情。阈值可调整，历史结果仅供参考，不构成投资建议。
           </div>
 
-          <div class="v12-preset-grid" role="group" aria-label="一键切换大白话观察模式">
+          <div class="v12-preset-grid" role="group" aria-label="切换观察模式">
             <button class="v12-preset-card active" type="button" data-v12-preset="balanced">
-              <strong>稳健回调型（默认）</strong>
-              <span>兼顾回撤性价比、均线/维加斯支撑与资金流入，适合常规分批定投观察</span>
+              <strong>稳健回调</strong>
+              <span>综合回撤、均线支撑与资金流入</span>
             </button>
             <button class="v12-preset-card" type="button" data-v12-preset="value_dip">
-              <strong>深跌左侧型</strong>
-              <span>聚焦深度回撤（&ge;12%）、低 3 年分位与 RSI 超卖区间的逆向位置观察</span>
+              <strong>深度回撤</strong>
+              <span>回撤 ≥ 12%、近 3 年低分位与 RSI 超卖</span>
             </button>
             <button class="v12-preset-card" type="button" data-v12-preset="trend_pullback">
-              <strong>趋势回踩型</strong>
-              <span>聚焦大趋势仍在多头、短线回踩 MA60 / 维加斯通道的测试位置</span>
+              <strong>趋势回踩</strong>
+              <span>上升趋势中回踩 MA60 或维加斯通道</span>
             </button>
             <button class="v12-preset-card" type="button" data-v12-preset="overheat_watch">
               <strong>高位过热复核</strong>
-              <span>按短线偏离度、RSI 与持仓拥挤度排序，辅助核对再平衡与止盈纪律</span>
+              <span>复核短线偏离、RSI 与持仓拥挤度</span>
             </button>
           </div>
 
           <div class="v12-kpi-grid">
             <div class="v12-kpi-card">
-              <div class="v12-kpi-lbl">命中低位 / 回踩观察条件</div>
+              <div class="v12-kpi-lbl">低位或回踩</div>
               <div class="v12-kpi-val val-up" id="v12-kpi-entry">—</div>
             </div>
             <div class="v12-kpi-card">
-              <div class="v12-kpi-lbl">多条件共振（重点观察）</div>
+              <div class="v12-kpi-lbl">多条件同时满足</div>
               <div class="v12-kpi-val" id="v12-kpi-resonance">—</div>
             </div>
             <div class="v12-kpi-card">
-              <div class="v12-kpi-lbl">高位过热（复核再平衡）</div>
+              <div class="v12-kpi-lbl">高位过热</div>
               <div class="v12-kpi-val val-down" id="v12-kpi-overheat">—</div>
             </div>
             <div class="v12-kpi-card">
-              <div class="v12-kpi-lbl">中性区间（耐心等待）</div>
+              <div class="v12-kpi-lbl">中性区间</div>
               <div class="v12-kpi-val muted" id="v12-kpi-neutral">—</div>
             </div>
           </div>
@@ -604,7 +634,7 @@
       <section class="tab-panel" id="panel-macro" role="tabpanel" aria-labelledby="tab-macro">
         <div class="panel-header">
           <div>
-            <h2>全球宏观流动性水龙头</h2>
+            <h2>宏观指标概览</h2>
             <p class="panel-sub" id="macro-header-sub">直连美联储、美国财政部、中国央行与统计局官方口径，同步跟踪流动性、利率与政策兑现。</p>
           </div>
           <div class="card-head-right">
@@ -615,6 +645,100 @@
 
         <!-- 6 Macro Plumbing KPI Cards -->
         <div class="kpi-grid macro-kpi-grid anchor-sec" id="macro-kpi-grid"></div>
+
+        <!-- Hero Chart 1: US Dollar Net Liquidity vs SPY / GLD / Components -->
+        <div class="panel-card anchor-sec" id="sec-macro-us-liq">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>美联储美元净流动性（SOMA − TGA − ON RRP）</h3>
+              <p class="card-sub">逐期对齐官方资产负债表、财政存款与逆回购，可叠加对比 SPY 或黄金</p>
+            </div>
+            <div class="toolbar">
+              <div class="range-group" role="group" aria-label="净流动性叠加标的">
+                <button class="range-btn active" data-macro-liq-ov="SPY" type="button">对比 SPY</button>
+                <button class="range-btn" data-macro-liq-ov="GLD" type="button">对比 GLD</button>
+                <button class="range-btn" data-macro-liq-ov="COMPONENTS" type="button">拆解 SOMA/TGA/RRP</button>
+              </div>
+              <div class="range-group" role="group" aria-label="净流动性时间窗口">
+                <button class="range-btn" data-macro-liq-range="1Y" type="button">1Y</button>
+                <button class="range-btn active" data-macro-liq-range="3Y" type="button">3Y</button>
+                <button class="range-btn" data-macro-liq-range="ALL" type="button">全部</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-export-macro-liq-csv" type="button">导出 CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-export-macro-liq-png" type="button">导出 PNG</button>
+            </div>
+          </div>
+          <div class="macro-mini-strip" id="macro-us-liq-strip"></div>
+          <div class="chart-stage" id="chart-macro-us-liq"></div>
+          <div class="chart-foot" id="foot-macro-us-liq"></div>
+        </div>
+
+        <!-- Row A: US Real Yields + Funding/Credit/Carry -->
+        <div class="grid-2 anchor-sec" id="sec-macro-rates">
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>美国 10Y 实际利率（TIPS）与通胀预期</h3>
+                <p class="card-sub">美国财政部官方每日 TIPS 实际收益率与名义收益率差值（10Y Breakeven）</p>
+              </div>
+              <div class="range-group" role="group" aria-label="实际利率时间窗口">
+                <button class="range-btn" data-macro-real-range="1Y" type="button">1Y</button>
+                <button class="range-btn active" data-macro-real-range="3Y" type="button">3Y</button>
+                <button class="range-btn" data-macro-real-range="ALL" type="button">全部</button>
+              </div>
+            </div>
+            <div class="chart-stage" id="chart-macro-real-yield"></div>
+            <div class="chart-foot" id="foot-macro-real-yield"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>美元资金面、信用偏好与日元套息</h3>
+                <p class="card-sub">一键切换纽约联储 SOFR−EFFR 资金利差、高收益信用偏好比 (HYG/IEF) 与 USD/JPY 波动率</p>
+              </div>
+              <div class="range-group" role="group" aria-label="压力指标切换">
+                <button class="range-btn active" data-macro-stress="sofr" type="button">SOFR−EFFR</button>
+                <button class="range-btn" data-macro-stress="credit" type="button">HYG/IEF 信用</button>
+                <button class="range-btn" data-macro-stress="carry" type="button">日元套息</button>
+              </div>
+            </div>
+            <div class="chart-stage" id="chart-macro-stress"></div>
+            <div class="chart-foot" id="foot-macro-stress"></div>
+          </div>
+        </div>
+
+        <!-- Row B: China Monetary & Credit + PBOC Gold/FX Reserves -->
+        <div class="grid-2 anchor-sec" id="sec-macro-cn">
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>中国货币信用传导与场内杠杆</h3>
+                <p class="card-sub">涵盖央行 M1/M2 剪刀差、LPR 报价、统计局 CPI/PPI/PMI 与沪深两融余额及 SHIBOR</p>
+              </div>
+              <div class="range-group" role="group" aria-label="中国宏观维度切换">
+                <button class="range-btn active" data-macro-cn="money" type="button">M1−M2</button>
+                <button class="range-btn" data-macro-cn="lpr" type="button">LPR</button>
+                <button class="range-btn" data-macro-cn="inf" type="button">CPI/PPI/PMI</button>
+                <button class="range-btn" data-macro-cn="shibor" type="button">两融/SHIBOR</button>
+              </div>
+            </div>
+            <div class="chart-stage" id="chart-macro-cn-money"></div>
+            <div class="chart-foot" id="foot-macro-cn-money"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>中国官方黄金储备估值与外储占比</h3>
+                <p class="card-sub">国家外汇管理局月度官方黄金储备美元估值（亿美元）及其占总外储与黄金之和的比例</p>
+              </div>
+              <span class="freq-pill">月频官方披露</span>
+            </div>
+            <div class="chart-stage" id="chart-macro-cn-reserves"></div>
+            <div class="chart-foot" id="foot-macro-cn-reserves"></div>
+          </div>
+        </div>
 
         <!-- V19.2: Authoritative Policy Minutes & 2027 Direction Compass -->
         <div class="panel-card anchor-sec" id="sec-v19-policy-compass">
@@ -728,100 +852,6 @@
           <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有政策表述均来自公开权威机构政策框架与用户本机补充记录，高频兑现指标由本机实盘数据确定性计算，仅供宏观方向与预期差研究复盘，不构成任何投资建议。</p>
         </div>
 
-        <!-- Hero Chart 1: US Dollar Net Liquidity vs SPY / GLD / Components -->
-        <div class="panel-card anchor-sec" id="sec-macro-us-liq">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>美联储美元净流动性（SOMA − TGA − ON RRP）</h3>
-              <p class="card-sub">逐期对齐官方资产负债表、财政存款与逆回购，可叠加对比 SPY 或黄金</p>
-            </div>
-            <div class="toolbar">
-              <div class="range-group" role="group" aria-label="净流动性叠加标的">
-                <button class="range-btn active" data-macro-liq-ov="SPY" type="button">对比 SPY</button>
-                <button class="range-btn" data-macro-liq-ov="GLD" type="button">对比 GLD</button>
-                <button class="range-btn" data-macro-liq-ov="COMPONENTS" type="button">拆解 SOMA/TGA/RRP</button>
-              </div>
-              <div class="range-group" role="group" aria-label="净流动性时间窗口">
-                <button class="range-btn" data-macro-liq-range="1Y" type="button">1Y</button>
-                <button class="range-btn active" data-macro-liq-range="3Y" type="button">3Y</button>
-                <button class="range-btn" data-macro-liq-range="ALL" type="button">全部</button>
-              </div>
-              <button class="ctrl-btn btn-xs" id="btn-export-macro-liq-csv" type="button">导出 CSV</button>
-              <button class="ctrl-btn btn-xs" id="btn-export-macro-liq-png" type="button">导出 PNG</button>
-            </div>
-          </div>
-          <div class="macro-mini-strip" id="macro-us-liq-strip"></div>
-          <div class="chart-stage" id="chart-macro-us-liq"></div>
-          <div class="chart-foot" id="foot-macro-us-liq"></div>
-        </div>
-
-        <!-- Row A: US Real Yields + Funding/Credit/Carry -->
-        <div class="grid-2 anchor-sec" id="sec-macro-rates">
-          <div class="panel-card">
-            <div class="card-head wrap-head">
-              <div>
-                <h3>美国 10Y 实际利率（TIPS）与通胀预期</h3>
-                <p class="card-sub">美国财政部官方每日 TIPS 实际收益率与名义收益率差值（10Y Breakeven）</p>
-              </div>
-              <div class="range-group" role="group" aria-label="实际利率时间窗口">
-                <button class="range-btn" data-macro-real-range="1Y" type="button">1Y</button>
-                <button class="range-btn active" data-macro-real-range="3Y" type="button">3Y</button>
-                <button class="range-btn" data-macro-real-range="ALL" type="button">全部</button>
-              </div>
-            </div>
-            <div class="chart-stage" id="chart-macro-real-yield"></div>
-            <div class="chart-foot" id="foot-macro-real-yield"></div>
-          </div>
-
-          <div class="panel-card">
-            <div class="card-head wrap-head">
-              <div>
-                <h3>美元资金面、信用偏好与日元套息</h3>
-                <p class="card-sub">一键切换纽约联储 SOFR−EFFR 资金利差、高收益信用偏好比 (HYG/IEF) 与 USD/JPY 波动率</p>
-              </div>
-              <div class="range-group" role="group" aria-label="压力指标切换">
-                <button class="range-btn active" data-macro-stress="sofr" type="button">SOFR−EFFR</button>
-                <button class="range-btn" data-macro-stress="credit" type="button">HYG/IEF 信用</button>
-                <button class="range-btn" data-macro-stress="carry" type="button">日元套息</button>
-              </div>
-            </div>
-            <div class="chart-stage" id="chart-macro-stress"></div>
-            <div class="chart-foot" id="foot-macro-stress"></div>
-          </div>
-        </div>
-
-        <!-- Row B: China Monetary & Credit + PBOC Gold/FX Reserves -->
-        <div class="grid-2 anchor-sec" id="sec-macro-cn">
-          <div class="panel-card">
-            <div class="card-head wrap-head">
-              <div>
-                <h3>中国货币信用传导与场内杠杆</h3>
-                <p class="card-sub">涵盖央行 M1/M2 剪刀差、LPR 报价、统计局 CPI/PPI/PMI 与沪深两融余额及 SHIBOR</p>
-              </div>
-              <div class="range-group" role="group" aria-label="中国宏观维度切换">
-                <button class="range-btn active" data-macro-cn="money" type="button">M1−M2</button>
-                <button class="range-btn" data-macro-cn="lpr" type="button">LPR</button>
-                <button class="range-btn" data-macro-cn="inf" type="button">CPI/PPI/PMI</button>
-                <button class="range-btn" data-macro-cn="shibor" type="button">两融/SHIBOR</button>
-              </div>
-            </div>
-            <div class="chart-stage" id="chart-macro-cn-money"></div>
-            <div class="chart-foot" id="foot-macro-cn-money"></div>
-          </div>
-
-          <div class="panel-card">
-            <div class="card-head wrap-head">
-              <div>
-                <h3>中国官方黄金储备估值与外储占比</h3>
-                <p class="card-sub">国家外汇管理局月度官方黄金储备美元估值（亿美元）及其占总外储与黄金之和的比例</p>
-              </div>
-              <span class="freq-pill">月频官方披露</span>
-            </div>
-            <div class="chart-stage" id="chart-macro-cn-reserves"></div>
-            <div class="chart-foot" id="foot-macro-cn-reserves"></div>
-          </div>
-        </div>
-
         <!-- V7.0: 3D Cross-Market Flow Resonance Strip -->
         <div class="panel-card anchor-sec" id="sec-v7-resonance">
           <div class="card-head wrap-head">
@@ -831,29 +861,6 @@
             </div>
           </div>
           <div class="res-grid" id="v7-resonance-grid"></div>
-        </div>
-
-        <!-- V7.0: Official CFTC Commitments of Traders (COT) Institutional Positioning -->
-        <div class="panel-card anchor-sec" id="sec-v7-cot">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>CFTC 官方期货机构持仓雷达</h3>
-              <p class="card-sub">直连 CFTC 官方周报，点击合约查看近 3–5 年机构净持仓分位</p>
-            </div>
-            <div class="toolbar">
-              <span class="badge badge-neutral" id="v7-cot-badge">等待加载</span>
-              <div class="range-group" role="group" aria-label="CFTC 持仓时间窗口">
-                <button class="range-btn" data-cot-range="1Y" type="button">1Y</button>
-                <button class="range-btn active" data-cot-range="3Y" type="button">3Y</button>
-                <button class="range-btn" data-cot-range="ALL" type="button">5Y</button>
-              </div>
-              <button class="ctrl-btn btn-xs" id="btn-export-cot-csv" type="button">导出 CSV</button>
-              <button class="ctrl-btn btn-xs" id="btn-export-cot-png" type="button">导出 PNG</button>
-            </div>
-          </div>
-          <div class="cot-grid" id="v7-cot-grid"></div>
-          <div class="chart-stage" id="chart-v7-cot" style="margin-top:12px"></div>
-          <div class="chart-foot" id="foot-v7-cot"></div>
         </div>
 
         <!-- V7.0: Macro Regime Phase Portrait ("Time Machine") -->
@@ -881,15 +888,27 @@
           </div>
         </div>
 
-        <!-- Official Source Audit Strip -->
-        <div class="panel-card anchor-sec" id="sec-macro-sources">
+        <!-- V7.0: Official CFTC Commitments of Traders (COT) Institutional Positioning -->
+        <div class="panel-card anchor-sec" id="sec-v7-cot">
           <div class="card-head wrap-head">
             <div>
-              <h3>宏观流动性数据源口径、更新频次与官网核验</h3>
-              <p class="card-sub">严格按日频（≤14日）、周频（≤18日）、月频（≤75日）分别评估新鲜度，上游故障时保留上次核验值并标为延迟，绝不编造</p>
+              <h3>CFTC 官方期货机构持仓雷达</h3>
+              <p class="card-sub">直连 CFTC 官方周报，点击合约查看近 3–5 年机构净持仓分位</p>
+            </div>
+            <div class="toolbar">
+              <span class="badge badge-neutral" id="v7-cot-badge">等待加载</span>
+              <div class="range-group" role="group" aria-label="CFTC 持仓时间窗口">
+                <button class="range-btn" data-cot-range="1Y" type="button">1Y</button>
+                <button class="range-btn active" data-cot-range="3Y" type="button">3Y</button>
+                <button class="range-btn" data-cot-range="ALL" type="button">5Y</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-export-cot-csv" type="button">导出 CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-export-cot-png" type="button">导出 PNG</button>
             </div>
           </div>
-          <div class="source-list macro-sources-grid" id="macro-sources-list"></div>
+          <div class="cot-grid" id="v7-cot-grid"></div>
+          <div class="chart-stage" id="chart-v7-cot" style="margin-top:12px"></div>
+          <div class="chart-foot" id="foot-v7-cot"></div>
         </div>
 
         <!-- V13.0: QDII Official NAV Premium/Discount Guard -->
@@ -918,6 +937,16 @@
           <div class="chart-stage" id="chart-v13-brk-cash" style="min-height:210px;margin-bottom:12px"></div>
           <div id="v13-13f-body"></div>
         </div>
+        <!-- Official Source Audit Strip -->
+        <div class="panel-card anchor-sec" id="sec-macro-sources">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>宏观流动性数据源口径、更新频次与官网核验</h3>
+              <p class="card-sub">严格按日频（≤14日）、周频（≤18日）、月频（≤75日）分别评估新鲜度，上游故障时保留上次核验值并标为延迟，绝不编造</p>
+            </div>
+          </div>
+          <div class="source-list macro-sources-grid" id="macro-sources-list"></div>
+        </div>
       </section>
 
       <!-- ==================== TAB 2: A-SHARE ETF FLOW ==================== -->
@@ -927,7 +956,7 @@
         <div class="panel-card anchor-sec" id="sec-etf-chart">
           <div class="card-head wrap-head">
             <div>
-              <h3>核心宽基 ETF 每日净申赎 &amp; 累计资金流 <span class="info-icon" title="基于上交所/深交所官方每日份额变动测算，份额缺失日期留白不补 0">ⓘ</span></h3>
+              <h3>宽基 ETF 净申赎与累计资金流 <span class="info-icon" title="基于上交所/深交所官方每日份额变动测算，份额缺失日期留白不补 0">ⓘ</span></h3>
               <p class="card-sub">固定 8 只宽基，全部有值才合计。空白日不计入累计，图下方可查看单只 ETF。</p>
             </div>
             <div class="card-head-right">
@@ -1086,8 +1115,8 @@
         <div class="panel-card">
           <div class="card-head wrap-head">
             <div>
-              <h3>全球主要指数、港股 ETF、商品与外汇</h3>
-              <p class="card-sub">点击任一行下钻 5 年 K 线详情页与官方外链；港股免费行情如实标注延迟 15 分钟</p>
+              <h3>全球资产行情</h3>
+              <p class="card-sub">选择标的查看 5 年 K 线和官方来源。港股免费行情通常延迟 15 分钟。</p>
             </div>
             <div class="toolbar">
               <input class="search-input" id="global-search" type="search" placeholder="搜索代码 / 名称 / 区域..." aria-label="搜索全球标的" />
@@ -1112,10 +1141,10 @@
               <thead>
                 <tr>
                   <th class="sticky-col sortable" data-sort="id">标的 / 区域</th>
-                  <th class="sortable" data-sort="tracked_index">跟踪基准</th>
                   <th class="num sortable" data-sort="price">最新价</th>
                   <th class="num sortable" data-sort="change_pct">日涨跌</th>
                   <th>20日走势</th>
+                  <th class="sortable" data-sort="tracked_index">跟踪基准</th>
                   <th class="num sortable" data-sort="drawdown_52w_pct">距52周高点</th>
                   <th class="num sortable" data-sort="percentile_52w">52周分位</th>
                   <th class="num sortable" data-sort="volume_ratio">20日量能比</th>
@@ -1135,8 +1164,8 @@
         <div class="panel-card anchor-sec" id="sec-v15-strategy-lab">
           <div class="card-head wrap-head">
             <div>
-              <h3>15 年策略回测工坊与防过拟合验真 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
-              <p class="card-sub">零未来函数对照「规则策略 vs 机械定投 vs 买入持有」，附 2D 参数高原与样本外盲考</p>
+              <h3>策略回测与过拟合检验 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
+              <p class="card-sub">对比规则策略、定期定投和买入持有，检查参数敏感性和样本外表现。</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" data-v15-tpl="dip_value_dca" type="button">深跌分批定投</button>
@@ -1278,6 +1307,61 @@
           <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有策略回测、参数高原热力图与样本外滚动实考均基于历史公开行情进行确定性数学验证（严格 T 日收盘触发、T+1 执行，杜绝未来函数），历史统计规律绝不代表未来收益，不构成任何投资建议。</p>
         </div>
 
+        <!-- H3: DCA & Rebalance Portfolio Backtester -->
+        <div class="panel-card anchor-sec" id="sec-backtest">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>定投与再平衡回测 <span class="badge badge-warn">历史数学模拟 · 不代表未来</span></h3>
+              <p class="card-sub">基于 5 年真实日线收盘价验证初始本金、每月定期投入与周期再平衡的净值与回撤表现</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" data-bt-preset="balanced50" type="button">50/40/10 示例</button>
+              <button class="ctrl-btn btn-xs" data-bt-preset="classic60" type="button">60/30/10 示例</button>
+              <button class="ctrl-btn btn-xs" data-bt-preset="equal4" type="button">等权 4 资产</button>
+              <button class="ctrl-btn btn-xs" data-bt-preset="eqbond50" type="button">股债 50/50</button>
+              <button class="ctrl-btn btn-xs" id="btn-bt-png" type="button">导出PNG</button>
+              <button class="ctrl-btn btn-xs" id="btn-bt-csv" type="button">导出CSV</button>
+            </div>
+          </div>
+          <div class="bt-grid">
+            <div class="bt-config">
+              <div class="bt-holdings-rows" id="bt-holdings-rows"></div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+                <button class="ctrl-btn btn-xs" id="btn-bt-add" type="button">+ 添加资产</button>
+              </div>
+              <div class="sum-status" id="bt-weight-sum"></div>
+              <div class="bt-params-grid">
+                <label class="ind-param-field"><span>初始本金 (元)</span><input class="num-input" id="bt-init-cap" type="number" min="0" step="1000" value="10000" /></label>
+                <label class="ind-param-field"><span>每月定期投入 (元)</span><input class="num-input" id="bt-monthly" type="number" min="0" step="100" value="1000" /></label>
+                <label class="ind-param-field"><span>再平衡频率</span>
+                  <select class="ctrl-select" id="bt-freq">
+                    <option value="none">不再平衡 (买入持有)</option>
+                    <option value="monthly">每月再平衡</option>
+                    <option value="quarterly" selected>每季再平衡</option>
+                    <option value="yearly">每年再平衡</option>
+                  </select>
+                </label>
+                <label class="ind-param-field"><span>对照基准 (同现金流)</span>
+                  <select class="ctrl-select" id="bt-bench">
+                    <option value="510300" selected>510300 (沪深300ETF)</option>
+                    <option value="SPY">SPY (标普500ETF)</option>
+                    <option value="GLD">GLD (黄金ETF)</option>
+                    <option value="">不显示基准</option>
+                  </select>
+                </label>
+                <label class="ind-param-field"><span>开始日期</span><input class="num-input" id="bt-start" type="date" /></label>
+                <label class="ind-param-field"><span>结束日期 (留空为最新)</span><input class="num-input" id="bt-end" type="date" /></label>
+              </div>
+              <button class="btn-primary" id="btn-bt-run" type="button" style="width:100%;margin-top:10px">运行历史回测</button>
+            </div>
+            <div class="bt-result">
+              <div class="bt-kpis" id="bt-kpis"></div>
+              <div class="chart-stage" id="chart-backtest"></div>
+            </div>
+          </div>
+          <div class="chart-foot" id="foot-backtest">注：纯历史收盘价数学模拟，不含交易费率、分红税与滑点，不构成投资建议。</div>
+        </div>
+
         <!-- H1: Multi-Symbol Overlay Compare -->
         <div class="panel-card anchor-sec" id="sec-compare">
           <div class="card-head wrap-head">
@@ -1351,66 +1435,33 @@
           <div class="quad-grid" id="v8-quad-grid"></div>
         </div>
 
-        <!-- H3: DCA & Rebalance Portfolio Backtester -->
-        <div class="panel-card anchor-sec" id="sec-backtest">
+        <!-- H6: Cross-Asset Correlation Matrix Heatmap -->
+        <div class="panel-card anchor-sec" id="sec-corr">
           <div class="card-head wrap-head">
             <div>
-              <h3>历史定投 / 再平衡回测模拟 <span class="badge badge-warn">历史数学模拟 · 不代表未来</span></h3>
-              <p class="card-sub">基于 5 年真实日线收盘价验证初始本金、每月定期投入与周期再平衡的净值与回撤表现</p>
+              <h3>跨资产相关性矩阵热力图（日收益率 Pearson r）</h3>
+              <p class="card-sub">严格按两两资产重合交易日收益率计算（不填充休市日 0 收益）；暖色正相关，冷色负相关，用于分散度检查</p>
             </div>
             <div class="toolbar">
-              <button class="ctrl-btn btn-xs" data-bt-preset="balanced50" type="button">50/40/10 示例</button>
-              <button class="ctrl-btn btn-xs" data-bt-preset="classic60" type="button">60/30/10 示例</button>
-              <button class="ctrl-btn btn-xs" data-bt-preset="equal4" type="button">等权 4 资产</button>
-              <button class="ctrl-btn btn-xs" data-bt-preset="eqbond50" type="button">股债 50/50</button>
-              <button class="ctrl-btn btn-xs" id="btn-bt-png" type="button">导出PNG</button>
-              <button class="ctrl-btn btn-xs" id="btn-bt-csv" type="button">导出CSV</button>
+              <div class="range-group" id="corr-win-group">
+                <button class="range-btn" data-win="60" type="button">60日</button>
+                <button class="range-btn" data-win="120" type="button">120日</button>
+                <button class="range-btn active" data-win="252" type="button">252日</button>
+                <button class="range-btn" data-win="756" type="button">3年</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-corr-png" type="button">导出PNG</button>
+              <button class="ctrl-btn btn-xs" id="btn-corr-csv" type="button">导出CSV</button>
             </div>
           </div>
-          <div class="bt-grid">
-            <div class="bt-config">
-              <div class="bt-holdings-rows" id="bt-holdings-rows"></div>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-                <button class="ctrl-btn btn-xs" id="btn-bt-add" type="button">+ 添加资产</button>
-              </div>
-              <div class="sum-status" id="bt-weight-sum"></div>
-              <div class="bt-params-grid">
-                <label class="ind-param-field"><span>初始本金 (元)</span><input class="num-input" id="bt-init-cap" type="number" min="0" step="1000" value="10000" /></label>
-                <label class="ind-param-field"><span>每月定期投入 (元)</span><input class="num-input" id="bt-monthly" type="number" min="0" step="100" value="1000" /></label>
-                <label class="ind-param-field"><span>再平衡频率</span>
-                  <select class="ctrl-select" id="bt-freq">
-                    <option value="none">不再平衡 (买入持有)</option>
-                    <option value="monthly">每月再平衡</option>
-                    <option value="quarterly" selected>每季再平衡</option>
-                    <option value="yearly">每年再平衡</option>
-                  </select>
-                </label>
-                <label class="ind-param-field"><span>对照基准 (同现金流)</span>
-                  <select class="ctrl-select" id="bt-bench">
-                    <option value="510300" selected>510300 (沪深300ETF)</option>
-                    <option value="SPY">SPY (标普500ETF)</option>
-                    <option value="GLD">GLD (黄金ETF)</option>
-                    <option value="">不显示基准</option>
-                  </select>
-                </label>
-                <label class="ind-param-field"><span>开始日期</span><input class="num-input" id="bt-start" type="date" /></label>
-                <label class="ind-param-field"><span>结束日期 (留空为最新)</span><input class="num-input" id="bt-end" type="date" /></label>
-              </div>
-              <button class="btn-primary" id="btn-bt-run" type="button" style="width:100%;margin-top:10px">运行历史回测</button>
-            </div>
-            <div class="bt-result">
-              <div class="bt-kpis" id="bt-kpis"></div>
-              <div class="chart-stage" id="chart-backtest"></div>
-            </div>
-          </div>
-          <div class="chart-foot" id="foot-backtest">注：纯历史收盘价数学模拟，不含交易费率、分红税与滑点，不构成投资建议。</div>
+          <div class="corr-summary" id="corr-summary"></div>
+          <div class="table-scroll"><div class="corr-stage" id="chart-corr"></div></div>
         </div>
 
         <!-- V8.0: Institutional Quant Lab — Risk Parity X-Ray -->
         <div class="panel-card anchor-sec" id="sec-v8-risk">
           <div class="card-head wrap-head">
             <div>
-              <h3>风险平价透视（资金权重 vs 真实风险占比）</h3>
+              <h3>风险平价与资金权重</h3>
               <p class="card-sub">按历史协方差矩阵拆解每项资产的真实波动贡献，识别“名义低股比、高波动占比”</p>
             </div>
             <div class="toolbar">
@@ -1527,28 +1578,6 @@
           <div class="chart-foot">注：Block-Bootstrap 按 10 个连续交易日为块从真实历史收益中放回抽样（固定随机种子可复现），优于正态分布假设，但历史分布绝不代表未来实际收益。</div>
         </div>
 
-        <!-- H6: Cross-Asset Correlation Matrix Heatmap -->
-        <div class="panel-card anchor-sec" id="sec-corr">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>跨资产相关性矩阵热力图（日收益率 Pearson r）</h3>
-              <p class="card-sub">严格按两两资产重合交易日收益率计算（不填充休市日 0 收益）；暖色正相关，冷色负相关，用于分散度检查</p>
-            </div>
-            <div class="toolbar">
-              <div class="range-group" id="corr-win-group">
-                <button class="range-btn" data-win="60" type="button">60日</button>
-                <button class="range-btn" data-win="120" type="button">120日</button>
-                <button class="range-btn active" data-win="252" type="button">252日</button>
-                <button class="range-btn" data-win="756" type="button">3年</button>
-              </div>
-              <button class="ctrl-btn btn-xs" id="btn-corr-png" type="button">导出PNG</button>
-              <button class="ctrl-btn btn-xs" id="btn-corr-csv" type="button">导出CSV</button>
-            </div>
-          </div>
-          <div class="corr-summary" id="corr-summary"></div>
-          <div class="table-scroll"><div class="corr-stage" id="chart-corr"></div></div>
-        </div>
-
         <!-- H5: Global Macro Economic Calendar -->
         <div class="panel-card anchor-sec" id="sec-macro">
           <div class="card-head wrap-head">
@@ -1592,11 +1621,303 @@
 
       <!-- ==================== TAB 6: PRIVATE WEALTH OS, PORTFOLIO, ALLOCATION & STRESS SANDBOX ==================== -->
       <section class="tab-panel" id="panel-calc" role="tabpanel" aria-labelledby="tab-calc">
+        <!-- H2: Local Portfolio PnL Tracker -->
+        <div class="panel-card anchor-sec" id="sec-portfolio">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>持仓与盈亏 <span class="badge badge-neutral">纯本地存储</span></h3>
+              <p class="card-sub">按行情和汇率折算为人民币。场外基金和其他资产可手动填写净值。</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" id="btn-pf-sync-calc" type="button">同步至配置计算器</button>
+              <button class="ctrl-btn btn-xs" id="btn-pf-csv" type="button">导出CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-pf-export-json" type="button">备份JSON</button>
+              <button class="ctrl-btn btn-xs" id="btn-pf-import-json" type="button">导入JSON</button>
+              <input type="file" id="pf-import-file" accept="application/json,.json" class="hidden" />
+              <button class="ctrl-btn btn-xs btn-danger" id="btn-pf-clear" type="button">清空持仓</button>
+            </div>
+          </div>
+
+          <div class="pf-kpi-grid" id="pf-kpis"></div>
+
+          <form class="pf-add-form" id="pf-add-form">
+            <label class="ind-param-field"><span>绑定标的</span><select class="ctrl-select" id="pf-inp-symbol"><option value="">自定义 / 场外手动估值</option></select></label>
+            <label class="ind-param-field"><span>名称</span><input class="num-input" id="pf-inp-name" type="text" placeholder="如 沪深300ETF 或纯债基金" required /></label>
+            <label class="ind-param-field"><span>资产分类</span>
+              <select class="ctrl-select" id="pf-inp-cat">
+                <option value="bond_short">短期利率债 / 现金类</option>
+                <option value="bond_mid">中长期利率 / 纯债类</option>
+                <option value="cn_eq">境内大盘 / 红利指数</option>
+                <option value="us_eq">海外大盘股票指数</option>
+                <option value="gold">黄金 / 避险商品</option>
+                <option value="other">其他资产</option>
+              </select>
+            </label>
+            <label class="ind-param-field"><span>币种</span>
+              <select class="ctrl-select" id="pf-inp-cur">
+                <option value="CNY">CNY</option>
+                <option value="USD">USD</option>
+                <option value="HKD">HKD</option>
+              </select>
+            </label>
+            <label class="ind-param-field"><span>持有份额</span><input class="num-input" id="pf-inp-shares" type="number" min="0" step="0.01" placeholder="份额" required /></label>
+            <label class="ind-param-field"><span>持仓成本价</span><input class="num-input" id="pf-inp-cost" type="number" min="0" step="0.001" placeholder="单价/净值" required /></label>
+            <label class="ind-param-field" id="pf-manual-wrap"><span>当前净值 (手动)</span><input class="num-input" id="pf-inp-manual" type="number" min="0" step="0.001" placeholder="留空取成本价" /></label>
+            <button class="ctrl-btn active" type="submit" style="align-self:end">添加持仓</button>
+          </form>
+
+          <div class="table-scroll">
+            <table class="market-table">
+              <thead>
+                <tr>
+                  <th class="sticky-col">标的 / 名称</th>
+                  <th>分类</th>
+                  <th class="num">份额</th>
+                  <th class="num">成本价</th>
+                  <th class="num">现价 / 净值</th>
+                  <th class="num">折合市值 (CNY)</th>
+                  <th class="num">累计盈亏 (CNY)</th>
+                  <th class="num">收益率</th>
+                  <th class="num">占比</th>
+                  <th class="num">操作</th>
+                </tr>
+              </thead>
+              <tbody id="pf-tbody"></tbody>
+            </table>
+          </div>
+          <div class="chart-foot" id="pf-foot"></div>
+        </div>
+
+        <!-- V9.0 Module 1: Multi-Lot FIFO Ledger, XIRR & Lowest-Fee Redemption Radar -->
+        <div class="panel-card anchor-sec" id="sec-v9-fifo">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>分批交易账本与先进先出赎回费 <span class="badge badge-ok">本机隐私存储</span></h3>
+              <p class="card-sub">逐笔追踪持有天数、真实年化 XIRR 与最低赎回费提取路径，提示等待省费窗口</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button" disabled>载入示例定投批次</button>
+              <button class="ctrl-btn btn-xs active" id="btn-v18-annual-report" type="button">生成私人年度体检报告 (打印/存PDF)</button>
+              <button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">同步账本至计算器</button>
+              <button class="ctrl-btn btn-xs" id="btn-v9-import-csv" type="button">批量导入CSV</button>
+              <input type="file" id="v9-import-csv-file" accept=".csv,text/csv" class="hidden" />
+              <button class="ctrl-btn btn-xs" id="btn-v9-export-csv" type="button">导出流水CSV</button>
+              <button class="ctrl-btn btn-xs btn-danger" id="btn-v9-clear-lots" type="button">清空流水</button>
+            </div>
+          </div>
+
+          <div class="v9-kpi-grid" id="v9-fifo-kpis"></div>
+          <div id="v9-fifo-warnings"></div>
+
+          <!-- FIFO Lowest-Fee Withdrawal Simulator -->
+          <div class="v9-wd-panel" id="v9-withdraw-box">
+            <div class="v9-wd-head">
+              <div>
+                <strong>FIFO 赎回手续费与等待省费测算器</strong>
+                <span class="muted">输入拟提取金额，按先进先出自动核算立即赎回费、7 天 1.5% 短期惩罚敞口，以及多持若干天可省下的手续费</span>
+              </div>
+            </div>
+            <div class="v9-wd-controls">
+              <label class="ind-param-field" style="flex:1.4;min-width:210px">
+                <span>提取范围</span>
+                <select class="ctrl-select" id="v9-wd-scope">
+                  <option value="ALL">全组合跨标的最低费率优先（各基金内部严格 FIFO）</option>
+                </select>
+              </label>
+              <label class="ind-param-field" style="flex:1;min-width:150px">
+                <span>拟提取金额 (CNY)</span>
+                <input class="num-input" id="v9-wd-amount" type="number" min="0" step="1000" value="50000" />
+              </label>
+              <div class="chip-group" style="align-self:end">
+                <button class="chip" data-v9-wd-chip="20000" type="button">2万</button>
+                <button class="chip" data-v9-wd-chip="50000" type="button">5万</button>
+                <button class="chip" data-v9-wd-chip="80000" type="button">8万</button>
+                <button class="chip" data-v9-wd-chip="100000" type="button">10万</button>
+              </div>
+            </div>
+            <div id="v9-wd-output"></div>
+          </div>
+
+          <!-- Add Transaction Form -->
+          <form class="v9-tx-form" id="v9-tx-form">
+            <label class="ind-param-field"><span>交易日期</span><input class="num-input" id="v9-tx-date" type="date" required /></label>
+            <label class="ind-param-field"><span>类型</span>
+              <select class="ctrl-select" id="v9-tx-type">
+                <option value="buy">买入 / 定投</option>
+                <option value="reinvest">红利再投资</option>
+                <option value="sell">卖出 / 赎回</option>
+                <option value="dividend">现金分红</option>
+              </select>
+            </label>
+            <label class="ind-param-field"><span>联动站内标的 (可选)</span>
+              <select class="ctrl-select" id="v9-tx-symbol"><option value="">场外基金 / 手动输入</option></select>
+            </label>
+            <label class="ind-param-field"><span>标的名称</span><input class="num-input" id="v9-tx-name" type="text" placeholder="如 纯债A类 / 511010" required /></label>
+            <label class="ind-param-field"><span>资产大类</span>
+              <select class="ctrl-select" id="v9-tx-cat">
+                <option value="bond_short">短债 / 现金垫</option>
+                <option value="bond_mid">中长利率 / 纯债</option>
+                <option value="cn_eq">境内权益 / 红利</option>
+                <option value="us_eq">海外权益指数</option>
+                <option value="gold">黄金 / 避险商品</option>
+                <option value="cash">活期 / 货币现金</option>
+                <option value="other">其他资产</option>
+              </select>
+            </label>
+            <label class="ind-param-field"><span>币种</span>
+              <select class="ctrl-select" id="v9-tx-cur">
+                <option value="CNY">CNY</option>
+                <option value="USD">USD</option>
+                <option value="HKD">HKD</option>
+              </select>
+            </label>
+            <label class="ind-param-field"><span>份额 (分红可填0)</span><input class="num-input" id="v9-tx-shares" type="number" min="0" step="0.01" placeholder="份额" required /></label>
+            <label class="ind-param-field"><span>单价/净值 (或分红额)</span><input class="num-input" id="v9-tx-price" type="number" min="0" step="0.0001" placeholder="净值/单价" required /></label>
+            <label class="ind-param-field"><span>手续费</span><input class="num-input" id="v9-tx-fee" type="number" min="0" step="0.01" value="0" /></label>
+            <label class="ind-param-field"><span>赎回费率模板</span>
+              <select class="ctrl-select" id="v9-tx-sched">
+                <option value="bond_a">公募A类阶梯(&lt;7天1.5%/&lt;30天0.5%/&lt;1年0.1%/满1年0%)</option>
+                <option value="bond_short">短债阶梯(&lt;7天1.5%/&lt;30天0.1%/满30天0%)</option>
+                <option value="fund_c">C类份额(&lt;7天1.5%/满7天0%)</option>
+                <option value="etf_exchange">场内ETF(约0.03%佣金)</option>
+                <option value="cash_free">货币/现金(0赎回费)</option>
+              </select>
+            </label>
+            <label class="ind-param-field"><span>备注 (可选)</span><input class="num-input" id="v9-tx-note" type="text" placeholder="如 月度定投" /></label>
+            <button class="ctrl-btn active" type="submit" style="align-self:end">记入流水</button>
+          </form>
+
+          <div class="toolbar" style="margin:10px 0 8px">
+            <button class="ctrl-btn btn-xs active" data-v9-tab="lots" type="button">在途 FIFO 批次与降费倒计时</button>
+            <button class="ctrl-btn btn-xs" data-v9-tab="txs" type="button">全部原始交易流水</button>
+          </div>
+
+          <div class="table-scroll" id="v9-lots-wrap">
+            <table class="market-table">
+              <thead>
+                <tr>
+                  <th class="sticky-col">标的 / 费率模板</th>
+                  <th>买入日</th>
+                  <th class="num">已持有</th>
+                  <th class="num">剩余份额</th>
+                  <th class="num">现价/净值</th>
+                  <th class="num">折合市值 (CNY)</th>
+                  <th class="num">批次浮盈</th>
+                  <th>当前赎回费档</th>
+                  <th>降费倒计时</th>
+                  <th class="num">立赎费用</th>
+                </tr>
+              </thead>
+              <tbody id="v9-lots-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="table-scroll hidden" id="v9-txs-wrap">
+            <table class="market-table">
+              <thead>
+                <tr>
+                  <th class="sticky-col">标的 / 分类</th>
+                  <th>交易日期</th>
+                  <th>类型</th>
+                  <th class="num">份额</th>
+                  <th class="num">单价/分红</th>
+                  <th class="num">费用</th>
+                  <th>费率模板</th>
+                  <th>备注</th>
+                  <th class="num">操作</th>
+                </tr>
+              </thead>
+              <tbody id="v9-tx-tbody"></tbody>
+            </table>
+          </div>
+          <div class="chart-foot">注：公募基金默认按自然日先进先出 (FIFO) 核销份额，红利再投资新份额自再投确认日起重新计算持有天数；具体费率以对应基金招募说明书为准，本工具仅作数学测算。</div>
+        </div>
+
+        <!-- V17.0 Module 2: IndexedDB Sovereign Mirror & Zero-Upload Broker/Fund Statement Adapter -->
+        <div class="panel-card anchor-sec" id="sec-v17-statement-import">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>本地存储与账单导入 <span class="badge badge-ok" id="v17-idb-status-badge">检测 IndexedDB 中</span></h3>
+              <p class="card-sub">纯本地解析交割单与基金对账单 CSV/TSV，自动识别分类并去重导入 FIFO 账本</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" id="btn-v17-idb-sync" type="button">立即镜像同步至 IndexedDB</button>
+              <button class="ctrl-btn btn-xs" id="btn-v17-stmt-sample" type="button">载入示例券商/基金账单</button>
+              <button class="ctrl-btn btn-xs" id="btn-v17-stmt-file-btn" type="button">选择本地 CSV / TSV 文件</button>
+              <input type="file" id="v17-stmt-file" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden" />
+            </div>
+          </div>
+
+          <div class="v9-snap-preview" id="v17-idb-detail">正在核验 IndexedDB 主权账本存储状态...</div>
+          <div id="v17-stmt-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
+
+          <textarea class="v9-vault-cipher" id="v17-stmt-text" rows="4" placeholder="在此粘贴券商导出的交割单或公募基金对账单（逗号 CSV / 制表符 TSV 均可，自动跳过标题废行，100% 浏览器本地解析零上传）..."></textarea>
+
+          <div class="toolbar" style="justify-content:space-between;margin:8px 0">
+            <button class="ctrl-btn btn-xs" id="btn-v17-stmt-parse" type="button">本地解析并预览去重结果</button>
+            <button class="btn-primary" id="btn-v17-stmt-commit" type="button" disabled>确认导入无重复流水至 FIFO 账本</button>
+          </div>
+          <div id="v17-stmt-preview"></div>
+        </div>
+
+        <div class="panel-header anchor-sec" id="sec-calc-main">
+          <div>
+            <h2>资产配置比例计算器（本地工具）</h2>
+            <p class="panel-sub">计算当前配置与目标权重的偏差。结果仅供参考，输入保存在当前浏览器。</p>
+          </div>
+          <div class="toolbar">
+            <button class="ctrl-btn" id="btn-preset-equal" type="button">等权示例</button>
+            <button class="ctrl-btn" id="btn-preset-classic" type="button">60/30/10 数学示例</button>
+            <button class="ctrl-btn btn-danger" id="btn-clear-local" type="button">清除本地数据</button>
+          </div>
+        </div>
+
+        <div class="grid-calc">
+          <div class="panel-card">
+            <div class="card-head wrap-head">
+              <div>
+                <h3>输入各类资产市值（元）与目标权重（%）</h3>
+                <p class="card-sub">自定义各资产类别，目标合计应为 100%</p>
+              </div>
+              <div class="total-chip" id="calc-total-chip">合计：¥0.00</div>
+            </div>
+            <div class="calc-rows" id="calc-rows"></div>
+            <div class="sum-status" id="calc-sum-status"></div>
+
+            <div class="inflow-block">
+              <label for="calc-inflow">
+                <strong>新增资金按缺口数学分摊试算（元）</strong>
+                <span class="muted">纯算术分摊计算，不含申赎费与限购因素</span>
+              </label>
+              <div class="inflow-row">
+                <input id="calc-inflow" class="num-input" type="number" min="0" step="100" value="0" />
+                <div class="chip-group">
+                  <button class="chip" data-inflow="1000" type="button">1,000</button>
+                  <button class="chip" data-inflow="5000" type="button">5,000</button>
+                  <button class="chip" data-inflow="10000" type="button">10,000</button>
+                  <button class="chip" data-inflow="0" type="button">清零</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h3>当前权重分布与偏离度</h3>
+                <p class="card-sub">±5.0% 作为数学偏离标注线</p>
+              </div>
+            </div>
+            <div class="donut-wrap" id="calc-donut"></div>
+            <div class="rebal-list" id="calc-result-list"></div>
+          </div>
+        </div>
+
         <!-- V14.0 Module: Payday Execution & Zero-Sell Smart Rebalance Desk -->
         <div class="panel-card anchor-sec" id="sec-v14-payday">
           <div class="card-head wrap-head">
             <div>
-              <h3>发薪日免卖单再平衡执行台 <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
+              <h3>新增资金再平衡 <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
               <p class="card-sub">用本月新增资金优先补齐低配大类（零卖出摩擦），高溢价或过热标的自动暂存安全垫</p>
             </div>
             <div class="toolbar">
@@ -1784,11 +2105,48 @@
           <p class="muted" style="font-size:11.5px;margin:8px 0 0">说明：有界投影严格约束单类偏移并保证总权重 100%，右侧压力对照按标准化 ¥10 万本金测算，不构成配置建议。</p>
         </div>
 
+        <!-- V9.0 Module 2: Asset-Class & Currency X-Ray + Personal IPS Guardrails -->
+        <div class="panel-card anchor-sec" id="sec-v9-ips">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>资产穿透 X-Ray 与个人投资宪章 (IPS) 护栏自检 <span class="badge badge-neutral" id="v9-ips-badge">等待账本数据</span></h3>
+              <p class="card-sub">自动透视多批次账本的资产大类与真实币种敞口 (CNY / USD / HKD)，并仅对照您自行设定的风控护栏输出客观偏离核对</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" id="btn-v9-ips-reset" type="button">恢复默认护栏</button>
+            </div>
+          </div>
+
+          <div class="v9-xray-grid">
+            <div class="v9-xray-panel">
+              <div class="v9-xray-title">资产大类穿透 (按实时市值折合 CNY)</div>
+              <div id="v9-xray-cat"></div>
+            </div>
+            <div class="v9-xray-panel">
+              <div class="v9-xray-title">真实币种敞口穿透 (CNY / USD / HKD)</div>
+              <div id="v9-xray-cur"></div>
+            </div>
+          </div>
+          <div class="v9-snap-preview" id="v105-xray-duration">录入定投批次后自动测算组合加权修正久期与利率 +50bp 静态敏感度。</div>
+
+          <form class="v9-ips-form" id="v9-ips-form">
+            <label class="ind-param-field"><span>权益上限 (%)</span><input class="num-input" id="v9-ips-eq-max" type="number" min="0" max="100" step="1" /></label>
+            <label class="ind-param-field"><span>固收底线 (%)</span><input class="num-input" id="v9-ips-bd-min" type="number" min="0" max="100" step="1" /></label>
+            <label class="ind-param-field"><span>黄金下限 (%)</span><input class="num-input" id="v9-ips-gd-min" type="number" min="0" max="100" step="1" /></label>
+            <label class="ind-param-field"><span>黄金上限 (%)</span><input class="num-input" id="v9-ips-gd-max" type="number" min="0" max="100" step="1" /></label>
+            <label class="ind-param-field"><span>单标的上限 (%)</span><input class="num-input" id="v9-ips-single-max" type="number" min="5" max="100" step="1" /></label>
+            <label class="ind-param-field"><span>应急流动垫底线 (CNY)</span><input class="num-input" id="v9-ips-cash-min" type="number" min="0" step="1000" /></label>
+          </form>
+
+          <div class="v9-ips-list" id="v9-ips-list"></div>
+          <div class="chart-foot">注：投资宪章 (IPS) 所有参数完全由您本人设定并仅保存在当前浏览器，页面仅做客观数学偏离比对，不构成任何配置建议。</div>
+        </div>
+
         <!-- V16.0 Module: Macro Shock War Room (4-Factor Portfolio Stress Pricing) -->
         <div class="panel-card anchor-sec" id="sec-v16-war-room">
           <div class="card-head wrap-head">
             <div>
-              <h3>宏观冲击推演作战室 <span class="badge badge-neutral" id="v16-war-source-badge">检测组合中</span></h3>
+              <h3>宏观情景模拟 <span class="badge badge-neutral" id="v16-war-source-badge">检测组合中</span></h3>
               <p class="card-sub">拖动 4 项宏观冲击滑杆或切换历史危机情景，实时定位组合最大拖累与有效对冲护盾</p>
             </div>
             <div class="toolbar">
@@ -1870,6 +2228,46 @@
           <p class="muted" style="font-size:11.5px;margin:8px 0 0">数学模型说明：债券采用二阶泰勒展开（−D·Δy + ½·C·Δy²），权益按风格 Beta 与估值久期映射，黄金计入实际利率敏感度及极端风险事件避险溢价；仅作本地情景压力推演，不构成市场预测或投资建议。</p>
         </div>
 
+        <!-- NEW v4: Interactive What-If Stress Test Sandbox (Strictly Isolated from Live Data) -->
+        <div class="panel-card sandbox-card anchor-sec" id="sec-stress-sandbox">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>组合情景压力测试沙盒（What-If Simulator） <span class="badge badge-warn">模拟沙盒 · 与真实行情严格隔离</span></h3>
+              <p class="card-sub" id="sandbox-basis-note">基于上方输入的组合市值或目标权重，按久期近似与线性比例实时推演极端波动下的数学变动</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" data-scenario="eq_crash" type="button">权益回撤 25%</button>
+              <button class="ctrl-btn btn-xs" data-scenario="rate_up" type="button">利率上行 +80bp</button>
+              <button class="ctrl-btn btn-xs" data-scenario="rate_down" type="button">利率下行 -50bp</button>
+              <button class="ctrl-btn btn-xs" data-scenario="reset" type="button">重置为 0</button>
+            </div>
+          </div>
+
+          <div class="sandbox-grid">
+            <div class="sandbox-sliders" id="sandbox-sliders">
+              <div class="slider-row">
+                <div class="slider-top"><span>海外大盘股票涨跌</span><strong id="val-sim-us">0%</strong></div>
+                <input type="range" id="sim-us" min="-35" max="35" step="1" value="0" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-top"><span>境内大盘 / 红利涨跌</span><strong id="val-sim-cn">0%</strong></div>
+                <input type="range" id="sim-cn" min="-35" max="35" step="1" value="0" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-top"><span>中债收益率变动（短债约2Y / 中长债约5.5Y久期反向估算）</span><strong id="val-sim-rate">0 bp</strong></div>
+                <input type="range" id="sim-rate" min="-100" max="150" step="5" value="0" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-top"><span>黄金 / 避险商品涨跌</span><strong id="val-sim-gold">0%</strong></div>
+                <input type="range" id="sim-gold" min="-25" max="35" step="1" value="0" />
+              </div>
+            </div>
+
+            <div class="sandbox-output" id="sandbox-output"></div>
+          </div>
+          <div class="chart-foot">注：本沙盒使用 ΔP% ≈ −修正久期 × Δy 近似估算债券价格变动，纯数学演练工具，不代表实际市场相关性，不构成预测或投资建议。</div>
+        </div>
+
         <!-- V17.0 Module 1: Lifecycle Cashflow & FIRE / SWR Monte Carlo Sandbox -->
         <div class="panel-card anchor-sec" id="sec-v17-life-planner">
           <div class="card-head wrap-head">
@@ -1941,193 +2339,11 @@
           <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有人生现金流路径均采用扣除通胀的实际购买力口径与固定种子肥尾蒙特卡洛抽样，仅用于长期财务目标抗压与序列风险理解，不构成理财或养老规划建议。</p>
         </div>
 
-        <!-- V9.0 Module 1: Multi-Lot FIFO Ledger, XIRR & Lowest-Fee Redemption Radar -->
-        <div class="panel-card anchor-sec" id="sec-v9-fifo">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>多批次定投账本与 FIFO 赎回费雷达 <span class="badge badge-ok">本机隐私存储</span></h3>
-              <p class="card-sub">逐笔追踪持有天数、真实年化 XIRR 与最低赎回费提取路径，提示等待省费窗口</p>
-            </div>
-            <div class="toolbar">
-              <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button" disabled>载入示例定投批次</button>
-              <button class="ctrl-btn btn-xs active" id="btn-v18-annual-report" type="button">生成私人年度体检报告 (打印/存PDF)</button>
-              <button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">同步账本至计算器</button>
-              <button class="ctrl-btn btn-xs" id="btn-v9-import-csv" type="button">批量导入CSV</button>
-              <input type="file" id="v9-import-csv-file" accept=".csv,text/csv" class="hidden" />
-              <button class="ctrl-btn btn-xs" id="btn-v9-export-csv" type="button">导出流水CSV</button>
-              <button class="ctrl-btn btn-xs btn-danger" id="btn-v9-clear-lots" type="button">清空流水</button>
-            </div>
-          </div>
-
-          <div class="v9-kpi-grid" id="v9-fifo-kpis"></div>
-          <div id="v9-fifo-warnings"></div>
-
-          <!-- FIFO Lowest-Fee Withdrawal Simulator -->
-          <div class="v9-wd-panel" id="v9-withdraw-box">
-            <div class="v9-wd-head">
-              <div>
-                <strong>FIFO 赎回手续费与等待省费测算器</strong>
-                <span class="muted">输入拟提取金额，按先进先出自动核算立即赎回费、7 天 1.5% 短期惩罚敞口，以及多持若干天可省下的手续费</span>
-              </div>
-            </div>
-            <div class="v9-wd-controls">
-              <label class="ind-param-field" style="flex:1.4;min-width:210px">
-                <span>提取范围</span>
-                <select class="ctrl-select" id="v9-wd-scope">
-                  <option value="ALL">全组合跨标的最低费率优先（各基金内部严格 FIFO）</option>
-                </select>
-              </label>
-              <label class="ind-param-field" style="flex:1;min-width:150px">
-                <span>拟提取金额 (CNY)</span>
-                <input class="num-input" id="v9-wd-amount" type="number" min="0" step="1000" value="50000" />
-              </label>
-              <div class="chip-group" style="align-self:end">
-                <button class="chip" data-v9-wd-chip="20000" type="button">2万</button>
-                <button class="chip" data-v9-wd-chip="50000" type="button">5万</button>
-                <button class="chip" data-v9-wd-chip="80000" type="button">8万</button>
-                <button class="chip" data-v9-wd-chip="100000" type="button">10万</button>
-              </div>
-            </div>
-            <div id="v9-wd-output"></div>
-          </div>
-
-          <!-- Add Transaction Form -->
-          <form class="v9-tx-form" id="v9-tx-form">
-            <label class="ind-param-field"><span>交易日期</span><input class="num-input" id="v9-tx-date" type="date" required /></label>
-            <label class="ind-param-field"><span>类型</span>
-              <select class="ctrl-select" id="v9-tx-type">
-                <option value="buy">买入 / 定投</option>
-                <option value="reinvest">红利再投资</option>
-                <option value="sell">卖出 / 赎回</option>
-                <option value="dividend">现金分红</option>
-              </select>
-            </label>
-            <label class="ind-param-field"><span>联动站内标的 (可选)</span>
-              <select class="ctrl-select" id="v9-tx-symbol"><option value="">场外基金 / 手动输入</option></select>
-            </label>
-            <label class="ind-param-field"><span>标的名称</span><input class="num-input" id="v9-tx-name" type="text" placeholder="如 纯债A类 / 511010" required /></label>
-            <label class="ind-param-field"><span>资产大类</span>
-              <select class="ctrl-select" id="v9-tx-cat">
-                <option value="bond_short">短债 / 现金垫</option>
-                <option value="bond_mid">中长利率 / 纯债</option>
-                <option value="cn_eq">境内权益 / 红利</option>
-                <option value="us_eq">海外权益指数</option>
-                <option value="gold">黄金 / 避险商品</option>
-                <option value="cash">活期 / 货币现金</option>
-                <option value="other">其他资产</option>
-              </select>
-            </label>
-            <label class="ind-param-field"><span>币种</span>
-              <select class="ctrl-select" id="v9-tx-cur">
-                <option value="CNY">CNY</option>
-                <option value="USD">USD</option>
-                <option value="HKD">HKD</option>
-              </select>
-            </label>
-            <label class="ind-param-field"><span>份额 (分红可填0)</span><input class="num-input" id="v9-tx-shares" type="number" min="0" step="0.01" placeholder="份额" required /></label>
-            <label class="ind-param-field"><span>单价/净值 (或分红额)</span><input class="num-input" id="v9-tx-price" type="number" min="0" step="0.0001" placeholder="净值/单价" required /></label>
-            <label class="ind-param-field"><span>手续费</span><input class="num-input" id="v9-tx-fee" type="number" min="0" step="0.01" value="0" /></label>
-            <label class="ind-param-field"><span>赎回费率模板</span>
-              <select class="ctrl-select" id="v9-tx-sched">
-                <option value="bond_a">公募A类阶梯(&lt;7天1.5%/&lt;30天0.5%/&lt;1年0.1%/满1年0%)</option>
-                <option value="bond_short">短债阶梯(&lt;7天1.5%/&lt;30天0.1%/满30天0%)</option>
-                <option value="fund_c">C类份额(&lt;7天1.5%/满7天0%)</option>
-                <option value="etf_exchange">场内ETF(约0.03%佣金)</option>
-                <option value="cash_free">货币/现金(0赎回费)</option>
-              </select>
-            </label>
-            <label class="ind-param-field"><span>备注 (可选)</span><input class="num-input" id="v9-tx-note" type="text" placeholder="如 月度定投" /></label>
-            <button class="ctrl-btn active" type="submit" style="align-self:end">记入流水</button>
-          </form>
-
-          <div class="toolbar" style="margin:10px 0 8px">
-            <button class="ctrl-btn btn-xs active" data-v9-tab="lots" type="button">在途 FIFO 批次与降费倒计时</button>
-            <button class="ctrl-btn btn-xs" data-v9-tab="txs" type="button">全部原始交易流水</button>
-          </div>
-
-          <div class="table-scroll" id="v9-lots-wrap">
-            <table class="market-table">
-              <thead>
-                <tr>
-                  <th class="sticky-col">标的 / 费率模板</th>
-                  <th>买入日</th>
-                  <th class="num">已持有</th>
-                  <th class="num">剩余份额</th>
-                  <th class="num">现价/净值</th>
-                  <th class="num">折合市值 (CNY)</th>
-                  <th class="num">批次浮盈</th>
-                  <th>当前赎回费档</th>
-                  <th>降费倒计时</th>
-                  <th class="num">立赎费用</th>
-                </tr>
-              </thead>
-              <tbody id="v9-lots-tbody"></tbody>
-            </table>
-          </div>
-
-          <div class="table-scroll hidden" id="v9-txs-wrap">
-            <table class="market-table">
-              <thead>
-                <tr>
-                  <th class="sticky-col">标的 / 分类</th>
-                  <th>交易日期</th>
-                  <th>类型</th>
-                  <th class="num">份额</th>
-                  <th class="num">单价/分红</th>
-                  <th class="num">费用</th>
-                  <th>费率模板</th>
-                  <th>备注</th>
-                  <th class="num">操作</th>
-                </tr>
-              </thead>
-              <tbody id="v9-tx-tbody"></tbody>
-            </table>
-          </div>
-          <div class="chart-foot">注：公募基金默认按自然日先进先出 (FIFO) 核销份额，红利再投资新份额自再投确认日起重新计算持有天数；具体费率以对应基金招募说明书为准，本工具仅作数学测算。</div>
-        </div>
-
-        <!-- V9.0 Module 2: Asset-Class & Currency X-Ray + Personal IPS Guardrails -->
-        <div class="panel-card anchor-sec" id="sec-v9-ips">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>资产穿透 X-Ray 与个人投资宪章 (IPS) 护栏自检 <span class="badge badge-neutral" id="v9-ips-badge">等待账本数据</span></h3>
-              <p class="card-sub">自动透视多批次账本的资产大类与真实币种敞口 (CNY / USD / HKD)，并仅对照您自行设定的风控护栏输出客观偏离核对</p>
-            </div>
-            <div class="toolbar">
-              <button class="ctrl-btn btn-xs" id="btn-v9-ips-reset" type="button">恢复默认护栏</button>
-            </div>
-          </div>
-
-          <div class="v9-xray-grid">
-            <div class="v9-xray-panel">
-              <div class="v9-xray-title">资产大类穿透 (按实时市值折合 CNY)</div>
-              <div id="v9-xray-cat"></div>
-            </div>
-            <div class="v9-xray-panel">
-              <div class="v9-xray-title">真实币种敞口穿透 (CNY / USD / HKD)</div>
-              <div id="v9-xray-cur"></div>
-            </div>
-          </div>
-          <div class="v9-snap-preview" id="v105-xray-duration">录入定投批次后自动测算组合加权修正久期与利率 +50bp 静态敏感度。</div>
-
-          <form class="v9-ips-form" id="v9-ips-form">
-            <label class="ind-param-field"><span>权益上限 (%)</span><input class="num-input" id="v9-ips-eq-max" type="number" min="0" max="100" step="1" /></label>
-            <label class="ind-param-field"><span>固收底线 (%)</span><input class="num-input" id="v9-ips-bd-min" type="number" min="0" max="100" step="1" /></label>
-            <label class="ind-param-field"><span>黄金下限 (%)</span><input class="num-input" id="v9-ips-gd-min" type="number" min="0" max="100" step="1" /></label>
-            <label class="ind-param-field"><span>黄金上限 (%)</span><input class="num-input" id="v9-ips-gd-max" type="number" min="0" max="100" step="1" /></label>
-            <label class="ind-param-field"><span>单标的上限 (%)</span><input class="num-input" id="v9-ips-single-max" type="number" min="5" max="100" step="1" /></label>
-            <label class="ind-param-field"><span>应急流动垫底线 (CNY)</span><input class="num-input" id="v9-ips-cash-min" type="number" min="0" step="1000" /></label>
-          </form>
-
-          <div class="v9-ips-list" id="v9-ips-list"></div>
-          <div class="chart-foot">注：投资宪章 (IPS) 所有参数完全由您本人设定并仅保存在当前浏览器，页面仅做客观数学偏离比对，不构成任何配置建议。</div>
-        </div>
-
         <!-- V9.0 Module 3: Market-Snapshot-Sealed Decision Journal -->
         <div class="panel-card anchor-sec" id="sec-v9-journal">
           <div class="card-head wrap-head">
             <div>
-              <h3>市场快照封印决策复盘日记 <span class="badge badge-neutral">不可篡改时间戳快照</span></h3>
+              <h3>决策日记与历史快照 <span class="badge badge-neutral">不可篡改时间戳快照</span></h3>
               <p class="card-sub">每次记录思考、纪律核对或复盘备忘时，自动把此刻的 A/美/港 5 因子温度、中美 10Y 收益率与数据批次封印进日记，供数月后客观回溯</p>
             </div>
             <div class="toolbar">
@@ -2221,192 +2437,6 @@
           </details>
         </div>
 
-        <!-- V17.0 Module 2: IndexedDB Sovereign Mirror & Zero-Upload Broker/Fund Statement Adapter -->
-        <div class="panel-card anchor-sec" id="sec-v17-statement-import">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>本地主权存储与券商/基金账单导入 <span class="badge badge-ok" id="v17-idb-status-badge">检测 IndexedDB 中</span></h3>
-              <p class="card-sub">纯本地解析交割单与基金对账单 CSV/TSV，自动识别分类并去重导入 FIFO 账本</p>
-            </div>
-            <div class="toolbar">
-              <button class="ctrl-btn btn-xs" id="btn-v17-idb-sync" type="button">立即镜像同步至 IndexedDB</button>
-              <button class="ctrl-btn btn-xs" id="btn-v17-stmt-sample" type="button">载入示例券商/基金账单</button>
-              <button class="ctrl-btn btn-xs" id="btn-v17-stmt-file-btn" type="button">选择本地 CSV / TSV 文件</button>
-              <input type="file" id="v17-stmt-file" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden" />
-            </div>
-          </div>
-
-          <div class="v9-snap-preview" id="v17-idb-detail">正在核验 IndexedDB 主权账本存储状态...</div>
-          <div id="v17-stmt-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
-
-          <textarea class="v9-vault-cipher" id="v17-stmt-text" rows="4" placeholder="在此粘贴券商导出的交割单或公募基金对账单（逗号 CSV / 制表符 TSV 均可，自动跳过标题废行，100% 浏览器本地解析零上传）..."></textarea>
-
-          <div class="toolbar" style="justify-content:space-between;margin:8px 0">
-            <button class="ctrl-btn btn-xs" id="btn-v17-stmt-parse" type="button">本地解析并预览去重结果</button>
-            <button class="btn-primary" id="btn-v17-stmt-commit" type="button" disabled>确认导入无重复流水至 FIFO 账本</button>
-          </div>
-          <div id="v17-stmt-preview"></div>
-        </div>
-
-        <!-- H2: Local Portfolio PnL Tracker -->
-        <div class="panel-card anchor-sec" id="sec-portfolio">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>本地持仓明细与实时盈亏追踪 <span class="badge badge-neutral">纯本地存储</span></h3>
-              <p class="card-sub">选择站内 ETF/指数自动联动盘中准实时价格与汇率折算 CNY，也支持手动录入场外/其他持仓净值</p>
-            </div>
-            <div class="toolbar">
-              <button class="ctrl-btn btn-xs" id="btn-pf-sync-calc" type="button">同步市值至下方计算器</button>
-              <button class="ctrl-btn btn-xs" id="btn-pf-csv" type="button">导出CSV</button>
-              <button class="ctrl-btn btn-xs" id="btn-pf-export-json" type="button">备份JSON</button>
-              <button class="ctrl-btn btn-xs" id="btn-pf-import-json" type="button">导入JSON</button>
-              <input type="file" id="pf-import-file" accept="application/json,.json" class="hidden" />
-              <button class="ctrl-btn btn-xs btn-danger" id="btn-pf-clear" type="button">清空持仓</button>
-            </div>
-          </div>
-
-          <div class="pf-kpi-grid" id="pf-kpis"></div>
-
-          <form class="pf-add-form" id="pf-add-form">
-            <label class="ind-param-field"><span>绑定标的</span><select class="ctrl-select" id="pf-inp-symbol"><option value="">自定义 / 场外手动估值</option></select></label>
-            <label class="ind-param-field"><span>名称</span><input class="num-input" id="pf-inp-name" type="text" placeholder="如 沪深300ETF 或纯债基金" required /></label>
-            <label class="ind-param-field"><span>资产分类</span>
-              <select class="ctrl-select" id="pf-inp-cat">
-                <option value="bond_short">短期利率债 / 现金类</option>
-                <option value="bond_mid">中长期利率 / 纯债类</option>
-                <option value="cn_eq">境内大盘 / 红利指数</option>
-                <option value="us_eq">海外大盘股票指数</option>
-                <option value="gold">黄金 / 避险商品</option>
-                <option value="other">其他资产</option>
-              </select>
-            </label>
-            <label class="ind-param-field"><span>币种</span>
-              <select class="ctrl-select" id="pf-inp-cur">
-                <option value="CNY">CNY</option>
-                <option value="USD">USD</option>
-                <option value="HKD">HKD</option>
-              </select>
-            </label>
-            <label class="ind-param-field"><span>持有份额</span><input class="num-input" id="pf-inp-shares" type="number" min="0" step="0.01" placeholder="份额" required /></label>
-            <label class="ind-param-field"><span>持仓成本价</span><input class="num-input" id="pf-inp-cost" type="number" min="0" step="0.001" placeholder="单价/净值" required /></label>
-            <label class="ind-param-field" id="pf-manual-wrap"><span>当前净值 (手动)</span><input class="num-input" id="pf-inp-manual" type="number" min="0" step="0.001" placeholder="留空取成本价" /></label>
-            <button class="ctrl-btn active" type="submit" style="align-self:end">添加持仓</button>
-          </form>
-
-          <div class="table-scroll">
-            <table class="market-table">
-              <thead>
-                <tr>
-                  <th class="sticky-col">标的 / 名称</th>
-                  <th>分类</th>
-                  <th class="num">份额</th>
-                  <th class="num">成本价</th>
-                  <th class="num">现价 / 净值</th>
-                  <th class="num">折合市值 (CNY)</th>
-                  <th class="num">累计盈亏 (CNY)</th>
-                  <th class="num">收益率</th>
-                  <th class="num">占比</th>
-                  <th class="num">操作</th>
-                </tr>
-              </thead>
-              <tbody id="pf-tbody"></tbody>
-            </table>
-          </div>
-          <div class="chart-foot" id="pf-foot"></div>
-        </div>
-        <div class="panel-header anchor-sec" id="sec-calc-main">
-          <div>
-            <h2>资产配置比例计算器（本地工具）</h2>
-            <p class="panel-sub">纯数学比例与偏离度试算，不构成配置建议；数据仅保存在当前浏览器 localStorage，不上传服务器。</p>
-          </div>
-          <div class="toolbar">
-            <button class="ctrl-btn" id="btn-preset-equal" type="button">等权示例</button>
-            <button class="ctrl-btn" id="btn-preset-classic" type="button">60/30/10 数学示例</button>
-            <button class="ctrl-btn btn-danger" id="btn-clear-local" type="button">清除本地数据</button>
-          </div>
-        </div>
-
-        <div class="grid-calc">
-          <div class="panel-card">
-            <div class="card-head wrap-head">
-              <div>
-                <h3>输入各类资产市值（元）与目标权重（%）</h3>
-                <p class="card-sub">自定义各资产类别，目标合计应为 100%</p>
-              </div>
-              <div class="total-chip" id="calc-total-chip">合计：¥0.00</div>
-            </div>
-            <div class="calc-rows" id="calc-rows"></div>
-            <div class="sum-status" id="calc-sum-status"></div>
-
-            <div class="inflow-block">
-              <label for="calc-inflow">
-                <strong>新增资金按缺口数学分摊试算（元）</strong>
-                <span class="muted">纯算术分摊计算，不含申赎费与限购因素</span>
-              </label>
-              <div class="inflow-row">
-                <input id="calc-inflow" class="num-input" type="number" min="0" step="100" value="0" />
-                <div class="chip-group">
-                  <button class="chip" data-inflow="1000" type="button">1,000</button>
-                  <button class="chip" data-inflow="5000" type="button">5,000</button>
-                  <button class="chip" data-inflow="10000" type="button">10,000</button>
-                  <button class="chip" data-inflow="0" type="button">清零</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="panel-card">
-            <div class="card-head">
-              <div>
-                <h3>当前权重分布与偏离度</h3>
-                <p class="card-sub">±5.0% 作为数学偏离标注线</p>
-              </div>
-            </div>
-            <div class="donut-wrap" id="calc-donut"></div>
-            <div class="rebal-list" id="calc-result-list"></div>
-          </div>
-        </div>
-
-        <!-- NEW v4: Interactive What-If Stress Test Sandbox (Strictly Isolated from Live Data) -->
-        <div class="panel-card sandbox-card anchor-sec" id="sec-stress-sandbox">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>组合情景压力测试沙盒（What-If Simulator） <span class="badge badge-warn">模拟沙盒 · 与真实行情严格隔离</span></h3>
-              <p class="card-sub" id="sandbox-basis-note">基于上方输入的组合市值或目标权重，按久期近似与线性比例实时推演极端波动下的数学变动</p>
-            </div>
-            <div class="toolbar">
-              <button class="ctrl-btn btn-xs" data-scenario="eq_crash" type="button">权益回撤 25%</button>
-              <button class="ctrl-btn btn-xs" data-scenario="rate_up" type="button">利率上行 +80bp</button>
-              <button class="ctrl-btn btn-xs" data-scenario="rate_down" type="button">利率下行 -50bp</button>
-              <button class="ctrl-btn btn-xs" data-scenario="reset" type="button">重置为 0</button>
-            </div>
-          </div>
-
-          <div class="sandbox-grid">
-            <div class="sandbox-sliders" id="sandbox-sliders">
-              <div class="slider-row">
-                <div class="slider-top"><span>海外大盘股票涨跌</span><strong id="val-sim-us">0%</strong></div>
-                <input type="range" id="sim-us" min="-35" max="35" step="1" value="0" />
-              </div>
-              <div class="slider-row">
-                <div class="slider-top"><span>境内大盘 / 红利涨跌</span><strong id="val-sim-cn">0%</strong></div>
-                <input type="range" id="sim-cn" min="-35" max="35" step="1" value="0" />
-              </div>
-              <div class="slider-row">
-                <div class="slider-top"><span>中债收益率变动（短债约2Y / 中长债约5.5Y久期反向估算）</span><strong id="val-sim-rate">0 bp</strong></div>
-                <input type="range" id="sim-rate" min="-100" max="150" step="5" value="0" />
-              </div>
-              <div class="slider-row">
-                <div class="slider-top"><span>黄金 / 避险商品涨跌</span><strong id="val-sim-gold">0%</strong></div>
-                <input type="range" id="sim-gold" min="-25" max="35" step="1" value="0" />
-              </div>
-            </div>
-
-            <div class="sandbox-output" id="sandbox-output"></div>
-          </div>
-          <div class="chart-foot">注：本沙盒使用 ΔP% ≈ −修正久期 × Δy 近似估算债券价格变动，纯数学演练工具，不代表实际市场相关性，不构成预测或投资建议。</div>
-        </div>
-
         <details class="panel-card fold-card anchor-sec" id="sec-calc-memo">
           <summary class="fold-summary">
             <span>通用金融基础知识备忘（点击展开，非投资建议）</span>
@@ -2439,7 +2469,7 @@
         <div class="panel-card anchor-sec" id="sec-v10-sentinel">
           <div class="card-head wrap-head">
             <div>
-              <h3>主动哨兵条件引擎 <span class="badge badge-ok">客观阈值守护</span></h3>
+              <h3>预警规则 <span class="badge badge-ok">客观阈值守护</span></h3>
               <p class="card-sub">云端定时守护与本机自定义条件合一，触及阈值即可推送提醒，无需盯盘</p>
             </div>
             <div class="toolbar">
@@ -2509,7 +2539,7 @@
         <div class="panel-card anchor-sec" id="sec-v10-briefs">
           <div class="card-head wrap-head">
             <div>
-              <h3>每周「全球资金周报」档案库 <span class="badge badge-ok" id="v10-briefs-badge">加载中</span></h3>
+              <h3>全球资金周报 <span class="badge badge-ok" id="v10-briefs-badge">加载中</span></h3>
               <p class="card-sub">每周六自动归档独立静态周报，涵盖市场表现、资金流、利率与哨兵日志，支持直接打印 PDF</p>
             </div>
           </div>
@@ -2604,7 +2634,7 @@
         <div class="panel-card anchor-sec" id="sec-v105-sla">
           <div class="card-head wrap-head">
             <div>
-              <h3>数据健康中心 · 30日上游源 SLA <span class="badge badge-ok">不可变审计台账</span></h3>
+              <h3>近 30 日数据源可用性 <span class="badge badge-ok">不可变审计台账</span></h3>
               <p class="card-sub">每次自动同步将各上游数据源健康状态追加至 <code>audit_log.json</code></p>
             </div>
           </div>
@@ -2642,7 +2672,7 @@
               <li><strong>【前瞻研判体系、2027 政策罗盘、名著透镜、有界权重再分析与商务视觉升级 (V19.4.0)】</strong>：新增四项按需懒加载前瞻研判引擎（首屏体积零增量）：(1) <strong>回测范式失真度审计</strong>（<code>docs/js/regimeValidity.js</code>），在「条件雷达」与「15 年策略工坊」自动核验中债超低利率、美债高实际利率、波动率切换与 QDII 高溢价是否令往年回测点位失真，动态给出历史量化 vs 宏观校准参考配比；(2) <strong>2027 政策纪要与产业方向罗盘</strong>（<code>docs/data/policy_compass.json</code> · <code>policyCompass.js</code> · <code>policyCompassView.js</code>），以「40% 权威会议边际定调 + 60% 高频资金与宏观实证」刻画六大主线四象限与政策边际对照，并支持本机录入最新权威公报；(3) <strong>经典投资名著「规则化透镜」</strong>（<code>docs/js/bookLenses.js</code>），将达利欧债务周期、马克斯情绪钟摆、辜朝明资产负债表与巴菲特安全边际编译为可证伪硬指标并一键接入三席投委会强引用辩论；(4) <strong>Black-Litterman 有界权重再分析沙盒</strong>（<code>docs/js/weightRebalance.js</code> · <code>weightRebalanceView.js</code>），在 70% 量化基准 + 30% 前瞻观点且单大类严格 ±5%–±15% 防漂移边界内执行 100% 权重守恒校准、对照 V16 极端情景抗压并一键同步至发薪日执行台。同步完成明暗双主题氛围微网格背景、首屏核心指标动线提级、全站商务文案精简与移动端响应式加固。</li>
               <li><strong>【三席虚拟投委会、打印级私人年度体检报告、Worker v3.0 与局域网家庭终端 (V18.0.0)】</strong>：升级可核验投研副驾驶 <code>docs/js/copilotEngine.js</code> 与 <code>sentinelCopilotView.js</code>，新增「三席虚拟投委会辩论 (<code>ic_debate</code>)」（席位 A 宏观水龙头 / 席位 B 魔鬼反方与风控 / 席位 C 个人 IPS 宪章与纪律核查，全部强制引用 <code>[D#]</code> 真实数据且自动纳入跨境 QDII 溢价事实）；新增纯浏览器离线「私人年度资产体检报告」生成引擎 <code>docs/js/annualReport.js</code>（一键导出零 CDN、带 <code>@media print</code> 与打印/存 PDF 按钮的独立财务体检 HTML，个人隐私零离机）；升级 <code>worker/index.js</code> 至 v3.0.0（弱 ETag <code>If-None-Match</code> 304 省流与上游源自动熔断）；增强 <code>start_radar.py --lan</code> 支持同 Wi-Fi 手机/平板访问局域网家庭终端，并新增 <code>jsconfig.json</code> 静态工程治理配置。</li>
               <li><strong>【IndexedDB 主权账本、CRDT 冲突可解多端同步 2.0、本地账单解析器与人生现金流 SWR 沙盘 (V17.0.0)】</strong>：新增事务级 IndexedDB 镜像存储 <code>docs/js/storage/idb.js</code>（突破 <code>localStorage</code> 5 MB 上限并展示浏览器配额遥测）；升级 <code>docs/js/cryptoVault.js</code> 支持记录级 <code>CRDT</code> 三方智能合并模式（手机与电脑分别记账后经私有 Gist / 密文同步时自动按 ID/指纹无损合流并按时间戳消解冲突，绝不互相覆盖）；新增零上传本地券商/公募基金对账单适配器 <code>docs/js/statementParser.js</code>（自动识别交割单与基金对账单表头、推断资产大类与费率阶梯、按交易指纹去重并预览校验）；新增人生现金流与安全提领率（FIRE/SWR）肥尾蒙特卡洛引擎 <code>docs/js/lifePlanner.js</code>（接入 Web Worker <code>life_swr</code> 任务）与视图 <code>docs/js/views/lifePlannerView.js</code>，输出扣除通胀的实际购买力 P10–P90 扇形图与 2.5%–5.0% 提领率 30 年存活矩阵。</li>
-              <li><strong>【60fps Canvas2D 混合 K 线内核、四维实景叠加与宏观冲击推演作战室 (V16.0.0)】</strong>：将 <code>docs/js/charts.js</code> 核心 K 线渲染升级为高 DPI <code>Canvas2D 数据层 + SVG 交互层</code> 混合双层内核（高密度 15 年 3,750+ 根 K 线、成交量柱与 VRVP 筹码分布直绘 GPU 画布，同步升级 <code>docs/js/exporter.js</code> 实现 2× 高清 PNG 混合合成导出）；新增四维实景叠加引擎 <code>docs/js/chartOverlays.js</code>，详情页一键开关「筹码 VRVP 与 POC 峰值」「本机 FIFO 持仓成本线与 B/S 买卖点」「V12 三档观察位/过热警戒线」「2015–2026 美联储/中国央行宏观大事记」；并在「持仓与沙盒」新增按需懒加载的「宏观冲击推演作战室」（<code>docs/js/macroWarRoom.js</code> · <code>macroWarRoomView.js</code>），提供 4 根实时宏观滑杆（美债 10Y / 中债 10Y / 美元汇率 / 权益风险溢价）与 6 套危机情景，实时联算个人真实账本的二阶久期凸性、汇率与避险对冲瀑布图。</li>
+              <li><strong>【60fps Canvas2D 混合 K 线内核、四维实景叠加与宏观情景模拟 (V16.0.0)】</strong>：将 <code>docs/js/charts.js</code> 核心 K 线渲染升级为高 DPI <code>Canvas2D 数据层 + SVG 交互层</code> 混合双层内核（高密度 15 年 3,750+ 根 K 线、成交量柱与 VRVP 筹码分布直绘 GPU 画布，同步升级 <code>docs/js/exporter.js</code> 实现 2× 高清 PNG 混合合成导出）；新增四维实景叠加引擎 <code>docs/js/chartOverlays.js</code>，详情页一键开关「筹码 VRVP 与 POC 峰值」「本机 FIFO 持仓成本线与 B/S 买卖点」「V12 三档观察位/过热警戒线」「2015–2026 美联储/中国央行宏观大事记」；并在「持仓与沙盒」新增按需懒加载的「宏观情景模拟」（<code>docs/js/macroWarRoom.js</code> · <code>macroWarRoomView.js</code>），提供 4 根实时宏观滑杆（美债 10Y / 中债 10Y / 美元汇率 / 权益风险溢价）与 6 套危机情景，实时联算个人真实账本的二阶久期凸性、汇率与避险对冲瀑布图。</li>
               <li><strong>【零代码 15 年策略工坊与防过拟合验真实验室 (V15.0.0)】</strong>：新增纯数学回测与防过拟合引擎 <code>docs/js/strategyLab.js</code>、Web Worker 并行任务 <code>strategy_lab</code>（<code>docs/js/workers/quant.worker.js</code>）及懒加载视图 <code>docs/js/views/strategyLabView.js</code>（挂载于「研究与回测」顶部，首屏零增量）；直接接入 V13 52 只标的 15 年列式数据湖与官方分红记录，支持可视化积木条件编排（52W 回撤 / RSI / MA-维加斯通道 / 3年分位 / 布林下轨 / 高位过热保护）、严格零未来函数 T+1 执行、佣金与短期惩罚费扣除及 USD/CNY 三维归因，并排对比「规则策略 vs 无脑机械定投 vs 买入持有」，内置 <code>5×5</code> 2D 参数敏感度高原热力图（0–100 稳健分）、3年训练→1年盲考滚动 Walk-Forward 样本外检验，以及一键导出云端哨兵规则 JSON。</li>
               <li><strong>【发薪日闭环执行台与免卖单 KKT 智能再平衡 (V14.0.0)】</strong>：新增纯数学优化引擎 <code>docs/js/cashflowRouter.js</code> 与按需懒加载视图 <code>docs/js/views/cashflowRouterView.js</code>（挂载于「持仓与沙盒」顶部，首屏零增量）；打通 V9.0 FIFO 账本 + IPS 容忍带 + V12 条件雷达高位过热警戒 + V13 QDII 官方 NAV 溢价哨兵，采用非负注水 KKT 精确求解免卖单增量分配方案（卖出摩擦 ¥0），高溢价/过热标的自动熔断暂存至短债或现金垫，超配大类自动联动 FIFO 赎回费等待省费测算，并支持一键批量写入 FIFO 账本、自动封印决策复盘日记与 AES-256-GCM 加密保险箱备份。</li>
               <li><strong>【15 年列式数据湖、52 只多资产全谱、QDII 溢价哨兵与 SEC 13F 顶级机构透视 (V13.0.0)】</strong>：新增增量列式压缩引擎 <code>scripts/engines/columnar_history.py</code> 与前端解码器 <code>docs/js/columnar.js</code>（<code>docs/data/history_long/*.col.json</code>），支持详情页按需一键切换 <code>10Y / 15Y</code> 跨周期日线与历年官方分红/TTM 股息率；监控宇宙由 33 只扩容至 52 只（补齐短融/政金债/10年国债/可转债/SHY/IEF/TIP 全久期债券阶梯、半导体/消费/医药/银行/军工/新能源核心行业与日经/德国/中概/港股红利/白银/铜矿）；新增跨境 QDII 官方 NAV 折溢价监控并联动条件雷达高溢价警示；新增直连美国证监会官方 <code>data.sec.gov</code> 的 Form 13F-HR 与 XBRL 采集器 <code>scripts/collectors/sec_13f.py</code>（<code>docs/data/institutions.json</code>），按需展示巴菲特、桥水、李录、Michael Burry 季度重仓变动与伯克希尔公开权益/现金水位。</li>
@@ -2650,10 +2680,10 @@
               <li><strong>【首屏精简渲染、请求去重与离线高压缩引擎 (V11.0.0)】</strong>：将 <code>parseAdhocSymbol</code> 拆离为纯模块 <code>docs/js/symbol.js</code> 并将 <code>explorerView.js</code>（及其依赖的 <code>macroView.js</code>）改为按需动态懒加载，进一步压降首屏模块与解析开销；重构 <code>main.js</code> 为单次可见页签按需渲染管线，消除启动双倍重绘与隐藏页签/盘中轮询的无效 DOM/SVG 重绘，并在标的详情与分时加载加入序号竞态防护（<code>detailLoadSeq</code>）；统一 <code>data.js</code> 并发在途请求去重与跨批次旧响应拦截；升级 <code>build_preview.py</code> 原生 <code>gzip + DecompressionStream</code> 离线快照压缩（体积直降 50%+），并附带零依赖本地一键启动器 <code>start_radar.py</code> / <code>Start-Radar.cmd</code>。</li>
               <li><strong>【架构懒加载、Web Worker 并行与 30日 SLA 台账 (V10.5)】</strong>：前端采用原生 ES 动态 <code>import()</code> 按需懒加载次级视图（首屏 JS 解析量直降 60%+）；研究与回测的 1,200 路径 Block-Bootstrap 蒙特卡洛与风险平价矩阵自动调度至独立 <code>Web Worker (quant.worker.js)</code> 防卡顿（离线单文件自动无感回退主线程）；财富 OS 新增组合加权修正久期与 +50bp 冲击测算、CSV 批量流水导入及决策日记后验走势自动回填；数据健康中心升级 30 日不可变 SLA 审计台账（<code>docs/data/audit_log.json</code>）。</li>
               <li><strong>【主动哨兵、IC 周报归档与可核验投研副驾驶 (V10.0)】</strong>：新增声明式哨兵配置 <code>config/sentinel_rules.json</code>、评估与多渠道推送引擎 <code>scripts/engines/sentinel.py</code>（封存 <code>docs/data/sentinel.json</code>，支持通过可选 GitHub Secrets 推送飞书/钉钉/企微/Telegram）以及每周自动静态周报生成器 <code>scripts/engines/weekly_brief.py</code>（归档至 <code>docs/briefs/YYYY-Www.html</code> 与 <code>index.json</code>）；前端新增「哨兵与副驾驶 (<code>#/tab/sentinel</code>)」视图，内置零 API Key 强引用防幻觉引擎（大白话翻译器 / 魔鬼代言人 5 条反方风险 / 官方公告尽调清单），并支持可选 BYOK（Gemini / OpenAI 兼容）或本机 Ollama 直连与自动引用合规审计。</li>
-              <li><strong>【隐私本地优先个人财富 OS (V9.0)】</strong>：在「持仓与沙盒」新增纯浏览器本地财富管理引擎 <code>docs/js/wealthOs.js</code> 与零知识加密引擎 <code>docs/js/cryptoVault.js</code>，提供多批次定投 FIFO 流水账本、自然日精确 XIRR、先进先出最低赎回费与等待降费窗口测算、资产类别与币种双透视 X-Ray、个人自设投资宪章 (IPS) 护栏核对、市场快照封印决策复盘日记，以及基于原生 Web Crypto API（<code>PBKDF2-SHA256</code> 200,000 次迭代 + <code>AES-256-GCM</code>）的端到端加密保险箱与可选纯密文私有 Gist 同步；口令与 Token 仅驻留内存，绝不落盘。</li>
+              <li><strong>【隐私本地优先个人财富 OS (V9.0)】</strong>：在「持仓与沙盒」新增纯浏览器本地财富管理引擎 <code>docs/js/wealthOs.js</code> 与零知识加密引擎 <code>docs/js/cryptoVault.js</code>，提供多批次定投 FIFO 流水账本、自然日精确 XIRR、先进先出最低赎回费与等待降费窗口测算、资产类别与币种双透视 X-Ray、个人自设投资宪章 (IPS) 护栏核对、决策日记与历史快照，以及基于原生 Web Crypto API（<code>PBKDF2-SHA256</code> 200,000 次迭代 + <code>AES-256-GCM</code>）的端到端加密保险箱与可选纯密文私有 Gist 同步；口令与 Token 仅驻留内存，绝不落盘。</li>
               <li><strong>【机构级量化实验台与 2×2 联动 (V8.0)】</strong>：在「研究与回测」新增零 CDN 浏览器端本地量化引擎 <code>docs/js/quantLab.js</code> 与 <code>quadChartView.js</code> / <code>quantLabView.js</code>，提供 2×2 跨市场共享十字光标联动工作区（含高关注宏观事件打点）、基于真实历史协方差矩阵的边际风险贡献与风险平价透视（MRC/CRC）、结合中债曲线的久期+凸性非线性定价及票息回本周期模拟器，以及五大真实压力窗口回放与 10 日分块 Block-Bootstrap 蒙特卡洛扇形分布。</li>
               <li><strong>【CFTC 官方期货持仓与宏观四象限 (V7.0)】</strong>：新增模块化 <code>scripts/collectors/cot_positioning.py</code> 与 <code>scripts/engines/macro_regime.py</code>，封存输出 <code>docs/data/positioning.json</code>（与主快照共用同一 <code>batch_id</code>），直连美国商品期货交易委员会 (CFTC) 官方周度 TFF 与 Disaggregated API 追踪 8 大核心合约 3 年机构持仓分位；同时基于近 5 年真实宏观读数绘制中美宏观四象限轨迹与真实历史资产表现统计，并在 <code>Ctrl+K</code> 中新增任意代码即时探索（<code>#/explore/:code</code>）与官方公告直通。</li>
-              <li><strong>【全球宏观流动性水龙头 (V6.0)】</strong>：新增模块化 <code>scripts/collectors/macro_liquidity.py</code> 与独立封存快照 <code>docs/data/macro.json</code>（与主快照共用同一 <code>batch_id</code>，按需懒加载），直连纽约联储 SOMA / ON RRP / SOFR / EFFR、美国财政部 Fiscal Data TGA 与每日 TIPS 实际收益率曲线、中国人民银行 M1/M2 与 LPR、国家外汇管理局黄金与外汇储备、国家统计局 CPI/PPI/PMI 及沪深两融余额与 SHIBOR；严格标注日频/周频/月频与发布日期，上游异常时保留上次核验值并明确标记。</li>
+              <li><strong>【宏观指标概览 (V6.0)】</strong>：新增模块化 <code>scripts/collectors/macro_liquidity.py</code> 与独立封存快照 <code>docs/data/macro.json</code>（与主快照共用同一 <code>batch_id</code>，按需懒加载），直连纽约联储 SOMA / ON RRP / SOFR / EFFR、美国财政部 Fiscal Data TGA 与每日 TIPS 实际收益率曲线、中国人民银行 M1/M2 与 LPR、国家外汇管理局黄金与外汇储备、国家统计局 CPI/PPI/PMI 及沪深两融余额与 SHIBOR；严格标注日频/周频/月频与发布日期，上游异常时保留上次核验值并明确标记。</li>
               <li><strong>【港股通与北向口径】</strong>：仅展示港交所/沪深交易所官方公布的南向资金净买额；北向资金已停止盘中实时净流入披露，本站绝不编造或估算。</li>
             </ul>
           </div>
@@ -2713,25 +2743,28 @@
 
     <!-- Mobile Fixed Bottom Navigation (<=768px) -->
     <nav class="mobile-nav" aria-label="移动端底部导航">
-      <button class="mnav-btn active" data-tab="overview" type="button">总览</button>
-      <button class="mnav-btn" data-tab="radar" type="button">雷达</button>
-      <button class="mnav-btn" data-tab="macro" type="button">宏观</button>
-      <button class="mnav-btn" data-tab="etf" type="button">轮动</button>
-      <button class="mnav-btn" data-tab="bonds" type="button">债市</button>
-      <button class="mnav-btn" data-tab="global" type="button">全球</button>
-      <button class="mnav-btn" data-tab="research" type="button">研究</button>
-      <button class="mnav-btn" data-tab="calc" type="button">持仓</button>
-      <button class="mnav-btn" data-tab="sentinel" type="button">哨兵</button>
-      <button class="mnav-btn v5-open-watch" type="button">自选</button>
+      <div class="phone-tabs" id="phone-tabs">
+        <button class="mnav-btn active" data-tab="overview" type="button"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg>总览</button>
+        <button class="mnav-btn" data-tab="radar" type="button"><svg class="ui-icon ui-radar" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21.5 12A9.5 9.5 0 1 1 12 2.5M17.5 12A5.5 5.5 0 1 1 12 6.5M12 12l8-8M13 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0"/></svg>雷达</button>
+        <button class="mnav-btn" data-tab="etf" type="button"><svg class="ui-icon ui-etf" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg>资金</button>
+        <button class="mnav-btn" data-tab="calc" type="button"><svg class="ui-icon ui-calc" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8q0-2 2-2h14q2 0 2 2v11q0 2-2 2H5q-2 0-2-2ZM8 6V4q0-2 2-2h4q2 0 2 2v2M3 11c4 3 14 3 18 0m-9 1v3"/></svg>持仓</button>
+        <button class="mnav-btn" data-tab="macro" type="button"><svg class="ui-icon ui-macro" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4v16h18M6.5 14.5l4-5 3 2.5 6.5-8M15 4h5v5"/></svg>宏观</button>
+        <button class="mnav-btn" data-tab="bonds" type="button"><svg class="ui-icon ui-bonds" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8l9-5 9 5v1H3ZM6 12v6m6-6v6m6-6v6M3 21h18"/></svg>债市</button>
+        <button class="mnav-btn" data-tab="global" type="button"><svg class="ui-icon ui-global" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20c6-5 6-15 0-20"/></svg>全球</button>
+        <button class="mnav-btn" data-tab="research" type="button"><svg class="ui-icon ui-research" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h8M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M7.5 14h9"/></svg>研究</button>
+        <button class="mnav-btn" data-tab="sentinel" type="button"><svg class="ui-icon ui-sentinel" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M18.5 10a6.5 6.5 0 0 0-13 0c0 4-1 5-2.5 7.5h18c-1.5-2.5-2.5-3.5-2.5-7.5M10 20a2 2 0 0 0 4 0M12 2v1"/></svg>预警</button>
+        <button class="mnav-btn v5-open-watch" type="button"><svg class="ui-icon ui-star" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l3 6.4 7 .9-5.1 5 1.3 7-6.2-3.4-6.2 3.4 1.3-7-5.1-5 7-.9Z"/></svg>自选</button>
+        <a class="phone-method" href="#/tab/method"><svg class="ui-icon ui-method" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M20 6a8 3 0 1 1-16 0a8 3 0 1 1 16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></svg>数据</a>
+      </div>
+      <button type="button" id="more-tabs" aria-controls="phone-tabs" aria-expanded="false"><svg class="ui-icon ui-list" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg>更多</button>
     </nav>
-
     <!-- Permanent Compliance Footer -->
     <footer class="site-footer">
       <p class="disclaimer-line">
         免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
       </p>
       <div class="footer-meta">
-        <span>Global Flow Radar OS v20.0.0</span>
+        <span>Global Flow Radar OS v20.1.0</span>
         <span>·</span>
         <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
       </div>
@@ -2751,13 +2784,13 @@
 
   <!-- First-Visit Compliance Modal -->
   <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-box">
-      <h2 id="modal-title">使用须知与合规免责声明</h2>
-      <p>欢迎访问 <strong>全球资金雷达（Global Flow Radar OS v20.0.0）</strong>。本站为开源静态跨市场数据、宏观流动性、机构持仓、量化研究、隐私本地个人财富与主动哨兵可核验研究终端。</p>
+    <div class="modal-box" tabindex="-1">
+      <div class="intro-title"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="welcome-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#welcome-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v20.1.0</span></div></div>
+      <p>对比全球行情，追踪 ETF 资金流，管理持仓。</p>
       <ul>
-        <li><strong>非投资建议</strong>：本站展示的 5 因子位置温度计、股债相对强弱、异动雷达、每日摘要、本地比例计算器与压力测试沙盒均为客观数学与事实呈现，不构成证券投资咨询或具体买卖建议。</li>
-        <li><strong>行情延迟与边界</strong>：盘中准实时层采用第三方公开行情源，可能延迟或波动（港股免费源通常延迟 15 分钟）；交易所盘口匿名撮合，无法实锤单一买入机构身份。</li>
-        <li><strong>本地隐私</strong>：自选列表、提醒规则、K 线画线、持仓明细与配置计算器均仅保存在您当前设备的浏览器本地，绝不上传服务器。</li>
+        <li><strong>行情与日期</strong>各市场按当地交易日更新，港股免费行情通常延迟 15 分钟。公开数据可能缺失，最终以交易所披露为准。</li>
+        <li><strong>指标与回测</strong>行情、资金流估算、策略回测与模拟仅供研究，不构成投资建议。公开成交数据无法确认单一机构身份。</li>
+        <li><strong>本地隐私</strong>自选、提醒、画线和持仓保存在当前浏览器。清理浏览器数据或更换设备前，请先备份。</li>
       </ul>
       <div class="modal-actions">
         <button class="btn-primary" id="btn-accept-disclaimer" type="button">我已知晓并继续</button>

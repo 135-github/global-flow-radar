@@ -1678,7 +1678,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.equal((shell.match(/data-deferred>/g)||[]).length,5);
   assert.ok(shell.includes('src="./assets/main.js"'));
   assert.ok(shell.includes('rel="modulepreload" href="./assets/main.js"'));
-  assert.match(shell,/V20\.0\.0/);
+  assert.match(shell,/V20\.1\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -2657,7 +2657,12 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   const html = fs.readFileSync(path.join(rootDir, "src", "index.html"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
   assert.match(html, /class="mnav-btn"[^>]*data-tab="radar"/);
-  assert.match(css, /grid-template-columns:\s*repeat\(10,\s*minmax\(0,\s*1fr\)\)/);
+  const phoneNav = html.match(/<nav class="mobile-nav"[\s\S]*?<\/nav>/)[0];
+  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["overview","radar","etf","calc","macro","bonds","global","research","sentinel"]);
+  assert.match(phoneNav,/id="more-tabs"/);
+  assert.match(phoneNav,/href="#\/tab\/method"/);
+  assert.match(phoneNav,/v5-open-watch/);
+  assert.match(css,/\.mobile-nav:not\(\.expanded\) \.phone-tabs>[^{}]+\{display:none/);
   for (const id of ["sec-detail-hero", "sec-detail-kline", "sec-explorer-hero", "sec-explorer-chart", "sec-explorer-config"]) {
     assert.match(html, new RegExp(`id="${id}"`), `Missing subnav anchor #${id} in src/index.html`);
   }
@@ -2691,8 +2696,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v200-desk-1/);
-  assert.match(swSrc, /gfr-data-v200-desk-1/);
+  assert.match(swSrc, /gfr-shell-v201-studio-1/);
+  assert.match(swSrc, /gfr-data-v201-studio-1/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3213,13 +3218,61 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V20\.0\.0/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.0\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v20\.0\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V20 Studio · V20\.1\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.1\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v20\.1\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V20\.0\.0/);
+  assert.match(annualSrc, /Global Flow Radar V20\.1\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"20\.0\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"20\.1\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V20\.0\.0"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V20\.1\.0"\s+in\s+page\.title\(\)/);
+});
+
+import { volume, windowBars, marketCards } from "../docs/js/markets.js";
+
+test("Studio chart uses source units, including null and zero",()=>{
+  assert.equal(volume(38626198600,"shares"), "386.26亿股");
+  assert.equal(volume(93402677647,"HKD"), "934.03亿港元");
+  assert.equal(volume(53000,"shares"), "5.30万股");
+  assert.equal(volume(0,"shares"), "0股");
+  assert.equal(volume(null,"shares"), "—");
+});
+
+test("Studio calendar windows ignore missing closes and handle short months",()=>{
+  const bars=[["2024-02-28",0,0,0,1],["2024-02-29",0,0,0,2],["2024-03-01",0,0,0,null],["2024-03-31",0,0,0,3]];
+  assert.deepEqual(windowBars(bars,1),[bars[1],bars[3]]);
+  assert.deepEqual(windowBars([],12),[]);
+  assert.deepEqual(windowBars(bars,12),[bars[0],bars[1],bars[3]]);
+});
+
+test("Studio market switches disclose each close, with no placeholder zero",()=>{
+  const html=marketCards({global_markets:[{id:"SPY",as_of:"2026-12-24", price:9.1, prev_close:8.9, change_pct:2.25}]},"SPY");
+  assert.equal(html.match(/disabled/g).length,3);
+  assert.equal(html.match(/aria-pressed="true"/g).length,1);
+  assert.match(html,/12\/24/);
+  assert.match(html,/\+0\.20/);
+  assert.doesNotMatch(html,/NaN|undefined|0\.00%/);
+});
+
+test("Studio accepts only matching speculative bars and shares one request across consumers", async () => {
+  const saved = {window:globalThis.window, localStorage:globalThis.localStorage, fetch:globalThis.fetch};
+  const pack = dataPack();
+  const valid = {batch_id:pack.latest.batch_id, symbol:"000001", bars:[["2026-12-25",1,2,1,2,100]]};
+  try {
+    globalThis.localStorage = {getItem:()=>JSON.stringify(pack)};
+    for (const [i,early] of [valid, {...valid,batch_id:"old"}, {...valid,symbol:"SPY"}, null].entries()) {
+      const loader = await import("../docs/js/data.js?trend-test-"+i);
+      globalThis.window = {__GFR_TREND__:{stamp:Date.now(), request:Promise.resolve(early)}};
+      assert.ok(loader.loadCachedMarketData());
+      let calls=0;
+      globalThis.fetch = async ()=>{calls++;return {ok:true,json:async()=>valid}};
+      const request=loader.loadSymbolHistory("000001");
+      assert.equal(request,loader.loadSymbolHistory("000001"));
+      assert.deepEqual(await request,valid);
+      assert.deepEqual(await loader.loadSymbolHistory("000001"),valid);
+      assert.equal(calls,i===0?0:1);
+      assert.equal(window.__GFR_TREND__,undefined);
+    }
+  } finally { Object.assign(globalThis,saved); }
 });

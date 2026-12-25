@@ -177,6 +177,21 @@ function loadResource({ key, url, batchBound = true, validate, offlineKey, fallb
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
+      // Consume the speculative response once. A warm start can still be on the
+      // previous batch, so never accept it without the standard resource guards.
+      if (key === "sym:000001" && globalThis.window?.__GFR_TREND__) {
+        const {stamp, request} = window.__GFR_TREND__;
+        delete window.__GFR_TREND__;
+        if (startBatch && Date.now() - stamp < 15000) {
+          const data = await Promise.race([request, new Promise(resolve =>
+            controller.signal.addEventListener("abort", () => resolve(null), {once:true}))]);
+          if (startBatch !== current?.latest?.batch_id) return fallback;
+          if (checkValid(data)) {
+            cache.set(cacheKey, data);
+            return data;
+          }
+        }
+      }
       const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store", signal: controller.signal });
       if (res.ok) {
         const data = await res.json();

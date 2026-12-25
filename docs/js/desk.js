@@ -82,16 +82,16 @@ export function createDesk(state,sync,quote) {
     const old=$("v5-watch-rows")?.scrollTop || 0;
     const focusRow=document.activeElement?.closest?.(".v5-watch-row")?.getAttribute("href");
     if(!host.querySelector("#v5-watch-rows")) {
-      host.innerHTML=`<div class="v5-title"><h2>我的自选</h2><button class="v5-link" type="button" data-edit>管理分组 ↗</button></div>
-        <div class="v5-toolbar"><div id="v5-watch-switch"></div><button type="button" class="v5-link" data-sort-watch></button></div>
-        <div id="v5-watch-rows"></div><div class="v5-foot"><span>小图为近 20 日收盘</span><button type="button" data-edit>＋ 添加标的</button></div>`;
+      host.innerHTML=`<div class="v5-title"><h2>我的自选</h2><div id="v5-watch-switch"></div><button type="button" aria-label="添加标的与管理分组" title="添加标的与管理分组" data-edit>＋</button></div>
+        <div class="watch-head"><span>标的</span><span>近 20 日</span><button type="button" title="点击切换排序方式" data-sort-watch></button></div>
+        <div id="v5-watch-rows"></div>`;
     }
     const selector=$("v5-watch-switch");
     if(selector.dataset.token!==JSON.stringify([groups,current])) {
       selector.innerHTML=switcher();
       selector.dataset.token=JSON.stringify([groups,current]);
     }
-    host.querySelector("[data-sort-watch]").textContent=({manual:"自定义排序 ⇅",up:"涨幅优先 ↓",down:"跌幅优先 ↑"})[sort];
+    host.querySelector("[data-sort-watch]").textContent=({manual:"涨跌幅 ⇅",up:"涨幅优先 ↓",down:"跌幅优先 ↑"})[sort];
     const rows=$("v5-watch-rows");
     rows.innerHTML=items.map(x=>`<a class="v5-watch-row" href="#/symbol/${encodeURIComponent(x.id)}">
       <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?String(x.as_of||"—").slice(5):x.delay)}</small></span>
@@ -217,6 +217,7 @@ export function createDesk(state,sync,quote) {
   return {
     toggle, quotes,
     showCoverage() {
+      flow();
       const container = $("etf-coverage");
       if (container) container.innerHTML = coverageHTML(state.latest);
     },
@@ -234,7 +235,7 @@ export function createDesk(state,sync,quote) {
       if(brief) brief.innerHTML=briefHTML(data,state.history?.records);
       const preview=$("v5-flow-preview");
       if(preview) preview.innerHTML=flowPreview(data);
-      heat(); flow(); quotes();
+      heat(); quotes();
     }
   };
 }

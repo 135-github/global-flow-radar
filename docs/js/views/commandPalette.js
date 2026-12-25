@@ -117,7 +117,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (document.getElementById("v5-manager")?.open) return;
+    if (document.getElementById("v5-manager")?.open || document.querySelector(".terminal-shell[inert]")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (modal.classList.contains("hidden")) open();

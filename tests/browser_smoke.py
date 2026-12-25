@@ -22,10 +22,22 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V20.0.0" in page.title(), "Old dashboard still served"
+        assert "V20 Studio" in page.title() and "V20.1.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
+        # The chart, ticker and stylesheet must follow the same Studio entry points on Pages.
+        page.locator('#trend-canvas .price-trace').wait_for(timeout=15000)
+        assert page.locator('#quotes-focus .market-tile').count() == 4
+        assert page.locator('style[data-studio="panels"]').count() == 0
+        assert page.locator('.ticker-item').count() == 0
+        page.locator('.clock-trigger').click()
+        assert page.locator('.ticker-item').count() > 0
+        page.keyboard.press('Escape')
+        page.locator('[data-market-id="HSI"]').click()
+        page.locator('#trend-canvas .price-trace[aria-label^="HSI"]').wait_for(timeout=15000)
+        page.locator('#trend-period [data-months="12"]').click()
+        assert page.locator('#trend-period [aria-pressed="true"]').get_attribute("data-months") == "12"
         period = page.locator('#v5-heat [data-span="20"]')
         period.click(timeout=5000)
         page.locator('#v5-heat [data-span="20"][aria-pressed="true"]').wait_for(timeout=5000)
@@ -56,9 +68,13 @@ def check(browser, url, width, height):
         assert page.locator("#v12-radar-tbody tr").count() >= 15, "V12 Radar scan rows missing"
         assert page.locator("#v12-spotlight .v12-ladder-svg").count() == 1, "V12 Price Ladder SVG missing"
         assert page.locator("#v12-spotlight .v19-rv-card").count() == 1, "V19.1 Regime Validity card missing in V12 Radar"
+        assert page.locator('style[data-studio="panels"]').count() == 1
+        assert page.locator('.v12-preset-grid').evaluate("el=>getComputedStyle(el).display") == "grid"
         radar_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert radar_overflow <= 1, f"Radar tab horizontal overflow: {radar_overflow}px at {width}px"
         # Verify V6.0 + V7.0 Macro Liquidity, CFTC COT & Macro Regime Time Machine
+        if width <= 768:
+            page.locator("#more-tabs").click(timeout=5000)
         macro_btn = page.locator("#tab-macro") if width > 768 else page.locator('.mnav-btn[data-tab="macro"]')
         macro_btn.click(timeout=5000)
         page.locator("#macro-kpi-grid .macro-kpi-card").first.wait_for(timeout=8000)
@@ -91,6 +107,8 @@ def check(browser, url, width, height):
         macro_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert macro_overflow <= 1, f"Macro tab horizontal overflow: {macro_overflow}px at {width}px"
         # Verify V15.0 15Y Strategy Studio & Anti-Overfit Lab + V8.0 Research Quant Lab
+        if width <= 768:
+            page.locator("#more-tabs").click(timeout=5000)
         res_btn = page.locator("#tab-research") if width > 768 else page.locator('.mnav-btn[data-tab="research"]')
         res_btn.click(timeout=5000)
         page.locator("#v15-equity-host svg").wait_for(timeout=10000)
@@ -160,6 +178,8 @@ def check(browser, url, width, height):
         calc_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert calc_overflow <= 1, f"Calc/Wealth OS tab horizontal overflow: {calc_overflow}px at {width}px"
         # Verify V10.0 Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot
+        if width <= 768:
+            page.locator("#more-tabs").click(timeout=5000)
         sent_btn = page.locator("#tab-sentinel") if width > 768 else page.locator('.mnav-btn[data-tab="sentinel"]')
         sent_btn.click(timeout=5000)
         page.locator("#v10-sentinel-tbody tr").first.wait_for(timeout=8000)
