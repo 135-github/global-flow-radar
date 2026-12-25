@@ -404,9 +404,9 @@ export function buildRebalanceCompareSvg(report) {
   if (!rows.length) return `<div class="chart-empty">暂无可对比权重数据</div>`;
 
   const rowH = 38;
-  const W = 680;
-  const padL = 128;
-  const padR = 112;
+  const W = 720;
+  const padL = 114;
+  const padR = 160;
   const padT = 26;
   const H = padT + rows.length * rowH + 14;
   const plotW = W - padL - padR;

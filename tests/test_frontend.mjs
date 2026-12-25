@@ -2509,8 +2509,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-10/);
-  assert.match(swSrc, /gfr-data-v180-exec-10/);
+  assert.match(swSrc, /gfr-shell-v180-exec-11/);
+  assert.match(swSrc, /gfr-data-v180-exec-11/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3021,8 +3021,11 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const htmlSrc = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
   assert.match(cssSrc, /--canvas-bg:/);
   assert.match(cssSrc, /background-image:\s*var\(--canvas-bg\)/);
+  assert.doesNotMatch(cssSrc, /--canvas-bg:[^;]*var\(--bg\)/, "--canvas-bg used inside background-image must contain only image layers, never a color");
   assert.match(cssSrc, /\.v19-pc-tracks-grid[\s\S]*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(cssSrc, /\.v19-rb-visual-split/);
+  assert.match(cssSrc, /\.v19-rb-visual-split > \* \{ min-width:0; \}/);
+  assert.match(cssSrc, /\.v19-rb-visual-split \{ grid-template-columns:minmax\(0, 1fr\); \}/);
+  assert.match(cssSrc, /\.v19-rb-fwd-wrap \{ flex:0 0 auto; min-width:0; width:100%; \}/);
   const briefIdx = htmlSrc.indexOf('id="v5-brief"');
   const kpiIdx = htmlSrc.indexOf('id="overview-kpis"');
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
