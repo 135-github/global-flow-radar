@@ -244,7 +244,7 @@ function classifyAlignment(policyScore, realizationScore) {
       label: "政策与实证共振",
       badgeCls: "badge-ok",
       tone: "ok",
-      note: "权威政策边际定调积极，且高频资金或宏观数据已同步印证，趋势延续基础最扎实。",
+      note: "政策定调偏暖且高频资金与宏观数据同步印证，趋势延续基础扎实。",
     };
   }
   if (policyScore >= 65 && realizationScore < 65) {
@@ -253,7 +253,7 @@ function classifyAlignment(policyScore, realizationScore) {
       label: "政策先行 · 待数据兑现",
       badgeCls: "badge-warn",
       tone: "warn",
-      note: "政策方向明确偏暖，但高频物价、景气或资金流尚未完全跟上，易出现预期差反复，需以客观实证为确认锚。",
+      note: "政策暖风明确但物价、景气或资金流尚未完全跟进，宜以高频数据确认节奏。",
     };
   }
   if (policyScore < 65 && realizationScore >= 65) {
@@ -262,7 +262,7 @@ function classifyAlignment(policyScore, realizationScore) {
       label: "实证强于政策预期",
       badgeCls: "badge-info",
       tone: "info",
-      note: "宏观政策表述偏审慎或存在约束，但高频流动性/资金动能仍强，需留意政策边际收紧带来的估值波动。",
+      note: "政策表述偏审慎但资金动能仍强，留意政策边际收紧带来的估值波动。",
     };
   }
   return {
@@ -270,7 +270,7 @@ function classifyAlignment(policyScore, realizationScore) {
     label: "政策与实证双承压",
     badgeCls: "badge-err",
     tone: "err",
-    note: "政策边际约束与高频数据压力并存，历史上该象限波动较大、趋势连续性弱。",
+    note: "政策约束与高频数据压力并存，波动偏大、趋势连续性较弱。",
   };
 }
 

@@ -425,7 +425,7 @@ export function initSignalRadarView(deps = {}) {
       </div>
 
       <div class="v12-plain-box">
-        <div class="v12-plain-lbl">三句话看懂当前位置（大白话客观翻译）</div>
+        <div class="v12-plain-lbl">三句话看懂当前位置</div>
         <ol class="v12-plain-list">
           <li>${escHtml(row.summaryLines[0])}</li>
           <li>${escHtml(row.summaryLines[1])}</li>
@@ -433,10 +433,10 @@ export function initSignalRadarView(deps = {}) {
         </ol>
       </div>
 
-      <div class="v12-sec-title">1. 六大客观条件逐项核对（透明可查，无黑箱）</div>
+      <div class="v12-sec-title">1. 六项客观条件核对</div>
       <div class="v12-checks-grid">${checksHtml}</div>
 
-      <div class="v12-sec-title">2. 具体价格触发阶梯（把抽象指标翻译成精确价格线，支持一键设为到价提醒）</div>
+      <div class="v12-sec-title">2. 精确价格触发阶梯（支持一键设本机提醒）</div>
       <div class="v12-ladder-wrap">${buildPriceLadderSvg(ladder)}</div>
       <div class="table-wrap">
         <table class="data-table compact-table">
@@ -453,7 +453,7 @@ export function initSignalRadarView(deps = {}) {
         </table>
       </div>
 
-      <div class="v12-sec-title">3. 分批观察预算试算（按客观阶梯拆分纪律，避免一次性追高）</div>
+      <div class="v12-sec-title">3. 分批预算试算</div>
       <div class="v12-tranche-bar">
         <label class="ind-param-field">
           <span>拟分批预算（按标的计价币种）</span>
@@ -482,7 +482,7 @@ export function initSignalRadarView(deps = {}) {
       </div>
 
       <div class="v12-study-head">
-        <div class="v12-sec-title" style="margin:0">4. 近 5 年历史同类条件真实走势检验（事实证据）</div>
+        <div class="v12-sec-title" style="margin:0">4. 近 5 年历史同类条件胜率</div>
         <div class="range-group">${modeBtns}</div>
       </div>
       ${buildRegimeValidityHtml(validity, { compact: true })}

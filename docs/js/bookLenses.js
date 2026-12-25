@@ -135,8 +135,8 @@ export function evaluateBookLenses({ latest = null, macro = null, positioning = 
     score: dalioScore,
     level: dalioLevel,
     stage: dalioStage,
-    rule: "资产长期定价由「实际利率 × 债务周期 × 货币/财政对冲」共同决定；高实际利率叠加主权高赤字期，单一押注股或债的风险预算极易失衡。",
-    backtestLesson: "2010–2021 年低实际利率周期形成的股债负相关回测，在高实际利率与大财政周期下容易阶段性失灵，需用风险平价与硬资产（黄金/短债）对冲尾部。",
+    rule: "实际利率、债务周期与财政货币对冲共同锚定大类定价；高实际利率期单一押注股或债风险预算极易失衡。",
+    backtestLesson: "低息周期的股债负相关回测在高实际利率下易失灵，需用硬资产与短债平滑尾部。",
     metrics: dalioMetrics,
     debatePrompt: "请结合达利欧债务大周期框架与当前美 10Y TIPS 实际利率、中美利差及美元净流动性，客观审视当前股债金全天候风险均衡边界。",
     linkHref: "#/tab/macro",
@@ -205,8 +205,8 @@ export function evaluateBookLenses({ latest = null, macro = null, positioning = 
     scoreSuffix: "情绪摆位",
     level: marksLevel,
     stage: marksStage,
-    rule: "我们无法精准预测下月涨跌，但必须量清钟摆正摆向哪一端：低 VIX + 高 QDII 溢价代表局部情绪透支，低温度区代表赔率改善但仍需耐心。",
-    backtestLesson: "机械照搬单一历史阈值容易忽略情绪钟摆的极端惯性（便宜可更便宜、溢价可更狂热），须用分批阶梯与溢价熔断替代一次性押注。",
+    rule: "虽难预测下月涨跌，但须量清钟摆位置：低 VIX 与高 QDII 溢价预示局部自满，低温区则意味着赔率改善。",
+    backtestLesson: "情绪钟摆常超调，宜用分批价格阶梯与溢价熔断替代一次性押注。",
     metrics: marksMetrics,
     pendulumPins: [
       tCn != null ? { id: "CN", label: "A股", val: tCn, color: "var(--st-ok)" } : null,
@@ -275,8 +275,8 @@ export function evaluateBookLenses({ latest = null, macro = null, positioning = 
     score: kooScore,
     level: kooLevel,
     stage: kooStage,
-    rule: "当私人部门优先去杠杆还债时，单纯降息容易出现“货币推绳子”效应（利率创新低但 CPI/M1 滞后），财政支出强度与 M1-M2 拐点才是顺周期盈利的真正验证锚。",
-    backtestLesson: "在信用缓修复阶段，基于高增长旧周期构建的“低估即快速反转”回测往往低估底部横盘时长，更需关注红利现金流与政策财政落地实证。",
+    rule: "私人部门优先去杠杆时，降息易现“推绳子”效应，财政支出与 M1−M2、CPI 拐点才是盈利修复硬锚。",
+    backtestLesson: "高增长旧周期回测常低估底部震荡时长，信用缓修复期应更看重红利现金流与政策兑现。",
     metrics: kooMetrics,
     debatePrompt: "请用辜朝明资产负债表框架解读当前中国 M1-M2 剪刀差、PMI、CPI 与低利率环境，客观对照顺周期资产与红利/债券的逻辑边界。",
     linkHref: "#/tab/macro",
@@ -341,8 +341,8 @@ export function evaluateBookLenses({ latest = null, macro = null, positioning = 
     score: buffettScore,
     level: buffettLevel,
     stage: buffettStage,
-    rule: "「价格是你付出的，价值是你得到的」：高股债比与高场内 QDII 溢价都在直接吞噬安全边际；找不到高赔率时，持有短债/现金垫等待是最具纪律的选项。",
-    backtestLesson: "历史年化收益率曲线掩盖了“买在高溢价或极高股债分位”带来的前 3 年漫长回本煎熬，安全边际检验是防止追高的第一道防线。",
+    rule: "高股债分位与高 QDII 溢价直接吞噬安全边际；缺乏高赔率时，持有短债与现金垫耐心等待最具纪律。",
+    backtestLesson: "长期年化曲线常掩盖高溢价入场后的漫长回本煎熬，安全边际检验是第一道防线。",
     metrics: buffettMetrics,
     debatePrompt: "请用巴菲特安全边际框架结合沪深300/标普股债比、伯克希尔 XBRL 公开权益占比与当前 QDII 折溢价，核验安全垫与现金耐心边界。",
     linkHref: "#/tab/bonds",
@@ -470,9 +470,9 @@ export function buildBookLensesHtml(report) {
           <span class="v19-bl-w-book" style="width:${summary.frameworkWeightPct}%">经典名著周期/风控框架 ${summary.frameworkWeightPct}%</span>
         </div>
         <ul class="v19-bl-bullets">
-          <li><strong>量化数据占主导（${summary.quantWeightPct}%）</strong>：负责精确价格阶梯、5Y/15Y 回撤赔率、费率损耗与 QDII 溢价熔断，确保执行可重复、无情绪化。</li>
-          <li><strong>名著框架管边界（${summary.frameworkWeightPct}%）</strong>：当四项透镜中出现 <strong>${summary.warnCount}/4 项</strong> 结构警示时，提醒防范“刻舟求剑式回测外推”，用周期定位与安全边际守住底线。</li>
-          <li><strong>未经核验的叙事观点（0%）</strong>：所有名著思想必须编译为上方可证伪的实时硬指标，严禁将鸡汤语录替代数据核验。</li>
+          <li><strong>量化数据主导（${summary.quantWeightPct}%）</strong>：负责价格阶梯、回撤赔率、费率损耗与溢价熔断，保障执行客观可重复。</li>
+          <li><strong>名著框架管边界（${summary.frameworkWeightPct}%）</strong>：当前 <strong>${summary.warnCount}/4 项</strong> 透镜亮灯警示，防止照搬历史回测并守住风控底线。</li>
+          <li><strong>未经核验叙事（0%）</strong>：所有框架均须编译为可证伪的实时指标，拒绝口号式主观预测。</li>
         </ul>
       </div>
       <div class="v19-bl-pendulum-box">

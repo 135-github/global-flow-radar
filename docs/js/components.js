@@ -27,12 +27,12 @@ export function renderSubNav(activeTab, onAction) {
   const map = {
     overview: [
       { label: "每日摘要", target: "v5-brief" },
-      { label: "条件观察雷达", target: "v12-overview-strip" },
+      { label: "核心指标", target: "overview-kpis" },
+      { label: "观察位速览", target: "v12-overview-strip" },
       { label: "全球热力图", target: "v5-heat" },
       { label: "自选", target: "v5-watch" },
       { label: "资金轮动", target: "v5-flow-preview" },
-      { label: "核心指标", target: "overview-kpis" },
-      { label: "5因子温度计", target: "sec-temp-gauge" },
+      { label: "市场温度计", target: "sec-temp-gauge" },
       { label: "跨市场对比", target: "sec-ov-norm" },
       { label: "排行与回撤", target: "sec-ov-bottom" },
     ],

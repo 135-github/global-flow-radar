@@ -2509,8 +2509,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-9/);
-  assert.match(swSrc, /gfr-data-v180-exec-9/);
+  assert.match(swSrc, /gfr-shell-v180-exec-10/);
+  assert.match(swSrc, /gfr-data-v180-exec-10/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3015,4 +3015,17 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.doesNotMatch(mainSrc, /from\s+["']\.\/views\/weightRebalanceView\.js["']/);
   assert.match(mainSrc, /import\("\.\/views\/weightRebalanceView\.js"\)/);
   assert.ok(mainSrc.split(/\r?\n/).length < 1450);
+
+  // 5. Visual polish contract: atmospheric dual-theme canvas background, executive Overview KPI placement, 3-col Policy Compass & side-by-side BL stress split
+  const cssSrc = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
+  const htmlSrc = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  assert.match(cssSrc, /--canvas-bg:/);
+  assert.match(cssSrc, /background-image:\s*var\(--canvas-bg\)/);
+  assert.match(cssSrc, /\.v19-pc-tracks-grid[\s\S]*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(cssSrc, /\.v19-rb-visual-split/);
+  const briefIdx = htmlSrc.indexOf('id="v5-brief"');
+  const kpiIdx = htmlSrc.indexOf('id="overview-kpis"');
+  const deskIdx = htmlSrc.indexOf('class="v5-desk"');
+  assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
+  assert.match(htmlSrc, /class="v19-rb-visual-split"/);
 });

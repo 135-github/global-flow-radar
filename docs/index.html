@@ -161,8 +161,8 @@
         <div class="panel-card anchor-sec" id="sec-explorer-chart">
           <div class="card-head wrap-head">
             <div>
-              <h3>即时行情与 EMA20 走势（边缘中转按需拉取）</h3>
-              <p class="card-sub">支持任意 A 股（如 600519 / 511360）、港股（如 00700）与美股/ETF（如 NVDA / BRK-B / VOO）即时探索</p>
+              <h3>即时行情与 EMA20 走势</h3>
+              <p class="card-sub">支持任意 A 股、港股与美股/ETF 即时探索（如 600519 / 00700 / NVDA）</p>
             </div>
           </div>
           <div class="chart-stage" id="chart-explorer"></div>
@@ -171,8 +171,8 @@
         <div class="panel-card anchor-sec" id="sec-explorer-config">
           <div class="card-head wrap-head">
             <div>
-              <h3>一键纳入永久跟踪（config/custom_symbols.json）</h3>
-              <p class="card-sub">将以下 JSON 追加到仓库 <code>config/custom_symbols.json</code> 的 <code>global_tickers</code> 数组后推送，GitHub Actions 将自动采集 5 年完整日线</p>
+              <h3>纳入永久跟踪清单</h3>
+              <p class="card-sub">追加至 <code>config/custom_symbols.json</code> 后自动采集 5 年完整日线</p>
             </div>
             <button class="ctrl-btn btn-xs" id="btn-explorer-copy" type="button">复制配置片段</button>
           </div>
@@ -337,26 +337,25 @@
       <!-- ==================== TAB 1: MARKET OVERVIEW (12-COL GRID) ==================== -->
       <section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
         <div id="v5-brief" class="anchor-sec"></div>
-        <section class="v5-card v12-ov-strip anchor-sec" id="v12-overview-strip" aria-label="今日客观观察位速览"></section>
-        <div class="v5-desk">
-          <section class="v5-card anchor-sec" id="v5-heat" aria-label="全球资产涨跌热力图"></section>
-          <section class="v5-card anchor-sec" id="v5-watch" aria-label="我的自选"></section>
-        </div>
-        <section class="v5-card anchor-sec" id="v5-flow-preview" aria-label="资金轮动速览"></section>
-        <div class="v5-caption">关键指标</div>
         <div class="kpi-grid anchor-sec" id="overview-kpis">
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
           <div class="skeleton skeleton-card"></div>
         </div>
+        <section class="v5-card v12-ov-strip anchor-sec" id="v12-overview-strip" aria-label="今日客观观察位速览"></section>
+        <div class="v5-desk">
+          <section class="v5-card anchor-sec" id="v5-heat" aria-label="全球资产涨跌热力图"></section>
+          <section class="v5-card anchor-sec" id="v5-watch" aria-label="我的自选"></section>
+        </div>
+        <section class="v5-card anchor-sec" id="v5-flow-preview" aria-label="资金轮动速览"></section>
 
         <!-- NEW v4: Transparent 5-Factor Market Temperature Gauge -->
         <div class="panel-card temp-card anchor-sec" id="sec-temp-gauge">
           <div class="card-head wrap-head">
             <div>
-              <h3>市场位置温度计（真实行情 5 因子驱动） <span class="info-icon" title="纯公开行情客观计算：1年价格分位(30%) + 年线MA250偏离(20%) + 60日动量(15%) + 3年长周期分位(25%) + 20日成交热度(10%)；无成交量指数自动重归一至100%，不构成买卖指令">ⓘ</span></h3>
-              <p class="card-sub">0–100 客观历史相对位置标尺，展示全部因子权重与近 1 年温度曲线，绝不编造底部或顶部标签</p>
+              <h3>市场位置温度计 <span class="info-icon" title="纯公开行情客观计算：1年价格分位(30%) + 年线MA250偏离(20%) + 60日动量(15%) + 3年长周期分位(25%) + 20日成交热度(10%)；无成交量指数自动重归一至100%，不构成买卖指令">ⓘ</span></h3>
+              <p class="card-sub">0–100 历史相对位置标尺，可展开核验 5 项因子权重与近 1 年走势</p>
             </div>
             <div class="card-head-right">
               <div class="range-group" id="temp-market-switch">
@@ -390,8 +389,8 @@
           <div class="col-8 panel-card">
             <div class="card-head wrap-head">
               <div>
-                <h3>跨市场核心资产对比（各自首个有效值 = 100） <span class="info-icon" title="支持滚轮缩放、按住拖动、底部导航条拖选任意区间、点击图例显隐序列与对数坐标">ⓘ</span></h3>
-                <p class="card-sub">随当前可视区间起点动态重算基准 100；跨市场休市日自动连线展示（悬停如实标注“休市”，绝不伪造价格）</p>
+                <h3>跨市场核心资产对比 <span class="info-icon" title="支持滚轮缩放、按住拖动、底部导航条拖选任意区间、点击图例显隐序列与对数坐标">ⓘ</span></h3>
+                <p class="card-sub">可视区间首日归一化为 100，跨市场休市日悬停如实标注</p>
               </div>
               <div class="chart-toolbar">
                 <div class="range-group" id="ov-norm-ranges">
@@ -472,14 +471,14 @@
         <div class="panel-card anchor-sec" id="sec-v12-presets">
           <div class="card-head wrap-head">
             <div>
-              <h3>机会与条件观察雷达 · 全市场客观位置、价格阶梯与 5 年胜率检验 <span class="badge badge-ok">零黑箱 · 可自定义</span></h3>
-              <p class="card-sub">把均线、维加斯通道、RSI、回撤、官方 ETF 申赎与 CFTC 持仓自动翻译成大白话与精确触发价格线，一键设本机到价提醒</p>
+              <h3>条件观察雷达 · 价格阶梯与历史胜率 <span class="badge badge-ok">规则透明</span></h3>
+              <p class="card-sub">按自选客观阈值扫描全市场，生成精确价格触发线并回溯近 5 年同类胜率</p>
             </div>
             <span class="muted" id="v12-scan-progress" style="font-size:12px">等待初始化扫描...</span>
           </div>
 
           <div class="v12-compliance-note">
-            说明：本工具仅按您选择的客观数学条件筛选标的、标示历史技术参考位并回溯近 5 年同类条件后的真实走势统计；历史统计不代表未来表现，所有条件阈值均可自由修改，不构成具体投资建议。
+            客观边界：按公开行情数学条件筛选并回溯历史统计，所有阈值可自由修改，不构成投资建议。
           </div>
 
           <div class="v12-preset-grid" role="group" aria-label="一键切换大白话观察模式">
@@ -545,8 +544,8 @@
         <div class="panel-card anchor-sec" id="sec-v12-matrix">
           <div class="card-head wrap-head">
             <div>
-              <h3>全市场条件扫描榜（点击任意一行立即查看精确价格位与 5 年胜率）</h3>
-              <p class="card-sub">实时联动盘中最新价、52 周回撤、RSI(14)、3 年价格分位与第一阶梯客观观察位</p>
+              <h3>全市场条件扫描榜</h3>
+              <p class="card-sub">点击任一行查看价格触发阶梯、历史范式体检与近 5 年胜率</p>
             </div>
             <input class="search-input" id="v12-radar-search" type="search" placeholder="筛选代码或名称..." aria-label="筛选条件扫描标的" style="max-width:210px" />
           </div>
@@ -595,8 +594,8 @@
       <section class="tab-panel" id="panel-macro" role="tabpanel" aria-labelledby="tab-macro">
         <div class="panel-header">
           <div>
-            <h2>全球宏观流动性水龙头（官方高频与月度口径）</h2>
-            <p class="panel-sub" id="macro-header-sub">追踪美联储 SOMA − TGA − ON RRP 净流动性、美国 TIPS 实际利率与通胀预期、SOFR 短期资金压力、中国 M1/M2 信用传导与官方黄金/外汇储备。</p>
+            <h2>全球宏观流动性水龙头</h2>
+            <p class="panel-sub" id="macro-header-sub">直连美联储、美国财政部、中国央行与统计局官方口径，同步跟踪流动性、利率与政策兑现。</p>
           </div>
           <div class="card-head-right">
             <span class="badge badge-neutral" id="macro-coverage-badge">等待按需加载</span>
@@ -611,8 +610,8 @@
         <div class="panel-card anchor-sec" id="sec-v19-policy-compass">
           <div class="card-head wrap-head">
             <div>
-              <h3>2027 权威政策纪要与产业方向罗盘 <span class="badge badge-neutral" id="v19-pc-badge">等待按需加载</span></h3>
-              <p class="card-sub">遵循「听其言，观其行」原则：结构化比对国务院/中央经济工作会议/央行/美联储最新边际表述，并以 60% 权重交叉核验实盘资金申赎、利率与宏观高频兑现度（支持随时记录最新公报）</p>
+              <h3>2027 政策纪要与产业方向罗盘 <span class="badge badge-neutral" id="v19-pc-badge">等待按需加载</span></h3>
+              <p class="card-sub">40% 权威政策边际定调 + 60% 高频资金与宏观实证，识别预期差并支持录入最新公报</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" id="btn-v19-pc-toggle-form" type="button">+ 记录最新权威公报</button>
@@ -700,11 +699,11 @@
             <div class="v19-pc-focus-box" id="v19-pc-focus"></div>
           </div>
 
-          <div class="v12-sec-title">六大 2027 核心方向「听其言，观其行」实盘兑现矩阵（点击卡片切换对照，点击标的直达条件雷达）</div>
+          <div class="v12-sec-title">六大 2027 主线实盘兑现矩阵（点击卡片切换对照，点击标的直达雷达）</div>
           <div class="v19-pc-tracks-grid" id="v19-pc-tracks"></div>
 
           <div class="v19-pc-diff-head">
-            <div class="v12-sec-title" style="margin:0">权威会议纪要边际变化对照（Policy Diff · 此前表述 vs 最新表述）</div>
+            <div class="v12-sec-title" style="margin:0">政策边际变化对照（此前表述 vs 最新定调）</div>
             <div class="toolbar">
               <div class="chip-group" role="group" aria-label="政策区域筛选">
                 <button class="chip active" data-pc-region="ALL" type="button">全部</button>
@@ -723,8 +722,8 @@
         <div class="panel-card anchor-sec" id="sec-macro-us-liq">
           <div class="card-head wrap-head">
             <div>
-              <h3>美联储美元净流动性（SOMA − TGA − ON RRP）与跨资产对照</h3>
-              <p class="card-sub">周频官方资产负债表与每日财政存款、逆回购逐期对齐（不前瞻、不插值），可切换对比标普 SPY、黄金 GLD 或三因子拆解</p>
+              <h3>美联储美元净流动性（SOMA − TGA − ON RRP）</h3>
+              <p class="card-sub">逐期对齐官方资产负债表、财政存款与逆回购，可叠加对比 SPY 或黄金</p>
             </div>
             <div class="toolbar">
               <div class="range-group" role="group" aria-label="净流动性叠加标的">
@@ -817,8 +816,8 @@
         <div class="panel-card anchor-sec" id="sec-v7-resonance">
           <div class="card-head wrap-head">
             <div>
-              <h3>三维跨市场资金流共振矩阵（流动性 × 场内资金 × 期货持仓）</h3>
-              <p class="card-sub">同屏对照美元水龙头、A股宽基ETF申赎、沪深两融杠杆、港股通南向与 CFTC 黄金/美债期货机构持仓，纯粹呈现客观口径</p>
+              <h3>三维跨市场资金共振矩阵</h3>
+              <p class="card-sub">同屏对照美元流动性、A 股 ETF 申赎、两融、南向与期货机构持仓</p>
             </div>
           </div>
           <div class="res-grid" id="v7-resonance-grid"></div>
@@ -828,8 +827,8 @@
         <div class="panel-card anchor-sec" id="sec-v7-cot">
           <div class="card-head wrap-head">
             <div>
-              <h3>CFTC 官方期货机构持仓雷达（COT 3年历史分位）</h3>
-              <p class="card-sub">直连美国商品期货交易委员会 (CFTC) 官方周报：点击任一合约查看近 3–5 年资管机构 / 杠杆基金 / 管理基金净持仓与总持仓占比</p>
+              <h3>CFTC 官方期货机构持仓雷达</h3>
+              <p class="card-sub">直连 CFTC 官方周报，点击合约查看近 3–5 年机构净持仓分位</p>
             </div>
             <div class="toolbar">
               <span class="badge badge-neutral" id="v7-cot-badge">等待加载</span>
@@ -851,8 +850,8 @@
         <div class="panel-card anchor-sec" id="sec-v7-regime">
           <div class="card-head wrap-head">
             <div>
-              <h3>宏观四象限「时间机器」（近 5 年真实相空间轨迹与历史资产统计）</h3>
-              <p class="card-sub">以真实宏观读数为坐标绘制中美周期轨迹，点击任意象限或圆点查看各核心股/债/金资产在该象限内的真实历史折年收益（客观统计，非预测）</p>
+              <h3>宏观四象限周期轨迹</h3>
+              <p class="card-sub">按中美宏观坐标复盘近 5 年各象限内股/债/金真实历史折年收益</p>
             </div>
             <div class="toolbar">
               <span class="badge badge-ok" id="v7-regime-current">—</span>
@@ -887,8 +886,8 @@
         <div class="panel-card anchor-sec" id="sec-v13-qdii">
           <div class="card-head wrap-head">
             <div>
-              <h3>跨境 QDII 与黄金 ETF 官方净值折溢价哨兵 <span class="badge badge-warn">防范高溢价成本</span></h3>
-              <p class="card-sub">实时比对二级市场价格与东方财富官方单位净值 (NAV)，如实标明 QDII 净值 T+1/T+2 滞后天数与近 1 年历史溢价分位</p>
+              <h3>跨境 QDII 与黄金 ETF 折溢价哨兵 <span class="badge badge-warn">溢价核验</span></h3>
+              <p class="card-sub">实时比对场内价与官方 NAV，标注净值滞后天数与近 1 年溢价分位</p>
             </div>
           </div>
           <div id="v13-qdii-body"></div>
@@ -898,8 +897,8 @@
         <div class="panel-card anchor-sec" id="sec-v13-13f">
           <div class="card-head wrap-head">
             <div>
-              <h3>SEC EDGAR 顶级机构 13F 季度持仓 &amp; 伯克希尔资产水位</h3>
-              <p class="card-sub">直连美国证监会官方 <code>data.sec.gov</code> Form 13F-HR 与 XBRL 财报，追踪巴菲特、桥水、李录、Michael Burry 季度重仓变动与公开权益占比</p>
+              <h3>SEC EDGAR 顶级机构 13F 持仓与伯克希尔水位</h3>
+              <p class="card-sub">直连美国证监会官方季报，追踪巴菲特、桥水、喜马拉雅与 Scion 重仓变化</p>
             </div>
             <div class="card-head-right">
               <span class="badge badge-neutral" id="v13-13f-badge">按需加载</span>
@@ -938,8 +937,8 @@
         <div class="panel-card anchor-sec" id="sec-etf-table">
           <div class="card-head wrap-head">
             <div>
-              <h3>A 股 ETF 多窗口资金流与三因子监测</h3>
-              <p class="card-sub">支持 列表 / 卡片 切换与 1D / 5D / 10D / 20D / 60D 累计净申赎查看；点击标的进入 5 年 K 线详情页</p>
+              <h3>A 股 ETF 多窗口资金流</h3>
+              <p class="card-sub">切换列表/卡片与 1D–60D 累计净申赎，点击标的查看 5 年 K 线</p>
             </div>
             <div class="toolbar">
               <input class="search-input" id="etf-search" type="search" placeholder="搜索代码 / 名称 / 指数..." aria-label="搜索A股ETF" />
@@ -1125,8 +1124,8 @@
         <div class="panel-card anchor-sec" id="sec-v15-strategy-lab">
           <div class="card-head wrap-head">
             <div>
-              <h3>零代码 15 年策略工坊 &amp; 防过拟合验真实验室 <span class="badge badge-ok" id="v15-source-badge">V15.0 · 15Y 列式湖 + Web Worker</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行检验</span></h3>
-              <p class="card-sub">自由组合观察条件积木（严格零未来函数，T 日收盘触发 T+1 执行，含真实分红再投、佣金/短期惩罚费与美元汇率三维归因），并排对比「规则策略 vs 无脑机械定投 vs 买入持有」，并用 2D 参数高原热力图与 Walk-Forward 滚动样本外实考戳破过拟合伪规律</p>
+              <h3>15 年策略回测工坊与防过拟合验真 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
+              <p class="card-sub">零未来函数对照「规则策略 vs 机械定投 vs 买入持有」，附 2D 参数高原与样本外盲考</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" data-v15-tpl="dip_value_dca" type="button">深跌分批定投</button>
@@ -1272,8 +1271,8 @@
         <div class="panel-card anchor-sec" id="sec-compare">
           <div class="card-head wrap-head">
             <div>
-              <h3>多标的叠加归一化对比（5 年真实历史）</h3>
-              <p class="card-sub">最多同图叠加 6 个标的（视口首日 = 100）；跨市场休市日自动连线（悬停标注“休市”），缩放/拖动时下方收益与回撤统计同步重算</p>
+              <h3>多标的叠加对比（5 年日线）</h3>
+              <p class="card-sub">最多同图叠加 6 只标的（首日 = 100），缩放时自动重算收益与回撤</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs" data-cmp-preset="core" type="button">股债金经典</button>
@@ -1321,8 +1320,8 @@
         <div class="panel-card anchor-sec" id="sec-v8-quad">
           <div class="card-head wrap-head">
             <div>
-              <h3>2×2 多市场共享十字光标联动工作区（含宏观事件标注）</h3>
-              <p class="card-sub">鼠标滑过任一子图时，其余 3 幅跨市场图表自动同步锁定至同一交易日并更新收盘价与区间涨跌幅（虚线为 EMA20，红点为高关注宏观日）</p>
+              <h3>2×2 多市场联动工作区</h3>
+              <p class="card-sub">悬停任一子图自动对齐 4 个市场同日走势与关键宏观事件日</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs" data-quad-preset="core" type="button">股债金四联</button>
@@ -1400,8 +1399,8 @@
         <div class="panel-card anchor-sec" id="sec-v8-risk">
           <div class="card-head wrap-head">
             <div>
-              <h3>风险平价透视：名义资金权重 vs 真实风险贡献（Risk Parity X-Ray）</h3>
-              <p class="card-sub">基于真实历史协方差矩阵拆解每项资产的边际风险贡献 (MRC) 与风险占比 (CRC)，揭示「名义低仓位权益往往贡献绝大部分组合波动」的底层数学结构</p>
+              <h3>风险平价透视（资金权重 vs 真实风险占比）</h3>
+              <p class="card-sub">按历史协方差矩阵拆解每项资产的真实波动贡献，识别“名义低股比、高波动占比”</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" data-risk-preset="bond70" type="button">30股 / 70债</button>
@@ -1441,8 +1440,8 @@
         <div class="panel-card anchor-sec" id="sec-v8-bond-sim">
           <div class="card-head wrap-head">
             <div>
-              <h3>债券久期 + 凸性非线性定价与票息回本模拟器 <span class="badge badge-warn">纯数学推演</span></h3>
-              <p class="card-sub">按当前中债收益率曲线自动初始化，采用二阶泰勒展开 ΔP/P ≈ −D·Δy + ½·C·(Δy)² 对比短债/5Y/10Y/30Y 在利率剧变下的涨跌与靠静态票息回本所需月数</p>
+              <h3>债券久期凸性与票息回本模拟器 <span class="badge badge-warn">数学推演</span></h3>
+              <p class="card-sub">基于当前中债曲线模拟利率剧变下各久期涨跌及靠票息回本所需月数</p>
             </div>
             <div class="toolbar">
               <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px">
@@ -1482,8 +1481,8 @@
         <div class="panel-card anchor-sec" id="sec-v8-mc">
           <div class="card-head wrap-head">
             <div>
-              <h3>历史真实危机重演 &amp; Block-Bootstrap 蒙特卡洛路径分布 <span class="badge badge-warn">历史重抽样 · 非预测</span></h3>
-              <p class="card-sub">使用当前选定组合权重，左表复盘近 5 年五大真实高波动窗口实测表现；右图采用 10 日分块重抽样（600 次，保留真实肥尾与波动聚集）展示 P10–P90 净值扇形区间</p>
+              <h3>历史危机重演与蒙特卡洛路径 <span class="badge badge-warn">历史重抽样</span></h3>
+              <p class="card-sub">左表复盘近 5 年五大高波动窗口，右图展示 600 次分块重抽样 P10–P90 净值区间</p>
             </div>
             <div class="toolbar">
               <div class="range-group" role="group" aria-label="蒙特卡洛推演年限">
@@ -1586,8 +1585,8 @@
         <div class="panel-card anchor-sec" id="sec-v14-payday">
           <div class="card-head wrap-head">
             <div>
-              <h3>发薪日闭环执行台 · 免卖单智能再平衡 <span class="badge badge-ok">V14.0 · 零摩擦 KKT 路由</span> <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
-              <p class="card-sub">输入本月新增资金，基于您的 FIFO 实时账本与自设目标比例，优先用增量资金填平低配大类（卖出摩擦 ¥0）；自动联动 V13 QDII 溢价哨兵与 V12 过热警戒暂存短债/现金垫，确认后一键写入账本并封印复盘日记</p>
+              <h3>发薪日免卖单再平衡执行台 <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
+              <p class="card-sub">用本月新增资金优先补齐低配大类（零卖出摩擦），高溢价或过热标的自动暂存安全垫</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" data-v14-tpl="balanced_30_70" type="button">股债金稳健 (30/60/10)</button>
@@ -1697,7 +1696,7 @@
           <div class="card-head wrap-head">
             <div>
               <h3>Black-Litterman 有界权重再分析沙盒 <span class="badge badge-neutral" id="v19-rb-badge">按需校准</span></h3>
-              <p class="card-sub">将 V19.1 范式失真度、V19.2 2027 政策罗盘与 V19.3 名著透镜合流为「70% 量化历史锚点 + 30% 前瞻观点有界微调（单类严格不超过 ±10%–15%）」，直观对比校准前后在 V16 极端宏观情景下的抗压变化，并支持一键同步至 V14 发薪日目标权重</p>
+              <p class="card-sub">70% 量化历史基准 + 30% 政策与周期有界微调（单类限 ±10%–15%），实时对照极端情景抗压并可同步至发薪日</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" data-v19-rb-tpl="payday_current" type="button">当前 V14 目标基准</button>
@@ -1751,35 +1750,35 @@
             </div>
           </div>
 
-          <div class="v14-visual-wrap" id="v19-rb-svg-host"></div>
+          <div class="v19-rb-visual-split">
+            <div class="v14-visual-wrap" id="v19-rb-svg-host"></div>
+            <div id="v19-rb-stress-host"></div>
+          </div>
 
           <div class="table-wrap" style="margin-top:10px">
             <table class="data-table compact-table">
               <thead>
                 <tr>
-                  <th>资产大类与 V19 实时归因依据</th>
+                  <th>资产大类与实时归因依据</th>
                   <th class="num">量化基准</th>
-                  <th>前瞻信号强度 (−1 谨慎 ~ +1 积极)</th>
-                  <th class="num">校准后权重</th>
-                  <th class="num">边际变动</th>
+                  <th>前瞻信号微调 (−1 谨慎 ~ +1 积极)</th>
+                  <th class="num">校准权重</th>
+                  <th class="num">变动</th>
                   <th class="num">允许区间</th>
                 </tr>
               </thead>
               <tbody id="v19-rb-tbody"></tbody>
             </table>
           </div>
-
-          <div class="v12-sec-title">校准前后 V16 宏观压力情景抗压对照（同本金 ¥10 万标准化测算）</div>
-          <div id="v19-rb-stress-host"></div>
-          <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：Black-Litterman 有界投影仅用于演示「量化基准 + 宏观/政策/名著规则微调」的数学权重收缩过程与极端情景抗压差异，不构成任何具体资产配置或买卖建议。</p>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0">说明：有界投影严格约束单类偏移并保证总权重 100%，右侧压力对照按标准化 ¥10 万本金测算，不构成配置建议。</p>
         </div>
 
         <!-- V16.0 Module: Macro Shock War Room (4-Factor Portfolio Stress Pricing) -->
         <div class="panel-card anchor-sec" id="sec-v16-war-room">
           <div class="card-head wrap-head">
             <div>
-              <h3>宏观冲击推演作战室 <span class="badge badge-ok">V16.0 · 久期+凸性+汇率+权益四维联算</span> <span class="badge badge-neutral" id="v16-war-source-badge">检测组合中</span></h3>
-              <p class="card-sub">拖动 4 根宏观冲击滑杆或一键切换经典危机情景，结合您的实时 FIFO 账本（或参照组合）毫秒级推演利率久期+凸性、美元汇率与权益风险溢价的叠加冲击，看清哪项资产拖累最大、哪项资产起到了真实对冲护盾作用</p>
+              <h3>宏观冲击推演作战室 <span class="badge badge-neutral" id="v16-war-source-badge">检测组合中</span></h3>
+              <p class="card-sub">拖动 4 项宏观冲击滑杆或切换历史危机情景，实时定位组合最大拖累与有效对冲护盾</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" data-v16-scen="stagflation_2022" type="button">2022 滞胀股债双杀</button>
@@ -1864,8 +1863,8 @@
         <div class="panel-card anchor-sec" id="sec-v17-life-planner">
           <div class="card-head wrap-head">
             <div>
-              <h3>人生现金流 &amp; 安全提领率 (FIRE / SWR) 蒙特卡洛沙盘 <span class="badge badge-ok">V17.0 · 1,500 肥尾路径 · 扣除通胀实际购买力</span></h3>
-              <p class="card-sub">输入当前年龄、退休目标、月度定投储蓄、未来大额收支节点（购房首付/教育金/养老金）与退休年支出，在 Web Worker 中基于跨资产肥尾分布测算 P10–P90 实际购买力净值带与 2.5%–5.0% 安全提领率 30 年不断流存活率</p>
+              <h3>人生现金流与安全提领率 (FIRE / SWR) 沙盘 <span class="badge badge-ok">扣除通胀实际购买力</span></h3>
+              <p class="card-sub">设定储蓄节奏、大额支出节点与退休开销，测算长期购买力区间与安全提领率</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs" id="btn-v17-sync-ledger" type="button">从 FIFO 账本同步当前资产</button>
@@ -1935,8 +1934,8 @@
         <div class="panel-card anchor-sec" id="sec-v9-fifo">
           <div class="card-head wrap-head">
             <div>
-              <h3>多批次定投账本、XIRR 与 FIFO 最低赎回费雷达 <span class="badge badge-ok">V9.0 · 100% 本机隐私</span></h3>
-              <p class="card-sub">按每笔真实买入/红利再投日期独立计算持有自然日、当前赎回费率阶梯、精确资金加权年化 XIRR，并自动推演按先进先出 (FIFO) 提取的最优费率与等待省费窗口</p>
+              <h3>多批次定投账本与 FIFO 赎回费雷达 <span class="badge badge-ok">本机隐私存储</span></h3>
+              <p class="card-sub">逐笔追踪持有天数、真实年化 XIRR 与最低赎回费提取路径，提示等待省费窗口</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button" disabled>载入示例定投批次</button>
@@ -2156,8 +2155,8 @@
         <div class="panel-card anchor-sec" id="sec-v9-vault">
           <div class="card-head wrap-head">
             <div>
-              <h3>零知识端到端加密保险箱 <span class="badge badge-ok" id="v9-vault-crypto-badge">Web Crypto AES-256-GCM 就绪</span></h3>
-              <p class="card-sub">使用浏览器原生 PBKDF2-SHA256 (200,000 次迭代) + AES-256-GCM 认证加密将本机全部账本、宪章、日记、持仓、自选与画线打包为密文，跨设备安全迁移</p>
+              <h3>零知识加密保险箱 <span class="badge badge-ok" id="v9-vault-crypto-badge">AES-256-GCM 就绪</span></h3>
+              <p class="card-sub">在浏览器本地加密全部账本、日记与自选配置，安全导出密文跨设备迁移</p>
             </div>
           </div>
 
@@ -2215,8 +2214,8 @@
         <div class="panel-card anchor-sec" id="sec-v17-statement-import">
           <div class="card-head wrap-head">
             <div>
-              <h3>IndexedDB 主权存储 &amp; 零上传券商/基金对账单解析器 <span class="badge badge-ok" id="v17-idb-status-badge">检测 IndexedDB 中</span></h3>
-              <p class="card-sub">自动将个人数据双写镜像至浏览器事务级 IndexedDB（突破 5MB 上限）；支持纯本地解析券商场内交割单与公募基金对账单 CSV/TSV，自动识别表头/方向/大类并按指纹去重，导入前完整预览校验</p>
+              <h3>本地主权存储与券商/基金账单导入 <span class="badge badge-ok" id="v17-idb-status-badge">检测 IndexedDB 中</span></h3>
+              <p class="card-sub">纯本地解析交割单与基金对账单 CSV/TSV，自动识别分类并去重导入 FIFO 账本</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs" id="btn-v17-idb-sync" type="button">立即镜像同步至 IndexedDB</button>
@@ -2429,8 +2428,8 @@
         <div class="panel-card anchor-sec" id="sec-v10-sentinel">
           <div class="card-head wrap-head">
             <div>
-              <h3>主动哨兵条件引擎与多渠道推送 <span class="badge badge-ok">V10.0 · 客观阈值守护</span></h3>
-              <p class="card-sub">结合仓库云端守护规则（每次 GitHub Actions 同步自动评估并可选推送飞书/钉钉/企微/Telegram）与您的本机自定义观察阈值，无需天天盯盘</p>
+              <h3>主动哨兵条件引擎 <span class="badge badge-ok">客观阈值守护</span></h3>
+              <p class="card-sub">云端定时守护与本机自定义条件合一，触及阈值即可推送提醒，无需盯盘</p>
             </div>
             <div class="toolbar">
               <button class="ctrl-btn btn-xs" id="btn-v10-copy-brief" type="button">复制哨兵简报</button>
@@ -2499,8 +2498,8 @@
         <div class="panel-card anchor-sec" id="sec-v10-briefs">
           <div class="card-head wrap-head">
             <div>
-              <h3>每周自动「全球资金周报 (Weekly IC Brief)」档案库 <span class="badge badge-ok" id="v10-briefs-badge">加载中</span></h3>
-              <p class="card-sub">每周六 08:30 (UTC+8) 由 GitHub Actions 自动归档一期零 CDN 独立静态网页周报（含跨市场表现、ETF 5日榜单、中美曲线、流动性水龙头、CFTC 持仓与哨兵日志），支持直接打印或存为 PDF</p>
+              <h3>每周「全球资金周报」档案库 <span class="badge badge-ok" id="v10-briefs-badge">加载中</span></h3>
+              <p class="card-sub">每周六自动归档独立静态周报，涵盖市场表现、资金流、利率与哨兵日志，支持直接打印 PDF</p>
             </div>
           </div>
           <div class="v10-briefs-list" id="v10-briefs-list"></div>
@@ -2510,8 +2509,8 @@
         <div class="panel-card anchor-sec" id="sec-v19-book-lenses">
           <div class="card-head wrap-head">
             <div>
-              <h3>经典投资名著「规则化透镜」（书本框架 × 实盘量化权重对照） <span class="badge badge-neutral" id="v19-bl-badge">按需校准</span></h3>
-              <p class="card-sub">把达利欧《债务危机》、霍华德·马克斯《周期》、辜朝明《大衰退》、格雷厄姆/巴菲特《聪明的投资者》四大思想编译成可证伪的实时硬指标，清晰界定「量化主导执行、框架守住边界」的权重分工，并一键注入下方三席投委会辩论</p>
+              <h3>经典投资名著「规则化透镜」 <span class="badge badge-neutral" id="v19-bl-badge">按需校准</span></h3>
+              <p class="card-sub">将达利欧、马克斯、辜朝明、巴菲特四大框架编译为实时硬指标，清晰界定量化与框架权重</p>
             </div>
           </div>
           <div id="v19-bl-body"></div>
@@ -2521,8 +2520,8 @@
         <div class="panel-card anchor-sec" id="sec-v10-copilot">
           <div class="card-head wrap-head">
             <div>
-              <h3>可核验防幻觉投研副驾驶 <span class="badge badge-ok">内置零 Key 引擎 + 可选 BYOK / 本机 Ollama</span></h3>
-              <p class="card-sub">自动将当前 <code>batch_id</code> 的已核验真实指标编译为带 <code>[D#]</code> 编号的引用数据包；默认使用零成本内置确定性引擎即时解读，也支持自备 Gemini / DeepSeek / OpenAI 兼容 Key 或本机 Ollama（Key 仅驻留内存，绝不落盘）</p>
+              <h3>可核验投研副驾驶与三席投委会 <span class="badge badge-ok">强引用防幻觉</span></h3>
+              <p class="card-sub">基于当前实时快照编号 <code>[D#]</code> 生成确定性解读与三席辩论，可选直连自备 API Key 或本机 Ollama</p>
             </div>
           </div>
 
@@ -2594,8 +2593,8 @@
         <div class="panel-card anchor-sec" id="sec-v105-sla">
           <div class="card-head wrap-head">
             <div>
-              <h3>数据健康中心 2.0 · 30日上游源 SLA 可观测性 <span class="badge badge-ok">不可变审计台账</span></h3>
-              <p class="card-sub">每次 GitHub Actions 采集自动将各上游数据源（交易所份额、中债/美债、全球行情、南向、宏观水龙头、CFTC COT）健康状态追加至 <code>docs/data/audit_log.json</code></p>
+              <h3>数据健康中心 · 30日上游源 SLA <span class="badge badge-ok">不可变审计台账</span></h3>
+              <p class="card-sub">每次自动同步将各上游数据源健康状态追加至 <code>audit_log.json</code></p>
             </div>
           </div>
           <div id="v105-sla-body"></div>

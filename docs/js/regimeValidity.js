@@ -335,18 +335,18 @@ export function evaluateBacktestRegimeValidity({
   let level = "ok";
   let statusLabel = "结构稳定 · 回测参考度高";
   let suggestedBacktestWeightPct = 75;
-  let headline = `当前所处利率与波动范式与历史样本整体一致（有效度 ${score}/100），往年回测点位具备较高客观参考价值。`;
+  let headline = `利率与波动结构与历史样本一致（有效度 ${score}/100），往年回测点位具备较高参考价值。`;
 
   if (score < 55) {
     level = "err";
     statusLabel = "显著范式切换 · 谨防刻舟求剑";
     suggestedBacktestWeightPct = 35;
-    headline = `当前宏观利率、波动或溢价结构与历史样本偏离显著（有效度 ${score}/100），切勿单凭往年回测胜率线性外推，建议将历史点位参考权重下调至约 35% 并重点核验当前政策与宏观实证。`;
+    headline = `利率、波动或溢价较历史样本显著偏移（有效度 ${score}/100），宜将往年点位参考权重降至 35%，优先核验当下宏观实证。`;
   } else if (score < 76) {
     level = "warn";
     statusLabel = "温和范式偏移 · 建议打折参考";
     suggestedBacktestWeightPct = 55;
-    headline = `宏观或波动结构较往年出现温和偏移（有效度 ${score}/100），往年回测仍可做底线对照，但建议将历史点位权重适度下调至约 55%，结合当前宏观与政策走向综合判断。`;
+    headline = `宏观或波动结构温和偏移（有效度 ${score}/100），往年回测可作底线对照，建议参考权重下调至 55%。`;
   }
 
   return {
@@ -388,12 +388,12 @@ export function buildRegimeValidityHtml(report, { compact = false } = {}) {
   return `<div class="v19-rv-card ${boxCls} ${compact ? "is-compact" : ""}" role="region" aria-label="往年回测范式有效度体检">
     <div class="v19-rv-head">
       <div class="v19-rv-title-wrap">
-        <span class="v19-rv-eyebrow">V19.1 范式失真度审计</span>
+        <span class="v19-rv-eyebrow">历史范式审计</span>
         <span class="badge ${badgeCls}">${escHtml(report.statusLabel)}</span>
-        <span class="v19-rv-score mono">历史可信度 <strong>${report.score}</strong>/100</span>
+        <span class="v19-rv-score mono">可信度 <strong>${report.score}</strong>/100</span>
       </div>
       <div class="v19-rv-weights">
-        <span>客观建议权重配比：历史量化 <strong>${report.suggestedBacktestWeightPct}%</strong> · 宏观/政策校准 <strong>${report.suggestedForwardWeightPct}%</strong></span>
+        <span>参考权重：历史量化 <strong>${report.suggestedBacktestWeightPct}%</strong> · 宏观/政策校准 <strong>${report.suggestedForwardWeightPct}%</strong></span>
       </div>
     </div>
     <p class="v19-rv-headline">${escHtml(report.headline)}</p>

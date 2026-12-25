@@ -102,15 +102,15 @@ export function deriveLiveForwardViews({
   const rBondMid = [];
   if (cn10 != null && cn10 < 1.95) {
     vBondMid -= 0.65;
-    rBondMid.push(`中债10Y ${cn10.toFixed(2)}% 处于低息区间，久期风险收益不对称 (V19.1 可信度 ${cnBondRv.score})`);
+    rBondMid.push(`中债10Y ${cn10.toFixed(2)}%，低息区久期安全垫偏薄（范式可信度 ${cnBondRv.score}）`);
   } else if (cn10 != null && cn10 < 2.25) {
     vBondMid -= 0.25;
-    rBondMid.push(`中债10Y ${cn10.toFixed(2)}% 偏低，控制长久期暴露`);
+    rBondMid.push(`中债10Y ${cn10.toFixed(2)}% 偏低，适度控制长久期`);
   } else if (cn10 != null && cn10 >= 2.6) {
     vBondMid += 0.35;
-    rBondMid.push(`中债10Y ${cn10.toFixed(2)}% 票息安全垫相对充分`);
+    rBondMid.push(`中债10Y ${cn10.toFixed(2)}%，静态票息安全垫充分`);
   } else {
-    rBondMid.push("利率环境平稳，维持基准久期权重");
+    rBondMid.push("国内利率平稳，维持基准久期");
   }
 
   // 2. US Equity / Cross-border QDII: High real yield + QDII secondary-market premium + V19.2 us_ai_rates
@@ -119,20 +119,20 @@ export function deriveLiveForwardViews({
   const usTrack = trackById.get("us_ai_rates");
   if (usTrack) {
     vUsEq += ((usTrack.compositeScore - 55) / 45) * 0.45;
-    rUsEq.push(`2027美股主线综合 ${usTrack.compositeScore}/100 (${usTrack.alignment.label})`);
+    rUsEq.push(`美股主线实证 ${usTrack.compositeScore}/100`);
   }
   if (usReal10 != null && usReal10 >= 2.2) {
     vUsEq -= 0.35;
-    rUsEq.push(`美10Y TIPS 实际利率 ${usReal10.toFixed(2)}% 压制估值弹性 (V19.1 ${usEqRv.score}/100)`);
+    rUsEq.push(`美10Y实际利率 ${usReal10.toFixed(2)}% 压制估值`);
   }
   if (maxUsQdiiPrem >= 5.0) {
     vUsEq -= 0.45;
-    rUsEq.push(`场内美股QDII溢价达 +${maxUsQdiiPrem.toFixed(1)}%，安全边际受损`);
+    rUsEq.push(`美股QDII溢价 +${maxUsQdiiPrem.toFixed(1)}% 侵蚀安全边际`);
   } else if (tUs != null && tUs >= 75) {
     vUsEq -= 0.25;
-    rUsEq.push(`美股温度 ${tUs.toFixed(1)} 偏高`);
+    rUsEq.push(`美股温度 ${tUs.toFixed(1)} 偏热`);
   }
-  if (!rUsEq.length) rUsEq.push("海外权益信号中性，贴近量化基准");
+  if (!rUsEq.length) rUsEq.push("海外信号中性，贴近量化基准");
 
   // 3. CN Equity / Dividend: V19.2 domestic tracks + Marks Pendulum CN low temp + Koo credit check
   let vCnEq = 0;
@@ -141,11 +141,11 @@ export function deriveLiveForwardViews({
   if (cnTracks.length) {
     const avgComp = cnTracks.reduce((a, t) => a + t.compositeScore, 0) / cnTracks.length;
     vCnEq += ((avgComp - 55) / 45) * 0.4;
-    rCnEq.push(`2027境内三主线均值 ${Math.round(avgComp)}/100`);
+    rCnEq.push(`境内三主线均值 ${Math.round(avgComp)}/100`);
   }
   if (tCn != null && tCn <= 35) {
     vCnEq += 0.35;
-    rCnEq.push(`马克斯钟摆显示A股温度 ${tCn.toFixed(1)} 处于偏低折价带`);
+    rCnEq.push(`A股温度 ${tCn.toFixed(1)} 处偏低折价带`);
   } else if (tCn != null && tCn >= 75) {
     vCnEq -= 0.4;
     rCnEq.push(`A股温度 ${tCn.toFixed(1)} 偏热`);
@@ -153,9 +153,9 @@ export function deriveLiveForwardViews({
   const koo = lensById.get("koo_balance_sheet");
   if (koo && koo.level === "err") {
     vCnEq -= 0.2;
-    rCnEq.push(`辜朝明信用活化 ${koo.score}/100 偏弱，约束单边扩张节奏`);
+    rCnEq.push(`信用活化 ${koo.score}/100 偏弱，约束单边扩张`);
   }
-  if (!rCnEq.length) rCnEq.push(`境内权益范式可信度 ${cnEqRv.score}/100，维持基准`);
+  if (!rCnEq.length) rCnEq.push(`境内范式可信度 ${cnEqRv.score}/100，维持基准`);
 
   // 4. Gold / Hard Assets: V19.2 gold_resources + Dalio debt divergence - CFTC crowding penalty
   let vGold = 0;
@@ -163,25 +163,25 @@ export function deriveLiveForwardViews({
   const goldTrack = trackById.get("gold_resources");
   if (goldTrack) {
     vGold += ((goldTrack.compositeScore - 52) / 45) * 0.5;
-    rGold.push(`2027黄金/资源主线 ${goldTrack.compositeScore}/100`);
+    rGold.push(`黄金/资源主线 ${goldTrack.compositeScore}/100`);
   }
   const dalio = lensById.get("dalio_debt");
   if (dalio && dalio.level !== "ok") {
     vGold += 0.25;
-    rGold.push(`达利欧债务分化期 (${dalio.score}/100) 强化硬资产对冲价值`);
+    rGold.push(`债务分化期 (${dalio.score}/100) 强化避险对冲`);
   }
   if (goldCotPct != null && goldCotPct >= 88) {
     vGold -= 0.35;
-    rGold.push(`CFTC黄金持仓分位 ${goldCotPct.toFixed(0)}% 偏拥挤，限制偏移幅度`);
+    rGold.push(`CFTC黄金持仓分位 ${goldCotPct.toFixed(0)}% 偏拥挤`);
   }
-  if (!rGold.length) rGold.push("黄金避险对冲信号平稳");
+  if (!rGold.length) rGold.push("黄金避险信号平稳");
 
   // 5. Short Bond / Dry Powder Buffer: Absorbs risk-off tilts whenever long duration or high premiums warn
   const riskPressure = (-Math.min(0, vBondMid) + -Math.min(0, vUsEq)) * 0.55;
   const vBondShort = clamp(riskPressure > 0.08 ? riskPressure : 0.05, -0.5, 0.85);
   const rBondShort =
     riskPressure > 0.2
-      ? ["承接长债低息久期与跨境高溢价释放出的安全垫仓位（巴菲特耐心现金原则）"]
+      ? ["承接长债低息与高溢价释放的安全垫仓位"]
       : ["维持稳健短债流动性缓冲"];
 
   const views = {
