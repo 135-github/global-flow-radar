@@ -1692,6 +1692,88 @@
           <p class="muted" style="font-size:11.5px;margin:8px 0 0">数学模型说明：免卖单分配采用非负注水 KKT 精确求解，最小化新增资金注入后的权重 L2 偏离度；所有目标比例、熔断阈值与执行记录 100% 保存于本机浏览器（并已纳入 AES-256-GCM 加密保险箱），仅供个人纪律执行核对，不构成投资建议。</p>
         </div>
 
+        <!-- V19.4 Module: Black-Litterman Bounded Weight Rebalance Sandbox -->
+        <div class="panel-card anchor-sec" id="sec-v19-rebalance">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>Black-Litterman 有界权重再分析沙盒 <span class="badge badge-neutral" id="v19-rb-badge">按需校准</span></h3>
+              <p class="card-sub">将 V19.1 范式失真度、V19.2 2027 政策罗盘与 V19.3 名著透镜合流为「70% 量化历史锚点 + 30% 前瞻观点有界微调（单类严格不超过 ±10%–15%）」，直观对比校准前后在 V16 极端宏观情景下的抗压变化，并支持一键同步至 V14 发薪日目标权重</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs active" data-v19-rb-tpl="payday_current" type="button">当前 V14 目标基准</button>
+              <button class="ctrl-btn btn-xs" data-v19-rb-tpl="balanced_30_70" type="button">稳健 30/60/10</button>
+              <button class="ctrl-btn btn-xs" data-v19-rb-tpl="all_weather" type="button">全天候 30/55/15</button>
+              <button class="ctrl-btn btn-xs" data-v19-rb-tpl="barbell_defensive" type="button">哑铃 25/65/10</button>
+            </div>
+          </div>
+
+          <div class="v19-rb-ctrl-bar">
+            <div class="ind-param-field">
+              <span>单大类防漂移上限 (±Max Tilt)</span>
+              <div class="range-group" role="group" aria-label="单大类最大偏移上限">
+                <button class="range-btn" data-v19-rb-cap="5" type="button">±5% 严格</button>
+                <button class="range-btn active" data-v19-rb-cap="10" type="button">±10% 标准</button>
+                <button class="range-btn" data-v19-rb-cap="15" type="button">±15% 弹性</button>
+              </div>
+            </div>
+            <label class="ind-param-field v19-rb-fwd-wrap">
+              <span>前瞻校准权重占比：<strong id="v19-rb-fwd-val">30% (量化 70%)</strong></span>
+              <input type="range" id="v19-rb-fwd-slider" min="0" max="45" step="5" value="30" />
+            </label>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs" id="btn-v19-rb-reset-views" type="button">重置为 V19 实时模型信号</button>
+              <button class="btn-primary" id="btn-v19-rb-apply-v14" type="button">一键同步校准权重至 V14 发薪日</button>
+            </div>
+          </div>
+
+          <div id="v19-rb-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
+
+          <div class="v9-kpi-grid" style="margin:10px 0">
+            <div class="v9-kpi-box">
+              <span class="muted">量化基准 / 前瞻校准配比</span>
+              <strong id="v19-rb-kpi-split">—</strong>
+              <span class="muted">量化占主导、前瞻做有界微调</span>
+            </div>
+            <div class="v9-kpi-box">
+              <span class="muted">最大单类偏移幅度</span>
+              <strong id="v19-rb-kpi-max">—</strong>
+              <span class="muted">盒式投影严格守住边界与 100% 守恒</span>
+            </div>
+            <div class="v9-kpi-box">
+              <span class="muted">单边权重调整幅度</span>
+              <strong id="v19-rb-kpi-turn">—</strong>
+              <span class="muted">可通过发薪日新增资金渐进收敛</span>
+            </div>
+            <div class="v9-kpi-box">
+              <span class="muted">最差极端情景抗压表现</span>
+              <strong id="v19-rb-kpi-tail">—</strong>
+              <span class="muted">括号内为相对原量化基准的改善值</span>
+            </div>
+          </div>
+
+          <div class="v14-visual-wrap" id="v19-rb-svg-host"></div>
+
+          <div class="table-wrap" style="margin-top:10px">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>资产大类与 V19 实时归因依据</th>
+                  <th class="num">量化基准</th>
+                  <th>前瞻信号强度 (−1 谨慎 ~ +1 积极)</th>
+                  <th class="num">校准后权重</th>
+                  <th class="num">边际变动</th>
+                  <th class="num">允许区间</th>
+                </tr>
+              </thead>
+              <tbody id="v19-rb-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="v12-sec-title">校准前后 V16 宏观压力情景抗压对照（同本金 ¥10 万标准化测算）</div>
+          <div id="v19-rb-stress-host"></div>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：Black-Litterman 有界投影仅用于演示「量化基准 + 宏观/政策/名著规则微调」的数学权重收缩过程与极端情景抗压差异，不构成任何具体资产配置或买卖建议。</p>
+        </div>
+
         <!-- V16.0 Module: Macro Shock War Room (4-Factor Portfolio Stress Pricing) -->
         <div class="panel-card anchor-sec" id="sec-v16-war-room">
           <div class="card-head wrap-head">

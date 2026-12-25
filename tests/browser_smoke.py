@@ -106,6 +106,13 @@ def check(browser, url, width, height):
         page.locator("#v14-payday-tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v14-payday-tbody tr").count() == 6, "V14 Payday sleeve rows missing"
         assert page.locator("#v14-drift-svg-host svg").count() == 1, "V14 Drift compare SVG missing"
+        page.locator("#v19-rb-svg-host svg").wait_for(timeout=8000)
+        assert page.locator("#v19-rb-svg-host svg").count() == 1, "V19.4 Black-Litterman compare SVG missing"
+        assert page.locator("#v19-rb-tbody tr").count() >= 5, "V19.4 Rebalance sleeve rows missing"
+        assert page.locator("#v19-rb-stress-host tbody tr").count() == 4, "V19.4 V16 stress compare rows missing"
+        page.locator('[data-v19-rb-cap="15"]').click(timeout=5000)
+        assert "±15%" in page.locator("#v19-rb-badge").inner_text(), "V19.4 cap switch did not update badge"
+        page.locator('[data-v19-rb-cap="10"]').click(timeout=5000)
         page.locator("#v16-war-svg-host svg").wait_for(timeout=8000)
         assert page.locator("#v16-war-svg-host svg").count() == 1, "V16 Macro War Room waterfall SVG missing"
         assert page.locator("#v16-war-tbody tr").count() >= 4, "V16 Macro War Room rows missing"

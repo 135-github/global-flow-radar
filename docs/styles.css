@@ -2177,3 +2177,24 @@ html[data-theme="light"] .modal-backdrop { background: rgba(20, 28, 38, 0.36); }
  .v19-bl-w-quant, .v19-bl-w-book { width:100% !important; border-left:none; }
  .v19-bl-w-book { border-top:1px solid var(--border-strong); }
 }
+
+/* V19.4 · Black-Litterman Bounded Weight Rebalance Sandbox */
+.v19-rb-ctrl-bar {
+ display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between;
+ gap:10px 14px; padding:10px 12px; border-radius:var(--radius-sm);
+ background:var(--panel-alt); border:1px solid var(--border);
+}
+.v19-rb-fwd-wrap { min-width:200px; flex:1 1 220px; }
+.v19-rb-fwd-wrap input[type="range"] { width:100%; accent-color:var(--accent); cursor:pointer; }
+.v19-rb-reason { font-size:11px; line-height:1.45; margin-top:2px; overflow-wrap:anywhere; word-break:break-word; max-width:340px; }
+.v19-rb-slider-cell { min-width:170px; }
+.v19-rb-mini-slider { display:flex; flex-direction:column; gap:2px; }
+.v19-rb-mini-slider input[type="range"] { width:100%; accent-color:var(--accent); cursor:pointer; }
+.v19-rb-mini-slider span { font-size:11px; }
+.v19-bl-rebal-svg { display:block; max-width:100%; height:auto; }
+
+@media (max-width:768px) {
+ .v19-rb-ctrl-bar { flex-direction:column; align-items:stretch; }
+ .v19-rb-ctrl-bar .btn-primary { width:100%; text-align:center; }
+ .v19-rb-reason { max-width:none; }
+}

@@ -2496,6 +2496,7 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
     ["strategyLabView.js", [/activeRunSeq/, /reset\(\)/]],
     ["macroView.js", [/loadSeq/, /reset\(\)/]],
     ["policyCompassView.js", [/loadSeq/, /reset\(\)/]],
+    ["weightRebalanceView.js", [/loadSeq/, /reset\(\)/]],
     ["regimeCotView.js", [/loadSeq/, /reset\(\)/]],
     ["sentinelCopilotView.js", [/loadSeq/, /reset\(\)/]],
   ];
@@ -2508,8 +2509,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-8/);
-  assert.match(swSrc, /gfr-data-v180-exec-8/);
+  assert.match(swSrc, /gfr-shell-v180-exec-9/);
+  assert.match(swSrc, /gfr-data-v180-exec-9/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2933,4 +2934,85 @@ test("V19.3 Classic Book-to-Rule Lenses: Dalio/Marks/Koo/Buffett live scoring, P
   // 4. Zero first-paint bloat: main.js must never statically import bookLenses.js
   const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
   assert.doesNotMatch(mainSrc, /bookLenses\.js/);
+});
+
+test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box projection, V19.1/2/3 live views, V16 stress compare & zero first-paint bloat", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const {
+    solveBoundedPosteriorWeights,
+    evaluateWeightRebalance,
+    buildRebalanceCompareSvg,
+    buildRebalanceStressHtml,
+  } = await import("../docs/js/weightRebalance.js");
+
+  const latest = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "latest.json"), "utf8"));
+  const macro = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "macro.json"), "utf8"));
+  const positioning = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "positioning.json"), "utf8"));
+  const institutions = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "institutions.json"), "utf8"));
+  const policyDoc = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "policy_compass.json"), "utf8"));
+
+  // 1. Box-constrained zero-sum projection holds strictly across caps (5%, 10%, 15%) even under extreme ±1.0 views
+  const priorSleeves = [
+    { category: "bond_short", targetPct: 45, symbol: "511360" },
+    { category: "bond_mid", targetPct: 15, symbol: "511010" },
+    { category: "cn_eq", targetPct: 15, symbol: "510300" },
+    { category: "us_eq", targetPct: 15, symbol: "513500" },
+    { category: "gold", targetPct: 10, symbol: "518880" },
+    { category: "cash", targetPct: 0, symbol: "CASH" },
+  ];
+  for (const cap of [5, 10, 15]) {
+    const solved = solveBoundedPosteriorWeights({
+      priorSleeves,
+      viewScores: { bond_short: 1, bond_mid: -1, cn_eq: 1, us_eq: -1, gold: 1, cash: 0 },
+      maxTiltPct: cap,
+      forwardWeightPct: 40,
+    });
+    const sum = Number(solved.reduce((a, r) => a + r.posteriorPct, 0).toFixed(1));
+    assert.equal(sum, 100.0, `Posterior sum must equal 100.0% at cap=${cap}, got ${sum}`);
+    for (const r of solved) {
+      assert.ok(r.posteriorPct >= 0 && r.posteriorPct <= 100);
+      assert.ok(
+        Math.abs(r.posteriorPct - r.priorPct) <= cap + 0.11,
+        `Sleeve ${r.category} exceeded ±${cap}% box: prior=${r.priorPct}, post=${r.posteriorPct}`
+      );
+    }
+  }
+
+  // 2. Live production synthesis fuses V19.1 + V19.2 + V19.3 and compares V16 stress shocks
+  const rep = evaluateWeightRebalance({
+    templateId: "balanced_30_70",
+    maxTiltPct: 10,
+    forwardWeightPct: 30,
+    latest,
+    macro,
+    positioning,
+    institutions,
+    policyDoc,
+  });
+  assert.equal(rep.priorSum, 100);
+  assert.equal(rep.postSum, 100);
+  assert.ok(rep.maxAbsDeltaPct <= 10.1);
+  assert.equal(rep.stress.length, 4);
+  const bondMidRow = rep.rows.find((r) => r.category === "bond_mid");
+  const usEqRow = rep.rows.find((r) => r.category === "us_eq");
+  const shortRow = rep.rows.find((r) => r.category === "bond_short");
+  assert.ok(bondMidRow.viewScore < 0, "Low CN 10Y should produce defensive view on long CN bonds");
+  assert.ok(usEqRow.viewScore < 0, "High US TIPS + high QDII premium should produce cautious view on US equity");
+  assert.ok(shortRow.deltaPct > 0, "Short bond dry-powder buffer should absorb defensive tilts");
+
+  // 3. SVG & Stress HTML render cleanly and escape XSS
+  const svg = buildRebalanceCompareSvg(rep);
+  assert.match(svg, /class="v19-bl-rebal-svg simple-svg"/);
+  const stressHtml = buildRebalanceStressHtml([
+    { ...rep.stress[0], name: '<script>alert(1)</script>Stress' },
+  ]);
+  assert.doesNotMatch(stressHtml, /<script>alert/);
+  assert.match(stressHtml, /&lt;script&gt;/);
+
+  // 4. Zero first-paint bloat: main.js only lazy-imports weightRebalanceView.js and stays < 1450 lines
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from\s+["']\.\/weightRebalance\.js["']/);
+  assert.doesNotMatch(mainSrc, /from\s+["']\.\/views\/weightRebalanceView\.js["']/);
+  assert.match(mainSrc, /import\("\.\/views\/weightRebalanceView\.js"\)/);
+  assert.ok(mainSrc.split(/\r?\n/).length < 1450);
 });

@@ -135,6 +135,7 @@ const state = {
   strategyLabCtrl: null,
   wealthOsCtrl: null,
   cashflowCtrl: null,
+  rebalanceCtrl: null,
   warRoomCtrl: null,
   lifePlannerCtrl: null,
   sentinelCtrl: null,
@@ -203,10 +204,11 @@ function activateTabLazy(target) {
     });
   } else if (target === "calc") {
     ensureLazyModule("calc", async () => {
-      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initMacroWarRoomView }, { initLifePlannerView }] = await Promise.all([
+      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initWeightRebalanceView }, { initMacroWarRoomView }, { initLifePlannerView }] = await Promise.all([
         import("./portfolio.js"),
         import("./views/wealthOsView.js"),
         import("./views/cashflowRouterView.js"),
+        import("./views/weightRebalanceView.js"),
         import("./views/macroWarRoomView.js"),
         import("./views/lifePlannerView.js"),
       ]);
@@ -253,6 +255,7 @@ function activateTabLazy(target) {
         getCatalog: () => state.catalog,
         getRtQuotes: () => state.rtQuotes,
       });
+      state.rebalanceCtrl = initWeightRebalanceView({ getLatest: () => state.latest, getCatalog: () => state.catalog, onApplyToPayday: () => state.cashflowCtrl?.reload() });
       state.lifePlannerCtrl = initLifePlannerView({
         getLatest: () => state.latest,
         getCatalog: () => state.catalog,
@@ -268,6 +271,7 @@ function activateTabLazy(target) {
       state.portfolioCtrl?.refresh();
       state.wealthOsCtrl?.refresh();
       state.cashflowCtrl?.refresh();
+      state.rebalanceCtrl?.activate();
       state.warRoomCtrl?.refresh();
       state.lifePlannerCtrl?.refresh();
     });
@@ -1243,6 +1247,7 @@ function redrawVisuals() {
   state.policyCompassCtrl?.redrawTheme();
   state.wealthOsCtrl?.redrawTheme();
   state.cashflowCtrl?.redrawTheme();
+  state.rebalanceCtrl?.redrawTheme();
   state.warRoomCtrl?.redrawTheme();
   state.lifePlannerCtrl?.redrawTheme();
   state.sentinelCtrl?.redrawTheme();
@@ -1279,6 +1284,7 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   state.strategyLabCtrl?.reset();
   state.sentinelCtrl?.reset();
   state.radarCtrl?.reset();
+  state.rebalanceCtrl?.reset();
   state.catalog = buildCatalog(state.latest);
   state.renderedTabs.clear();
   state.overviewDataDirty = true;

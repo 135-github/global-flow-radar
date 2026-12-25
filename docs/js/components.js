@@ -86,6 +86,7 @@ export function renderSubNav(activeTab, onAction) {
     ],
     calc: [
       { label: "发薪日执行台", target: "sec-v14-payday" },
+      { label: "BL权重再分析", target: "sec-v19-rebalance" },
       { label: "宏观冲击作战室", target: "sec-v16-war-room" },
       { label: "人生现金流沙盘", target: "sec-v17-life-planner" },
       { label: "FIFO提取雷达", target: "sec-v9-fifo" },
