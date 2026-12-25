@@ -128,6 +128,7 @@ const state = {
   macroCtrl: null,
   regimeCotCtrl: null,
   institutionsCtrl: null,
+  policyCompassCtrl: null,
   explorerCtrl: null,
   quadChartCtrl: null,
   quantLabCtrl: null,
@@ -160,18 +161,21 @@ function ensureLazyModule(key, loaderFn) {
 function activateTabLazy(target) {
   if (target === "macro") {
     ensureLazyModule("macro", async () => {
-      const [{ initMacroView }, { initRegimeCotView }, { initInstitutionsView }] = await Promise.all([
+      const [{ initMacroView }, { initRegimeCotView }, { initInstitutionsView }, { initPolicyCompassView }] = await Promise.all([
         import("./views/macroView.js"),
         import("./views/regimeCotView.js"),
         import("./views/institutionsView.js"),
+        import("./views/policyCompassView.js"),
       ]);
       state.macroCtrl = initMacroView();
       state.regimeCotCtrl = initRegimeCotView();
       state.institutionsCtrl = initInstitutionsView({ getLatest: () => state.latest });
+      state.policyCompassCtrl = initPolicyCompassView({ getLatest: () => state.latest, getCatalog: () => state.catalog });
     }).then(() => {
       state.macroCtrl?.activate();
       state.regimeCotCtrl?.activate();
       state.institutionsCtrl?.activate();
+      state.policyCompassCtrl?.activate();
     });
   } else if (target === "research") {
     ensureLazyModule("research", async () => {
@@ -1236,6 +1240,7 @@ function redrawVisuals() {
   state.macroCtrl?.redrawTheme();
   state.regimeCotCtrl?.redrawTheme();
   state.institutionsCtrl?.redrawTheme();
+  state.policyCompassCtrl?.redrawTheme();
   state.wealthOsCtrl?.redrawTheme();
   state.cashflowCtrl?.redrawTheme();
   state.warRoomCtrl?.redrawTheme();
@@ -1268,6 +1273,7 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   state.macroCtrl?.reset();
   state.regimeCotCtrl?.reset();
   state.institutionsCtrl?.reset();
+  state.policyCompassCtrl?.reset();
   state.quadChartCtrl?.reset();
   state.quantLabCtrl?.reset();
   state.strategyLabCtrl?.reset();

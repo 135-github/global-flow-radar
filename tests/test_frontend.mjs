@@ -2495,6 +2495,7 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
     ["institutionsView.js", [/let loading = false/, /loadSeq/, /reset\(\)/]],
     ["strategyLabView.js", [/activeRunSeq/, /reset\(\)/]],
     ["macroView.js", [/loadSeq/, /reset\(\)/]],
+    ["policyCompassView.js", [/loadSeq/, /reset\(\)/]],
     ["regimeCotView.js", [/loadSeq/, /reset\(\)/]],
     ["sentinelCopilotView.js", [/loadSeq/, /reset\(\)/]],
   ];
@@ -2507,8 +2508,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v180-exec-6/);
-  assert.match(swSrc, /gfr-data-v180-exec-6/);
+  assert.match(swSrc, /gfr-shell-v180-exec-7/);
+  assert.match(swSrc, /gfr-data-v180-exec-7/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2779,4 +2780,96 @@ test("V19.1 Backtest Regime Validity Auditor: CN low-rate bond drift, US high re
   assert.match(radarSrc, /evaluateBacktestRegimeValidity/);
   assert.match(labSrc, /evaluateBacktestRegimeValidity/);
   assert.match(htmlSrc, /id="v15-regime-host"/);
+});
+
+test("V19.2 Authoritative Policy Minutes & 2027 Direction Compass: 40/60 weighting, live realization checks, Policy Diff, URL/XSS sanitization & zero first-paint bloat", async () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const {
+    evaluatePolicyCompass,
+    evaluateRealizationCheck,
+    buildPolicyMatrixSvg,
+    buildPolicyTracksHtml,
+    buildPolicyDiffHtml,
+    sanitizeOfficialUrl,
+    sanitizeUserPolicyEvent,
+    mergePolicyEvents,
+  } = await import("../docs/js/policyCompass.js");
+
+  const doc = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "policy_compass.json"), "utf8"));
+  const latest = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "latest.json"), "utf8"));
+  const macro = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "macro.json"), "utf8"));
+  const positioning = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "positioning.json"), "utf8"));
+
+  // 1. Live snapshot evaluation across all 6 tracks enforces 40% policy + 60% objective realization formula
+  const res = evaluatePolicyCompass({ doc, userEvents: [], latest, macro, positioning });
+  assert.equal(res.tracks.length, 6);
+  assert.ok(res.events.length >= 8);
+  for (const t of res.tracks) {
+    assert.equal(t.compositeScore, Math.round(t.policyScore * 0.4 + t.realizationScore * 0.6));
+    assert.equal(t.checks.length, 3);
+    assert.ok(t.symbolSnapshots.length >= 4);
+    assert.ok(["resonance", "policy_ahead", "data_ahead", "headwind"].includes(t.alignment.id));
+  }
+
+  // 2. High-frequency realization checks accurately catch QDII premium distortion & macro regimes
+  const qdiiCheck = evaluateRealizationCheck(
+    { type: "qdii_premium_guard", label: "QDII", symbols: ["513100"], ok_lte: 2.5, warn_lte: 6.0 },
+    { latest: { qdii_monitor: { items: [{ id: "513100", premium_pct: 14.2 }] } } }
+  );
+  assert.equal(qdiiCheck.status, "err");
+  assert.match(qdiiCheck.reading, /513100/);
+
+  const policyAheadCheck = evaluatePolicyCompass({
+    doc: {
+      policy_events: [{ id: "e1", date: "2026-12", marginal_shift: "expand", tracks: ["t1"], region: "CN", institution: "国务院", meeting: "扩内需" }],
+      tracks: [
+        {
+          id: "t1",
+          name: "测试内需",
+          short_name: "内需",
+          symbols: ["159928"],
+          checks: [{ type: "macro_metric", label: "CPI", series: "cn_inflation_pmi", field: "cpi_yoy", unit: "%", ok_gte: 1.5, warn_gte: 0.8 }],
+        },
+      ],
+    },
+    macro: { series: { cn_inflation_pmi: { latest: { cpi_yoy: 0.2 } } } },
+  });
+  assert.equal(policyAheadCheck.tracks[0].alignment.id, "policy_ahead");
+  assert.ok(policyAheadCheck.tracks[0].policyScore >= 80 && policyAheadCheck.tracks[0].realizationScore <= 30);
+
+  // 3. URL protocol guard blocks javascript:/data: and user policy notes merge cleanly
+  assert.equal(sanitizeOfficialUrl("javascript:alert(1)"), "");
+  assert.equal(sanitizeOfficialUrl("data:text/html,xss"), "");
+  assert.equal(sanitizeOfficialUrl("https://www.gov.cn/zhengce/"), "https://www.gov.cn/zhengce/");
+  const uEv = sanitizeUserPolicyEvent({
+    date: "2027-01-15",
+    institution: "国务院常务会议",
+    meeting: '<script>alert(1)</script>2027一季度会议',
+    region: "CN",
+    marginal_shift: "expand",
+    prev_stance: "旧表述",
+    curr_stance: "新表述 <img src=x onerror=1>",
+    tracks: ["cn_tech"],
+    official_url: "javascript:evil()",
+  });
+  assert.ok(uEv && uEv.official_url === "" && uEv.isUserNote === true);
+  const merged = mergePolicyEvents(doc.policy_events, [uEv]);
+  assert.equal(merged[0].id, uEv.id);
+
+  // 4. Pure SVG & HTML renderers escape XSS cleanly
+  const svgHtml = buildPolicyMatrixSvg(res.tracks, res.tracks[0].id);
+  assert.match(svgHtml, /class="v19-pc-svg simple-svg"/);
+  const tracksHtml = buildPolicyTracksHtml(res.tracks, res.tracks[0].id);
+  assert.match(tracksHtml, /v19-pc-track is-selected/);
+  const diffHtml = buildPolicyDiffHtml(merged, { region: "ALL" });
+  assert.doesNotMatch(diffHtml, /<script>alert/);
+  assert.doesNotMatch(diffHtml, /<img src=x/);
+  assert.match(diffHtml, /&lt;script&gt;/);
+
+  // 5. Zero first-paint bloat: main.js only lazy-imports policyCompassView.js and stays lean
+  const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /from\s+["']\.\/policyCompass\.js["']/);
+  assert.doesNotMatch(mainSrc, /from\s+["']\.\/views\/policyCompassView\.js["']/);
+  assert.match(mainSrc, /import\("\.\/views\/policyCompassView\.js"\)/);
+  assert.ok(mainSrc.split(/\r?\n/).length < 1450);
 });

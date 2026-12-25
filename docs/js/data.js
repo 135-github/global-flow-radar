@@ -284,3 +284,13 @@ export function loadLongHistory(symbolId) {
     validate: (d) => Boolean(d.d0 && Array.isArray(d.c) && d.c.length > 0),
   });
 }
+
+export function loadPolicyCompassData() {
+  return loadResource({
+    key: "policy_compass",
+    url: "./data/policy_compass.json",
+    batchBound: false,
+    offlineKey: "policy_compass",
+    validate: (d) => Array.isArray(d.tracks) && Array.isArray(d.policy_events),
+  });
+}

@@ -154,6 +154,11 @@ def check_data_guard() -> None:
         assert isinstance(ins.get("managers"), list), "Invalid institutions.json structure"
         icov = ins.get("coverage") or {}
         inst_info = f" | 13F={icov.get('ok', 0)}/{icov.get('total', 0)}"
+    policy_path = DOCS / "data" / "policy_compass.json"
+    if policy_path.exists():
+        pc = json.loads(policy_path.read_text(encoding="utf-8"))
+        assert isinstance(pc.get("tracks"), list) and len(pc["tracks"]) >= 4, "Invalid policy_compass.json tracks"
+        assert isinstance(pc.get("policy_events"), list) and len(pc["policy_events"]) >= 4, "Invalid policy_compass.json events"
     long_dir = DOCS / "data" / "history_long"
     long_cnt = len(list(long_dir.glob("*.col.json"))) if long_dir.exists() else 0
     sym_count = len(list((DOCS / "data" / "history").glob("*.json"))) if (DOCS / "data" / "history").exists() else 0
@@ -200,7 +205,7 @@ def check_http_serving() -> None:
     paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
     if (DOCS / "briefs").exists():

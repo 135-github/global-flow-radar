@@ -63,6 +63,7 @@ export async function loadBriefsIndex() { return window.snapshot.briefs || { sch
 export async function loadAuditLog() { return window.snapshot.audit_log || null; }
 export async function loadInstitutionsData() { return window.snapshot.institutions || null; }
 export async function loadLongHistory(id) { return (window.snapshot.long_series || {})[id] || null; }
+export async function loadPolicyCompassData() { return window.snapshot.policy_compass || null; }
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  setTimeout(() => initRealtimePoller(), 350);", "")
@@ -89,7 +90,7 @@ export async function loadLongHistory(id) { return (window.snapshot.long_series 
 
     data = DOCS / "data"
     snapshot = {key: json.loads(read(data / (key + ".json"))) for key in ("latest", "history", "analytics")}
-    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log"):
+    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log", "policy_compass"):
         f = data / f"{extra}.json"
         if f.exists():
             snapshot[extra] = json.loads(read(f))

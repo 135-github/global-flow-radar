@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-25",
+  "horizon": "2027 宏观政策与产业主线展望",
+  "methodology_note": "综合景气分采用「40% 权威政策边际定调 + 60% 高频客观数据实证」权重配比：政策表述决定中长期方向与风险溢价，但必须由利率、资金申赎、景气度与相对强弱等高频实盘数据交叉验证，防范“强政策预期、弱数据兑现”的预期差。",
+  "official_portals": [
+    { "name": "中国政府网 · 国务院常务会议", "url": "https://www.gov.cn/premier/index.htm", "region": "CN" },
+    { "name": "中国政府网 · 宏观经济政策库", "url": "https://www.gov.cn/zhengce/", "region": "CN" },
+    { "name": "中国人民银行 · 货币政策司", "url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/index.html", "region": "CN" },
+    { "name": "财政部 · 财政新闻与预算执行", "url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/", "region": "CN" },
+    { "name": "国家发改委 · 产业与规划发布", "url": "https://www.ndrc.gov.cn/xwdt/xwfb/", "region": "CN" },
+    { "name": "美联储 · FOMC 议息声明与 SEP 点阵图", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", "region": "US" }
+  ],
+  "policy_events": [
+    {
+      "id": "cn-cewc-fiscal-monetary",
+      "date": "2026-12",
+      "institution": "中央经济工作会议",
+      "meeting": "年度经济工作定调与“十五五”初期财政货币协同框架",
+      "region": "CN",
+      "marginal_shift": "expand",
+      "prev_stance": "积极的财政政策适度加力、稳健的货币政策灵活适度",
+      "curr_stance": "实施更加积极的财政政策与适度宽松的货币政策，提高赤字与超长期特别国债使用效能，适时运用降准降息工具保持流动性充裕",
+      "key_signals": ["更加积极财政", "适度宽松货币", "逆周期调节加强"],
+      "tracks": ["cn_demand", "cn_dividend_rate", "hk_connect"],
+      "official_url": "https://www.gov.cn/zhengce/",
+      "source_tier": "authority"
+    },
+    {
+      "id": "cn-ndrc-new-productive",
+      "date": "2026-11",
+      "institution": "国务院 / 国家发改委",
+      "meeting": "“十五五”规划产业先导方向与“人工智能+”行动深化",
+      "region": "CN",
+      "marginal_shift": "targeted",
+      "prev_stance": "聚焦战略性新兴产业培育与关键核心技术攻关",
+      "curr_stance": "推动“人工智能+”规模化落地、算力底座与国产半导体全链条自主可控，以大规模设备更新牵引先进制造业升级",
+      "key_signals": ["人工智能+", "半导体自主可控", "新质生产力"],
+      "tracks": ["cn_tech"],
+      "official_url": "https://www.ndrc.gov.cn/xwdt/xwfb/",
+      "source_tier": "authority"
+    },
+    {
+      "id": "cn-sc-domestic-demand",
+      "date": "2026-11",
+      "institution": "国务院常务会议",
+      "meeting": "全方位扩大国内需求与“两重”“两新”加力扩围部署",
+      "region": "CN",
+      "marginal_shift": "expand",
+      "prev_stance": "稳步恢复传统消费、推进重点领域设备更新",
+      "curr_stance": "把提振消费与改善民生放在更突出位置，统筹超长期特别国债资金支持消费品以旧换新、服务消费扩容与民生保障",
+      "key_signals": ["全方位扩内需", "两重两新扩围", "物价温和回升目标"],
+      "tracks": ["cn_demand"],
+      "official_url": "https://www.gov.cn/premier/index.htm",
+      "source_tier": "authority"
+    },
+    {
+      "id": "cn-pboc-mpr",
+      "date": "2026-12",
+      "institution": "中国人民银行 (PBOC)",
+      "meeting": "货币政策委员会例会与利率传导机制完善",
+      "region": "CN",
+      "marginal_shift": "targeted",
+      "prev_stance": "保持流动性合理充裕、防范资金空转",
+      "curr_stance": "强化央行政策利率引导与结构性工具直达实体，兼顾低利率环境下长端国债收益率曲线平稳运行与汇率基本稳定",
+      "key_signals": ["结构性工具发力", "关注长债利率风险", "兼顾稳汇率"],
+      "tracks": ["cn_dividend_rate", "cn_demand"],
+      "official_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/index.html",
+      "source_tier": "authority"
+    },
+    {
+      "id": "cn-csrc-hk-connect",
+      "date": "2026-10",
+      "institution": "中国证监会 / 金融监管协同",
+      "meeting": "上市公司市值管理、分红回购与资本市场惠港互通推进",
+      "region": "CN",
+      "marginal_shift": "targeted",
+      "prev_stance": "鼓励上市公司现金分红与互联互通扩容",
+      "curr_stance": "强化长期资金入市与央国企红利回报约束，深化沪深港通机制并支持行业龙头赴港融资与股份回购",
+      "key_signals": ["分红回购常态化", "长期资金入市", "互联互通深化"],
+      "tracks": ["cn_dividend_rate", "hk_connect"],
+      "official_url": "https://www.gov.cn/zhengce/",
+      "source_tier": "authority"
+    },
+    {
+      "id": "us-fomc-sep",
+      "date": "2026-12",
+      "institution": "美联储 (FOMC)",
+      "meeting": "FOMC 议息决议、会议纪要与 SEP 经济预测路径",
+      "region": "US",
+      "marginal_shift": "neutral",
+      "prev_stance": "维持限制性利率区间并关注通胀回落进程",
+      "curr_stance": "坚持数据依赖的审慎路径，在高实际利率与财政发债供给并存背景下平衡通胀粘性与劳动力市场降温风险",
+      "key_signals": ["数据依赖", "实际利率高位", "财政赤字供给约束"],
+      "tracks": ["us_ai_rates", "hk_connect"],
+      "official_url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "source_tier": "authority"
+    },
+    {
+      "id": "global-reserves-grid",
+      "date": "2026-11",
+      "institution": "多国央行 / 国际能源与工业政策",
+      "meeting": "主权外汇储备多元化与全球 AI 算力电网基建周期",
+      "region": "GLOBAL",
+      "marginal_shift": "targeted",
+      "prev_stance": "传统美元美债主导外汇储备与常规电力投资",
+      "curr_stance": "多国央行持续推进储备资产多元化配置黄金，欧美及新兴市场加速数据中心电网改造推升铜等关键资源需求弹性",
+      "key_signals": ["主权储备多元化", "算力电网资本开支", "资源安全溢价"],
+      "tracks": ["gold_resources", "us_ai_rates"],
+      "official_url": "https://www.safe.gov.cn/",
+      "source_tier": "authority"
+    },
+    {
+      "id": "jp-boj-carry",
+      "date": "2026-12",
+      "institution": "日本央行 (BoJ)",
+      "meeting": "货币政策正常化进程与日元套息交易波动监测",
+      "region": "GLOBAL",
+      "marginal_shift": "tighten",
+      "prev_stance": "超宽松收益率曲线控制与极低融资成本",
+      "curr_stance": "随日本国内薪资与通胀演化审慎推进利率正常化，USD/JPY 处于近 3 年极值区时全球风险资产对套息平仓更敏感",
+      "key_signals": ["日债利率正常化", "日元套息尾部波动", "跨市场联动风险"],
+      "tracks": ["us_ai_rates", "gold_resources"],
+      "official_url": "https://www.boj.or.jp/en/mopo/mpmdeci/index.htm",
+      "source_tier": "authority"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "cn_tech",
+      "name": "新质生产力与硬科技自主可控",
+      "short_name": "硬科技/AI+",
+      "region": "CN",
+      "horizon_tag": "2027 产业先导",
+      "policy_logic": "“十五五”先导产业、“人工智能+”与国产半导体设备更新形成中长期资本开支主线，政策催化集中但估值与景气波动大。",
+      "risk_watch": "需警惕纯题材情绪透支；若制造业 PMI 或科创资金申赎持续走弱，高弹性板块回撤幅度通常大于宽基。",
+      "symbols": ["512480", "588000", "159915", "512660"],
+      "checks": [
+        { "type": "basket_return", "label": "硬科技篮子20日相对动量", "symbols": ["512480", "588000", "159915"], "days": "20", "ok_gte": 3.0, "warn_gte": -3.0 },
+        { "type": "etf_flow_sum", "label": "科创/创业ETF 20日净申赎", "symbols": ["588000", "159915"], "window": "flow_20d_yi", "ok_gte": 10.0, "warn_gte": -15.0 },
+        { "type": "macro_metric", "label": "中国制造业 PMI 荣枯线", "series": "cn_inflation_pmi", "field": "pmi_mfg", "unit": "", "ok_gte": 50.0, "warn_gte": 49.0 }
+      ]
+    },
+    {
+      "id": "cn_demand",
+      "name": "宏观扩内需与财政“两新”消费修复",
+      "short_name": "内需与消费",
+      "region": "CN",
+      "horizon_tag": "2027 财政发力",
+      "policy_logic": "“更加积极的财政”与超长期特别国债扩围支持“两新”消费及民生，能否转化为盈利主线关键看物价 CPI 与货币活化 M1 能否走出低谷。",
+      "risk_watch": "典型“政策暖风易领先基本面”领域：若 CPI 仍低于 0.8% 且 M1-M2 剪刀差未收窄，板块多呈区间震荡而非单边趋势。",
+      "symbols": ["159928", "510300", "512050", "512010"],
+      "checks": [
+        { "type": "macro_metric", "label": "中国 CPI 同比物价修复", "series": "cn_inflation_pmi", "field": "cpi_yoy", "unit": "%", "ok_gte": 1.0, "warn_gte": 0.4 },
+        { "type": "macro_metric", "label": "M1−M2 货币活化剪刀差", "series": "cn_money_supply", "field": "m1_m2_scissors", "unit": "pp", "ok_gte": -2.0, "warn_gte": -4.0 },
+        { "type": "etf_flow_sum", "label": "核心宽基ETF 20日净申赎", "symbols": ["510300", "512050", "159338"], "window": "flow_20d_yi", "ok_gte": 50.0, "warn_gte": -20.0 }
+      ]
+    },
+    {
+      "id": "cn_dividend_rate",
+      "name": "低利率化债、高股息红利与国债定价",
+      "short_name": "红利/利率债",
+      "region": "CN",
+      "horizon_tag": "2027 防御底仓",
+      "policy_logic": "适度宽松货币与央国企市值分红指引强化类现金红利资产吸引力；但超低利率下长端国债静态票息收窄、久期波动放大。",
+      "risk_watch": "中债 10Y 显著低于 1.95% 时，纯债历史牛市年化收益不可线性外推（参见 V19.1 范式审计），需重点权衡红利股息率与长债久期风险。",
+      "symbols": ["512890", "512800", "513630", "511010", "511090"],
+      "checks": [
+        { "type": "bond_yield", "label": "中债10Y低利率红利利差环境", "curve": "cn_curve", "tenor": "10Y", "mode": "low_favors_div", "ok_lte": 2.1, "warn_lte": 2.6 },
+        { "type": "etf_flow_sum", "label": "红利低波ETF 20日净申赎", "symbols": ["512890"], "window": "flow_20d_yi", "ok_gte": 5.0, "warn_gte": -5.0 },
+        { "type": "basket_return", "label": "红利/银行60日稳健表现", "symbols": ["512890", "512800", "513630"], "days": "60", "ok_gte": 2.0, "warn_gte": -4.0 }
+      ]
+    },
+    {
+      "id": "hk_connect",
+      "name": "港股估值修复、互联互通与离岸流动性",
+      "short_name": "港股/中概",
+      "region": "CN",
+      "horizon_tag": "2027 双重定价",
+      "policy_logic": "港股同时受中国政策盈利预期与美联储实际利率双重定价，南向资金持续净流入与龙头回购是底部承接的核心实证锚。",
+      "risk_watch": "当美债 10Y 实际利率高于 2.2% 或南向资金连续净流出时，外资折现率压制往往导致港股反弹波折较大。",
+      "symbols": ["2800", "513130", "3033", "513050"],
+      "checks": [
+        { "type": "southbound_flow", "label": "港股通南向近20日累计净流", "days": 20, "ok_gte": 150.0, "warn_gte": 0.0 },
+        { "type": "macro_metric", "label": "美10Y TIPS 离岸折现率压力", "series": "us_real_yields", "field": "real_10y", "unit": "%", "invert": true, "ok_lte": 1.8, "warn_lte": 2.3 },
+        { "type": "basket_return", "label": "恒生/恒科20日动量", "symbols": ["2800", "513130", "3033"], "days": "20", "ok_gte": 2.0, "warn_gte": -4.0 }
+      ]
+    },
+    {
+      "id": "us_ai_rates",
+      "name": "美国高实际利率、财政赤字与 AI 资本开支",
+      "short_name": "美股AI/美债",
+      "region": "US",
+      "horizon_tag": "2027 全球锚",
+      "policy_logic": "美国科技龙头 AI 盈利周期与美联储高实际利率/巨额财政赤字角力；场内跨境配置还须额外核验 QDII 二级市场溢价成本。",
+      "risk_watch": "美 10Y TIPS 实际利率处于近 3 年极高分位且场内纳指/标普 QDII 存在显著溢价时，历史低息周期回测与场内点位均易失真。",
+      "symbols": ["SPY", "QQQ", "TLT", "513100", "513500"],
+      "checks": [
+        { "type": "macro_metric", "label": "美元净流动性13周趋势", "series": "us_net_liquidity", "field": "delta_13w_b", "unit": "B", "ok_gte": 20.0, "warn_gte": -80.0 },
+        { "type": "macro_metric", "label": "美10Y TIPS 实际利率估值压制", "series": "us_real_yields", "field": "real_10y", "unit": "%", "invert": true, "ok_lte": 1.9, "warn_lte": 2.4 },
+        { "type": "qdii_premium_guard", "label": "场内美股 QDII 溢价健康度", "symbols": ["513100", "513500"], "ok_lte": 2.5, "warn_lte": 6.0 }
+      ]
+    },
+    {
+      "id": "gold_resources",
+      "name": "全球央行购金、地缘避险与能源电网铜周期",
+      "short_name": "黄金与资源",
+      "region": "GLOBAL",
+      "horizon_tag": "2027 硬资产",
+      "policy_logic": "主权外汇储备多元化支撑黄金长期定价中枢，AI 数据中心电网扩容与能源转型提升铜等实物资源中长期弹性。",
+      "risk_watch": "需同步监控 CFTC 期货投机持仓是否极度拥挤及美元实际利率冲高带来的阶段性回吐。",
+      "symbols": ["518880", "GLD", "COPX", "SLV", "BRENT"],
+      "checks": [
+        { "type": "macro_metric", "label": "中国官方黄金外储占比", "series": "cn_reserves", "field": "gold_share_pct", "unit": "%", "ok_gte": 6.0, "warn_gte": 4.5 },
+        { "type": "cot_percentile", "label": "CFTC 黄金期货机构持仓不拥挤", "contract": "GOLD", "ok_lte": 80.0, "warn_lte": 90.0 },
+        { "type": "etf_flow_sum", "label": "华安黄金ETF 20日净申赎", "symbols": ["518880"], "window": "flow_20d_yi", "ok_gte": 2.0, "warn_gte": -10.0 }
+      ]
+    }
+  ]
+}

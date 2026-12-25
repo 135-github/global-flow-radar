@@ -52,6 +52,13 @@ def check(browser, url, width, height):
         macro_btn.click(timeout=5000)
         page.locator("#macro-kpi-grid .macro-kpi-card").first.wait_for(timeout=8000)
         assert page.locator("#macro-kpi-grid .macro-kpi-card").count() >= 4, "Macro KPI cards missing"
+        page.locator("#v19-pc-matrix svg").wait_for(timeout=8000)
+        assert page.locator("#v19-pc-matrix svg").count() == 1, "V19.2 Policy Compass quadrant SVG missing"
+        assert page.locator("#v19-pc-tracks .v19-pc-track").count() == 6, "V19.2 6 industry tracks missing"
+        assert page.locator("#v19-pc-diff-list .v19-pc-diff-item").count() >= 6, "V19.2 Policy Diff items missing"
+        page.locator("#v19-pc-tracks .v19-pc-track").nth(1).click(timeout=5000)
+        page.locator('[data-pc-region="US"]').click(timeout=5000)
+        page.locator('[data-pc-region="ALL"]').click(timeout=5000)
         assert page.locator("#chart-macro-us-liq svg").count() == 1, "US Net Liquidity SVG missing"
         assert page.locator("#chart-macro-real-yield svg").count() == 1, "US Real Yield SVG missing"
         assert page.locator("#chart-macro-cn-reserves svg").count() == 1, "CN Reserves SVG missing"

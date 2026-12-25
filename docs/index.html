@@ -607,6 +607,118 @@
         <!-- 6 Macro Plumbing KPI Cards -->
         <div class="kpi-grid macro-kpi-grid anchor-sec" id="macro-kpi-grid"></div>
 
+        <!-- V19.2: Authoritative Policy Minutes & 2027 Direction Compass -->
+        <div class="panel-card anchor-sec" id="sec-v19-policy-compass">
+          <div class="card-head wrap-head">
+            <div>
+              <h3>2027 权威政策纪要与产业方向罗盘 <span class="badge badge-neutral" id="v19-pc-badge">等待按需加载</span></h3>
+              <p class="card-sub">遵循「听其言，观其行」原则：结构化比对国务院/中央经济工作会议/央行/美联储最新边际表述，并以 60% 权重交叉核验实盘资金申赎、利率与宏观高频兑现度（支持随时记录最新公报）</p>
+            </div>
+            <div class="toolbar">
+              <button class="ctrl-btn btn-xs active" id="btn-v19-pc-toggle-form" type="button">+ 记录最新权威公报</button>
+              <button class="ctrl-btn btn-xs" id="btn-v19-pc-export" type="button">导出 JSON</button>
+              <button class="ctrl-btn btn-xs hidden" id="btn-v19-pc-clear-notes" type="button">清空本地补充</button>
+            </div>
+          </div>
+
+          <div id="v19-pc-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
+
+          <!-- Collapsible local policy note logger -->
+          <div id="v19-pc-form-wrap" class="v19-pc-form-wrap hidden">
+            <form id="v19-pc-form" class="v19-pc-form">
+              <div class="v19-pc-form-grid">
+                <label class="ind-param-field">
+                  <span>发布日期</span>
+                  <input class="num-input" id="v19-pc-in-date" type="date" required />
+                </label>
+                <label class="ind-param-field">
+                  <span>权威发布机构</span>
+                  <input class="search-input" id="v19-pc-in-inst" type="text" placeholder="如：国务院常务会议 / 美联储 FOMC" required />
+                </label>
+                <label class="ind-param-field">
+                  <span>区域口径</span>
+                  <select class="ctrl-select" id="v19-pc-in-region">
+                    <option value="CN">中国政策 (CN)</option>
+                    <option value="US">美国政策 (US)</option>
+                    <option value="GLOBAL">全球央行与资源 (GLOBAL)</option>
+                  </select>
+                </label>
+                <label class="ind-param-field">
+                  <span>边际定调方向</span>
+                  <select class="ctrl-select" id="v19-pc-in-shift">
+                    <option value="expand">积极扩张</option>
+                    <option value="targeted" selected>定向加码</option>
+                    <option value="neutral">审慎观察</option>
+                    <option value="tighten">边际收紧</option>
+                  </select>
+                </label>
+              </div>
+              <div class="v19-pc-form-grid2">
+                <label class="ind-param-field">
+                  <span>会议 / 报告名称</span>
+                  <input class="search-input" id="v19-pc-in-meeting" type="text" placeholder="如：2027 年一季度国务院常务会议扩内需部署" required />
+                </label>
+                <label class="ind-param-field">
+                  <span>官网核验链接（可选，仅支持 http/https）</span>
+                  <input class="search-input" id="v19-pc-in-url" type="url" placeholder="https://www.gov.cn/..." />
+                </label>
+              </div>
+              <div class="v19-pc-form-grid2">
+                <label class="ind-param-field">
+                  <span>此前表述对照（用于边际 Diff）</span>
+                  <input class="search-input" id="v19-pc-in-prev" type="text" placeholder="如：稳步推进传统消费复苏" />
+                </label>
+                <label class="ind-param-field">
+                  <span>最新边际表述（必填）</span>
+                  <input class="search-input" id="v19-pc-in-curr" type="text" placeholder="如：加力扩围超长期特别国债支持消费与设备更新" required />
+                </label>
+              </div>
+              <div class="v19-pc-form-grid2">
+                <label class="ind-param-field">
+                  <span>关键词标签（逗号分隔）</span>
+                  <input class="search-input" id="v19-pc-in-signals" type="text" placeholder="如：特别国债, 消费补贴, 降准" />
+                </label>
+                <div class="ind-param-field">
+                  <span>映射至 2027 产业主线</span>
+                  <div id="v19-pc-form-tracks" class="v19-pc-ck-grid"></div>
+                </div>
+              </div>
+              <div class="toolbar" style="justify-content:flex-end;margin-top:6px">
+                <button class="btn-primary" type="submit">保存至本机并实时重算 2027 罗盘</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="v9-kpi-grid" id="v19-pc-summary" style="margin-bottom:10px"></div>
+          <div class="official-links-bar" id="v19-pc-portals" style="margin-bottom:10px"></div>
+
+          <div class="v19-pc-split">
+            <div class="v19-pc-matrix-box">
+              <div class="v19-pc-subhead">2027 政策边际定调 × 高频客观实证四象限（点击气泡联动下方主线与纪要）</div>
+              <div id="v19-pc-matrix"></div>
+            </div>
+            <div class="v19-pc-focus-box" id="v19-pc-focus"></div>
+          </div>
+
+          <div class="v12-sec-title">六大 2027 核心方向「听其言，观其行」实盘兑现矩阵（点击卡片切换对照，点击标的直达条件雷达）</div>
+          <div class="v19-pc-tracks-grid" id="v19-pc-tracks"></div>
+
+          <div class="v19-pc-diff-head">
+            <div class="v12-sec-title" style="margin:0">权威会议纪要边际变化对照（Policy Diff · 此前表述 vs 最新表述）</div>
+            <div class="toolbar">
+              <div class="chip-group" role="group" aria-label="政策区域筛选">
+                <button class="chip active" data-pc-region="ALL" type="button">全部</button>
+                <button class="chip" data-pc-region="CN" type="button">中国政策</button>
+                <button class="chip" data-pc-region="US" type="button">美国政策</button>
+                <button class="chip" data-pc-region="GLOBAL" type="button">全球央行/资源</button>
+              </div>
+              <button class="ctrl-btn btn-xs" id="btn-v19-pc-only-track" type="button">筛选当前选中主线</button>
+            </div>
+          </div>
+          <div class="v19-pc-diff-list" id="v19-pc-diff-list"></div>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有政策表述均来自公开权威机构政策框架与用户本机补充记录，高频兑现指标由本机实盘数据确定性计算，仅供宏观方向与预期差研究复盘，不构成任何投资建议。</p>
+        </div>
+
         <!-- Hero Chart 1: US Dollar Net Liquidity vs SPY / GLD / Components -->
         <div class="panel-card anchor-sec" id="sec-macro-us-liq">
           <div class="card-head wrap-head">

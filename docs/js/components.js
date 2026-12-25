@@ -43,6 +43,7 @@ export function renderSubNav(activeTab, onAction) {
     ],
     macro: [
       { label: "核心指标", target: "macro-kpi-grid" },
+      { label: "2027政策罗盘", target: "sec-v19-policy-compass" },
       { label: "美元净流动性", target: "sec-macro-us-liq" },
       { label: "实际利率与资金面", target: "sec-macro-rates" },
       { label: "中国货币与储备", target: "sec-macro-cn" },
