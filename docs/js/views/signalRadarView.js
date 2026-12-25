@@ -22,7 +22,11 @@ import { buildRegimeValidityHtml, evaluateBacktestRegimeValidity } from "../regi
 function loadRadarPrefs() {
   try {
     const raw = JSON.parse(localStorage.getItem(RADAR_STORAGE_KEY) || "null");
-    if (raw && typeof raw === "object") return raw;
+    if (raw && typeof raw === "object") return {
+      ...raw,
+      budget: Number.isFinite(raw.budget) && raw.budget >= 100 ? raw.budget : 10000,
+      trancheStyle: Object.hasOwn(TRANCHE_STYLES, raw.trancheStyle) ? raw.trancheStyle : "pyramid",
+    };
   } catch (_) {}
   return { presetId: "balanced", budget: 10000, trancheStyle: "pyramid" };
 }
@@ -177,7 +181,7 @@ export function buildEventStudyHtml(study) {
     <div class="v12-study-meta">
       <span>检验条件：<strong>${escHtml(study.modeLabel)}</strong>（20 个交易日冷却去重，零未来函数）</span>
       <span>近 5 年共触发 <strong>${study.triggerCount}</strong> 次${study.lowSample ? ' <em class="v12-warn-txt">（样本少于 3 次，仅供参考）</em>' : ""}</span>
-      <span>触发后 60 日内最大继续回撤中位数：<strong class="val-down">${study.medianMaxDd60Pct != null ? study.medianMaxDd60Pct.toFixed(2) + "%" : "—"}</strong></span>
+      <span>60 日最大继续回撤中位数（有效样本 ${study.ddSampleCount ?? 0} 次）<strong class="val-down">${study.medianMaxDd60Pct != null ? study.medianMaxDd60Pct.toFixed(2) + "%" : "—"}</strong></span>
     </div>
     <div class="v12-horizon-grid">
       ${card("触发后 20 个交易日（约1月）", study.horizons.d20)}
@@ -204,7 +208,7 @@ export function buildEventStudyHtml(study) {
 }
 
 /**
- * Pure HTML renderer for the 33-instrument scan matrix table body.
+ * Pure HTML renderer for the scan matrix table body.
  */
 export function buildRadarTableHtml(rows, selectedId) {
   if (!rows?.length) {
@@ -271,6 +275,22 @@ export function initSignalRadarView(deps = {}) {
   let positioningCache = null;
   let scanSeq = 0;
   let lastScan = null;
+  let hydrated = false;
+  const techCache = new WeakMap();
+  const studyCache = new WeakMap();
+  let renderedScan = null;
+  let scanRows = new Map();
+  let visibleIds = "";
+
+  function studyFor(bars, mode, rules, row) {
+    if (!bars) return null;
+    const key = JSON.stringify([row.id, mode, rules]);
+    const cached = studyCache.get(bars);
+    if (cached?.key === key) return cached.study;
+    const study = runSetupEventStudy(bars, mode, rules, row);
+    studyCache.set(bars, {key, study});
+    return study;
+  }
   let toastTimer = null;
 
   const $ = (id) => document.getElementById(id);
@@ -325,14 +345,16 @@ export function initSignalRadarView(deps = {}) {
     const box = $("v12-spotlight");
     if (!box) return;
     if (!row) {
-      box.innerHTML = `<div class="chart-empty">请从左侧/下方榜单选择一只标的查看具体价格触发位与近 5 年历史胜率。</div>`;
+      box.innerHTML = `<div class="chart-empty">没有符合当前条件的标的，请调整分组或搜索词。</div>`;
       return;
     }
 
+    const editing = document.activeElement?.id === "v12-tranche-budget" ? document.activeElement : null;
     const rules = resolveRules(prefs);
     const activeStudyMode = studyModeOverride || rules.eventMode;
     const bars = seriesCache[row.id] || null;
-    const study = bars ? runSetupEventStudy(bars, activeStudyMode, rules, row) : null;
+    const unavailable = hydrated && !row.hasDeepBars;
+    const study = studyFor(bars, activeStudyMode, rules, row);
     const validity = evaluateBacktestRegimeValidity({
       item: row,
       bars,
@@ -342,7 +364,6 @@ export function initSignalRadarView(deps = {}) {
       backtestYears: 5,
     });
     const ladder = row.ladder;
-    const tranche = buildTranchePlan(ladder, prefs.budget || 10000, prefs.trancheStyle || "pyramid");
     const d = ladder?.digits ?? 2;
 
     const checksHtml = row.checks
@@ -375,25 +396,12 @@ export function initSignalRadarView(deps = {}) {
           .join("")
       : "";
 
-    const trancheRows = tranche
-      ? tranche.rows
-          .map(
-            (tr) => `<tr>
-            <td><strong>${escHtml(tr.label)}</strong> <span class="muted">(${escHtml(tr.basis)})</span></td>
-            <td class="num mono">${tr.price.toFixed(d)}</td>
-            <td class="num">${tr.weightPct}%</td>
-            <td class="num mono">${fmtNum(tr.amount, 0)}</td>
-            <td class="num mono">${fmtNum(tr.estShares, 2)}</td>
-          </tr>`
-          )
-          .join("")
-      : "";
-
     const studyLine = study?.horizons?.d60
-      ? `历史同类条件近 5 年共出现 ${study.triggerCount} 次，60 个交易日后历史正收益占比 ${study.horizons.d60.winRatePct.toFixed(1)}%（中位数 ${fmtSigned(study.horizons.d60.medianPct, 2, "%")}），期间最深曾继续回撤 ${study.medianMaxDd60Pct != null ? study.medianMaxDd60Pct.toFixed(2) + "%" : "—"}。`
-      : bars
-      ? `该标的近 5 年内当前严苛条件下样本较少（${study?.triggerCount || 0} 次），可切换下方历史检验口径或适当放宽门槛对照参考。`
-      : "正在载入该标的 5 年完整历史日线以计算真实事件胜率...";
+      ? `历史共触发 ${study.triggerCount} 次。满 60 个交易日且数据有效的 ${study.horizons.d60.n} 次中，正收益占比 ${study.horizons.d60.winRatePct.toFixed(1)}%，收益中位数 ${fmtSigned(study.horizons.d60.medianPct, 2, "%")}。` +
+        (study.ddSampleCount ? `同期最大继续回撤中位数为 ${study.medianMaxDd60Pct.toFixed(2)}%（${study.ddSampleCount} 次）。` : "")
+      : unavailable ? "日线数据暂缺，无法进行历史检验。"
+      : bars ? `共触发 ${study?.triggerCount || 0} 次，尚无可用的完整 60 个交易日样本。`
+      : "正在载入历史日线…";
 
     const modeBtns = [
       ["balanced", "综合回调/回踩"],
@@ -457,7 +465,7 @@ export function initSignalRadarView(deps = {}) {
       <div class="v12-tranche-bar">
         <label class="ind-param-field">
           <span>拟分批预算（按标的计价币种）</span>
-          <input class="num-input" id="v12-tranche-budget" type="number" min="100" step="1000" value="${prefs.budget || 10000}" />
+          <input class="num-input" id="v12-tranche-budget" type="number" min="100" required step="0.01" value="${prefs.budget || 10000}" />
         </label>
         <label class="ind-param-field">
           <span>分批节奏模板</span>
@@ -468,7 +476,7 @@ export function initSignalRadarView(deps = {}) {
           </select>
         </label>
         <div class="v12-tranche-summary">
-          <div id="v12-tranche-avg">若三档全部触及，模拟综合均价：<strong class="mono">${tranche?.avgCost != null ? tranche.avgCost.toFixed(d) : "—"}</strong> <span class="val-up">(${tranche?.avgDiscountPct != null ? fmtSigned(tranche.avgDiscountPct, 2, "%") : "—"} 低于现价)</span></div>
+          <div id="v12-tranche-avg" aria-live="polite"></div>
           <button class="ctrl-btn btn-xs active" type="button" id="btn-v12-alert-all" data-v12-alert-all="${escHtml(row.id)}">一键将一/二/三档全设为到价提醒</button>
         </div>
       </div>
@@ -477,7 +485,7 @@ export function initSignalRadarView(deps = {}) {
           <thead>
             <tr><th>阶梯与技术依据</th><th class="num">触发价格</th><th class="num">比例</th><th class="num">对应预算</th><th class="num">估算份数</th></tr>
           </thead>
-          <tbody id="v12-tranche-tbody">${trancheRows}</tbody>
+          <tbody id="v12-tranche-tbody"></tbody>
         </table>
       </div>
 
@@ -486,8 +494,14 @@ export function initSignalRadarView(deps = {}) {
         <div class="range-group">${modeBtns}</div>
       </div>
       ${buildRegimeValidityHtml(validity, { compact: true })}
-      <div id="v12-study-body">${buildEventStudyHtml(study)}</div>
+      <div id="v12-study-body">${unavailable ? "历史数据暂缺，可在顶部重试。" : buildEventStudyHtml(study)}</div>
     `;
+    if (editing) {
+      const input = $("v12-tranche-budget");
+      input.value = editing.value;
+      input.focus({ preventScroll: true });
+    }
+    updateTrancheOnly();
   }
 
   function renderAll() {
@@ -498,26 +512,13 @@ export function initSignalRadarView(deps = {}) {
     const rtQuotes = deps.getRtQuotes?.() || {};
     const watchIds = new Set(deps.getWatchlist?.() || []);
     const heldIds = loadHeldSymbolSet();
-    const items = Array.from(catalogMap.values()).map((it) => {
+    const items = Array.from(catalogMap.values(), (it) => {
       const rt = lookupRtQuote(it, rtQuotes);
-      return rt ? { ...it, _rtQuote: rt } : it;
+      return rt?.price > 0 ? { ...it, _livePrice: rt.price, price: rt.price, change_pct: rt.changePct ?? it.change_pct } : it;
     });
-
-    const results = [];
-    const rules = resolveRules(prefs);
-    const contextBase = { latest, macro: macroCache, positioning: positioningCache, heldIds, watchIds };
-    const enrichedSeries = {};
-    for (const it of items) {
-      if (seriesCache[it.id]) enrichedSeries[it.id] = seriesCache[it.id];
-    }
-
-    // Pass live quote price cleanly into scanner
-    const catalogWithLive = items.map((it) => {
-      if (it._rtQuote?.price) return { ...it, _livePrice: it._rtQuote.price, price: it._rtQuote.price, change_pct: it._rtQuote.changePct ?? it.change_pct };
-      return it;
-    });
-
-    lastScan = scanAllInstruments(catalogWithLive, enrichedSeries, contextBase, rules);
+    lastScan = scanAllInstruments(items, seriesCache, {
+      latest, macro: macroCache, positioning: positioningCache, heldIds, watchIds, techCache,
+    }, prefs);
     const { summary } = lastScan;
 
     // Update top KPIs
@@ -530,24 +531,51 @@ export function initSignalRadarView(deps = {}) {
     setTxt("v12-kpi-overheat", `${summary.overheatCount} 只`);
     setTxt("v12-kpi-neutral", `${summary.neutralCount} 只`);
 
-    const prog = $("v12-scan-progress");
-    if (prog) {
-      prog.textContent =
-        summary.deepCount >= lastScan.results.length
-          ? `已完成全部 ${summary.deepCount}/${lastScan.results.length} 只标的 5 年日线深度扫描`
-          : `快速快照已就绪 · 正在补全 5 年日线指标与胜率 (${summary.deepCount}/${lastScan.results.length})...`;
-    }
+    const total = lastScan.results.length;
+    const count = `${summary.deepCount}/${total}`;
+    const missing = summary.deepCount < total;
+    setTxt("v12-scan-progress", !missing ? `日线扫描完成 · ${count} 只`
+      : hydrated ? `已扫描 ${count} 只 · 其余日线缺失或不足，暂用快照`
+      : `正在补全历史日线 · ${count} 只`);
+    $("v12-retry").hidden = !hydrated || !missing;
+    renderResults(true);
+  }
 
+  function renderResults(force = false) {
+    if (!lastScan) return;
     const filtered = getFilteredRows(lastScan.results);
-    if (!selectedId || !lastScan.results.some((r) => r.id === selectedId)) {
-      selectedId = filtered[0]?.id || lastScan.results[0]?.id || null;
+    const row = filtered.find(r => r.id === selectedId) ?? filtered[0];
+    const nextId = row?.id ?? null;
+    if (nextId !== selectedId) {
+      studyModeOverride = null;
+      selectedId = nextId;
+      force = true;
     }
+    const body = $("v12-radar-tbody");
+    if (renderedScan !== lastScan) {
+      const template = document.createElement("tbody");
+      template.innerHTML = buildRadarTableHtml(lastScan.results, selectedId);
+      scanRows = new Map(Array.from(template.rows, tr => [tr.dataset.radarSym, tr]));
+      renderedScan = lastScan;
+      visibleIds = null;
+    }
+    const ids = filtered.map(r => r.id).join(",");
+    if (ids !== visibleIds) {
+      if (filtered.length) body.replaceChildren(...filtered.map(r => scanRows.get(r.id)));
+      else body.innerHTML = buildRadarTableHtml([], null);
+      visibleIds = ids;
+    }
+    for (const [id,tr] of scanRows) tr.classList.toggle("v12-row-selected", id === selectedId);
+    if (force) renderSpotlight(row);
+  }
 
-    const tbody = $("v12-radar-tbody");
-    if (tbody) tbody.innerHTML = buildRadarTableHtml(filtered, selectedId);
-
-    const activeRow = lastScan.results.find((r) => r.id === selectedId) || filtered[0] || null;
-    renderSpotlight(activeRow);
+  function focusSymbol(sym) {
+    if (!sym) return;
+    searchQuery = $("v12-radar-search").value = "";
+    filterBucket = "all";
+    root.querySelectorAll("[data-v12-bucket]").forEach(c => c.classList.toggle("active", c.dataset.v12Bucket === "all"));
+    selectedId = sym;
+    studyModeOverride = null;
   }
 
   async function runDeepHydration() {
@@ -564,62 +592,33 @@ export function initSignalRadarView(deps = {}) {
     }
 
     const seq = ++scanSeq;
-    renderAll(); // Instant 0ms first-pass paint!
-
-    // Hydrate macro + COT in background
-    Promise.all([loadMacroData().catch(() => null), loadPositioningData().catch(() => null)]).then(([m, p]) => {
-      if (seq !== scanSeq) return;
-      if (m) macroCache = m;
-      if (p) positioningCache = p;
+    const missing = Array.from(catalogMap.keys()).filter(id => !seriesCache[id]);
+    hydrated = !missing.length;
+    renderAll();
+    Promise.all([loadMacroData(), loadPositioningData()]).then(([m, p]) => {
+      if (seq !== scanSeq || (m === macroCache && p === positioningCache)) return;
+      macroCache = m;
+      positioningCache = p;
       renderAll();
-    });
+    }).catch(() => {});
 
-    // Prioritize selected symbol first so spotlight 5Y backtest pops up immediately
-    const ids = Array.from(catalogMap.keys());
-    const missing = ids.filter((id) => !seriesCache[id]);
-    if (selectedId && missing.includes(selectedId)) {
-      missing.splice(missing.indexOf(selectedId), 1);
-      missing.unshift(selectedId);
-    }
-
-    if (!missing.length) {
-      renderAll();
-      return;
-    }
-
-    // Load selected symbol first for instant spotlight backtest
-    if (missing[0] === selectedId) {
-      const firstId = missing.shift();
-      const hist = await loadSymbolHistory(firstId).catch(() => null);
+    // Start the selected history with the first batch, never wait for it before starting the others.
+    if (missing.includes(selectedId)) missing.unshift(...missing.splice(missing.indexOf(selectedId), 1));
+    for (let i = 0; i < missing.length; i += 8) {
+      const chunk = missing.slice(i, i + 8);
+      const data = await Promise.all(chunk.map(id => loadSymbolHistory(id).catch(() => null)));
       if (seq !== scanSeq) return;
-      if (hist?.bars?.length) {
-        seriesCache[firstId] = hist.bars;
-        renderAll();
-      }
-    }
-
-    // Controlled concurrency pool (8 at a time) for remaining symbols
-    const batchSize = 8;
-    for (let i = 0; i < missing.length; i += batchSize) {
-      if (seq !== scanSeq) return;
-      const chunk = missing.slice(i, i + batchSize);
-      const loaded = await Promise.all(
-        chunk.map((id) =>
-          loadSymbolHistory(id)
-            .then((d) => ({ id, bars: d?.bars || null }))
-            .catch(() => ({ id, bars: null }))
-        )
-      );
-      if (seq !== scanSeq) return;
-      for (const item of loaded) {
-        if (item.bars?.length) seriesCache[item.id] = item.bars;
-      }
+      data.forEach((hist, j) => {
+        if (hist?.bars?.length >= 25) seriesCache[chunk[j]] = hist.bars;
+      });
+      hydrated = i + 8 >= missing.length;
       renderAll();
     }
   }
 
   // Bind UI interactions once
   root.addEventListener("click", (e) => {
+    if (e.target.id === "v12-retry") return runDeepHydration();
     const presetBtn = e.target.closest("[data-v12-preset]");
     if (presetBtn) {
       const pid = presetBtn.dataset.v12Preset;
@@ -647,7 +646,7 @@ export function initSignalRadarView(deps = {}) {
     if (filterChip) {
       filterBucket = filterChip.dataset.v12Bucket;
       root.querySelectorAll("[data-v12-bucket]").forEach((c) => c.classList.toggle("active", c === filterChip));
-      renderAll();
+      renderResults();
       return;
     }
 
@@ -658,11 +657,12 @@ export function initSignalRadarView(deps = {}) {
       if (sym && sym !== selectedId) {
         selectedId = sym;
         studyModeOverride = null;
-        renderAll();
+        renderResults(true);
         if (!seriesCache[sym]) {
+          const seq = scanSeq;
           loadSymbolHistory(sym)
             .then((d) => {
-              if (d?.bars?.length) {
+              if (seq === scanSeq && d?.bars?.length >= 25) {
                 seriesCache[sym] = d.bars;
                 renderAll();
               }
@@ -679,7 +679,7 @@ export function initSignalRadarView(deps = {}) {
     const studyBtn = e.target.closest("[data-v12-study-mode]");
     if (studyBtn) {
       studyModeOverride = studyBtn.dataset.v12StudyMode;
-      renderAll();
+      renderResults(true);
       return;
     }
 
@@ -727,11 +727,16 @@ export function initSignalRadarView(deps = {}) {
     if (!lastScan || !selectedId) return;
     const row = lastScan.results.find((r) => r.id === selectedId);
     if (!row?.ladder) return;
+    if (!$("v12-tranche-budget").validity.valid) {
+      $("v12-tranche-avg").textContent = "请输入至少 100 的金额，最多保留两位小数。";
+      $("v12-tranche-tbody").replaceChildren();
+      return;
+    }
     const tranche = buildTranchePlan(row.ladder, prefs.budget || 10000, prefs.trancheStyle || "pyramid");
     const d = row.ladder.digits ?? 2;
     const avgEl = $("v12-tranche-avg");
     if (avgEl && tranche) {
-      avgEl.innerHTML = `若三档全部触及，模拟综合均价：<strong class="mono">${tranche.avgCost != null ? tranche.avgCost.toFixed(d) : "—"}</strong> <span class="val-up">(${tranche.avgDiscountPct != null ? fmtSigned(tranche.avgDiscountPct, 2, "%") : "—"} 低于现价)</span>`;
+      avgEl.innerHTML = `模拟综合均价 <strong class="mono">${tranche.avgCost != null ? tranche.avgCost.toFixed(d) : "—"}</strong> · 相对现价 ${tranche.avgDiscountPct != null ? fmtSigned(tranche.avgDiscountPct, 2, "%") : "—"}`;
     }
     const tb = $("v12-tranche-tbody");
     if (tb && tranche) {
@@ -741,7 +746,7 @@ export function initSignalRadarView(deps = {}) {
           <td><strong>${escHtml(tr.label)}</strong> <span class="muted">(${escHtml(tr.basis)})</span></td>
           <td class="num mono">${tr.price.toFixed(d)}</td>
           <td class="num">${tr.weightPct}%</td>
-          <td class="num mono">${fmtNum(tr.amount, 0)}</td>
+          <td class="num mono">${fmtNum(tr.amount, 2)}</td>
           <td class="num mono">${fmtNum(tr.estShares, 2)}</td>
         </tr>`
         )
@@ -752,14 +757,14 @@ export function initSignalRadarView(deps = {}) {
   root.addEventListener("input", (e) => {
     if (e.target.id === "v12-radar-search") {
       searchQuery = e.target.value;
-      renderAll();
+      renderResults();
     } else if (e.target.id === "v12-tranche-budget") {
       const v = Number(e.target.value);
-      if (Number.isFinite(v) && v >= 100) {
+      if (e.target.validity.valid) {
         prefs.budget = v;
         saveRadarPrefs(prefs);
-        updateTrancheOnly();
       }
+      updateTrancheOnly();
     }
   });
 
@@ -772,6 +777,10 @@ export function initSignalRadarView(deps = {}) {
   });
 
   $("btn-v12-apply-rules")?.addEventListener("click", () => {
+    for (const el of root.querySelectorAll('input[id^="v12-rule-"]')) {
+      el.required = true;
+      if (!el.reportValidity()) return;
+    }
     prefs = {
       ...prefs,
       ddMin: Number($("v12-rule-dd")?.value),
@@ -801,20 +810,23 @@ export function initSignalRadarView(deps = {}) {
 
   return {
     activate(symParam = null) {
-      if (symParam) selectedId = symParam;
+      focusSymbol(symParam);
       runDeepHydration();
     },
     selectSymbol(sym) {
       if (sym) {
-        selectedId = sym;
-        studyModeOverride = null;
-        renderAll();
+        focusSymbol(sym);
+        renderResults(true);
       }
     },
     refresh() {
       renderAll();
     },
     reset() {
+      scanSeq++;
+      lastScan = null;
+      renderedScan = null;
+      scanRows.clear();
       loadedBatchId = null;
       seriesCache = {};
       macroCache = null;

@@ -1,0 +1,109 @@
+// Generate a static site. Keep docs/ usable directly without npm, including the offline builder.
+import { transform } from "esbuild";
+import { rollup } from "rollup";
+import { cpSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+
+process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+const options = { minify: true, charset: "utf8", target: "es2020", legalComments: "inline" };
+const read = file => readFileSync("docs/" + file, "utf8").replace(/\r\n/g, "\n");
+const write = (file, content) => writeFileSync("dist/" + file, content);
+const hash = content => createHash("sha256").update(content).digest("hex").slice(0, 12);
+// Keep each deferred panel in the same request as its controller. Raw docs and offline
+// builds still use the complete index, with no second template to maintain.
+const compact = html => html.replace(/<!--[\s\S]*?-->/g, "").replace(/\n[ \t]+/g, "\n").replace(/\n{2,}/g, "\n").trim();
+const views = {radar:"signalRadar", macro:"macro", research:"strategyLab", calc:"wealthOs", sentinel:"sentinelCopilot"};
+const fragments = new Map();
+const html = readFileSync("src/index.html", "utf8").replace(/\r\n/g, "\n").replace(/<link rel="modulepreload"[^>]*>/g, "")
+  .replace(/(<section class="tab-panel" id="panel-(\w+)"[^>]*>)([\s\S]*?)\n      <\/section>/g,
+    (original, tag, tab, body) => {
+      if (!views[tab]) return original;
+      const fragment = compact(body);
+      if (!fragment.includes('class="panel-card') || /<\/?section\b|<script\b/i.test(fragment)) throw Error("Unexpected markup: " + tab);
+      fragments.set(views[tab]+"View.js", {tab, fragment});
+      return tag.slice(0,-1) + ' data-deferred><p role="status" class="chart-empty">正在加载…</p></section>';
+    });
+if (fragments.size !== Object.keys(views).length) throw Error("Unexpected panel count");
+const bundle = await rollup({
+  input: { "assets/main": "docs/js/main.js", "assets/workers/quant.worker": "docs/js/workers/quant.worker.js" },
+  preserveEntrySignatures: false,
+  plugins: [{
+    name: "dashboard",
+    transform(code, id) {
+      const key = id.split(/[\\/]/).at(-1);
+      const view = fragments.get(key);
+      if (!view) return;
+      fragments.delete(key);
+      return code + `\n{
+        const host = document.querySelector("#panel-${view.tab}[data-deferred]");
+        if (host) {
+          host.innerHTML = ${JSON.stringify(view.fragment)};
+          host.removeAttribute("data-deferred");
+        }
+      }`;
+    },
+    async renderChunk(code) {
+      return { code: (await transform(code, { ...options, format:"esm" })).code, map:null };
+    },
+  }],
+});
+// Merge the initial dependency graph so a cold page doesn't wait for a chain of imports.
+const startup = new Set();
+const output = await bundle.write({
+  dir: "dist", format: "es", chunkFileNames: "assets/chunks/[name]-[hash].js",
+  onlyExplicitManualChunks: true,
+  manualChunks(id, { getModuleInfo, getModuleIds }) {
+    if (!startup.size) {
+      function visit(module) {
+        if (startup.has(module)) return;
+        startup.add(module);
+        getModuleInfo(module).importedIds.forEach(visit);
+      }
+      visit([...getModuleIds()].find(file => file.endsWith("main.js") && getModuleInfo(file).isEntry));
+    }
+    if (startup.has(id)) return "dashboard";
+  },
+});
+await bundle.close();
+const outputs = new Map(output.output.map(file => [file.fileName, file]));
+const entry = "assets/main.js";
+const eager = new Set();
+function visit(path) {
+  if (eager.has(path)) return;
+  eager.add(path);
+  outputs.get(path).imports.forEach(visit);
+}
+visit(entry);
+const css = (await transform(read("styles.css"), { ...options, loader: "css" })).code;
+if (fragments.size) throw Error("Unbound panels: " + [...fragments.keys()].join(", "));
+// Shared chunks import ../main.js. Use exactly that module URL everywhere or
+// the browser would bootstrap the application a second time on tab change.
+const url = path => "./" + path + (path.endsWith(".css") ? "?v=" + hash(css) : "");
+const preloads = [...eager].map(path => '<link rel="modulepreload" href="' + url(path) + '">').join("\n");
+const shell = compact(html)
+  .replace('href="./styles.css"', 'href="' + url("assets/app.css") + '"')
+  .replace('src="./js/main.js"', 'src="' + url(entry) + '"')
+  .replace("</head>", preloads + "\n</head>");
+write("assets/app.css", css);
+write("index.html", shell);
+write("sw.js", read("sw.js"));
+for (const path of ["favicon.svg", "manifest.json", "briefs", "data"]) {
+  cpSync("docs/" + path, "dist/" + path, {recursive:true});
+}
+
+// Pages publishes docs/ directly. Commit only compiled frontend assets here;
+// collector runs still publish their snapshots independently, with no Node build.
+for (const root of ["dist", "docs"]) {
+  const chunks = root + "/assets/chunks";
+  if (root === "docs") {
+    for (const path of [...outputs.keys(), "assets/app.css", "index.html"]) cpSync("dist/" + path, "docs/" + path);
+  }
+  for (const name of readdirSync(chunks)) {
+    if (/^[\w.-]+-[a-zA-Z0-9_-]{8}\.js$/.test(name) && !outputs.has("assets/chunks/" + name)) unlinkSync(chunks + "/" + name);
+  }
+}
+const jsSize = keys => [...keys].reduce((sum, path) => sum + Buffer.byteLength(outputs.get(path).code), 0);
+const initial = Buffer.byteLength(shell + css) + jsSize(eager);
+const total = initial + jsSize(outputs.keys()) - jsSize(eager) + readFileSync("dist/sw.js").length;
+console.log({ initialBytes: initial, totalBytes: total, initialModules: eager.size, deferredPanels: Object.keys(views).length });

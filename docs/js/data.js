@@ -124,6 +124,7 @@ export async function loadMarketData() {
       const prefetched = globalThis.window?.__GFR_PREFETCH__;
       if (prefetched && Array.isArray(prefetched.promises) && prefetched.promises.length === 3 && Date.now() - prefetched.stamp < 15000) {
         delete globalThis.window.__GFR_PREFETCH__;
+        controller.signal.addEventListener("abort", () => prefetched.controller?.abort(), { once: true });
         responses = await Promise.race([
           Promise.all(prefetched.promises),
           new Promise((_, rej) => {
@@ -131,7 +132,8 @@ export async function loadMarketData() {
           }),
         ]);
       } else {
-        if (globalThis.window?.__GFR_PREFETCH__) delete globalThis.window.__GFR_PREFETCH__;
+        prefetched?.controller?.abort();
+        if (prefetched) delete globalThis.window.__GFR_PREFETCH__;
         responses = await Promise.all(
           ["latest", "history", "analytics"].map(async (name) => {
             const response = await fetch(`./data/${name}.json?t=${stamp}`, { cache: "no-store", signal: controller.signal });
@@ -172,8 +174,10 @@ function loadResource({ key, url, batchBound = true, validate, offlineKey, fallb
   };
 
   const task = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+      const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store", signal: controller.signal });
       if (res.ok) {
         const data = await res.json();
         if (batchBound && startBatch && current?.latest?.batch_id !== startBatch) return fallback;
@@ -182,8 +186,12 @@ function loadResource({ key, url, batchBound = true, validate, offlineKey, fallb
           return data;
         }
       }
-    } catch (_) {}
-
+    } catch (_) {
+      // A matching offline copy can still be useful.
+    } finally {
+      clearTimeout(timer);
+    }
+    if (batchBound && startBatch && current?.latest?.batch_id !== startBatch) return fallback;
     if (offlineKey) {
       const offline = globalThis.window?.__GLOBAL_FLOW_DATA__?.[offlineKey] || current?.[offlineKey] || null;
       if (checkValid(offline)) {
@@ -201,13 +209,13 @@ function loadResource({ key, url, batchBound = true, validate, offlineKey, fallb
 }
 
 export function loadSymbolHistory(symbolId) {
-  const safeId = String(symbolId || "").replace(/[^A-Za-z0-9_-]/g, "");
-  if (!safeId) return Promise.resolve(null);
+  const safeId = String(symbolId || "");
+  if (!/^[A-Za-z0-9_-]+$/.test(safeId)) return Promise.resolve(null);
   return loadResource({
     key: `sym:${safeId}`,
     url: `./data/history/${safeId}.json`,
     batchBound: true,
-    validate: (d) => Array.isArray(d.bars) && d.bars.length > 0,
+    validate: (d) => (!d.symbol || d.symbol === safeId) && Array.isArray(d.bars) && d.bars.length > 0,
   });
 }
 
@@ -275,13 +283,13 @@ export function loadInstitutionsData() {
 }
 
 export function loadLongHistory(symbolId) {
-  const safeId = String(symbolId || "").replace(/[^A-Za-z0-9_-]/g, "");
-  if (!safeId) return Promise.resolve(null);
+  const safeId = String(symbolId || "");
+  if (!/^[A-Za-z0-9_-]+$/.test(safeId)) return Promise.resolve(null);
   return loadResource({
     key: `long:${safeId}`,
     url: `./data/history_long/${safeId}.col.json`,
     batchBound: false,
-    validate: (d) => Boolean(d.d0 && Array.isArray(d.c) && d.c.length > 0),
+    validate: (d) => (!d.id || d.id === safeId) && Boolean(d.d0 && Array.isArray(d.c) && d.c.length > 0),
   });
 }
 

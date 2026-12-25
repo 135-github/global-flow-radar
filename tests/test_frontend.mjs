@@ -1590,6 +1590,188 @@ import {
   scanAllInstruments,
 } from "../docs/js/signalScanner.js";
 import { buildEventStudyHtml, buildPriceLadderSvg, buildRadarTableHtml } from "../docs/js/views/signalRadarView.js";
+import { dailyChanges, coverageHTML, disclosureRows } from "../docs/js/dailyChanges.js";
+
+function comparisonFixture() {
+  const end = "2026-12-25", prior = "2026-12-24";
+  const ids = Array.from({length:8},(_,i)=>String(510300+i));
+  return {
+    meta: {sources:{cn_etf:{as_of:end}}},
+    global_markets: [
+      {id:"GLD",as_of:prior,expected_close:prior,region:"commodity"},
+      {id:"SPY",as_of:end,expected_close:end,region:"equity",data_source:"<bad>"},
+      {id:"QQQ",as_of:end,expected_close:end,region:"equity"},
+      {id:"DJI",as_of:prior,expected_close:end,region:"equity"},
+    ],
+    dashboard: {
+      anchor:end, periods:{"1":{prior_end:prior}}, groups:{"核心宽基":ids},
+      flows:Object.fromEntries(ids.map(id=>[id,{"1":[0,0.5]}])),
+      returns:{
+        GLD:{1:{start:"2026-12-23",pct:20}}, DJI:{1:{start:"2026-12-23",pct:-22}},
+        SPY:{1:{start:prior,pct:-3}}, QQQ:{1:{start:prior,pct:1.5}}
+      }
+    },
+    bonds:{spread_basis:{date:prior, bp:300}},
+    cn_etfs:ids.map(id=>({id,code:id,exchange:"SSE",shares_yi:1,shares_as_of:end,flow_as_of:end,
+      net_flow_yi:0,flow_audit:{previous:prior,method:"NAV"}}))
+  };
+}
+
+test("V20 compares only eligible closes on the newest market date", () => {
+  const d=comparisonFixture();
+  const [row]=dailyChanges(d);
+  assert.equal(row.url,"#/symbol/SPY");
+  assert.equal(row.value,-3);
+  assert.match(row.reason,/1\.50%/);
+  assert.doesNotMatch(briefHTML(d),/<bad>|NaN|undefined/);
+  d.dashboard.returns.SPY[1].pct=null;
+  assert.equal(dailyChanges(d)[0].value,1.5);
+  d.dashboard.returns.QQQ[1].pct=null;
+  assert.equal(dailyChanges(d)[0].value,undefined);
+});
+
+test("V20 distinguishes zero flow from pending shares, stale dates and partial group coverage", () => {
+  const d=comparisonFixture();
+  assert.equal(disclosureRows(d).flows,8);
+  assert.equal(dailyChanges(d)[1].value,-4);
+  assert.match(coverageHTML(d),/已齐全/);
+  d.cn_etfs[0].shares_as_of="2026-12-24";
+  d.cn_etfs[1].flow_as_of="2026-12-24";
+  d.cn_etfs[2].net_flow_yi=null;
+  assert.equal(disclosureRows(d).shares,7);
+  assert.equal(disclosureRows(d).flows,5);
+  assert.match(coverageHTML(d),/待补齐 3 只/);
+  assert.equal(dailyChanges(d)[1].value,undefined);
+  assert.equal(dailyChanges(d)[1].title,"宽基申赎待补齐");
+});
+
+test("V20 handles previous disclosure, unmatched prior dates and duplicate members", () => {
+  const d=comparisonFixture();
+  d.meta.sources.cn_etf.as_of="2026-12-28";
+  assert.equal(disclosureRows(d).flows,0);
+  assert.equal(dailyChanges(d)[1].day,"2026-12-25");
+  assert.match(dailyChanges(d)[1].reason,/12\/28 份额 0\/8/);
+  d.cn_etfs[0].flow_audit.previous="2026-12-23";
+  assert.equal(dailyChanges(d)[1].title,"宽基申赎 · 前期暂缺");
+  d.dashboard.groups["核心宽基"][1]=d.cn_etfs[0].id;
+  assert.equal(dailyChanges(d)[1].value,undefined);
+});
+
+test("V20 compares interest rate spreads on common observation dates before rounding", () => {
+  const data=comparisonFixture();
+  const history=[
+    {date:"2026-12-22",cn_10y_yield:1.521,us_10y_yield:5.03},
+    {date:"2026-12-23",cn_10y_yield:null,us_10y_yield:5.07},
+    {date:"2026-12-24",cn_10y_yield:1.537,us_10y_yield:5.04},
+    {date:"2026-12-25",cn_10y_yield:1.55,us_10y_yield:null},
+  ];
+  const spread=dailyChanges(data,history)[2];
+  assert.equal(spread.start,"2026-12-22");
+  assert.equal(spread.day,"2026-12-24");
+  assert.equal(spread.value,-0.6);
+  assert.equal(dailyChanges(data,history.slice(1))[2].value,undefined);
+});
+
+test("V20 Pages uses a single production entry shared by lazy views", () => {
+  const docs=path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../docs");
+  const shell=fs.readFileSync(path.join(docs,"index.html"),"utf8");
+  assert.equal((shell.match(/data-deferred>/g)||[]).length,5);
+  assert.ok(shell.includes('src="./assets/main.js"'));
+  assert.ok(shell.includes('rel="modulepreload" href="./assets/main.js"'));
+  assert.match(shell,/V20\.0\.0/);
+  assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
+});
+
+test("Radar keeps exchange dates, distinct 1Y vs 3Y windows and live price bounds", () => {
+  const item = { id: "SPY", price: 100, percentile_52w: 6 };
+  assert.equal(evaluateInstrumentSetup(item, null).pct3y, null);
+  const bars = Array.from({length:756}, (_,i) => [String(i),100,101,99,100]);
+  const x = computeTechnicalSnapshot(bars.slice(1), 102);
+  assert.equal(x.pct3y, null);
+  assert.equal(x.q25_3y, null);
+  assert.equal(x.dd52wPct, 0);
+  assert.equal(x.pct52w, 100);
+  assert.equal(computeTechnicalSnapshot(bars,98).pct3y, 0);
+  assert.equal(computeTechnicalSnapshot(bars,98).pct52w, 0);
+});
+
+test("COT canonical codes, proxy labels and preset IDs survive resolution", async () => {
+  const {resolveRules} = await import("../docs/js/signalScanner.js");
+  for (const p of Object.values(RADAR_PRESETS)) assert.equal(resolveRules(p).eventMode, p.eventMode);
+  const contracts = ["SPX","NDX","WTI"].map(id=>({id,latest:{percentile_3y:0,date:"2026-12-21"}}));
+  for (const [id,code] of Object.entries({SPY:"SPX",513500:"SPX",QQQ:"NDX",513100:"NDX",BRENT:"WTI",DJI:"SPX"})) {
+    const {cotInfo} = evaluateInstrumentSetup({id,price:100}, [], {positioning:{cot:{contracts}}});
+    assert.equal(cotInfo.id, code);
+    assert.equal(cotInfo.date, "2026-12-21");
+    assert.equal(cotInfo.proxy, ["BRENT","DJI"].includes(id));
+    assert.equal(cotInfo.pct3y, 0);
+  }
+});
+
+test("Event studies exclude partial and broken drawdowns and count gains before rounding", () => {
+  const bars = Array.from({length:190}, (_,i)=>[String(i),100,110,89,100+i*0.00001]);
+  const run = () => runSetupEventStudy(bars, "overheat");
+  const study = run();
+  assert.equal(study.triggerCount, 6);
+  assert.equal(study.horizons.d60.n, 4);
+  assert.equal(study.horizons.d60.winRatePct, 100);
+  assert.equal(study.horizons.d60.medianPct, 0);
+  assert.equal(study.ddSampleCount, 4);
+  assert.equal(study.recentEvents[0].maxDd60, null);
+  bars[61][3] = null;
+  assert.equal(run().ddSampleCount, 3);
+  assert.equal(run().horizons.d60.n, 4);
+  bars[61][4] = null;
+  assert.ok((run().horizons.d60?.n ?? 0) < 4);
+});
+
+test("Allocation conserves cents for every tranche style", () => {
+  const band = {price:10};
+  const ladder = {tier1:band,tier2:band,tier3:band,currentPrice:10,digits:2};
+  for (const style of ["equal","front","pyramid"]) {
+    for (let cents=10000;cents<10100;cents++) {
+      const plan = buildTranchePlan(ladder,cents/100,style);
+      assert.equal(plan.rows.reduce((s,x)=>s+Math.round(x.amount * 100),0), cents);
+    }
+  }
+});
+
+test("Snapshot cache keeps indicators current across price and history changes", () => {
+  const item = {id:"SPY",price:101};
+  const bars = Array.from({length:320}, (_,i)=>[String(i),100,110,90,100]);
+  const techCache = new WeakMap();
+  for (const price of [100,100,103,99]) {
+    const context = {rtQuote:{price}};
+    assert.deepEqual(evaluateInstrumentSetup(item,bars,{...context,techCache}),evaluateInstrumentSetup(item,bars,context));
+  }
+  const updated = [...bars,["320",101,105,100,103]];
+  assert.deepEqual(evaluateInstrumentSetup(item,updated,{techCache}),evaluateInstrumentSetup(item,updated));
+});
+
+test("Benchmark grid keeps true zero, null, per-exchange dates and escaped inputs apart", async () => {
+  const {benchmarkGrid} = await import("../docs/js/marketDesk.js");
+  const html = benchmarkGrid({global_markets:[{id:"SPY",as_of:"2026-12-24"}],
+    dashboard:{returns:{SPY:{1:{pct:0,start:"<bad>"},20:{pct:-2}}}}});
+  assert.match(html,/12\/24/);
+  assert.match(html,/0\.00%/);
+  assert.match(html,/—<\/td>/);
+  assert.match(html,/−2\.00%/);
+  assert.doesNotMatch(html,/<bad>/);
+});
+
+test("Malformed history IDs cannot silently select a different symbol", async () => {
+  const {loadLongHistory} = await import("../docs/js/data.js");
+  const fetch = globalThis.fetch;
+  let requests = 0;
+  try {
+    globalThis.fetch = async () => { requests++; throw Error("unexpected"); };
+    for (const name of ["S/PY","SPY?","../SPY","SP Y"]) {
+      assert.equal(await loadSymbolHistory(name),null);
+      assert.equal(await loadLongHistory(name),null);
+    }
+    assert.equal(requests,0);
+  } finally { globalThis.fetch = fetch; }
+});
 
 test("V12.0 signalScanner computes strict price ladders, bond calibration, 5Y event study & tranche plan", () => {
   // Synthetic 420-bar series with clear pullback cycles + one unadjusted 100:1 split guard test
@@ -2292,8 +2474,8 @@ test("V18.0 3-Seat Grounded IC Committee, Print-Ready Private Annual Report, Wor
 test("Executive 300% UI polish: zero neon hex leaks, non-wrapping clock bar, chart collision guards & Private Bank report", async () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
-  assert.match(css, /--accent:\s*#CFAF70/, "Dark theme must use brushed champagne brass accent");
-  assert.match(css, /--bg:\s*#F4F2EC/, "Light theme must use warm editorial ivory canvas");
+  assert.match(css, /:root\s*\{[^}]*--accent:\s*#51D1CE/, "Dark theme uses a high-contrast teal accent");
+  assert.match(css, /html\[data-theme="light"\]\s*\{[^}]*--bg:\s*#EFF3F8/, "Light theme uses the cool neutral canvas");
   assert.match(css, /\.clock-inner[\s\S]*flex-wrap:\s*nowrap/, "Market clock bar must stay single-line");
   assert.doesNotMatch(css, /#F0B90B|#F6465D|#0ECB81/i, "styles.css must not contain legacy neon hex colors");
 
@@ -2472,12 +2654,12 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   }
 
   // 3. Mobile navigation exposes all 10 tabs including Condition Radar, and detail/explorer anchors exist
-  const html = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(rootDir, "src", "index.html"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
   assert.match(html, /class="mnav-btn"[^>]*data-tab="radar"/);
   assert.match(css, /grid-template-columns:\s*repeat\(10,\s*minmax\(0,\s*1fr\)\)/);
   for (const id of ["sec-detail-hero", "sec-detail-kline", "sec-explorer-hero", "sec-explorer-chart", "sec-explorer-config"]) {
-    assert.match(html, new RegExp(`id="${id}"`), `Missing subnav anchor #${id} in docs/index.html`);
+    assert.match(html, new RegExp(`id="${id}"`), `Missing subnav anchor #${id} in src/index.html`);
   }
 
   // 4. Contextual subnav definitions cover detail & explorer views
@@ -2509,8 +2691,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v194-exec-1/);
-  assert.match(swSrc, /gfr-data-v194-exec-1/);
+  assert.match(swSrc, /gfr-shell-v200-desk-1/);
+  assert.match(swSrc, /gfr-data-v200-desk-1/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2596,13 +2778,13 @@ test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme s
 
 test("Instant Light-theme first paint: zero-FOUC bootstrap, modulepreload, early JSON prefetch, warm-start cache & SW timeout fallback", async () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const html = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(rootDir, "src", "index.html"), "utf8");
   const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
 
-  // 1. Default theme is clean Light Private Bank ivory & synchronous theme script executes BEFORE styles.css
+  // 1. Default theme is light, with a navy masthead. Set the theme before styles.css.
   assert.match(html, /<html[^>]+data-theme="light"/);
-  assert.match(html, /<meta name="theme-color" content="#F4F2EC"/);
+  assert.match(html, /<meta name="theme-color" content="#102946"/);
   const bootIdx = html.indexOf('localStorage.getItem("gfr_v3_theme")');
   const cssIdx = html.indexOf('href="./styles.css"');
   assert.ok(bootIdx > 0 && cssIdx > bootIdx, "Zero-FOUC theme bootstrap must execute before styles.css");
@@ -2776,7 +2958,7 @@ test("V19.1 Backtest Regime Validity Auditor: CN low-rate bond drift, US high re
   const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
   const radarSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "signalRadarView.js"), "utf8");
   const labSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "strategyLabView.js"), "utf8");
-  const htmlSrc = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  const htmlSrc = fs.readFileSync(path.join(rootDir, "src", "index.html"), "utf8");
   assert.doesNotMatch(mainSrc, /regimeValidity\.js/, "regimeValidity.js must stay lazy inside views");
   assert.match(radarSrc, /evaluateBacktestRegimeValidity/);
   assert.match(labSrc, /evaluateBacktestRegimeValidity/);
@@ -3018,7 +3200,7 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
 
   // 5. Visual polish contract: atmospheric dual-theme canvas background, executive Overview KPI placement, 3-col Policy Compass & side-by-side BL stress split
   const cssSrc = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
-  const htmlSrc = fs.readFileSync(path.join(rootDir, "docs", "index.html"), "utf8");
+  const htmlSrc = fs.readFileSync(path.join(rootDir, "src", "index.html"), "utf8");
   assert.match(cssSrc, /--canvas-bg:/);
   assert.match(cssSrc, /background-image:\s*var\(--canvas-bg\)/);
   assert.doesNotMatch(cssSrc, /--canvas-bg:[^;]*var\(--bg\)/, "--canvas-bg used inside background-image must contain only image layers, never a color");
@@ -3031,13 +3213,13 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V19\.4\.0/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 19\.4\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v19\.4\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V20\.0\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.0\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v20\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V19\.4\.0/);
+  assert.match(annualSrc, /Global Flow Radar V20\.0\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"19\.4\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"20\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V19\.4\.0"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V20\.0\.0"\s+in\s+page\.title\(\)/);
 });

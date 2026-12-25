@@ -21,7 +21,7 @@ def check_js_syntax() -> None:
     if not node:
         print("[SKIP] node not found; skipping JS syntax check.")
         return
-    js_files = sorted((DOCS / "js").rglob("*.js"))
+    js_files = sorted((DOCS / "js").rglob("*.js")) + sorted((DOCS / "assets").rglob("*.js"))
     sw = DOCS / "sw.js"
     if sw.exists():
         js_files.append(sw)
@@ -44,7 +44,7 @@ def check_compliance_and_cdn() -> None:
     ]
     emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\U00002702-\U000027B0]")
 
-    scan_files = [DOCS / "index.html", DOCS / "styles.css"] + sorted((DOCS / "js").rglob("*.js"))
+    scan_files = [ROOT / "src" / "index.html", DOCS / "index.html", DOCS / "styles.css"] + sorted((DOCS / "js").rglob("*.js"))
     if (DOCS / "sw.js").exists():
         scan_files.append(DOCS / "sw.js")
     if (DOCS / "briefs").exists():
@@ -202,7 +202,8 @@ def check_http_serving() -> None:
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
 
-    paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js"]
+    paths = ["/", "/styles.css", "/manifest.json", "/favicon.svg", "/sw.js", "/assets/app.css", "/assets/main.js"]
+    paths.extend("/" + p.relative_to(DOCS).as_posix() for p in (DOCS / "assets").rglob("*.js") if p.name != "main.js")
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
     for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:

@@ -1,5 +1,4 @@
 import { createDesk } from "./desk.js";
-import { cacheNotice, disclosureNotice } from "./quality.js";
 /**
  * Global Flow Radar v4 — Main Terminal Controller
  * - Hash routing (#/tab/:name?params & #/symbol/:id) with Back/Forward & shareable URLs
@@ -14,7 +13,7 @@ import { cacheNotice, disclosureNotice } from "./quality.js";
 import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadCachedMarketData, loadMarketData } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
-import { escHtml, fmtAbsTime, fmtRelTime, fmtSigned, formatChartFooter, getCssVar, getShortName, isValidNum, sourceStatus, sourceDotClass, valClass } from "./format.js";
+import { escHtml, fmtSigned, getCssVar, getShortName, isValidNum, valClass } from "./format.js";
 import { DEFAULT_IND_PARAMS } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
 import { RealtimePoller } from "./providers/realtime.js";
@@ -25,21 +24,20 @@ import {
   setWorkerBaseUrl,
 } from "./providers/worker.js";
 import { initCommandPalette } from "./views/commandPalette.js";
-import { initSymbolDetailView, renderDetailPeriodReturns } from "./views/symbolDetailView.js";
+import { hideTooltip } from "./chartUtils.js";
 import {
-  InteractiveTimeSeriesChart,
-  hideTooltip,
   renderEquityBondChart,
   renderEtfFlowChart,
   renderTemperatureHistoryChart,
   renderYieldCurveChart,
   renderYieldHistoryChart,
-} from "./charts.js";
+} from "./simpleCharts.js";
 import {
-  initCalculator,
   lookupRtQuote,
   renderBondSection,
   renderDetailHeader,
+  renderHeaderStatus,
+  updateMetaLine,
   renderEquityBondCards,
   renderEtfTable,
   renderGlobalTable,
@@ -152,6 +150,14 @@ function ensureLazyModule(key, loaderFn) {
         .then(loaderFn)
         .catch((err) => {
           state.lazyPromises.delete(key);
+          const pending = document.querySelector(`#panel-${key}[data-deferred] [role="status"]`);
+          if (pending) {
+            const retry = document.createElement("button");
+            retry.className = "ctrl-btn";
+            retry.textContent = "页面组件未加载，请检查网络后重新打开";
+            retry.onclick = () => window.location.reload();
+            pending.replaceChildren(retry);
+          }
           console.error(`[lazy] failed loading ${key}:`, err);
         })
     );
@@ -169,6 +175,7 @@ function activateTabLazy(target) {
         import("./views/policyCompassView.js"),
       ]);
       state.macroCtrl = initMacroView();
+      renderHeaderStatus(state);
       state.regimeCotCtrl = initRegimeCotView();
       state.institutionsCtrl = initInstitutionsView({ getLatest: () => state.latest });
       state.policyCompassCtrl = initPolicyCompassView({ getLatest: () => state.latest, getCatalog: () => state.catalog });
@@ -204,7 +211,8 @@ function activateTabLazy(target) {
     });
   } else if (target === "calc") {
     ensureLazyModule("calc", async () => {
-      const [{ initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initWeightRebalanceView }, { initMacroWarRoomView }, { initLifePlannerView }] = await Promise.all([
+      const [{ initCalculator }, { initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initWeightRebalanceView }, { initMacroWarRoomView }, { initLifePlannerView }] = await Promise.all([
+        import("./calculator.js"),
         import("./portfolio.js"),
         import("./views/wealthOsView.js"),
         import("./views/cashflowRouterView.js"),
@@ -374,7 +382,6 @@ function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   const lbl = document.getElementById("theme-label");
   if (lbl) lbl.textContent = t === "dark" ? "浅色" : "深色";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#090C11" : "#F4F2EC");
 }
 
 function applyScheme(s) {
@@ -402,7 +409,7 @@ function startMarketClocks() {
   setInterval(tick, 1000);
   // Keep top-left relative sync text ("X秒前 / X分钟前") fresh every 15s
   setInterval(() => {
-    if (state.latest) updateMetaLine();
+    if (state.latest) updateMetaLine(state);
   }, 15000);
 }
 
@@ -412,6 +419,9 @@ function handleRoute(event) {
   const hash = window.location.hash || "#/tab/overview";
   const [pathPart, queryPart] = hash.split("?");
   const params = new URLSearchParams(queryPart || "");
+  const decodeRoute = value => {
+    try { return decodeURIComponent(value); } catch { return value; }
+  };
   const symMatch = pathPart.match(/^#\/symbol\/([^?]+)/);
   const expMatch = pathPart.match(/^#\/explore\/([^?]+)/);
   const tabMatch = pathPart.match(/^#\/tab\/([a-z]+)/);
@@ -430,7 +440,7 @@ function handleRoute(event) {
   };
 
   if (expMatch) {
-    const rawCode = decodeURIComponent(expMatch[1]);
+    const rawCode = decodeRoute(expMatch[1]);
     state.detailLoadSeq += 1;
     state.activeSymbol = null;
     state.activeExplorer = rawCode;
@@ -450,7 +460,7 @@ function handleRoute(event) {
   }
 
   if (symMatch) {
-    const symId = decodeURIComponent(symMatch[1]);
+    const symId = decodeRoute(symMatch[1]);
     state.activeExplorer = null;
     state.activeSymbol = symId;
     clearActiveTabs();
@@ -458,7 +468,19 @@ function handleRoute(event) {
     panels.forEach((p) => p.classList.remove("active"));
     explorerView?.classList.add("hidden");
     detailView?.classList.remove("hidden");
-    state.symbolDetailCtrl?.open(symId);
+    if (state.symbolDetailCtrl) state.symbolDetailCtrl.open(symId);
+    else {
+      detailView?.classList.add("hidden");
+      ensureLazyModule("detail", async () => {
+        const { initSymbolDetailView } = await import("./views/symbolDetailView.js");
+        state.symbolDetailCtrl = initSymbolDetailView({ state, saveKlinePrefs, toggleWatchlist, addAlert });
+      }).then(() => {
+        if (state.activeSymbol !== symId) return;
+        detailView?.classList.remove("hidden");
+        if (state.symbolDetailCtrl) state.symbolDetailCtrl.open(symId);
+        else document.getElementById("detail-name").textContent = "图表模块加载失败，请刷新重试";
+      });
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
     return;
   }
@@ -518,6 +540,8 @@ function renderTabStaticContent(target) {
     renderOverviewKpis(state.latest);
     renderOverviewBottomCards(state.latest);
     renderOverviewRadarStrip(state.latest);
+  } else if (target === "etf") {
+    desk.showCoverage();
   } else if (target === "bonds") {
     renderBondSection(state.latest);
   } else if (target === "method") {
@@ -542,7 +566,7 @@ function switchTabUI(tabName) {
   renderSubNav(target, handleSubNavAction);
   renderTabStaticContent(target);
   redrawTables();
-  redrawChartsOnly();
+  redrawChartsOnly(true);
   activateTabLazy(target);
 }
 
@@ -643,8 +667,39 @@ function evaluateAlerts() {
 }
 
 // ==================== CONTROLS & REALTIME POLLER ====================
+let OverviewChart;
+function watchOverviewChart() {
+  const target = document.getElementById("chart-overview-norm");
+  const controls = document.querySelector("#sec-ov-norm .chart-toolbar");
+  if (!target) return;
+  const load = async () => {
+    if (controls) controls.inert = true;
+    target.textContent = "正在载入跨市场对比图…";
+    try {
+      ({ InteractiveTimeSeriesChart: OverviewChart } = await import("./charts.js"));
+      chartInputs.delete("overview");
+      if (state.activeTab === "overview" && !state.activeSymbol && !state.activeExplorer) redrawChartsOnly();
+      if (controls) controls.inert = false;
+    } catch {
+      const retry = document.createElement("button");
+      retry.className = "ctrl-btn";
+      retry.textContent = "图表加载失败，点击重试";
+      retry.onclick = load;
+      target.replaceChildren(retry);
+    }
+  };
+  if (!("IntersectionObserver" in window)) return load();
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      observer.disconnect();
+      load();
+    }
+  }, { rootMargin: "600px" });
+  observer.observe(target);
+}
+
 function initControls() {
-  // Overview interactive chart controls
+  watchOverviewChart();
   document.getElementById("ov-norm-ranges")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".range-btn");
     if (!btn || !state.overviewChart) return;
@@ -896,7 +951,7 @@ function initRealtimePoller() {
       // Preserve fresh cross-asset/equity quotes from the other channel during partial or cross-only ticks
       state.rtQuotes = { ...state.rtQuotes, ...quotes };
       state.lastLiveSyncIso = new Date().toISOString();
-      updateMetaLine();
+      updateMetaLine(state);
       renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
       desk?.quotes();
       refreshSidePanel();
@@ -906,21 +961,22 @@ function initRealtimePoller() {
         if (item) {
           const rt = lookupRtQuote(item, state.rtQuotes);
           renderDetailHeader(item, rt, state.watchlist.includes(item.id));
-          if (state.detailDailyBars) renderDetailPeriodReturns(state.detailDailyBars, item, rt);
+          if (state.detailDailyBars) state.symbolDetailCtrl?.renderPeriodReturns(state.detailDailyBars, item, rt);
           if ((state.detailGran.endsWith("m") || state.detailGran === "4H") && Date.now() - state.lastIntradaySyncAt >= 18000 && getMarketSessions(new Date()).some((s) => s.isTrading)) {
             state.symbolDetailCtrl?.loadIntraday(item, state.detailGran);
           }
         }
       }
       evaluateAlerts();
+      if (state.activeSymbol || state.activeExplorer) return;
       if (state.activeTab === "calc") {
-    state.portfolioCtrl?.refresh();
-    state.wealthOsCtrl?.redrawTheme();
-    state.cashflowCtrl?.refresh();
-    state.warRoomCtrl?.refresh();
-  }
-  if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
-  if (state.activeTab === "radar") state.radarCtrl?.refresh();
+        state.portfolioCtrl?.refresh();
+        state.wealthOsCtrl?.redrawTheme();
+        state.cashflowCtrl?.refresh();
+        state.warRoomCtrl?.refresh();
+      }
+      if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
+      if (state.activeTab === "radar") state.radarCtrl?.refresh();
     },
     onStatus: (st) => {
       if (!pill) return;
@@ -928,13 +984,13 @@ function initRealtimePoller() {
         state.rtQuotes = {};
         state.lastLiveSyncIso = null;
         state.prevPrices.clear();
-        updateMetaLine();
+        updateMetaLine(state);
         redrawVisuals();
         refreshSidePanel();
         const item = state.catalog.get(state.activeSymbol);
         if (item) {
           renderDetailHeader(item, null, state.watchlist.includes(item.id));
-          if (state.detailDailyBars) renderDetailPeriodReturns(state.detailDailyBars, item, null);
+          if (state.detailDailyBars) state.symbolDetailCtrl?.renderPeriodReturns(state.detailDailyBars, item, null);
         }
       }
       const qtHint = st.quoteTime ? ` · 行情时间 ${st.quoteTime}` : "";
@@ -970,104 +1026,6 @@ function initRealtimePoller() {
     },
   });
   state.poller.start();
-}
-
-function updateMetaLine() {
-  const meta = state.latest?.meta || {};
-  const md = meta.market_dates || {};
-  const usClose = state.latest?.global_markets?.find(x => x.id === "SPY")?.as_of || md.US;
-  const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, usClose && `美股代表 SPY ${usClose}`].filter(Boolean).join(" · ");
-  const metaLine = document.getElementById("meta-line");
-  if (!metaLine) return;
-
-  if (state.lastLiveSyncIso) {
-    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 行情核对于 ${fmtRelTime(state.lastLiveSyncIso)}（数据快照 ${fmtRelTime(meta.generated_at)}）`;
-    metaLine.title = `盘中/核对行情同步：${fmtAbsTime(state.lastLiveSyncIso)} ｜ 份额及国债快照：${fmtAbsTime(meta.generated_at)}`;
-  } else {
-    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 数据快照同步于 ${fmtRelTime(meta.generated_at)}`;
-    metaLine.title = `份额及国债快照同步时间：${fmtAbsTime(meta.generated_at)}（盘中行情按右侧频率实时轮询）`;
-  }
-}
-
-// ==================== RENDER ORCHESTRATION ====================
-function renderHeaderStatus(errorMsg = null) {
-  const meta = state.latest?.meta || {};
-  const sources = meta.sources || {};
-  updateMetaLine();
-
-  const ageHours = (Date.now() - Date.parse(meta.generated_at)) / 3600000;
-  const overdue = ageHours > 96;
-  const cache = cacheNotice(state.latest);
-  const backupOnly = Object.values(sources).some(s => s.status === "fallback") &&
-    Object.values(sources).every(s => ["ok", "fallback"].includes(s.status) && !s.missing_fields?.length);
-  const disclosure = disclosureNotice(state.latest);
-  const pending = disclosure.summary;
-  const pill = document.getElementById("global-status-pill");
-  if (pill) {
-    if (!state.latest) { pill.textContent = "加载失败"; pill.className = "status-pill status-missing"; }
-    else if (state.isOfflineBundle) { pill.textContent = "离线快照"; pill.className = "status-pill status-degraded"; }
-    else if (overdue) { pill.textContent = "快照延迟"; pill.className = "status-pill status-degraded"; }
-    else if (pending) { pill.textContent = "份额待披露"; pill.className = "status-pill status-degraded"; }
-    else if (cache.summary) { pill.textContent = "同日缓存"; pill.className = "status-pill status-degraded"; }
-    else if (backupOnly) { pill.textContent = "使用备用源"; pill.className = "status-pill status-degraded"; }
-    else if (meta.global_status === "ok") { pill.textContent = "全部正常"; pill.className = "status-pill status-ok"; }
-    else if (meta.global_status === "degraded") { pill.textContent = Object.values(meta.sources || {}).some(s => s.status === "partial") ? "部分缺失" : "部分受限"; pill.className = "status-pill status-degraded"; }
-    else { pill.textContent = "数据暂缺"; pill.className = "status-pill status-missing"; }
-  }
-
-  const bar = document.getElementById("alert-bar");
-  const msg = document.getElementById("alert-msg");
-  const dot = document.getElementById("alert-dot");
-  if (bar && msg && dot) {
-    if (!state.latest) {
-      bar.className = "alert-bar error"; dot.className = "status-dot dot-err";
-      msg.textContent = `数据加载失败（${errorMsg}），请点击重试。`;
-    } else if (state.isOfflineBundle) {
-      bar.className = "alert-bar"; dot.className = "status-dot dot-warn";
-      msg.textContent = `当前使用离线快照（截至 ${fmtAbsTime(meta.generated_at)}），${errorMsg || "联网更新未完成"}，保留已通过校验的快照。`;
-    } else if (overdue) {
-      bar.className = "alert-bar"; dot.className = "status-dot dot-warn";
-      msg.textContent = `快照已超过 96 小时未更新，最后生成于 ${fmtAbsTime(meta.generated_at)}。请核对采集任务。`;
-    } else if (pending) {
-      bar.className = "alert-bar";
-      dot.className = "status-dot dot-warn";
-      msg.textContent = pending;
-    } else if (meta.global_status !== "ok") {
-      bar.className = meta.global_status === "missing" ? "alert-bar error" : "alert-bar";
-      dot.className = `status-dot ${meta.global_status === "missing" ? "dot-err" : "dot-warn"}`;
-      msg.textContent = cache.summary || meta.status_summary || "部分字段处于降级状态。";
-    } else {
-      bar.className = "alert-bar hidden";
-    }
-  }
-
-  const setDot = (id, key) => {
-    const el = document.getElementById(id);
-    const s = sources[key];
-    if (el && s) {
-      el.className = `src-dot ${sourceDotClass(s.status)}`;
-      const status = key === "cn_etf" && disclosure.pending ? "份额待披露" :
-        key === "global" && cache.detail ? cache.detail : sourceStatus(s.status);
-      el.title = `${s.name} · 状态：${status} · 日期：${s.as_of || "—"}`;
-    }
-  };
-  setDot("dot-overview-global", "global");
-  setDot("dot-mini-etf", "cn_etf");
-  setDot("dot-mini-bond", "bonds");
-  setDot("dot-mini-dd", "global");
-  setDot("dot-etf-chart", "cn_etf");
-  setDot("dot-etf-table", "cn_etf");
-  setDot("dot-bond-curve", "bonds");
-  setDot("dot-global-table", "global");
-  setDot("dot-macro-panel", "macro");
-
-  const setFoot = (id, key) => { const el = document.getElementById(id); if (el) el.innerHTML = formatChartFooter(sources[key]); };
-  setFoot("foot-overview-norm", "global");
-  setFoot("foot-etf-flow", "cn_etf");
-  setFoot("foot-etf-table", "cn_etf");
-  setFoot("foot-bond-curve", "bonds");
-  setFoot("foot-bond-history", "bonds");
-  setFoot("foot-global-table", "global");
 }
 
 function getOverviewSeriesConfig() {
@@ -1161,21 +1119,29 @@ function redrawEquityBond() {
   }
 }
 
-function redrawChartsOnly() {
+// Only reuse previously drawn overviews and ETF charts on a return visit.
+const chartInputs = new Map();
+function redrawChartsOnly(returning = false) {
   if (!state.latest || !state.history) return;
   if (state.activeSymbol) {
-    if (state.detailChart) state.detailChart.render();
+    if (state.detailChart?.displayRows.length) state.detailChart.render();
     return;
   }
   if (state.activeExplorer) return;
 
   const recs = state.history.records || [];
   const tab = state.activeTab;
+  if (tab === "overview" || tab === "etf") {
+    const key = [innerWidth, innerHeight, state.tempMarket, state.ranges["etf-flow"], state.analyticsLoaded,
+      document.documentElement.dataset.density, document.getElementById("temp-drawer")?.open].join("|");
+    if (returning && chartInputs.get(tab) === key && (tab === "etf" || !state.overviewDataDirty)) return;
+    chartInputs.set(tab, key);
+  }
 
   if (tab === "overview") {
     const ovEl = document.getElementById("chart-overview-norm");
-    if (ovEl && !state.overviewChart) {
-      state.overviewChart = new InteractiveTimeSeriesChart(ovEl, {
+    if (ovEl && !state.overviewChart && OverviewChart) {
+      state.overviewChart = new OverviewChart(ovEl, {
         mode: "normalized",
         seriesConfig: getOverviewSeriesConfig(),
         onRangeChanged: (s, e) => {
@@ -1222,16 +1188,26 @@ function refreshSidePanel() {
   });
 }
 
+const tableInputs = new Map();
 function redrawTables() {
-  if (!state.latest || state.activeSymbol || state.activeExplorer) return;
-  if (state.activeTab === "etf") {
-    renderEtfTable(state.latest, { ...state.etf, rtQuotes: state.rtQuotes, prevPrices: state.prevPrices, watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
-  } else if (state.activeTab === "global") {
-    renderGlobalTable(state.latest, { ...state.global, rtQuotes: state.rtQuotes, prevPrices: state.prevPrices, watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
-  }
+  const tab = state.activeTab;
+  if (!state.latest || state.activeSymbol || state.activeExplorer || !["etf", "global"].includes(tab)) return;
+  const key = JSON.stringify([state[tab], state.watchlist]);
+  const prev = tableInputs.get(tab);
+  if (prev?.key === key && prev.quotes === state.rtQuotes) return;
+  const render = tab === "etf" ? renderEtfTable : renderGlobalTable;
+  render(state.latest, { ...state[tab], rtQuotes: state.rtQuotes, prevPrices: state.prevPrices,
+    watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
+  tableInputs.set(tab, {key, quotes: state.rtQuotes});
+}
+
+function invalidateViews() {
+  tableInputs.clear();
+  chartInputs.clear();
 }
 
 function redrawVisuals() {
+  invalidateViews();
   if (!state.latest) return;
   desk?.quotes();
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
@@ -1261,17 +1237,16 @@ function redrawVisuals() {
 function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   const prevBatchId = state.latest?.batch_id || null;
   const nextBatchId = res?.latest?.batch_id || null;
-  state.latest = res.latest;
-  state.history = res.history;
   state.isOfflineBundle = res.isOfflineBundle;
-
-  renderHeaderStatus(res.error);
-  if (!state.latest) return;
-
-  // Background revalidation returned the exact same batch already painted from warm cache: skip redundant full re-render
+  // Keep the enriched snapshot together with its catalog and loaded analytics.
   if (preserveIfSameBatch && prevBatchId && nextBatchId === prevBatchId) {
+    renderHeaderStatus(state, res.error);
     return;
   }
+  state.latest = res.latest;
+  state.history = res.history;
+  renderHeaderStatus(state, res.error);
+  if (!state.latest) return;
 
   state.analyticsLoaded = false;
   clearAnalyticsCache();
@@ -1287,6 +1262,7 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   state.rebalanceCtrl?.reset();
   state.catalog = buildCatalog(state.latest);
   state.renderedTabs.clear();
+  invalidateViews();
   state.overviewDataDirty = true;
   renderTickerStrip(state.catalog, state.latest, state.rtQuotes);
   desk?.render();
@@ -1385,12 +1361,6 @@ async function bootApp() {
   initPreferences();
   startMarketClocks();
   initNavigation();
-  state.symbolDetailCtrl = initSymbolDetailView({
-    state,
-    saveKlinePrefs,
-    toggleWatchlist,
-    addAlert,
-  });
   initCommandPalette({ getCatalog: () => state.catalog });
   initControls();
   initDisclaimerModal();

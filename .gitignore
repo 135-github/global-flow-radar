@@ -5,3 +5,5 @@ venv/
 .DS_Store
 Thumbs.db
 Global-Flow-Radar-*.html
+node_modules/
+dist/

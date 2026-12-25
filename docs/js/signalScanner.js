@@ -169,7 +169,8 @@ export function classifyRadarAsset(item) {
 }
 
 export function resolveRules(customRules = {}) {
-  const presetId = RADAR_PRESETS[customRules?.presetId] ? customRules.presetId : "balanced";
+  const requested = customRules.presetId ?? customRules.id;
+  const presetId = Object.hasOwn(RADAR_PRESETS, requested) ? requested : "balanced";
   const base = RADAR_PRESETS[presetId];
   const clampNum = (val, lo, hi, fb) => {
     const n = finite(val);
@@ -191,17 +192,14 @@ function getCotMatchForItem(item, positioning) {
   const contracts = positioning?.cot?.contracts || [];
   if (!contracts.length) return null;
   const id = String(item?.id || "");
-  let targetCot = null;
-  if (["SPY", "513500", "DJI"].includes(id)) targetCot = "SP500";
-  else if (["QQQ", "513100"].includes(id)) targetCot = "NASDAQ";
-  else if (["GLD", "518880"].includes(id)) targetCot = "GOLD";
-  else if (id === "TLT") targetCot = "UST10Y";
-  else if (id === "BRENT") targetCot = "CRUDE";
-  else if (id === "DXY") targetCot = "DXY";
+  const targetCot = {
+    SPY: "SPX", "513500": "SPX", DJI: "SPX", QQQ: "NDX", "513100": "NDX",
+    GLD: "GOLD", "518880": "GOLD", TLT: "UST10Y", BRENT: "WTI", DXY: "DXY",
+  }[id];
   if (!targetCot) return null;
   const hit = contracts.find((c) => c.id === targetCot);
   const pct = finite(hit?.latest?.percentile_3y);
-  return pct != null ? { id: hit.id, name: hit.name, pct3y: pct } : null;
+  return pct != null ? { id: hit.id, name: hit.name, pct3y: pct, date: hit.latest.date, proxy: ["BRENT", "DJI", "TLT"].includes(id) } : null;
 }
 
 function getEqBondMatchForItem(item, latest) {
@@ -248,13 +246,14 @@ export function computeTechnicalSnapshot(bars, livePrice = null) {
   const atrArr = calcATR(bars, 14);
 
   const w252 = Math.min(252, n);
-  let high52w = -Infinity;
-  let low52w = Infinity;
+  let high52w = price;
+  let low52w = price;
   for (let i = n - w252; i < n; i++) {
     if (highs[i] > high52w) high52w = highs[i];
-    if (lows[i] < low52w) low52w = lows[i];
+    if (lows[i] > 0 && lows[i] < low52w) low52w = lows[i];
   }
-  const win3y = closes.slice(Math.max(0, n - 756));
+  const recent = closes.slice(-756);
+  const win3y = recent.length === 756 && recent.every(v => Number.isFinite(v) && v > 0) ? recent : [];
   const win1y = closes.slice(Math.max(0, n - w252));
 
   const ma20 = ma20Arr[last];
@@ -457,6 +456,7 @@ export function runSetupEventStudy(bars, mode = "balanced", customRules = {}, it
     triggerCount: 0,
     lowSample: true,
     horizons: { d20: null, d60: null, d120: null },
+    ddSampleCount: 0,
     medianMaxDd60Pct: null,
     recentEvents: [],
   };
@@ -539,32 +539,19 @@ export function runSetupEventStudy(bars, mode = "balanced", customRules = {}, it
 
     if (!matched) continue;
 
-    // Validate no raw unadjusted split inside forward windows
-    const calcFwd = (h) => {
-      if (i + h >= n) return null;
-      for (let k = i + 1; k <= i + h; k++) {
-        if (isSplitJump(closes[k - 1], closes[k])) return null;
-      }
-      return round(((closes[i + h] / c) - 1) * 100, 2);
-    };
-
-    const ret20 = calcFwd(20);
-    const ret60 = calcFwd(60);
-    const ret120 = calcFwd(120);
-
-    let maxDd60 = null;
-    const ddEnd = Math.min(n - 1, i + 60);
-    let splitInDd = false;
+    // One pass, validating each horizon independently. Count wins before display rounding.
+    let ret20 = null, ret60 = null, ret120 = null, maxDd60 = null;
     let minLow = c;
-    for (let k = i + 1; k <= ddEnd; k++) {
-      if (isSplitJump(closes[k - 1], closes[k])) {
-        splitInDd = true;
-        break;
+    for (let h = 1; h <= 120 && i + h < n; h++) {
+      const k = i + h;
+      if (!Number.isFinite(closes[k]) || closes[k] <= 0 || isSplitJump(closes[k - 1], closes[k])) break;
+      if (h <= 60) minLow = lows[k] > 0 ? Math.min(minLow, lows[k]) : NaN;
+      if (h === 20) ret20 = (closes[k] / c - 1) * 100;
+      if (h === 60) {
+        ret60 = (closes[k] / c - 1) * 100;
+        if (Number.isFinite(minLow)) maxDd60 = (minLow / c - 1) * 100;
       }
-      if (lows[k] < minLow) minLow = lows[k];
-    }
-    if (!splitInDd && ddEnd > i) {
-      maxDd60 = round(((minLow / c) - 1) * 100, 2);
+      if (h === 120) ret120 = (closes[k] / c - 1) * 100;
     }
 
     lastTriggerIdx = i;
@@ -604,6 +591,7 @@ export function runSetupEventStudy(bars, mode = "balanced", customRules = {}, it
       d60: summarize("ret60"),
       d120: summarize("ret120"),
     },
+    ddSampleCount: ddVals.length,
     medianMaxDd60Pct: ddVals.length ? round(median(ddVals), 2) : null,
     recentEvents: events.slice(-5).reverse(),
   };
@@ -616,13 +604,16 @@ export function evaluateInstrumentSetup(item, bars, context = {}, customRules = 
   const rules = resolveRules(customRules);
   const cls = classifyRadarAsset(item);
   const livePrice = finite(context.rtQuote?.price ?? item?._livePrice);
-  const tech = computeTechnicalSnapshot(bars, livePrice);
+  // History arrays belong to one immutable snapshot. Pure callers need no cache.
+  const cached = context.techCache?.get(bars);
+  const tech = cached?.price === livePrice ? cached.tech : computeTechnicalSnapshot(bars, livePrice);
+  if (tech && cached?.tech !== tech) context.techCache?.set(bars, { price: livePrice, tech });
 
   const price = finite(tech?.price ?? livePrice ?? item?.price);
   const changePct = finite(context.rtQuote?.changePct ?? item?.change_pct);
   const dd52wPct = finite(tech?.dd52wPct ?? item?.drawdown_52w_pct);
   const pct52w = finite(tech?.pct52w ?? item?.percentile_52w);
-  const pct3y = finite(tech?.pct3y ?? item?.percentile_52w);
+  const pct3y = finite(tech?.pct3y);
   const rsi14 = finite(tech?.rsi14);
   const devMa250Pct = finite(tech?.devMa250Pct);
   const vegasDistPct = finite(tech?.vegasDistPct);
@@ -697,9 +688,10 @@ export function evaluateInstrumentSetup(item, bars, context = {}, customRules = 
   const eqBondCheap = eqBondInfo != null && eqBondInfo.pct3y <= 30;
   const flowMet = Boolean(flowPos || tempCold || cotCold || eqBondCheap);
   const flowNotes = [];
-  if (flow5dYi != null) flowNotes.push(`5日申赎 ${flow5dYi >= 0 ? "+" : ""}${flow5dYi.toFixed(1)}亿`);
+  if (flow5dYi != null) flowNotes.push(`5日申赎${item.flow_as_of ? "（截至 " + item.flow_as_of + "）" : ""} ${flow5dYi >= 0 ? "+" : ""}${flow5dYi.toFixed(1)}亿`);
   if (marketTemp != null) flowNotes.push(`${cls.marketKey}温度 ${marketTemp.toFixed(0)}`);
-  if (cotInfo) flowNotes.push(`COT分位 ${cotInfo.pct3y.toFixed(0)}%`);
+  const cotLabel = cotInfo && `COT ${cotInfo.id}${cotInfo.proxy ? " 代理" : ""} 分位 ${cotInfo.pct3y.toFixed(0)}%${cotInfo.date ? " · " + cotInfo.date : ""}`;
+  if (cotLabel) flowNotes.push(cotLabel);
   if (eqBondInfo) flowNotes.push(`股债3年分位 ${eqBondInfo.pct3y.toFixed(0)}%`);
   const flowCheck = {
     id: "flow_macro",
@@ -743,7 +735,7 @@ export function evaluateInstrumentSetup(item, bars, context = {}, customRules = 
       [
         pct52w != null ? `52周分位 ${pct52w.toFixed(0)}%` : null,
         marketTemp != null ? `温度 ${marketTemp.toFixed(0)}` : null,
-        cotInfo ? `COT ${cotInfo.pct3y.toFixed(0)}%` : null,
+        cotLabel,
       ]
         .filter(Boolean)
         .join(" · ") || "暂无拥挤读数",
@@ -929,14 +921,17 @@ export function scanAllInstruments(catalogItems, seriesMap = {}, context = {}, c
  */
 export function buildTranchePlan(ladder, budgetAmount = 10000, styleId = "pyramid") {
   if (!ladder?.tier1 || !ladder?.tier2 || !ladder?.tier3) return null;
-  const budget = Math.max(100, finite(budgetAmount) || 10000);
+  const budget = round(Math.max(100, finite(budgetAmount) ?? 10000));
+  let cents = Math.round(budget * 100);
   const style = TRANCHE_STYLES[styleId] || TRANCHE_STYLES.pyramid;
   const tiers = [ladder.tier1, ladder.tier2, ladder.tier3];
 
   let totalShares = 0;
   const rows = tiers.map((t, idx) => {
     const weight = style.weights[idx];
-    const amount = round(budget * weight, 2);
+    const portion = idx === tiers.length - 1 ? cents : Math.round(budget * 100 * weight);
+    cents -= portion;
+    const amount = portion / 100;
     const estShares = t.price > 0 ? amount / t.price : 0;
     totalShares += estShares;
     return {

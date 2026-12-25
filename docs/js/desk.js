@@ -1,6 +1,7 @@
 import { escHtml as h, fmtSigned, fmtNum, valClass } from "./format.js";
 import { briefHTML, heatHTML, rotationHTML, flowPreview, flowSpans, label } from "./marketDesk.js";
 import { exportJson } from "./exporter.js";
+import { coverageHTML } from "./dailyChanges.js";
 import { renderSparklineSvg } from "./chartUtils.js";
 
 const storageKey = "gfr_watch_groups_v5";
@@ -215,6 +216,10 @@ export function createDesk(state,sync,quote) {
   });
   return {
     toggle, quotes,
+    showCoverage() {
+      const container = $("etf-coverage");
+      if (container) container.innerHTML = coverageHTML(state.latest);
+    },
     setFlow(value,filter) {
       if(flowSpans.some(([k])=>k===value)) windowKey=value;
       sector=Object.keys(state.latest?.dashboard?.groups||{}).includes(filter)?filter:"";
@@ -226,7 +231,7 @@ export function createDesk(state,sync,quote) {
       const rtPill=$("rt-status-pill");
       if(rtPill && state.isOfflineBundle && globalThis.location?.protocol === "file:") rtPill.textContent="收盘快照";
       const brief=$("v5-brief");
-      if(brief) brief.innerHTML=briefHTML(data);
+      if(brief) brief.innerHTML=briefHTML(data,state.history?.records);
       const preview=$("v5-flow-preview");
       if(preview) preview.innerHTML=flowPreview(data);
       heat(); flow(); quotes();

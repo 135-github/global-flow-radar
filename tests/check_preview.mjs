@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "19.4.0";
+const RELEASE = "20.0.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -179,7 +179,7 @@ assert.equal(icDebate.seats.length, 3);
 assert.ok(scView.buildIcDebateHtml(icDebate).includes("v18-ic-seat"));
 const reportMod = modules.get("radar/js/annualReport.js").namespace;
 const rptHtml = reportMod.generatePrivateAnnualReportHtml({ ledger: demoLedger, latest, todayIso: "2026-12-23" });
-assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V19.4.0"));
+assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V20.0.0"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);
@@ -193,5 +193,10 @@ for (const [period] of desk.spans) {
 }
 for (const [period] of desk.flowSpans) {
   assert.ok(desk.rotationHTML(latest, period, "", "in").includes("资金流向与板块轮动"));
+}
+assert.deepEqual(Object.keys(snapshot.long_series).sort(), Object.keys(snapshot.series).sort());
+for (const [id, shard] of Object.entries(snapshot.long_series)) {
+  assert.equal(shard.id, id);
+  assert.ok(shard.c.length > 0);
 }
 console.log("Offline gzip snapshot & imports validated", modules.size, Object.keys(snapshot.series).length);

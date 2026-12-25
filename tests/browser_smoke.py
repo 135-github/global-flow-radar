@@ -22,7 +22,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V19.4.0" in page.title(), "Old dashboard still served"
+        assert "V20.0.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -34,6 +34,17 @@ def check(browser, url, width, height):
         star.click(timeout=5000)
         assert star.get_attribute("aria-pressed") != before, "Watchlist unchanged"
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
+        assert page.locator(".daily-moves summary").count() == 3
+        for row in page.locator(".daily-moves details").all():
+            row.locator("summary").click()
+            assert row.locator(".move-proof a").first.is_visible()
+            row.locator("summary").click()
+        page.evaluate("location.hash='#/tab/etf?flow=1'")
+        page.locator(".coverage-list summary").click()
+        assert page.locator(".coverage-list [data-fund]").count() == 17
+        assert page.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1
+        page.evaluate("location.hash='#/tab/overview'")
+        page.locator("#panel-overview.active").wait_for()
         # Verify V12.0 Rule-Based Setup, Price-Level & 5Y Evidence Radar
         if width > 768:
             page.locator("#tab-radar").click(timeout=5000)

@@ -7,6 +7,8 @@ import {
   badgeHtml,
   escHtml,
   fmtAbsTime,
+  fmtRelTime,
+  formatChartFooter,
   fmtArrowChange,
   fmtNum,
   fmtSigned,
@@ -21,12 +23,97 @@ import { AUTHORITATIVE_INSTITUTIONS, BOND_OFFICIAL_LINKS, getOfficialLinks } fro
 
 export { initCalculator } from "./calculator.js";
 
+export function updateMetaLine(state) {
+  const meta = state.latest?.meta || {};
+  const md = meta.market_dates || {};
+  const usClose = state.latest?.global_markets?.find(x => x.id === "SPY")?.as_of || md.US;
+  const dateLine = [md.CN && `A股 ${md.CN}`, md.HK && `港股 ${md.HK}`, usClose && `美股代表 SPY ${usClose}`].filter(Boolean).join(" · ");
+  const metaLine = document.getElementById("meta-line");
+  if (!metaLine) return;
+
+  if (state.lastLiveSyncIso) {
+    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 行情核对于 ${fmtRelTime(state.lastLiveSyncIso)}（数据快照 ${fmtRelTime(meta.generated_at)}）`;
+    metaLine.title = `盘中/核对行情同步：${fmtAbsTime(state.lastLiveSyncIso)} ｜ 份额及国债快照：${fmtAbsTime(meta.generated_at)}`;
+  } else {
+    metaLine.textContent = `${dateLine || `快照日 ${meta.trade_date || "—"}`} · 数据快照同步于 ${fmtRelTime(meta.generated_at)}`;
+    metaLine.title = `份额及国债快照同步时间：${fmtAbsTime(meta.generated_at)}（盘中行情按右侧频率实时轮询）`;
+  }
+}
+
+// ==================== RENDER ORCHESTRATION ====================
+export function renderHeaderStatus(state, errorMsg = null) {
+  const meta = state.latest?.meta || {};
+  const sources = meta.sources || {};
+  updateMetaLine(state);
+
+  const ageHours = (Date.now() - Date.parse(meta.generated_at)) / 3600000;
+  const overdue = ageHours > 96;
+  const cache = cacheNotice(state.latest);
+  const backupOnly = Object.values(sources).some(s => s.status === "fallback") &&
+    Object.values(sources).every(s => ["ok", "fallback"].includes(s.status) && !s.missing_fields?.length);
+  const disclosure = disclosureNotice(state.latest);
+  const pending = disclosure.summary;
+  const missing = !state.latest || meta.global_status === "missing";
+  const partial = Object.values(sources).some(s => s.status === "partial");
+  const pill = document.getElementById("global-status-pill");
+  const bar = document.getElementById("alert-bar");
+  const msg = document.getElementById("alert-msg");
+  const dot = document.getElementById("alert-dot");
+  const show = (label, description, status = "degraded") => {
+    if (pill) {
+      pill.textContent = label;
+      pill.className = "status-pill status-" + status;
+    }
+    if (!bar || !msg || !dot) return;
+    bar.className = !description ? "alert-bar hidden" : status === "missing" ? "alert-bar error" : "alert-bar";
+    dot.className = status === "missing" ? "status-dot dot-err" : "status-dot dot-warn";
+    msg.textContent = description || "";
+  };
+  if (!state.latest) show("加载失败", `数据加载失败（${errorMsg}），请点击重试。`, "missing");
+  else if (state.isOfflineBundle) show("离线快照", `已保留截至 ${fmtAbsTime(meta.generated_at)} 的快照。${errorMsg || "联网更新未完成"}`);
+  else if (overdue) show("快照延迟", `已超过 96 小时未更新，最后生成于 ${fmtAbsTime(meta.generated_at)}。请核对采集任务。`);
+  else if (pending) show("份额待披露", pending);
+  else if (cache.summary) show("同日缓存", cache.summary);
+  else if (backupOnly) show("使用备用源", meta.status_summary);
+  else if (meta.global_status === "ok") show("全部正常", "", "ok");
+  else show(missing ? "数据暂缺" : partial ? "部分缺失" : "部分受限",
+    meta.status_summary || "部分字段暂不可用。", missing ? "missing" : "degraded");
+
+  const setDot = (id, key) => {
+    const el = document.getElementById(id);
+    const s = sources[key];
+    if (el && s) {
+      el.className = `src-dot ${sourceDotClass(s.status)}`;
+      const status = key === "cn_etf" && disclosure.pending ? "份额待披露" :
+        key === "global" && cache.detail ? cache.detail : sourceStatus(s.status);
+      el.title = `${s.name} · 状态：${status} · 日期：${s.as_of || "—"}`;
+    }
+  };
+  setDot("dot-overview-global", "global");
+  setDot("dot-mini-etf", "cn_etf");
+  setDot("dot-mini-bond", "bonds");
+  setDot("dot-mini-dd", "global");
+  setDot("dot-etf-chart", "cn_etf");
+  setDot("dot-etf-table", "cn_etf");
+  setDot("dot-bond-curve", "bonds");
+  setDot("dot-global-table", "global");
+  setDot("dot-macro-panel", "macro");
+
+  const setFoot = (id, key) => { const el = document.getElementById(id); if (el) el.innerHTML = formatChartFooter(sources[key]); };
+  setFoot("foot-overview-norm", "global");
+  setFoot("foot-etf-flow", "cn_etf");
+  setFoot("foot-etf-table", "cn_etf");
+  setFoot("foot-bond-curve", "bonds");
+  setFoot("foot-bond-history", "bonds");
+  setFoot("foot-global-table", "global");
+}
+
 export function renderSubNav(activeTab, onAction) {
   const inner = document.getElementById("subnav-inner");
   if (!inner) return;
   const map = {
     overview: [
-      { label: "每日摘要", target: "v5-brief" },
+      { label: "每日三项变化", target: "v5-brief" },
       { label: "核心指标", target: "overview-kpis" },
       { label: "观察位速览", target: "v12-overview-strip" },
       { label: "全球热力图", target: "v5-heat" },
@@ -38,7 +125,7 @@ export function renderSubNav(activeTab, onAction) {
     ],
     radar: [
       { label: "一键观察预设", target: "sec-v12-presets" },
-      { label: "全市场33只扫描榜", target: "sec-v12-matrix" },
+      { label: "全市场扫描榜", target: "sec-v12-matrix" },
       { label: "具体价格阶梯与历史胜率", target: "sec-v12-spotlight" },
     ],
     macro: [
@@ -55,6 +142,7 @@ export function renderSubNav(activeTab, onAction) {
       { label: "官方口径核验", target: "sec-macro-sources" },
     ],
     etf: [
+      { label: "披露核对", target: "etf-coverage" },
       { label: "资金与轮动", target: "v5-rotation" },
       { label: "资金流趋势", target: "sec-etf-chart" },
       { label: "多窗口监测", target: "sec-etf-table" },

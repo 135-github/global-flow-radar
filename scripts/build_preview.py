@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-RELEASE = "19.4.0"
+RELEASE = "20.0.0"
 
 
 def read(path):
@@ -22,7 +22,7 @@ def minify_css(css):
 
 
 def build(output_path=None):
-    html = read(DOCS / "index.html")
+    html = read(ROOT / "src" / "index.html")
     html = re.sub(r'<link rel="(icon|manifest|modulepreload)"[^>]*>\s*', "", html)
     html = re.sub(r'<script data-gfr-prefetch>[\s\S]*?</script>\s*', "", html)
     html = html.replace(
@@ -52,7 +52,7 @@ export function validateBatch(pack) {
 }
 export async function loadMarketData() {
   const { latest, history } = window.snapshot;
-  return { latest, history, isOfflineBundle: true, error: null };
+  return { latest, history, isOfflineBundle: true, error: "离线查看模式，实时行情与分钟线已停用。" };
 }
 export async function loadSymbolHistory(id) { return window.snapshot.series[id] || null; }
 export async function loadAnalyticsData() { return window.snapshot.analytics; }
@@ -67,10 +67,6 @@ export async function loadPolicyCompassData() { return window.snapshot.policy_co
 """
         if path.name == "main.js":
             source = source.replace("  initWorkerConfigPanel();", "").replace("  setTimeout(() => initRealtimePoller(), 350);", "")
-            source = source.replace(
-                '${errorMsg || "联网更新未完成"}，保留已通过校验的快照。',
-                "仅供离线查看，实时行情与分钟线已停用。",
-            )
         if path.name == "symbolDetailView.js":
             source = source.replace("const yfSym = getYahooSymbolForItem(item);", "const yfSym = null;")
 
@@ -98,6 +94,10 @@ export async function loadPolicyCompassData() { return window.snapshot.policy_co
     if briefs_idx.exists():
         snapshot["briefs"] = json.loads(read(briefs_idx))
     snapshot["series"] = {f.stem: json.loads(read(f)) for f in sorted((data / "history").glob("*.json"))}
+    snapshot["long_series"] = {
+        f.name.removesuffix(".col.json"): json.loads(read(f))
+        for f in sorted((data / "history_long").glob("*.col.json"))
+    }
 
     payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
     gz_b64 = base64.b64encode(gzip.compress(payload.encode("utf-8"), compresslevel=9)).decode("ascii")

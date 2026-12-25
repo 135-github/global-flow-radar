@@ -1,4 +1,5 @@
 import { escHtml as h, fmtSigned, fmtNum, valClass, getShortName } from "./format.js";
+import { changesHTML } from "./dailyChanges.js";
 
 export const spans = [["1","1日"],["5","5日"],["20","20日"],["60","60日"],["ytd","年初至今"],["year","近1年"]];
 export const flowSpans = [["1","1日"],["5","5日"],["10","10日"],["20","20日"],["60","60日"]];
@@ -43,16 +44,35 @@ export function briefing(latest) {
   };
 }
 
-export function briefHTML(latest) {
+// Same holding periods, each based on the instrument's own exchange close.
+export function benchmarkGrid(latest) {
+  const benchmarks = [["000001","上证指数"],["HSI","恒生指数"],["SPY","标普 ETF"],["GLD","黄金 ETF"]];
+  const periods = ["1","5","20"];
+  const rows = benchmarks.map(([id, name]) => {
+    const x = latest.global_markets.find(item => item.id === id);
+    if (!x) return "";
+    return `<tr><th scope="row"><a href="${sym(x)}" title="${h(label(x))} · ${h(id)}">${name}</a>
+      <time>${h(shortDay(x.as_of))}</time></th>${periods.map(p => {
+      const {pct,start} = performance(x,p,latest.dashboard);
+      return `<td title="${h(start || "—")} 至 ${h(x.as_of || "—")}" class="${valClass(pct)}">${number(pct) ? pc(pct) : "—"}</td>`;
+    }).join("")}</tr>`;
+  }).join("");
+  if (!rows) return "";
+  return `<div class="benchmarks"><table aria-label="跨市场区间涨跌幅"><thead><tr><th scope="col">基准 · 收盘</th>
+    ${periods.map(p => `<th scope="col">${p} 日</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+export function briefHTML(latest, records = []) {
   const {headline,lines,stats:s}=briefing(latest);
   const dates = [...new Set(latest.global_markets.map(e=>e.as_of).filter(Boolean))].sort();
   const range = dates.length > 1 ? dates[0] + " 至 " + dates.at(-1) : dates[0] || "待核验";
-  return `<div class="v5-lead">
-    <div class="v5-super"><span class="v5-signal"></span>每日市场摘要　/　收盘日 ${h(range)}</div>
-    <h1>${h(headline)}</h1>
+  return `<div class="v5-lead" role="group" aria-label="每日市场摘要">
+    <div class="v5-super">市场宽度 <span>收盘日 ${h(range)}</span></div>
+    <h1 aria-label="${h(headline)}">${s.total ? `<span>上涨 <b class="val-up">${s.up}</b></span>
+      <span>持平 <b>${s.flat}</b></span><span>下跌 <b class="val-down">${s.down}</b></span>` : h(headline)}</h1>
     <div class="v5-breadth" aria-hidden="true"><i style="flex:${s.up};background:var(--up)"></i><i style="flex:${s.flat};background:var(--text-dim)"></i><i style="flex:${s.down};background:var(--down)"></i></div>
-    <div class="v5-sub">全球观察池 · 按各自最近收盘计算　<a href="#/tab/method">核验数据 ↗</a></div>
-  </div><div class="v5-lines">${lines.map(([key,txt,url])=>`<a href="${url}"><b>${key}</b><span>${h(txt)}</span><i>›</i></a>`).join("")}</div>`;
+    <div class="v5-sub"><span>共 ${s.total} 个标的 · 按各自最近收盘</span><a href="#/tab/method">核验数据 ↗</a></div>
+  </div>${benchmarkGrid(latest)}${changesHTML(latest,records,lines)}`;
 }
 
 export function heatRows(latest,scope,period,ids) {
@@ -88,7 +108,7 @@ export function heatHTML(latest,scope,period,ids) {
     <div class="v5-toolbar">${choices([["world","全球"],["funds","境内 ETF"],["watch","自选"]],scope,"scope")}
       <span class="v5-sub">${swatch(1,`上涨 ${stats.up}`)}　持平 ${stats.flat}　${swatch(-1,`下跌 ${stats.down}`)}${rows.length>stats.total ? `　缺失 ${rows.length-stats.total}`:""}</span></div>
     <div class="v5-map">${groups.map(([name,items])=>`<div class="v5-map-row"><div class="v5-zone">${h(name)}</div>
-      <div class="v5-cells" style="--cols:${Math.min(5,items.length)}">${items.map(cell).join("")}</div></div>`).join("") || '<button type="button" class="v5-empty" data-edit>当前分组为空，添加自选 ›</button>'}</div>
+      <div class="v5-cells" style="--cols:${Math.ceil(items.length / Math.ceil(items.length / 5))}">${items.map(cell).join("")}</div></div>`).join("") || '<button type="button" class="v5-empty" data-edit>当前分组为空，添加自选 ›</button>'}</div>
     <div class="v5-foot"><span>本币收盘涨跌 · 日期为各自收盘日 · “—” 表示历史不足</span>
       <span class="v5-legend">−${limit}% <i></i> +${limit}%</span></div>`;
 }

@@ -81,103 +81,27 @@ export function initSymbolDetailView({
     });
   }
 
-  async function loadIntraday(item, gran) {
-    const chartBox = document.getElementById("chart-detail-kline");
-    const subEl = document.getElementById("detail-chart-sub");
+  let rangeRequest = 0;
+  function updateHistoryNote() {
+    const bars = state.detailDailyBars;
     const foot = document.getElementById("foot-detail-kline");
-    const yfSym = getYahooSymbolForItem(item);
+    if (!bars?.length || !foot) return;
+    const unit = state.detailVolUnit === "HKD" ? " · 成交量列为恒指日成交额（港元）" : "";
+    foot.textContent = `${state.detailLongLoaded ? "长期历史" : "历史日线"} · ${bars[0][0]} 至 ${bars.at(-1)[0]} · 共 ${bars.length} 个交易日 · ${state.detailDataSource}${unit}`;
+  }
 
-    toggleDetailRangeControls(true);
-    if (!yfSym || !getWorkerBaseUrl()) {
-      chartBox.innerHTML = `<div class="chart-empty">当前标的暂不支持分钟分时或未启用中转节点，请切回日线/周线/月线。</div>`;
-      return;
+  function setExportReady(ready) {
+    for (const id of ["btn-detail-csv", "btn-detail-png"]) {
+      document.getElementById(id).disabled = !ready;
     }
-
-    const seq = ++state.detailLoadSeq;
-    chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${escHtml(yfSym)} (${escHtml(gran)}) 盘中分时 K 线...</div>`;
-    try {
-      const reqInterval = gran === "4H" ? "60m" : gran;
-      const reqRange = gran === "4H" || gran === "60m" ? "6mo" : gran === "1m" ? "5d" : "1mo";
-      const data = await fetchWorkerIntraday(yfSym, reqInterval, reqRange);
-      if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || state.detailGran !== gran) return;
-      const bars = gran === "4H" ? resampleTo4H(data.bars) : data.bars;
-      if (!bars?.length) {
-        chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${escHtml(gran)} 分时 K 线，可尝试切换 5分/15分/1时/4时 或日线。</div>`;
-        return;
-      }
-      state.lastIntradaySyncAt = Date.now();
-      if (!state.detailChart) {
-        state.detailChart = new InteractiveTimeSeriesChart(chartBox, {
-          mode: "ohlcv",
-          overlays: state.klinePrefs.overlays,
-          showVol: state.klinePrefs.showVol,
-          subOsc: state.klinePrefs.subOsc,
-          indParams: state.klinePrefs.params,
-          onDrawToolChanged: syncDrawToolButtons,
-          onDrawingsChanged: syncDrawCount,
-        });
-      } else {
-        state.detailChart.container = chartBox;
-        state.detailChart.indParams = state.klinePrefs.params;
-      }
-      state.detailChart.granularity = gran;
-      state.detailChart.setDrawingScope(getDrawingScope(item.id, gran));
-      state.detailChart.setData(bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose, initialVisibleBars: 140 });
-      if (subEl) subEl.textContent = `盘中 ${gran} K 线（已载入 ${bars.length} 根 · 指标按全量计算 · 支持拖动/双指缩放查看更早数据）`;
-      if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || bars[bars.length - 1][0]}`;
-    } catch (err) {
-      if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || state.detailGran !== gran) return;
-      chartBox.innerHTML = `<div class="chart-empty">分时拉取失败（${escHtml(err?.message || "网络异常")}），请点击“刷新分时”或切回日线视图。</div>`;
+    if (!ready) {
+      state.detailChart?.setData([]);
+      document.getElementById("foot-detail-kline").textContent = "";
+      for (const id of ["detail-date-start", "detail-date-end"]) document.getElementById(id).value = "";
     }
   }
 
-  async function open(symId) {
-    const item = state.catalog.get(symId);
-    if (!item) {
-      const nameEl = document.getElementById("detail-name");
-      if (nameEl) nameEl.textContent = `未找到标的：${symId}`;
-      return;
-    }
-
-    const seq = ++state.detailLoadSeq;
-    const rt = lookupRtQuote(item, state.rtQuotes);
-    renderDetailHeader(item, rt, state.watchlist.includes(item.id));
-    const radarLink = document.getElementById("btn-detail-radar");
-    if (radarLink) radarLink.href = `#/tab/radar?sym=${encodeURIComponent(item.id)}`;
-
-    const chartBox = document.getElementById("chart-detail-kline");
-    const flowCard = document.getElementById("detail-etf-flow-card");
-    const subEl = document.getElementById("detail-chart-sub");
-    chartBox.innerHTML = `<div class="chart-empty">正在按需加载 5 年历史 OHLCV 数据...</div>`;
-    flowCard?.classList.add("hidden");
-    state.detailGran = "1D";
-    state.detailDailyBars = null;
-    state.detailLongLoaded = false;
-    const divBox = document.getElementById("detail-dividends-strip");
-    if (divBox) {
-      divBox.innerHTML = "";
-      divBox.classList.add("hidden");
-    }
-    toggleDetailRangeControls(false);
-    if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/60分 盘中分时 K 线";
-
-    const histData = await loadSymbolHistory(item.id);
-    if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id) return;
-    const foot = document.getElementById("foot-detail-kline");
-    state.detailDataSource = histData?.data_source || item.data_source || "Yahoo Finance";
-    state.detailVolUnit = histData?.volume_unit || item.volume_unit || null;
-    if (foot) {
-      const unitNote = state.detailVolUnit === "HKD" ? " · 成交量列为恒指日成交额(港元)" : "";
-      foot.textContent = `数据来源：${state.detailDataSource} 5年历史日线 · 截至 ${item.as_of || "—"}${unitNote}`;
-    }
-
-    if (!histData || !histData.bars?.length) {
-      chartBox.innerHTML = `<div class="chart-empty">本批次日线暂不可用。请联网刷新后重试。</div>`;
-      return;
-    }
-
-    state.detailDailyBars = histData.bars;
-    renderDetailPeriodReturns(histData.bars, item, rt);
+  function prepareChart(chartBox, item, gran) {
     if (!state.detailChart) {
       state.detailChart = new InteractiveTimeSeriesChart(chartBox, {
         mode: "ohlcv",
@@ -198,21 +122,108 @@ export function initSymbolDetailView({
       state.detailChart.container = chartBox;
     }
 
+    const chart = state.detailChart;
+    chart.granularity = gran;
+    chart.setDrawTool("none");
+    chart.setDrawingScope(getDrawingScope(item.id, gran));
+    chart.contextOverlays = state.dailyOverlays || {positionOverlay:null, ladderLevels:null};
+  }
+
+  async function loadIntraday(item, gran) {
+    const seq = ++state.detailLoadSeq;
+    setExportReady(false);
+    const chartBox = document.getElementById("chart-detail-kline");
+    const subEl = document.getElementById("detail-chart-sub");
+    const foot = document.getElementById("foot-detail-kline");
+    const yfSym = getYahooSymbolForItem(item);
+
+    toggleDetailRangeControls(true);
+    if (!yfSym || !getWorkerBaseUrl()) {
+      chartBox.innerHTML = `<div class="chart-empty">当前标的暂不支持分钟分时或未启用中转节点，请切回日线/周线/月线。</div>`;
+      return;
+    }
+
+    chartBox.innerHTML = `<div class="chart-empty">正在通过 Cloudflare Workers 拉取 ${escHtml(yfSym)} (${escHtml(gran)}) 盘中分时 K 线...</div>`;
+    try {
+      const reqInterval = gran === "4H" ? "60m" : gran;
+      const reqRange = gran === "4H" || gran === "60m" ? "6mo" : gran === "1m" ? "5d" : "1mo";
+      const data = await fetchWorkerIntraday(yfSym, reqInterval, reqRange);
+      if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || state.detailGran !== gran) return;
+      const bars = gran === "4H" ? resampleTo4H(data.bars) : data.bars;
+      if (!bars?.length) {
+        chartBox.innerHTML = `<div class="chart-empty">当前区间暂无有效 ${escHtml(gran)} 分时 K 线，可尝试切换 5分/15分/1时/4时 或日线。</div>`;
+        return;
+      }
+      state.lastIntradaySyncAt = Date.now();
+      prepareChart(chartBox, item, gran);
+      state.detailChart.setData(bars, { resetRange: true, defaultRange: "ALL", prevClose: data.prevClose, initialVisibleBars: 140 });
+      setExportReady(true);
+      if (subEl) subEl.textContent = `盘中 ${gran} K 线（已载入 ${bars.length} 根 · 指标按全量计算 · 支持拖动/双指缩放查看更早数据）`;
+      if (foot) foot.textContent = `数据来源：${data.source} · 时区 ${data.timezone} · 最新时间 ${data.quoteTime || bars[bars.length - 1][0]}`;
+    } catch (err) {
+      if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id || state.detailGran !== gran) return;
+      chartBox.innerHTML = `<div class="chart-empty">分时拉取失败（${escHtml(err?.message || "网络异常")}），请点击“刷新分时”或切回日线视图。</div>`;
+    }
+  }
+
+  async function open(symId, gran = "1D") {
+    const seq = ++state.detailLoadSeq;
+    setExportReady(false);
+    state.dailyOverlays = null;
+    state.detailDailyBars = null;
+    state.detailGran = gran;
+    state.detailLongLoaded = false;
+    for (const id of ["detail-period-returns", "detail-sub", "detail-price", "detail-change", "detail-freshness",
+      "detail-metrics-grid", "detail-chart-sub", "chart-detail-kline"]) document.getElementById(id)?.replaceChildren();
+    document.getElementById("detail-etf-flow-card")?.classList.add("hidden");
+    document.getElementById("detail-dividends-strip")?.classList.add("hidden");
+    const item = state.catalog.get(symId);
+    document.querySelector("#symbol-detail-view .detail-actions")?.classList.toggle("hidden", !item);
+    if (!item) {
+      const nameEl = document.getElementById("detail-name");
+      if (nameEl) nameEl.textContent = `未找到标的：${symId}`;
+      return;
+    }
+
+    const rt = lookupRtQuote(item, state.rtQuotes);
+    renderDetailHeader(item, rt, state.watchlist.includes(item.id));
+    const radarLink = document.getElementById("btn-detail-radar");
+    if (radarLink) radarLink.href = `#/tab/radar?sym=${encodeURIComponent(item.id)}`;
+
+    const chartBox = document.getElementById("chart-detail-kline");
+    const flowCard = document.getElementById("detail-etf-flow-card");
+    const subEl = document.getElementById("detail-chart-sub");
+    chartBox.innerHTML = `<div class="chart-empty">正在按需加载 5 年历史 OHLCV 数据...</div>`;
+    document.querySelectorAll("#detail-gran-group .range-btn").forEach(b => b.classList.toggle("active", b.dataset.gran === gran));
+    document.querySelectorAll("#detail-range-group .range-btn").forEach(b => b.classList.toggle("active", b.dataset.range === "1Y"));
+    toggleDetailRangeControls(false);
+    if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/60分 盘中分时 K 线";
+
+    const histData = await loadSymbolHistory(item.id);
+    if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id) return;
+    state.detailDataSource = histData?.data_source || item.data_source || "Yahoo Finance";
+    state.detailVolUnit = histData?.volume_unit || item.volume_unit || null;
+
+    if (!histData || !histData.bars?.length) {
+      chartBox.innerHTML = `<div class="chart-empty">本批次日线暂不可用。请联网刷新后重试。</div>`;
+      return;
+    }
+
+    state.detailDailyBars = histData.bars;
+    updateHistoryNote();
+    renderDetailPeriodReturns(histData.bars, item, rt);
+    prepareChart(chartBox, item, gran);
     syncIndicatorButtons();
-    state.detailChart.granularity = "1D";
-    state.detailChart.setDrawTool("none");
-    state.detailChart.setDrawingScope(getDrawingScope(item.id, "1D"));
     document.getElementById("btn-detail-log")?.classList.toggle("active", Boolean(state.detailChart.logScale));
-    document.querySelectorAll("#detail-gran-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.gran === "1D"));
-    document.querySelectorAll("#detail-range-group .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.range === "1Y"));
 
     let posOverlay = null;
     try {
       const localTxs = JSON.parse(localStorage.getItem("gfr_wealth_lots_v1") || "[]");
       posOverlay = extractSymbolPositionOverlay(item.id, localTxs, rt?.price ?? item.price);
     } catch (_) {}
-    state.detailChart.contextOverlays = { positionOverlay: posOverlay, ladderLevels: null };
+    state.dailyOverlays = state.detailChart.contextOverlays = { positionOverlay: posOverlay, ladderLevels: null };
     state.detailChart.setData(histData.bars, { resetRange: true, defaultRange: "1Y", prevClose: null });
+    setExportReady(true);
     const engBadge = document.getElementById("detail-engine-badge");
     if (engBadge) {
       engBadge.textContent = state.detailChart.hybridCanvasActive ? "60fps Canvas2D 混合内核" : "SVG 矢量内核";
@@ -272,19 +283,17 @@ export function initSymbolDetailView({
       if (gran.endsWith("m") || gran === "4H") {
         loadIntraday(item, gran);
       } else {
+        if (!state.detailDailyBars?.length) return open(item.id, gran);
         state.detailLoadSeq += 1;
         toggleDetailRangeControls(false);
         const subEl = document.getElementById("detail-chart-sub");
-        const foot = document.getElementById("foot-detail-kline");
-        if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/1时/4时 盘中分时 K 线";
-        if (foot) {
-          const unitNote = state.detailVolUnit === "HKD" ? " · 成交量列为恒指日成交额(港元)" : "";
-          foot.textContent = `数据来源：${state.detailDataSource || item.data_source || "Yahoo Finance"} 5年历史日线 · 截至 ${item.as_of || "—"}${unitNote}`;
-        }
+        if (subEl) subEl.textContent = "支持日线、周线、月线和盘中分时。实际可用的交易日区间见图下方。";
+        updateHistoryNote();
         if (state.detailChart && state.detailDailyBars?.length) {
-          state.detailChart.granularity = gran;
-          state.detailChart.setDrawingScope(getDrawingScope(item.id, gran));
+          prepareChart(document.getElementById("chart-detail-kline"), item, gran);
           state.detailChart.setData(state.detailDailyBars, { resetRange: true, defaultRange: "1Y", prevClose: null });
+          setExportReady(true);
+          document.querySelectorAll("#detail-range-group .range-btn").forEach(b => b.classList.toggle("active", b.dataset.range === "1Y"));
         }
       }
     });
@@ -386,7 +395,8 @@ export function initSymbolDetailView({
 
     document.getElementById("detail-range-group")?.addEventListener("click", async (e) => {
       const btn = e.target.closest(".range-btn");
-      if (!btn || !state.detailChart) return;
+      if (!btn || !state.detailChart || !state.detailDailyBars?.length) return;
+      const request = ++rangeRequest;
       const range = btn.dataset.range;
       e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
 
@@ -394,22 +404,20 @@ export function initSymbolDetailView({
         const symId = state.activeSymbol;
         const seq = state.detailLoadSeq;
         const shard = await loadLongHistory(symId).catch(() => null);
-        if (seq !== state.detailLoadSeq || state.activeSymbol !== symId) return;
-        state.detailLongLoaded = true;
+        if (request !== rangeRequest || seq !== state.detailLoadSeq || state.activeSymbol !== symId) return;
         if (shard) {
           const { decodeColumnarBars, summarizeDividends } = await import("../columnar.js");
-          if (seq !== state.detailLoadSeq || state.activeSymbol !== symId) return;
+          if (request !== rangeRequest || seq !== state.detailLoadSeq || state.activeSymbol !== symId) return;
           const longBars = decodeColumnarBars(shard);
-          if (longBars.length > (state.detailDailyBars?.length || 0)) {
+          state.detailLongLoaded = longBars.length > 0;
+          if (longBars.length > state.detailDailyBars.length && longBars.at(-1)[0] >= state.detailDailyBars.at(-1)[0]) {
             state.detailDailyBars = longBars;
+            state.detailDataSource = shard.source || "Columnar Lake";
             state.detailChart.setData(longBars, { resetRange: true, defaultRange: range, prevClose: null });
-            const foot = document.getElementById("foot-detail-kline");
-            if (foot) {
-              foot.textContent = `15年列式历史已加载（${longBars[0][0]} 至 ${longBars[longBars.length - 1][0]} · 共 ${longBars.length} 个交易日 · ${shard.source || "Columnar Lake"}）`;
-            }
           } else {
             state.detailChart.applyRangePreset(range);
           }
+          updateHistoryNote();
           const divBox = document.getElementById("detail-dividends-strip");
           const item = state.catalog.get(symId);
           const divSum = summarizeDividends(shard.divs, item?.price, item?.as_of);
@@ -420,11 +428,13 @@ export function initSymbolDetailView({
           }
           return;
         }
+        document.getElementById("foot-detail-kline").textContent = "长期数据暂缺，当前仅展示已有日线。可再次点击重试。";
       }
       state.detailChart.applyRangePreset(range);
     });
 
     const applyDetailDates = () => {
+      rangeRequest++;
       state.detailChart?.applyDateRange(
         document.getElementById("detail-date-start")?.value,
         document.getElementById("detail-date-end")?.value
