@@ -13,7 +13,7 @@ import { createDesk } from "./desk.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { loadAuditLog, loadCachedMarketData, loadMarketData } from "./data.js";
+import { loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { isValidNum, getCssVar, getShortName } from "./format.js";
@@ -230,6 +230,16 @@ async function activateChapter(target, section, seq) {
 }
 
 function activateTabLazy(target,section,seq) {
+  if (section.first === "daily-stock") {
+    const host = document.getElementById("daily-stock");
+    return Promise.all([import("./views/dailyStockView.js"), loadDailyStock()]).then(([view, doc]) => {
+      if (seq === routeSequence) view.renderDailyStock(host, doc, state.latest);
+    }).catch(() => {
+      if (seq !== routeSequence) return;
+      host.innerHTML = '<p role="status">公司资料暂时无法加载。<button type="button">重新加载</button></p>';
+      host.querySelector("button").onclick = () => handleRoute();
+    });
+  }
   if (chapterViews[section.first]) return activateChapter(target,section,seq);
   if (target === "calc") {
     return ensureLazyModule("calc", async () => {

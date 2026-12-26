@@ -46,6 +46,17 @@ def check(browser, url, width, height):
         page.locator('#trend-period [data-months="12"]').click()
         assert page.locator('#trend-period [aria-pressed="true"]').get_attribute("data-months") == "12"
         assert page.locator("#v5-heat [data-fav]").count() == 0
+        assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('daily_stock.json'))")
+        chapter("daily-stock")
+        page.locator("#daily-stock .ds-bar").wait_for(timeout=16000)
+        if page.locator("#daily-stock .ds-sheet").count():
+            page.locator('#daily-stock button[data-span="20"]').click()
+            assert "近 20 日" in page.locator("#daily-stock .ds-price").inner_text()
+            assert page.locator("#daily-stock .ds-columns li").count() >= 2
+            page.locator("#daily-stock summary").click()
+            assert page.locator("#daily-stock details[open]").count()
+        else:
+            assert page.locator("#daily-stock [role=status]").count()
         chapter("heat-area")
         period = page.locator('#v5-heat [data-span="20"]')
         period.click(timeout=5000)

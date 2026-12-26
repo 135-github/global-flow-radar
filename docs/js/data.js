@@ -319,3 +319,10 @@ export function loadPolicyCompassData() {
     validate: (d) => Array.isArray(d.tracks) && Array.isArray(d.policy_events),
   });
 }
+
+export function loadDailyStock() {
+  return loadResource({
+    key: "daily_stock", url: "./data/daily_stock.json", offlineKey: "daily_stock",
+    validate: d => d.schema === 1 && Array.isArray(d.issues),
+  });
+}

@@ -49,6 +49,7 @@ const bundle = await rollup({
     },
     transform(code, id) {
       const key = id.split(/[\\/]/).at(-1);
+      if (key === "dailyStockView.js") return "import " + JSON.stringify(styleModule) + ";\n" + code;
       const view = fragments.get(key);
       if (!view) return;
       fragments.delete(key);

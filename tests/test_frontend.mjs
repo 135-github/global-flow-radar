@@ -2699,8 +2699,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v203-professional-1/);
-  assert.match(swSrc, /gfr-data-v203-professional-1/);
+  assert.match(swSrc, /gfr-shell-v203-professional-2/);
+  assert.match(swSrc, /gfr-data-v203-professional-2/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3411,4 +3411,40 @@ test("Macro cards distinguish a saved quote from a fresh reading or a missing se
   quote.status = "missing";
   assert.match(render(), /数据暂缺/);
   assert.doesNotMatch(render(), /161\.80|波动平稳/);
+});
+
+import { priceChart, profileHTML, renderDailyStock } from "../docs/js/views/dailyStockView.js";
+
+const stockSample = {
+  code:"000001", name:"示例<公司>", industry:"行业", risk:"留意现金回款", pool:36, coverage:34, eligible:21,
+  day:"2026-12-25", period:"2026-09-30", notice:"2026-10-28", financials_as_of:"2026-12-24",
+  profit:1e8, revenue:4e8, core:9e7, growth:-2, sales_growth:3, cash:1.5e8, cash_ratio:1.25,
+  roe:18, debt:30, medians:{roe:9,growth:3,debt:36,cash_ratio:1.1},
+  prices:Array.from({length:61}, (_,i)=>[new Date(Date.UTC(2026,11,25+i-60)).toISOString().slice(0,10),100+i])
+};
+test("Company profile shows both sides, dated sources, and only safe links", () => {
+  const html = profileHTML({...stockSample, note:{text:"<script>", url:"javascript:alert(1)"}});
+  for (const text of ["为什么入选","需要留意","同比下降 2.00%","1.25 倍","示例&lt;公司&gt;","留意现金回款","沿用 2026-12-24","&lt;script&gt;"]) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /javascript:|NaN|undefined/);
+  assert.throws(()=>profileHTML({...stockSample,cash:null}));
+  assert.throws(()=>profileHTML({...stockSample,prices:stockSample.prices.slice(0,-1)}));
+  assert.equal(findTools("每日一股")[0].id,"daily-stock");
+});
+test("Daily chart counts intervals and handles constant closing prices", () => {
+  assert.match(priceChart(stockSample.prices,20), /近 20 日 \+14.29%/);
+  const flat = priceChart(stockSample.prices.map(([d])=>[d,12]),60);
+  assert.match(flat,/近 60 日 0.00%/);
+  assert.doesNotMatch(flat,/NaN|Infinity/);
+});
+test("Daily issue rejects mismatched batches and never presents old picks as current", () => {
+  const host = {querySelector:()=>null};
+  const latest = {batch_id:"A",meta:{market_dates:{CN:"2026-12-28"}}};
+  const doc = {batch_id:"A",day:"2026-12-28",issues:[stockSample],status:"price_pending"};
+  assert.throws(()=>renderDailyStock(host,{...doc,batch_id:"B"},latest));
+  assert.throws(()=>renderDailyStock(host,{...doc,day:"2026-12-25"},latest));
+  assert.throws(()=>renderDailyStock(host,{...doc,status:"ready"},latest));
+  renderDailyStock(host,doc,latest);
+  assert.match(host.innerHTML,/等待下一次采集/);
+  assert.match(host.innerHTML,/查看往期/);
+  assert.doesNotMatch(host.innerHTML,/ds-sheet/);
 });
