@@ -1692,7 +1692,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
   assert.ok(sources.some(s=>s.includes("../"+entry)));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V20\.4\.0/);
+  assert.match(shell,/V21\.0\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3234,15 +3234,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V20\.4\.0 Professional · 数据可信度中心与好公司研究库/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.4\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v20\.4\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V21\.0\.0 Professional · 全球宏观与财富迁移研究中心/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 21\.0\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v21\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V20\.4\.0/);
+  assert.match(annualSrc, /Global Flow Radar V21\.0\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"20\.4\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"21\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V20\.4\.0 Professional"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V21\.0\.0 Professional"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
@@ -3504,4 +3504,34 @@ test("Performance shows prices and benchmark differences only where measured",()
   assert.match(html,/待补行情/);
   assert.equal((html.match(/未到期/g)||[]).length,2);
   assert.doesNotMatch(html,/NaN|Infinity|undefined/);
+});
+
+import * as research from "../docs/js/wealthModel.js";
+
+test("US debt compounds effective interest and real growth plus inflation", () => {
+  const p={...research.baseCase,rate:5,growth:2,inflation:3,years:20};
+  const a=research.simulate(p);
+  assert.equal(a.path.length,21);
+  assert.ok(Math.abs(a.path[1]-(105/(1.02*1.03)+3))<1e-9);
+  assert.ok(Math.abs(a.gap-(a.path[1]-p.debt))<1e-9);
+  assert.ok(Math.abs(a.costs[1]-a.path[1]*.05/1.0506)<1e-9);
+  assert.throws(()=>research.simulate({...p,years:6}),RangeError);
+  assert.equal(research.simulate({...p,debt:0,spend:10}).path.at(-1),0);
+});
+
+test("TIC sums trades, retains end positions and rejects incomplete windows", () => {
+  const r=[["2024-12",-1,9,60,2,1,4,1,50],["2025-01",4,1,66,null,2,3,5,52]];
+  assert.deepEqual(research.windowFlow(r,"2025-01",2),["2025-01",3,10,66,null,3,7,6,52]);
+  assert.deepEqual(research.windowFlow(r,"2025-02",2),[]);
+  assert.deepEqual(research.windowFlow([["2024-11",1],r[1]],"2025-01",2),[]);
+  assert.equal(research.growth([["2024-01",1],["2025-02",2]]),null);
+});
+
+test("Regime averages and medians exclude missing observations, retain zero", () => {
+  const rows=[-5,0,2,19,null].map(SPY=>({regime:"a",outcomes:{SPY}}));
+  rows.push({regime:"b",outcomes:{SPY:99}});
+  const a=research.performance(rows,"a");
+  assert.deepEqual(a[0],{key:"SPY",n:4,median:1,average:4,positive:50,low:-5});
+  assert.equal(a[1].n,0);
+  assert.equal(a[1].average,null);
 });

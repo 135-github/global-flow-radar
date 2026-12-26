@@ -19,6 +19,7 @@ export const spaces = {
   radar: ["条件筛选", [["条件筛选","sec-v12-presets","筛选条件与预设","sec-v12-matrix","筛选结果","sec-v12-spotlight","触发价格与历史表现"]]],
   macro: ["宏观与政策", [
     ["资金环境","macro-intro","宏观指标","sec-macro-us-liq","美元流动性","sec-macro-rates","实际利率与通胀","sec-macro-cn","中国信贷与外汇储备"],
+    ["财富迁移研究","wealth-center","全球宏观与财富迁移研究中心"],
     ["政策动向","sec-v19-policy-compass","政策纪要与行业动向"],
     ["经济周期","sec-v7-resonance","跨市场资金对比","sec-v7-regime","经济周期四象限"],
     ["机构持仓","sec-v7-cot","期货持仓 CFTC","sec-v13-13f","美股机构持仓 13F"],
@@ -63,6 +64,7 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
+  "wealth-center":"美债 美国财政 债务模拟器 AI投资回报 购买力 通胀 跨境资金 全球财富迁移地图 战略资源 铜 电力 情景推演 历史验证",
   "trust-center":"核对 异常 重试 数据源 历史缺口 补采 份额 净值 缓存",
   "daily-stock":"A股 股票推荐 好公司 财报 盈利 现金流 负债 风险 估值 行业竞争力 股息率 分红 公司档案 入选跟踪",
   "sec-v17-statement-import":"账单导入 交割单 CSV",

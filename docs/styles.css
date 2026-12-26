@@ -2129,7 +2129,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(20, 28, 38, 0.36); }
 }
 
 /* @endpanels */
-/* V20.4.0 Professional (20.4.0) · workspace shell, shared across all ten workspaces */
+/* V21.0.0 Professional (21.0.0) · workspace shell, shared across all ten workspaces */
 :root {
   --rail:210px; --gutter:clamp(18px,2.05vw,36px); --gap:18px; --radius:15px; --radius-sm:8px;
   --red:#d6374f; --green:#008560; --chart-blue:#2463d3;
@@ -3085,5 +3085,105 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
  .trust-item time {grid-area:2/1;text-align:left;grid-column:1/-1}
  .trust-item span {grid-column:1/-1}
  .trust-kpi strong,.trust-head h2 {font-size:17px}
+}
+/* @endpanels */
+
+/* @panels */
+#wealth-center{--wm-blue:var(--accent);--wm-sea:#11998d;--wm-gold:#ca8039;color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;line-height:1.55;min-width:0}
+#wealth-center *{box-sizing:border-box;min-width:0}
+#wealth-center :is(h2,h3,strong){color:var(--text);margin:0;line-height:1.4;letter-spacing:0}
+#wealth-center h2{font-size:clamp(18px,1.75vw,25px);margin:3px 0}
+#wealth-center h3{font-size:16px}
+#wealth-center small,.wm-caption,.wm-title>span{font-size:12px;color:var(--text-sec);line-height:1.65}
+#wealth-center a{color:var(--wm-blue)}
+.wm-title,.wm-toolbar,.wm-heading,.wm-legend,.wm-proof,.wm-sliders label>span,.wm-map>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.wm-title{margin:4px 0 14px}
+#wealth-center .wm-title small,#wealth-center .wm-test>small{font-size:11px;font-weight:700;letter-spacing:1.4px;color:var(--wm-blue)}
+.wm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(254px,25%);align-items:start;gap:16px}
+.wm-primary,.wm-grid aside,.wm-duo{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.wm-grid aside{position:static;width:auto;background:transparent;box-shadow:none;border:0;padding:0;max-height:none}
+.wm-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:clamp(14px,1.5vw,24px);overflow-wrap:anywhere}
+.wm-heading{margin-bottom:14px}
+#wealth-center :is(button,select){cursor:pointer;color:var(--text-sec);font:inherit;line-height:1.3;font-weight:500;background:none;border:1px solid transparent;padding:8px 12px;border-radius:8px}
+#wealth-center select{color:var(--text);background:var(--panel);border-color:var(--border-strong)}
+.wm-choices{display:flex;align-items:stretch;gap:3px;flex-wrap:wrap}
+#wealth-center .wm-choices button{background:var(--panel-alt)}
+#wealth-center .wm-choices button[aria-pressed=true]{background:var(--accent-soft);color:var(--wm-blue);font-weight:650;border-color:color-mix(in srgb,var(--accent) 18%,transparent)}
+#wealth-center button:hover{color:var(--wm-blue)}
+#wealth-center>.wm-choices{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;border-radius:12px;background:var(--panel);border:1px solid var(--border);padding:5px;margin-bottom:16px}
+#wealth-center>.wm-choices button{background:transparent;padding:11px 4px;font-size:14px}
+#wealth-center>.wm-choices button[aria-pressed=true]{background:var(--wm-blue);color:var(--btn-primary-ink)}
+.wm-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+.wm-metrics>div{border-left:1px solid var(--border);padding-left:16px}
+.wm-metrics>div:first-child{padding-left:0;border:0}
+#wealth-center .wm-metrics strong,#wealth-center .wm-proof strong{font-size:clamp(18px,1.8vw,26px);display:block;margin:3px 0 1px}
+.wm-minus{color:var(--wm-gold)}.wm-plus{color:var(--wm-sea)}
+.wm-map{background:radial-gradient(ellipse at 35% 25%,#153e61,#091e36 90%);padding:8px;border-radius:12px;color:#e7f2ff;margin:8px 0 14px}
+.wm-map svg,.wm-plot{width:100%;display:block}
+.wm-map text{fill:#ecf6ff;font-size:13px;font-weight:560;paint-order:stroke;stroke:#0b2b44;stroke-width:3px}
+.wm-map text.wm-focus{fill:white;font-weight:720}
+.wm-map>div{justify-content:start;padding:3px 10px 6px;color:#76e8d4;font-size:12px;gap:14px}
+.wm-map>div span+span{color:#ffc38b}
+#wealth-center .wm-map small{margin-left:auto;color:#b9cce1}
+.wm-caption{margin:12px 0 0;line-height:1.75}
+.wm-proof{margin:14px 0 9px;justify-content:start;align-items:baseline}
+#wealth-center .wm-test h3{margin-top:10px;line-height:1.55}
+#wealth-center .wm-proof strong{font-size:29px}
+.wm-meter{background:var(--border);border-radius:4px;height:6px;overflow:hidden}
+.wm-meter i{display:block;background:var(--wm-blue);height:100%;border-radius:4px}
+#wealth-center details{border-top:1px solid var(--border);padding-top:12px;margin-top:14px}
+#wealth-center summary{cursor:pointer;font-weight:550;color:var(--text-sec)}
+#wealth-center .wm-index button{width:100%;display:flex;justify-content:space-between;gap:6px;padding:11px 6px;border-bottom:1px solid var(--border);border-radius:0}
+#wealth-center .wm-index button[aria-pressed=true]{color:var(--wm-blue);font-weight:650}
+.wm-scroll{overflow:auto;max-height:360px;margin-top:12px;scrollbar-width:thin}
+#wealth-center table{border-collapse:collapse;font-size:12px;width:100%;min-width:0;table-layout:auto}
+#wealth-center th,#wealth-center td{text-align:right;white-space:nowrap;padding:10px 8px;border:0;border-bottom:1px solid var(--border);color:var(--text)}
+#wealth-center th{background:var(--panel-alt);position:sticky;top:0;font-weight:550;color:var(--text-sec)}
+#wealth-center :is(th,td):first-child{text-align:left}
+.wm-plot{margin:8px 0 0}
+.wm-plot text{font-size:12px;fill:var(--text-sec)}
+.wm-legend{justify-content:start;gap:8px 16px;color:var(--text-sec);font-size:12px;margin:12px 0}
+.wm-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.wm-simulator{display:grid;grid-template-columns:minmax(152px,28%) 1fr;gap:24px;margin-top:18px}
+.wm-sliders{border-right:1px solid var(--border);padding-right:16px}
+.wm-sliders label{display:block;margin-bottom:10px;font-size:12px;color:var(--text-sec)}
+.wm-sliders input{width:100%;display:block;accent-color:var(--wm-blue);margin:6px 0 0;cursor:pointer}
+.wm-sliders output{font-weight:650;color:var(--wm-blue)}
+#wm-outcome .wm-metrics{margin-top:0}
+.wm-summary{font-size:13px;color:var(--text);background:var(--panel-alt);padding:10px 14px;border-radius:8px}
+.wm-bars>div{display:grid;grid-template-columns:86px 1fr 64px;align-items:center;gap:12px;margin:16px 0}
+.wm-bars b{text-align:right}
+.wm-months{display:flex;gap:2%;height:124px;position:relative;margin:0 0 24px}
+.wm-months:before{content:"";position:absolute;left:0;right:0;height:1px;top:50%;background:var(--border-strong)}
+.wm-months div{flex:1;position:relative;text-align:center}
+.wm-months i{position:absolute;width:70%;left:15%;border-radius:2px}
+.wm-months small{position:relative;top:100%}
+@media(min-width:1550px){.wm-duo{grid-template-columns:1.2fr 1fr}}
+@media(max-width:1170px){.wm-grid{grid-template-columns:1fr}.wm-grid aside{grid-template-columns:1fr 1fr;align-items:start}}
+@media(max-width:780px){
+ #wealth-center>.wm-choices{grid-template-columns:repeat(3,1fr);gap:2px;margin-bottom:10px}
+ #wealth-center>.wm-choices button{font-size:12px;padding:11px 0}
+ .wm-title{gap:0;margin-bottom:10px}
+ .wm-grid aside,.wm-simulator{grid-template-columns:minmax(0,1fr)}
+ .wm-sliders{padding:0;border:none;display:grid;gap:0 14px;grid-template-columns:1fr 1fr}
+ .wm-sliders .wm-caption{grid-column:1/-1;margin:0}
+ .wm-sliders input{height:22px}.wm-sliders label>span{gap:1px}
+ .wm-grid,.wm-primary,.wm-grid aside{gap:10px}
+ .wm-card{padding:13px}
+ #wealth-center :is(button,select){font-size:12px;padding:9px 8px}
+ #wealth-center .wm-metrics strong{font-size:clamp(14px,4vw,19px)}
+ #wealth-center .wm-metrics small{font-size:11px}
+ .wm-metrics{gap:5px;margin:13px 0}.wm-metrics>div{padding-left:6px}
+ .wm-map{padding:5px;margin:8px -4px 10px}
+ .wm-map text{font-size:21px}
+ .wm-map>div{gap:6px 12px;padding:4px;font-size:11px}
+ #wealth-center .wm-map small{font-size:10px;margin:0}
+ .wm-map svg{min-height:136px}
+ .wm-choices{gap:4px}
+ .wm-plot text{font-size:17px}
+ .wm-legend{gap:4px 10px;font-size:11px}
+ .wm-heading{margin-bottom:10px}
+ .wm-scroll{max-height:300px}
+ #wealth-center :is(th,td){padding:9px 6px}
 }
 /* @endpanels */

@@ -26,7 +26,7 @@ def transitions(rows, previous):
     return active, changes
 
 
-def build(latest, macro, stock, shares, nav, recovery, previous):
+def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
     meta = latest["meta"]
     stamp = datetime.fromisoformat(meta.get("collection_started_at") or meta["generated_at"])
     day = closed_through("CN", "", stamp)
@@ -127,6 +127,13 @@ def build(latest, macro, stock, shares, nav, recovery, previous):
     ready = stock.get("status") == "ready" and stock.get("day") == day and cards
     add("stock", "其他", "每日一股与研究库", "single" if ready else "error", stock.get("day"),
         "公司财报与收盘行情", f"{len(cards)} 家公司已收录" if ready else "今日研究资料不完整", day)
+    if research:
+        for code, src in research["sources"].items():
+            provider = "美国财政部" if code in ("TIC", "MSPD") else ("SEC" if code in ("MSFT", "GOOGL", "AMZN", "META") else "FRED")
+            state = {"ok": "single", "cached": "cached"}.get(src["state"], "error")
+            add("wealth/" + code, "财富迁移", code, state, src.get("date"), provider,
+                {"single": "最近检查 " + src["checked"], "cached": "本轮无法更新，保留上次记录",
+                 "error": "缺少可用记录"}[state])
     counts = Counter(row["state"] for row in rows)
     alerts, changes = transitions(rows, previous)
     snapshot = dict(batch_id=latest["batch_id"], generated_at=meta["generated_at"],

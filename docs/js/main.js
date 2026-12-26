@@ -173,6 +173,7 @@ const viewData = {
 };
 const chapterViews = {
   "macro-intro": ["macro"],
+  "wealth-center": ["wealth"],
   "sec-macro-sources": ["macro"],
   "sec-v19-policy-compass": ["policyCompass"],
   "sec-v7-resonance": ["regimeCot"],
@@ -185,6 +186,7 @@ const chapterViews = {
   "sec-v8-risk": ["research","quantLab"]
 };
 const loadView = {
+  wealth: () => import("./views/wealthView.js").then(m=>m.initWealthView),
   macro: () => import("./views/macroView.js").then(m=>m.initMacroView),
   policyCompass: () => import("./views/policyCompassView.js").then(m=>m.initPolicyCompassView),
   regimeCot: () => import("./views/regimeCotView.js").then(m=>m.initRegimeCotView),

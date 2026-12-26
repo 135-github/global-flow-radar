@@ -333,3 +333,10 @@ export function loadTrust() {
     validate: d => d.schema === 1 && Array.isArray(d.rows) && d.coverage && d.gaps && d.actions,
   });
 }
+
+export function loadWealth() {
+  return loadResource({
+    key: "wealth", url: "./data/wealth.json", offlineKey: "wealth",
+    validate: d => d.schema === 1 && d.sources && d.trials?.length === 6 && Array.isArray(d.scenarios),
+  });
+}

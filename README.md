@@ -1,8 +1,25 @@
-# 全球资金雷达 V20.4.0 Professional（20.4.0）
+# 全球资金雷达 V21.0.0 Professional（21.0.0）
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf?flow=1) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
 
-## V20.4.0 Professional
+## V21.0.0 Professional
+
+从「宏观与政策」进入[全球宏观与财富迁移研究中心](https://135-github.github.io/global-flow-radar/#/tab/macro?section=wealth-center)。研究中心按需加载，在手机和离线版都能查看。每个问题提供条件组、其他时期、逐条结果和反例，点击底部的数据来源可核对观察期与获取日期。
+
+| 研究方向 | 可以回答什么 | 数据与边界 |
+| --- | --- | --- |
+| 美国财政 | 增长、通胀、有效利率、支出和收入如何改变 5、10、20 年债务路径？ | [公众持债率](https://fred.stlouisfed.org/series/FYPUGDA188S) 与 [可交易美债到期分布](https://fiscaldata.treasury.gov/datasets/monthly-statement-public-debt/) 口径不同。预设是固定参数情景。 |
+| AI 投资回报 | 大额投资后，营业利润和自由现金流能跟上吗？ | [SEC 10-K](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) 中微软、Alphabet、亚马逊和 Meta 的公司整体支出包含非 AI 业务，不能分离 AI 项目收益。 |
+| 货币购买力 | 同样的 100 美元，现金和黄金 ETF 能买到多少东西？ | 用 [美国季调 CPI](https://fred.stlouisfed.org/series/CPIAUCSL) 对齐 GLD 月末收盘价。 |
+| 资金迁移地图 | 跨境持仓增加了多少，来自交易还是估值变化？ | 美国财政部 TIC [表 1](https://ticdata.treasury.gov/resource-center/data-chart-center/tic/Documents/slt_table1.txt) 和 [表 2](https://ticdata.treasury.gov/resource-center/data-chart-center/tic/Documents/slt_table2.txt) 分方向显示美国与 11 个地区的长期证券交易。全球汇总含其他地区。底图来自 [Natural Earth](https://www.naturalearthdata.com/downloads/110m-physical-vectors/)。 |
+| 战略资源 | 美国电力产出与全球铜价是否同步？ | [电力产出](https://fred.stlouisfed.org/series/IPG2211S) 和 [全球铜价](https://fred.stlouisfed.org/series/PCOPPUSDM) 比较同比，并列查看能源和资源股。 |
+| 资产情景 | 信用偏好和通胀预期变化后，各资产次月表现如何？ | 用过去三个月 HYG / IEF 和十年盈亏平衡通胀率的变化划分四类，比较八种资产，未计分红、票息和成本。 |
+
+历史检验使用现有可核验的修订数据。财政、购买力、跨境和资源为同期关联，企业现金流观察下一财年，资产情景观察下一个完整月。不跨缺月补值。样本可能重叠或相关，不据此断言因果或预测收益。
+
+采集时同步生成 `docs/data/wealth.json` 与可信度报告。定时采集按天检查月度和季度资料，财年与公司资料每七天检查。手动或发版采集强制检查。上游异常、资料截断或日期回退时保留可用记录并标出缓存。页面只接收与当前行情匹配的研究批次。
+
+## 原有市场与数据功能
 
 从顶部状态进入[数据可信度中心](https://135-github.github.io/global-flow-radar/#/tab/method)。报告与行情按批次配对，分别展示核验、单源、待披露、缓存、异常和休市，支持按代码查来源与日期。ETF 追溯各自最近 120 个有效交易日，份额按交易所日期补采，净值优先用东方财富历史单位净值，备用新浪基金需通过重叠日期核对。每轮历史份额最多处理 48 组日期与交易所，未完成的留待下轮。待披露按本项目规则给境内净值 1 个交易日、跨境净值 2 个交易日，期间仍展示实际估值依据。
 
@@ -45,7 +62,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 入口模板在 `src/index.html`，可维护脚本和样式在 `docs/js/`、`docs/styles.css`。首次执行 `npm ci`，修改前端后执行 `npm run build`。构建同时生成独立的 `dist/` 以及 GitHub Pages 发布所需的 `docs/index.html` 和 `docs/assets/`，请将发布文件与源码一同提交。数据快照仍由采集任务独立更新，无需每次重新打包。部署时保留原有的 GitHub Pages 目录和 Cloudflare Worker 配置。
 
-提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-20.4.0.html` 检查模拟缺失、慢请求和周期切换。
+提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-21.0.0.html` 检查模拟缺失、慢请求和周期切换。
 
 ## V19.4.0 更新说明（前瞻研判体系：回测范式失真度审计、2027 政策罗盘、经典名著透镜、Black-Litterman 有界权重再分析与商务视觉升级）
 
@@ -187,7 +204,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-20.4.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-21.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

@@ -1928,9 +1928,18 @@ def _collect(strict: bool) -> int:
     existing_audit = load_json(AUDIT_LOG_PATH)
     audit_doc = update_audit_ledger(latest, macro_payload, positioning_payload, sentinel_payload, existing_audit)
     save_json(AUDIT_LOG_PATH, audit_doc, compact=True)
+    from collectors.wealth_sources import collect
+    from engines import wealth
+    wealth_path = DATA_DIR / "wealth.json"
+    inputs = collect(load_json(wealth_path) or {}, gen_iso[:10], force=os.environ.get("REFRESH_RESEARCH") == "true")
+    research = wealth.build(latest, macro_payload, merged_ohlcv, inputs)
+    wealth.validate(research, latest)
+    save_json(wealth_path, research)
+    print("[wealth] sources", {key: value["state"] for key, value in inputs.items()},
+          "trials", [row["total"] for row in research["trials"]])
     trust_path = DATA_DIR / "trust.json"
     trust = data_trust.build(latest, macro_payload, stock, shares_cache, nav_cache, recovery,
-                             load_json(trust_path) or {})
+                             load_json(trust_path) or {}, research)
     data_trust.validate(trust, latest)
     save_json(trust_path, trust)
     print("[trust]", trust["counts"], "repairs", trust["actions"], "remaining", trust["gaps"]["total"])
