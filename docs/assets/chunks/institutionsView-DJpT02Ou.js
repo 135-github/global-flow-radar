@@ -1,4 +1,4 @@
-import{n as G,e as a,g as I,h as x,v as W}from"../main-BYFtPOiB.js";function M(o){const l=o?.items||[];if(!l.length)return'<div class="chart-empty">暂无跨境 QDII 折溢价监控快照（将在下一次云端同步后自动补全）</div>';const $={high:"badge-err",warn:"badge-warn",low:"badge-ok",ok:"badge-neutral",neutral:"badge-neutral"};return`<div class="table-wrap">
+import{n as G,e as a,g as I,h as x,v as W}from"../main-wcJWW8Pr.js";function M(o){const l=o?.items||[];if(!l.length)return'<div class="chart-empty">暂无跨境 QDII 折溢价监控快照（将在下一次云端同步后自动补全）</div>';const $={high:"badge-err",warn:"badge-warn",low:"badge-ok",ok:"badge-neutral",neutral:"badge-neutral"};return`<div class="table-wrap">
     <table class="data-table compact-table">
       <thead>
         <tr>

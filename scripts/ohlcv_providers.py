@@ -415,6 +415,7 @@ def fetch_daily_bars_with_fallback(
     closed_through: Optional[str] = None,
     require_traded_close: bool = False,
     recovery=None,
+    confirmed_sessions=(),
     yf_fn: Callable[..., List[List[Any]]] = fetch_yfinance_daily,
     yf_direct_fn: Callable[..., List[List[Any]]] = fetch_yahoo_direct_chart_daily,
     qt_fn: Callable[..., List[List[Any]]] = fetch_tencent_fqkline_daily,
@@ -450,6 +451,9 @@ def fetch_daily_bars_with_fallback(
 
     cached = settled(load_cached_symbol_bars(hist_dir, symbol_id), "cache") if hist_dir is not None else []
     floor = cached[-1][0] if len(cached) >= min_bars else ""
+    # A feed can have today's quote but silently drop an earlier trading day.
+    # Preserve settled local history, and prefer a source covering exchange reports.
+    retained = {b[0] for b in cached[-120 if require_traded_close else -2:]}
     candidate = None
     for label, is_fb, fn in attempts:
         try:
@@ -457,9 +461,18 @@ def fetch_daily_bars_with_fallback(
             bars = settled(rows or [], label)
             if bars and len(bars) >= min_bars:
                 last = bars[-1][0]
-                if floor and last >= floor and (len(bars) < len(cached) * .90 or
-                        not {b[0] for b in cached[-2:]}.issubset(b[0] for b in bars)):
+                offered = {b[0] for b in bars}
+                if floor and last >= floor and (len(bars) < len(cached) * .90 or not retained <= offered):
+                    if recovery:
+                        recovery.note("incomplete", symbol_id, label)
                     print(f"[date] {symbol_id} {label} incomplete history, checking next source", file=sys.stderr)
+                    continue
+                omitted = [d for d in confirmed_sessions if bars[0][0] <= d <= last and d not in offered]
+                if omitted:
+                    if recovery:
+                        recovery.note("incomplete", symbol_id, label, len(omitted))
+                    if last >= floor and (candidate is None or last > candidate[0][-1][0]):
+                        candidate = (sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False)
                     continue
                 if last < floor or (closed_through and last < closed_through):
                     print(f"[date] {symbol_id} {label} last={last} prior={floor} expected={closed_through}",

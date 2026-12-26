@@ -49,6 +49,21 @@ class TestTrust(unittest.TestCase):
         self.assertEqual(result[0][-1][0], self.days[-1])
         self.assertEqual(self.runlog.counts["switch"], 1)
 
+    def test_fresh_last_price_does_not_mask_a_lost_session(self):
+        from unittest.mock import patch
+        days = ["2026-12-%02d" % n for n in range(1, 20)]
+        full = [[d, 3, 3, 3, 3, 100] for d in days]
+        gap = full[:-5] + full[-4:]
+        for old in (full, gap):
+            with patch("ohlcv_providers.load_cached_symbol_bars", return_value=old):
+                bars, source, _, _ = fetch_daily_bars_with_fallback(
+                    symbol_id="510300", yf_symbol="510300.SS", hist_dir=ROOT, require_traded_close=True,
+                    confirmed_sessions=days, yf_fn=Mock(return_value=gap), yf_direct_fn=Mock(return_value=full),
+                    recovery=self.runlog)
+            self.assertEqual(bars, full)
+            self.assertEqual(source, "Yahoo Direct v8")
+        self.assertEqual(self.runlog.counts["incomplete"], 2)
+
     def test_grouped_exchange_repair_does_not_overwrite_or_request_twice(self):
         specs = [dict(code=c, exchange="SSE") for c in ["a", "b"]]
         prices = {c: self.days for c in ("a", "b")}
@@ -60,6 +75,16 @@ class TestTrust(unittest.TestCase):
         fetch.assert_called_once_with({"b"}, self.days[0])
         self.assertEqual(cache[self.days[0]], {"a": 4, "b": 1})
         self.assertNotIn(self.days[-1], cache)
+
+    def test_repair_manifest_requires_matching_exchange_records(self):
+        d = self.days[0]
+        cache = dict(pending_repairs={d: ["a"]}, by_date={d: {"a": 2}},
+                     origins={d: {"a": "上交所 · 基金规模"}})
+        self.runlog.import_repairs(cache)
+        self.assertEqual(self.runlog.counts["shares"], 1)
+        cache["origins"][d]["a"] = "no source"
+        with self.assertRaises(ValueError):
+            self.runlog.import_repairs(cache)
 
     def test_recent_nav_fallback_requires_overlap_and_exact_day(self):
         d, e, f = self.days

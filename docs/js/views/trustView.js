@@ -1,7 +1,7 @@
 import { escHtml as esc } from "../format.js";
 
 const labels = {verified:"已核验", single:"单源有效", pending:"等待披露", cached:"沿用缓存", error:"数据异常", closed:"休市豁免"};
-const actions = {retry:"重试", failed:"请求失败", switch:"切换行情源", shares:"补回份额", nav:"补回净值", conflict:"数值冲突", unconfirmed:"缺少交叉核对依据"};
+const actions = {retry:"重试", incomplete:"历史不全，核对备用源", failed:"请求失败", switch:"切换行情源", shares:"补回份额", nav:"补回净值", conflict:"数值冲突", unconfirmed:"缺少交叉核对依据"};
 const attention = ["error","cached","pending"];
 const stamp = value => esc((value || "").slice(0,16).replace("T"," "));
 const contains = (values, query) => values.join(" ").toLowerCase().includes(query);
@@ -19,7 +19,7 @@ function item(row) {
 function repairs(doc, query) {
   const result = [];
   for (const {code, field, dates} of doc.gaps.items) {
-    const name = field === "nav" ? "净值" : "份额";
+    const name = field === "nav" ? "净值" : field === "close" ? "收盘价" : "份额";
     if (contains([code,name,...dates],query)) result.push(`<details><summary>${esc(code)} · ${name}仍缺 ${dates.length} 日</summary>${esc(dates.join("　"))}</details>`);
   }
   for (const e of doc.events) {

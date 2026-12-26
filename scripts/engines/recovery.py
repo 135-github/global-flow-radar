@@ -79,6 +79,15 @@ class Recovery:
                 self.note("retry", key, source)
                 self.sleep(0.6 if status != 429 else 2)
 
+    def import_repairs(self, cache):
+        """Count independently checked exchange records once when the next batch is sealed."""
+        for day, codes in cache.get("pending_repairs", {}).items():
+            if (len(codes) != len(set(codes)) or not codes or
+                    any(not positive(cache["by_date"][day][c]) or
+                        cache["origins"][day][c] != "上交所 · 基金规模" for c in codes)):
+                raise ValueError("Invalid exchange repair manifest")
+            self.note("shares", day, "上交所 · 跨批次补采", len(codes))
+
     def repair_shares(self, specs, prices, cache, origins, sse=None, szse=None):
         from ohlcv_providers import fetch_sse_etf_day, repair_szse_day
         sse, szse = sse or fetch_sse_etf_day, szse or repair_szse_day

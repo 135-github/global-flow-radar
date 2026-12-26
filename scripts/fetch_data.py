@@ -964,7 +964,10 @@ def fetch_cn_etfs_live(
     all_cn_dates: set[str] = set()
     latest_bar_date: Optional[str] = None
     audits = {}
-    origins = (load_json(SHARES_CACHE_PATH) or {}).get("origins", {})
+    share_doc = load_json(SHARES_CACHE_PATH) or {}
+    origins = share_doc.get("origins", {})
+    if recovery and not cache_only:
+        recovery.import_repairs(share_doc)
     checks = {}
     through = closed_through("CN", "", collected_at or now_bjt())
     delayed = []
@@ -981,7 +984,8 @@ def fetch_cn_etfs_live(
             ohlcv_rows, src_label, used_fb, is_cached = fetch_daily_bars_with_fallback(
                 symbol_id=code, yf_symbol=meta["yf"], has_volume=True,
                 qt_kline=meta.get("qt"), vol_mult=100.0, em_secid=f"{mkt_id}.{code}", hist_dir=HIST_DIR,
-                closed_through=through, require_traded_close=True, recovery=recovery)
+                closed_through=through, require_traded_close=True, recovery=recovery,
+                confirmed_sessions=sorted(d for d, row in shares_cache.items() if code in row)[-120:])
         if not ohlcv_rows or len(ohlcv_rows) < 2:
             continue
         if cache_only:

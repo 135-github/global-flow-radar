@@ -55,6 +55,12 @@ def build(latest, macro, stock, shares, nav, recovery, previous):
             "与" + price["secondary"] + "一致" if state == "verified" and price.get("secondary")
             else ("请核对报价日期和来源" if state == "error" else fund["name"]), day)
         days = recovery.days.get(c, [])
+        if days:
+            known = sorted(d for d, data in shares.items() if c in data and days[0] <= d <= days[-1])
+            absent_closes = sorted(set(known).difference(days))
+            if absent_closes:
+                holes.append(dict(code=c, field="close", dates=absent_closes))
+                rows[-1].update(state="error", note=f"缺 {len(absent_closes)} 日收盘行情，见补采记录")
         grace = 2 if fund.get("category", "").startswith("跨境") else 1
         pending = c in waiting and etf.get("disclosure_state") == "pending"
         for kind, data, label in (("shares", shares, "份额"), ("nav", nav, "净值")):
