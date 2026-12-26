@@ -26,6 +26,7 @@ import csv
 import inspect
 import io
 import json
+import os
 import math
 import re
 from statistics import median
@@ -1738,7 +1739,7 @@ def run_live_sync(strict: bool = False) -> int:
     return guarded_update(lambda: _collect(strict))
 
 
-def update_daily_stock(latest):
+def update_daily_stock(latest, calendar_bars=()):
     """Keep the company profile optional and publish it with the same batch as the quotes."""
     path = DATA_DIR / "daily_stock.json"
     previous = load_json(path) or {}
@@ -1750,6 +1751,13 @@ def update_daily_stock(latest):
         print("[daily-stock] unavailable:", type(exc).__name__)
         doc = dict(schema=1, day=day, batch_id=latest["batch_id"], status="unavailable",
                    issues=[i for i in previous.get("issues", []) if i.get("day", "") < (day or "")][:20])
+    try:
+        from engines.company_library import enrich
+        enrich(doc, previous, [bar[0] for bar in calendar_bars],
+               refresh=os.environ.get("REFRESH_RESEARCH") == "true")
+    except Exception as exc:
+        print("[research] unavailable:", type(exc).__name__)
+        doc["tracking"] = previous.get("tracking", [])
     save_json(path, doc)
     symbol = doc["issues"][0]["code"] if doc["status"] == "ready" else "-"
     print(f"[daily-stock] {day} {doc['status']} {symbol} comparable={doc.get('coverage')} eligible={doc.get('eligible')}")
@@ -1882,7 +1890,7 @@ def _collect(strict: bool) -> int:
     quality.stamp_institutions(latest, inst_payload)
     quality.check_snapshot(latest, history, analytics, previous, macro=macro_payload, positioning=positioning_payload)
     quality.stamp_histories(latest, merged_ohlcv)
-    update_daily_stock(latest)
+    update_daily_stock(latest, (merged_ohlcv.get("000001") or {}).get("bars", []))
     save_json(INDEX_CACHE_PATH, index_volume_cache(merged_ohlcv))
     sym_changed = write_per_symbol_histories(merged_ohlcv)
     all_specs = list(CORE_CN_ETFS) + load_effective_global_tickers()

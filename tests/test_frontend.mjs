@@ -2699,8 +2699,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v203-professional-2/);
-  assert.match(swSrc, /gfr-data-v203-professional-2/);
+  assert.match(swSrc, /gfr-shell-v203-professional-3/);
+  assert.match(swSrc, /gfr-data-v203-professional-3/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3447,4 +3447,48 @@ test("Daily issue rejects mismatched batches and never presents old picks as cur
   assert.match(host.innerHTML,/等待下一次采集/);
   assert.match(host.innerHTML,/查看往期/);
   assert.doesNotMatch(host.innerHTML,/ds-sheet/);
+});
+
+import { earnings, band, matching, companyHTML, historyHTML } from "../docs/js/views/companyLibrary.js";
+
+test("Company annual analysis requires five consecutive comparable years", () => {
+  const rows = Array.from({length:5},(_,i)=>({year:2021+i,profit:10,core:100*1.1**i,cash:8,ratio:i/2}));
+  const stats = earnings(rows);
+  assert.equal(stats.profitable,5);
+  assert.equal(stats.cashYears,3);
+  assert.ok(Math.abs(stats.growth-10)<1e-6);
+  assert.equal(earnings(rows.slice(1)).growth,null);
+  rows[2].core=-1;
+  assert.equal(earnings(rows).growth,null);
+  assert.equal(earnings(rows).profitable,4);
+  rows[2].year=2019;
+  assert.equal(earnings(rows).full,false);
+});
+test("Valuation requires positive multiples and at least five peers",()=>{
+  const g = {n:5, low:4, median:6, high:10};
+  assert.equal(band(0,g,true),"不适用");
+  assert.equal(band(-3,g,false),"低于区间");
+  assert.equal(band(10,g,true),"区间内");
+  assert.equal(band(20,g,true),"高于区间");
+  assert.equal(band(20,{...g,n:4},true),"样本不足");
+  assert.equal(band(null,g,true),"数据暂缺");
+});
+test("Library searches names, codes and sectors and escapes disclosures",()=>{
+  const c = {code:"600519",name:"<公司>",org:"org",industry:"食品",board:"测试Ⅱ",risk:"<script>",
+    annual:[],multiples:{},quality:{},dividends:{events:[{day:"2026-03-03",cash:12,url:"javascript:alert(1)"}]}};
+  for(const name of ["600519","  公司 ","食品","测试"]) assert.deepEqual(matching([c],name),[c]);
+  assert.equal(matching([c],"absent").length,0);
+  const html=companyHTML(c,{day:"2026-12-25"});
+  assert.doesNotMatch(html,/NaN|Infinity|javascript:|undefined|<script>/);
+  assert.match(html,/&lt;公司&gt;/);
+  assert.match(html,/五份年报尚未齐全/);
+  assert.equal(findTools("好公司研究库")[0].id,"daily-stock");
+});
+test("Performance shows prices and benchmark differences only where measured",()=>{
+  const html=historyHTML([{name:"演示",code:"000001",day:"2026-12-17",close:9,
+    windows:{1:{day:"2026-12-18",stock:0,benchmark:-1},5:{day:"2026-12-24",benchmark:1}}}],"2026-12-25");
+  assert.match(html,/差值 \+1.00 个百分点/);
+  assert.match(html,/待补行情/);
+  assert.equal((html.match(/未到期/g)||[]).length,2);
+  assert.doesNotMatch(html,/NaN|Infinity|undefined/);
 });

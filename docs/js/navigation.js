@@ -5,7 +5,7 @@ import { escHtml as h } from "./format.js";
 export const spaces = {
   overview: ["市场总览", [
     ["今日市场", "quotes-focus", "市场走势", "v5-watch", "我的自选", "v5-brief", "涨跌家数与每日变化", "overview-kpis", "关键指标", "v12-overview-strip", "筛选结果", "v5-flow-preview", "板块资金"],
-    ["每日一股", "daily-stock", "每日一股 · 公司优缺点"],
+    ["公司研究", "daily-stock", "好公司研究库 · 每日一股"],
     ["涨跌热力图", "heat-area", "全球资产热力图"],
     ["市场温度", "sec-temp-gauge", "市场温度与历史分位", "overview-facts", "南向资金与利差"],
     ["跨市场对比", "sec-ov-norm", "多市场走势对比", "sec-ov-bottom", "申赎排行与回撤"]
@@ -63,7 +63,7 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
-  "daily-stock":"A股 股票推荐 好公司 财报 盈利 现金流 负债 风险",
+  "daily-stock":"A股 股票推荐 好公司 财报 盈利 现金流 负债 风险 估值 行业竞争力 股息率 分红 公司档案 入选跟踪",
   "sec-v17-statement-import":"账单导入 交割单 CSV",
   "sec-v10-copilot":"投研 副驾驶 投委会",
   "sec-v12-presets":"条件雷达 筛选器",

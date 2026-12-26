@@ -162,6 +162,22 @@ def check_data_guard() -> None:
         assert first["period"] <= first["notice"] <= first["financials_as_of"] <= first["day"]
     else:
         assert all(i["day"] < profile["day"] for i in profile["issues"])
+    library = profile.get("library") or {}
+    if library:
+        assert library["day"] == profile["day"]
+        assert len({c["code"] for c in library["cards"]}) == len(library["cards"])
+        for card in library["cards"]:
+            years = [r["year"] for r in card["annual"]]
+            assert years == list(range(years[0], years[0]+5))
+            assert all(r.get("notice", "") <= library["day"] for r in card["annual"])
+            events = (card.get("dividends") or {}).get("events", [])
+            assert len({e["day"] for e in events}) == len(events)
+            assert all(e["day"] <= library["day"] for e in events)
+    log = profile.get("tracking", [])
+    assert len({e["day"] for e in log}) == len(log) <= 250
+    for e in log:
+        assert e["day"] <= profile["day"]
+        assert all(e["day"] < w["day"] <= profile["day"] for w in e["windows"].values())
     policy_path = DOCS / "data" / "policy_compass.json"
     if policy_path.exists():
         pc = json.loads(policy_path.read_text(encoding="utf-8"))

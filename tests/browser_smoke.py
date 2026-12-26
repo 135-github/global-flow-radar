@@ -57,6 +57,22 @@ def check(browser, url, width, height):
             assert page.locator("#daily-stock details[open]").count()
         else:
             assert page.locator("#daily-stock [role=status]").count()
+        library = page.locator("#daily-stock")
+        library.locator('[data-study="cards"]').click()
+        if library.locator("#cr-search").count():
+            assert library.locator(".cr-earn tbody tr").count() == 5
+            library.locator("#cr-search").fill("600519")
+            assert "600519" in library.locator(".cr-head").inner_text()
+            assert library.locator(".cr-peer").count() == 5
+            assert "company=600519" in page.url
+            library.locator("#cr-search").fill("missing000")
+            assert library.locator(".cr-detail [role=status]").count()
+        else:
+            assert library.locator(".cr-content [role=status]").count()
+        library.locator('[data-study="track"]').click()
+        assert library.locator(".cr-log table").is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        library.locator('[data-study="daily"]').click()
         chapter("heat-area")
         period = page.locator('#v5-heat [data-span="20"]')
         period.click(timeout=5000)

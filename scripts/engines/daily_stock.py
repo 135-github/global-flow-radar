@@ -103,7 +103,7 @@ def rank(rows):
 
 
 def closing_prices(code, day, get=_http_get_text):
-    symbol = ("sh" if code.startswith("6") else "sz") + code
+    symbol = ("sh" if code.startswith(("5", "6")) else "sz") + code
     for host in ("web.ifzq.gtimg.cn", "proxy.finance.qq.com/ifzqgtimg"):
         url = f"https://{host}/appstock/app/fqkline/get?param={symbol},day,,,75,qfq"
         try:

@@ -60,6 +60,11 @@ const profile = await loader.loadDailyStock();
 assert.equal(profile.batch_id, latest.batch_id);
 assert.equal(profile.day, latest.meta.market_dates.CN);
 if (profile.status === "ready") assert.equal(profile.issues[0].prices.at(-1)[0], profile.day);
+if (profile.library?.cards) {
+  assert.equal(profile.library.day,profile.day);
+  assert.ok(profile.library.cards.every(c=>c.annual.length===5));
+  assert.ok(Array.isArray(profile.tracking));
+}
 const macro = await loader.loadMacroData();
 assert.ok(macro && macro.batch_id === latest.batch_id, "macro.json batch_id mismatch");
 assert.ok(Array.isArray(macro.kpis) && macro.kpis.length >= 4, "macro KPIs missing");

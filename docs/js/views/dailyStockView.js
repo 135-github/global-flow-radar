@@ -1,3 +1,4 @@
+import { mountLibrary } from "./companyLibrary.js";
 import { escHtml as esc, fmtNum as num, fmtSigned } from "../format.js";
 
 const metrics = [
@@ -60,7 +61,7 @@ function analysis(p) {
   </div>`;
 }
 
-export function profileHTML(p) {
+export function profileHTML(p, hasLibrary=false) {
   if (!validProfile(p)) throw Error("Incomplete profile");
   const symbol = (p.code.startsWith("6") ? "sh" : "sz") + p.code;
   const report = p.period.slice(0,4) + " 年" + (quarters[p.period.slice(5)] || "截至 " + p.period);
@@ -74,6 +75,7 @@ export function profileHTML(p) {
         <h2>${esc(p.name)}</h2>
         <p>${report}，营业总收入 ${money(p.revenue)}，同比${change(p.sales_growth)}。归母净利润 ${money(p.profit)}，扣非净利润同比${change(p.growth)}。</p>
         <small>财报披露于 ${p.notice}${p.financials_as_of < p.day ? "　·　沿用 "+esc(p.financials_as_of)+" 的财报筛选数据" : ""}</small>
+        ${hasLibrary ? `<button type="button" class="cr-open" data-company="${p.code}">查看${esc(p.name)}最新档案 →</button>` : ""}
       </div>
       <div class="ds-trend">
         <div class="ds-row"><span>收盘走势 · 前复权</span>
@@ -90,7 +92,7 @@ export function profileHTML(p) {
       <p>在同一期样本中按相对排名计分。经营现金流与净利润之比占 30%（超过 2 倍按 2 倍算），低负债占 30%，加权净资产收益率占 25%，扣非净利润同比增速占 15%。跳过最近 5 期已介绍的公司，取剩余最高分。跨行业比较会受商业模式影响。</p>
     </details>
     <footer class="ds-row"><div>${source} ${link("https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/Index?type=web&code="+symbol.toUpperCase(),"东方财富财务数据")} ${link("https://gu.qq.com/"+symbol,"腾讯行情")}</div>
-      <span>仅供研究，未评估买入价格。过往表现不代表未来。</span></footer>
+      <span>收盘后更新，仅供研究。过往表现不代表未来。</span></footer>
   </article>`;
 }
 
@@ -111,15 +113,21 @@ export function renderDailyStock(host, doc, latest) {
     if (!validProfile(doc.issues[0])) throw Error("Incomplete issue");
     issues.unshift(doc.issues[0]);
   }
-  host.innerHTML = `<div class="ds-bar ds-row"><strong>每日一股 <span>／ A 股</span></strong>
+  host.innerHTML = `<div class="ds-bar ds-row"><strong>好公司研究库 <span>／ A 股</span></strong>
+    <div class="cr-nav" role="group" aria-label="好公司研究库">
+      <button type="button" data-study="daily">每日一股</button>
+      <button type="button" data-study="cards">公司档案</button>
+      <button type="button" data-study="track">入选跟踪</button>
+    </div></div>
+    <div class="cr-daily"><div class="cr-issue">
     ${issues.length > 1 || (!ready && issues.length) ? `<select aria-label="选择往期公司"><option value="">${ready?"本期 · "+esc(issues[0].name):"查看往期"}</option>
-      ${issues.map((p,i)=>ready && !i ? "" : `<option value="${i}">${p.day} · ${esc(p.name)}</option>`).join("")}</select>` : "<span>每个交易日收盘后更新</span>"}</div>
+      ${issues.map((p,i)=>ready && !i ? "" : `<option value="${i}">${p.day} · ${esc(p.name)}</option>`).join("")}</select>` : ""}</div>
     ${ready ? "" : `<p role="status">${doc.day}　${esc(messages[doc.status] || messages.unavailable)}</p>`}
-    <div class="ds-body"></div>`;
+    <div class="ds-body"></div></div><div class="cr-content" hidden></div>`;
   const body = host.querySelector(".ds-body");
   const show = index => {
     const p = issues[index];
-    body.innerHTML = p ? profileHTML(p) : "";
+    body.innerHTML = p ? profileHTML(p, doc.library?.cards?.some(c=>c.code===p.code)) : "";
     for (const btn of body.querySelectorAll("[data-span]")) {
       btn.onclick = () => {
         for (const b of body.querySelectorAll("[data-span]")) b.setAttribute("aria-pressed", String(b === btn));
@@ -130,4 +138,5 @@ export function renderDailyStock(host, doc, latest) {
   const select = host.querySelector("select");
   if (select) select.onchange = () => show(select.value || (ready ? 0 : -1));
   if (ready) show(0);
+  mountLibrary(host, doc);
 }

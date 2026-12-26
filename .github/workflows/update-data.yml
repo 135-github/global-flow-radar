@@ -90,6 +90,8 @@ jobs:
 
       - name: Fetch verified v20.3.0 market, macro liquidity, CFTC COT, official shares & yield data
         if: steps.plan.outputs.collect == 'true'
+        env:
+          REFRESH_RESEARCH: ${{ github.event_name != 'schedule' }}
         run: python scripts/fetch_data.py --strict
 
       - name: Optional Active Sentinel Webhook Notification
@@ -104,7 +106,7 @@ jobs:
       - name: CI Data Quality & Bounds Guard
         if: steps.plan.outputs.collect == 'true'
         run: |
-          python -m py_compile start_radar.py scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/collectors/sec_13f.py scripts/engines/macro_regime.py scripts/engines/columnar_history.py scripts/engines/qdii_premium.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/daily_stock.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py scripts/build_preview.py
+          python -m py_compile start_radar.py scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/collectors/sec_13f.py scripts/engines/macro_regime.py scripts/engines/columnar_history.py scripts/engines/qdii_premium.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/daily_stock.py scripts/engines/company_library.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py scripts/build_preview.py
           python scripts/verify_repo.py
           python scripts/build_preview.py
           node --experimental-vm-modules tests/check_preview.mjs
