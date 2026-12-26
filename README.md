@@ -1,8 +1,27 @@
-# 全球资金雷达 V21.0.0 Professional（21.0.0）
+# 全球资金雷达 V21.1.0 Professional（21.1.0）
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf?flow=1) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
 
-## V21.0.0 Professional
+## V21.1.0 Professional
+
+### 宏观假设长期追踪
+
+进入[假设追踪](https://135-github.github.io/global-flow-radar/#/tab/macro?section=hypothesis-center)可以查看公开判断、登记日期、触发条件、通过和失效门槛，以及每期数据的记录批次。起始日期为 2026 年 12 月 26 日。登记前的比例固定取自 V21.0 批次 `4fb4f8dfcb05c8a0`，不计入公开成绩。
+
+| 专题 | 触发条件 | 如何算一次命中 | 每轮通过门槛 |
+| --- | --- | --- | --- |
+| 美国财政 | 财政收支余额占 GDP 比例上升 | 公众持债率下降 | 1 次中 1 次 |
+| AI 投资 | 上财年资本开支同比增长至少 20% | 该公司本财年自由现金流增长 | 4 次中至少 3 次 |
+| 购买力 | 十年期实际利率下降 | GLD 同月上涨 | 6 次中至少 4 次 |
+| 资金迁移 | 境外持有美国长期证券的估值变化为正 | 境外净买入美国长期证券 | 6 次中至少 4 次 |
+| 战略资源 | 美国电力产业产出同比增长 | 全球铜价同比上涨 | 6 次中至少 4 次 |
+| 资产情景 | 上月末信用偏好和通胀预期较三个月前均未上升 | 当月 TLT 价格表现超过 SPY | 6 次中至少 4 次 |
+
+采用每轮过半通过的约定，未达门槛即失效。仅作为复盘标准，不代表统计显著性。每一轮互不重叠。年报从 2027 财年开始，按财年末先后依次核对。月度从 2027 年 1 月开始，资产情景从 2 月开始，在结果月结束前留存上月信号，未留存则该期不计入。缺失资料等待补齐，不把缺失当作失败。定时采集更新 `docs/data/wealth.json` 中的 `tracking`。首次记录用于计分，后续修订另外展示。
+
+「我的判断」支持八类资产和 1、3、6、12 个月观察期。以登记次月末价格为基准，按指定到期月的价格涨跌结算，期间变化可逐月查看。不计分红、票息和费用。个人记录只在本浏览器内保存，联网打开页面时从公开月末价格重新计算，离线版使用随附快照。公开记录和个人记录分别导出为 JSON。更换设备或清除浏览器数据前请导出留存。
+
+### 全球宏观与财富迁移研究中心
 
 从「宏观与政策」进入[全球宏观与财富迁移研究中心](https://135-github.github.io/global-flow-radar/#/tab/macro?section=wealth-center)。研究中心按需加载，在手机和离线版都能查看。每个问题提供条件组、其他时期、逐条结果和反例，点击底部的数据来源可核对观察期与获取日期。
 
@@ -62,7 +81,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 入口模板在 `src/index.html`，可维护脚本和样式在 `docs/js/`、`docs/styles.css`。首次执行 `npm ci`，修改前端后执行 `npm run build`。构建同时生成独立的 `dist/` 以及 GitHub Pages 发布所需的 `docs/index.html` 和 `docs/assets/`，请将发布文件与源码一同提交。数据快照仍由采集任务独立更新，无需每次重新打包。部署时保留原有的 GitHub Pages 目录和 Cloudflare Worker 配置。
 
-提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-21.0.0.html` 检查模拟缺失、慢请求和周期切换。
+提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-21.1.0.html` 检查模拟缺失、慢请求和周期切换。
 
 ## V19.4.0 更新说明（前瞻研判体系：回测范式失真度审计、2027 政策罗盘、经典名著透镜、Black-Litterman 有界权重再分析与商务视觉升级）
 
@@ -204,7 +223,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-21.0.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-21.1.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

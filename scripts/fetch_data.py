@@ -1929,10 +1929,13 @@ def _collect(strict: bool) -> int:
     audit_doc = update_audit_ledger(latest, macro_payload, positioning_payload, sentinel_payload, existing_audit)
     save_json(AUDIT_LOG_PATH, audit_doc, compact=True)
     from collectors.wealth_sources import collect
-    from engines import wealth
+    from engines import hypotheses, wealth
     wealth_path = DATA_DIR / "wealth.json"
-    inputs = collect(load_json(wealth_path) or {}, gen_iso[:10], force=os.environ.get("REFRESH_RESEARCH") == "true")
+    prior = load_json(wealth_path) or {}
+    inputs = collect(prior, gen_iso[:10], force=os.environ.get("REFRESH_RESEARCH") == "true")
     research = wealth.build(latest, macro_payload, merged_ohlcv, inputs)
+    research["tracking"] = hypotheses.update(prior.get("tracking"), research, latest, macro_payload)
+    print("[tracking]", [(r["key"], r["score"]["total"], r["next"]) for r in research["tracking"]["items"]])
     wealth.validate(research, latest)
     save_json(wealth_path, research)
     print("[wealth] sources", {key: value["state"] for key, value in inputs.items()},

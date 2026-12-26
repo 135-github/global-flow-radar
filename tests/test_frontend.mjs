@@ -1692,7 +1692,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
   assert.ok(sources.some(s=>s.includes("../"+entry)));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V21\.0\.0/);
+  assert.match(shell,/V21\.1\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3234,15 +3234,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V21\.0\.0 Professional · 全球宏观与财富迁移研究中心/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 21\.0\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v21\.0\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V21\.1\.0 Professional · 全球宏观与财富迁移研究中心/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 21\.1\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v21\.1\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V21\.0\.0/);
+  assert.match(annualSrc, /Global Flow Radar V21\.1\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"21\.0\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"21\.1\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V21\.0\.0 Professional"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V21\.1\.0 Professional"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
@@ -3534,4 +3534,35 @@ test("Regime averages and medians exclude missing observations, retain zero", ()
   assert.deepEqual(a[0],{key:"SPY",n:4,median:1,average:4,positive:50,low:-5});
   assert.equal(a[1].n,0);
   assert.equal(a[1].average,null);
+});
+
+import {personalRule, results, totalScore, shiftMonth} from "../docs/js/hypothesisModel.js";
+
+test("Tracking has no apparent win rate or forward hits at registration",()=>{
+  const scores=totalScore([{score:{passed:0,rounds:[],total:0}}]);
+  assert.deepEqual(scores,{passed:0,rounds:0,observations:0});
+  assert.deepEqual(totalScore([{score:{passed:1,rounds:[4,2],total:13}}]),{passed:1,rounds:2,observations:13});
+});
+
+test("Local forecasts start after submission, require the exact target month and preserve intermediate prices",()=>{
+  const r=personalRule({asset:"TLT",side:"up",target:"5",title:"  idea ",months:"3"},"2026-12-26");
+  assert.deepEqual([r.title,r.start,r.end],["idea","2027-01","2027-04"]);
+  const prices={TLT:{"2026-12":{close:20},"2027-03":{close:110},"2027-05":{close:50}}};
+  assert.equal(results(r,{prices}).state,"等待起点");
+  prices.TLT["2027-01"]={close:100};
+  assert.equal(results(r,{prices}).state,"观察中");
+  prices.TLT["2027-04"]={close:105};
+  const done=results(r,{prices});
+  assert.equal(done.state,"通过");
+  assert.deepEqual(done.series.map(row=>row.month),["2027-03","2027-04"]);
+  assert.equal(results({...r,side:"down"},{prices}).state,"失效");
+  prices.TLT["2027-04"]={close:95};
+  assert.equal(results({...r,side:"down"},{prices}).state,"通过");
+  assert.equal(shiftMonth("2027-12",12),"2028-12");
+});
+
+test("Local forecasts reject invalid direction, horizon, ticker and threshold",()=>{
+  const base={asset:"SPY",side:"up",target:10,title:"test",months:6};
+  for(const patch of [{asset:"constructor"},{months:5},{title:" "},{target:""},{target:"NaN"},{side:"maybe"},{target:-1}])
+    assert.throws(()=>personalRule({...base,...patch},"2027-01-01"));
 });

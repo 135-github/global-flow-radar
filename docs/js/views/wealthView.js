@@ -249,6 +249,7 @@ export function initWealthView({getLatest}) {
   function draw(){
     const stale=Object.values(doc.sources).filter(x=>x.state!=="ok").length;
     host.innerHTML=`<div class="wm-title"><div><small>GLOBAL FLOW RADAR　 /　 RESEARCH</small><h2>全球宏观与财富迁移研究中心</h2></div>
+    <a href="#/tab/macro?section=hypothesis-center">查看假设追踪 →</a>
     <span>${esc(doc.generated_at.slice(0,16).replace("T"," "))} 北京时间${stale?" · "+stale+" 项来源需核对":""}</span></div>
     ${choices("tab",sections.map((v,i)=>[i,v]),s.tab)}
     <div class="wm-grid"><div class="wm-primary">${panels[s.tab](doc,s)}</div>

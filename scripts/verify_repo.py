@@ -155,7 +155,10 @@ def check_data_guard() -> None:
         icov = ins.get("coverage") or {}
         inst_info = f" | 13F={icov.get('ok', 0)}/{icov.get('total', 0)}"
     from engines.wealth import validate as check_wealth
-    check_wealth(json.loads((DOCS / "data" / "wealth.json").read_text(encoding="utf8")), d)
+    from engines import hypotheses
+    research = json.loads((DOCS / "data" / "wealth.json").read_text(encoding="utf8"))
+    check_wealth(research, d)
+    hypotheses.validate(research["tracking"], research)
     from engines.data_trust import validate
     validate(json.loads((DOCS / "data" / "trust.json").read_text(encoding="utf8")), d)
     profile = json.loads((DOCS / "data" / "daily_stock.json").read_text(encoding="utf8"))

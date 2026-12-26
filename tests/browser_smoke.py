@@ -29,7 +29,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
-        assert "V21.0.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
+        assert "V21.1.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -136,6 +136,16 @@ def check(browser, url, width, height):
         wealth.locator('[data-years="20"]').click()
         assert wealth.locator("#wm-outcome tbody tr").count() == 20
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+        chapter("hypothesis-center")
+        research = page.locator("#hypothesis-center")
+        research.locator(".hy-hero").wait_for(timeout=12000)
+        assert research.locator("button[data-rule]").count() == 6
+        research.locator('[data-rule="ai"]').click()
+        assert research.locator(".hy-progress span").count() == 4
+        research.locator('[data-mode="mine"]').click()
+        assert research.locator('select[name="asset"] option').count() == 8
+        assert research.get_attribute("data-batch") == wealth.get_attribute("data-batch")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         chapter("sec-v19-policy-compass")
         page.locator("#v19-pc-matrix svg").wait_for(timeout=8000)
         assert page.locator("#v19-pc-matrix svg").count() == 1, "V19.2 Policy Compass quadrant SVG missing"
