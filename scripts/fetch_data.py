@@ -102,6 +102,7 @@ SENTINEL_RULES_PATH = ROOT_DIR / "config" / "sentinel_rules.json"
 AUDIT_LOG_PATH = DATA_DIR / "audit_log.json"
 SHARES_CACHE_PATH = DATA_DIR / "etf_shares_cache.json"
 NAV_CACHE_PATH = DATA_DIR / "etf_nav_cache.json"
+INDEX_CACHE_PATH = DATA_DIR / "index_volume_cache.json"
 CUSTOM_SYMBOLS_PATH = ROOT_DIR / "config" / "custom_symbols.json"
 SHARE_REVIEW = json.loads((ROOT_DIR / "config" / "reviewed_shares.json").read_text(encoding="utf-8"))
 BUNDLE_JS_PATH = DATA_DIR / "bundle.js"
@@ -626,6 +627,50 @@ def index_volumes(bars, reference):
         return None
     result = [b[:5] + [by_date[b[0]][5] if b[0] in by_date else None] for b in bars]
     return None if check_volume_scale(result) else result
+
+
+INDEX_UNITS = {"000001": "shares", "399001": "shares", "HSI": "HKD"}
+
+
+def verified_index_bars(meta, bars, source, cached):
+    """Match volume by date, close and unit. Never rescale a provider's opaque count."""
+    sid = meta["id"]
+    unit = INDEX_UNITS[sid]
+    saved = cached.get("rows", {}) if cached.get("unit") == unit else {}
+
+    def matched(row):
+        mark = saved.get(row[0])
+        if isinstance(mark, list) and len(mark) == 2:
+            close, volume = map(safe_float, mark)
+            if close and volume and volume > 0 and abs(close - row[4]) <= .02:
+                return volume
+        return None
+
+    aligned = [row[:5] + [matched(row)] for row in bars]
+    if "腾讯行情" in source and not check_volume_scale(bars) and bars[-1][5]:
+        return bars, "腾讯"
+    if index_volumes(bars, aligned):
+        return aligned, "腾讯同日核验"
+    try:
+        reference = fetch_tencent_fqkline_daily(meta["qt"], years=5, vol_mult=meta["vol_mult"])
+        verified = index_volumes(bars, reference)
+        if verified:
+            return verified, "腾讯"
+    except Exception as exc:
+        print(f"[warn] {sid} index volume unavailable: {type(exc).__name__}", file=sys.stderr)
+    # No observation for a new session is different from a session with zero volume.
+    return aligned, "腾讯同日核验" if aligned[-1][5] else "待核验"
+
+
+def index_volume_cache(histories):
+    result = {}
+    for sid, unit in INDEX_UNITS.items():
+        pack = histories.get(sid) or {}
+        if pack.get("volume_unit") != unit:
+            continue
+        rows = {r[0]: [r[4], int(r[5])] for r in pack["bars"] if r[5] and r[5] > 0}
+        result[sid] = {"unit": unit, "rows": rows}
+    return result
 
 
 def isolate_volume(symbol):
@@ -1340,8 +1385,8 @@ def fetch_global_markets_live(
     missing_syms: List[str] = []
     cached_stale_syms: List[str] = []
     fallback_sources: Dict[str, int] = {}
-    hsi_turnover_applied = False
-    index_supplements = []
+    index_cache = load_json(INDEX_CACHE_PATH) or {}
+    index_supplements, missing_volume = [], []
     delayed = []
     collected_at = collected_at or now_bjt()
 
@@ -1373,32 +1418,15 @@ def fetch_global_markets_live(
             continue
 
         volume_unit = "shares" if meta.get("has_volume") else None
-        if sid in {"000001", "399001"} and not is_cached and "腾讯行情" not in src_label:
-            try:
-                reference = fetch_tencent_fqkline_daily(meta["qt"], years=5, vol_mult=meta["vol_mult"])
-                verified = index_volumes(bars, reference)
-                if verified:
-                    bars = verified
-                    src_label += " + 腾讯指数成交量"
-                    index_supplements.append(sid)
-            except Exception as exc:
-                print(f"[warn] {sid} index volume unavailable: {type(exc).__name__}", file=sys.stderr)
-        # A5: Supplement HSI with uniform Tencent HKD daily turnover (never mixing shares and HKD)
-        if sid == "HSI":
-            if "腾讯行情" in src_label:
-                volume_unit = "HKD"
-                hsi_turnover_applied = True
+        if sid in INDEX_UNITS:
+            bars, provider = verified_index_bars(meta, bars, src_label, index_cache.get(sid) or {})
+            volume_unit = INDEX_UNITS[sid]
+            metric = "成交额" if volume_unit == "HKD" else "成交量"
+            src_label += f" + {metric}（{provider}）"
+            if bars[-1][5]:
+                index_supplements.append(sid)
             else:
-                try:
-                    qt_hsi = fetch_tencent_fqkline_daily("hkHSI", years=5, vol_mult=1.0, has_volume=True)
-                    t_map = {b[0]: int(b[5]) for b in qt_hsi if (b[5] or 0) > 0}
-                    bars, applied = apply_uniform_volume_supplement(bars, t_map, min_coverage_ratio=0.70)
-                    if applied:
-                        volume_unit = "HKD"
-                        hsi_turnover_applied = True
-                        src_label = f"{src_label} + 腾讯恒指成交额"
-                except Exception as exc:
-                    print(f"[warn] HSI Tencent turnover supplement failed: {exc}", file=sys.stderr)
+                missing_volume.append(sid)
 
         if is_cached:
             cached_stale_syms.append(sid)
@@ -1470,6 +1498,8 @@ def fetch_global_markets_live(
         missing_fields.append(f"缺失标的({','.join(missing_syms)})")
     if delayed:
         missing_fields.append("日线延迟 " + "、".join(delayed))
+    if missing_volume:
+        missing_fields.append("指数成交数据待核验 " + "、".join(missing_volume))
     if cached_stale_syms:
         missing_fields.append(f"缓存降级({','.join(cached_stale_syms)})")
     status = (
@@ -1480,11 +1510,9 @@ def fetch_global_markets_live(
     )
     src_name = "Yahoo Finance (5Y 日线与收盘快照)"
     if index_supplements:
-        src_name += " + 腾讯指数成交量(" + ",".join(index_supplements) + ")"
+        src_name += " + 腾讯指数成交数据(" + ",".join(index_supplements) + ")"
     if fallback_sources:
         src_name += " + 备用源(" + "/".join(f"{k}:{v}" for k, v in fallback_sources.items()) + ")"
-    if hsi_turnover_applied:
-        src_name += " + 腾讯恒指成交额"
     return items, {"name": src_name, "status": status, "missing_fields": missing_fields, "as_of": latest_date, "as_of_by_market": latest_by_market, "fetched_at": fetched_at}, daily_hist, per_symbol_ohlcv
 
 
@@ -1837,6 +1865,7 @@ def _collect(strict: bool) -> int:
     quality.stamp_institutions(latest, inst_payload)
     quality.check_snapshot(latest, history, analytics, previous, macro=macro_payload, positioning=positioning_payload)
     quality.stamp_histories(latest, merged_ohlcv)
+    save_json(INDEX_CACHE_PATH, index_volume_cache(merged_ohlcv))
     sym_changed = write_per_symbol_histories(merged_ohlcv)
     all_specs = list(CORE_CN_ETFS) + load_effective_global_tickers()
     long_manifest = update_long_history_live(all_specs, merged_ohlcv, latest["batch_id"])

@@ -372,12 +372,21 @@ def update_long_history_lake(
             merge_long_bars(existing_bars, fresh_bars, recent_bars),
             safe_id,
         )
+        # The long provider may give raw counts or shares even when the chart uses HKD.
+        # Only carry a confirmed unit across the rolling 5Y boundary.
+        if sid in {"000001", "399001", "HSI"}:
+            unit = recent_pack.get("volume_unit")
+            old = {b[0]: b[5] for b in existing_bars} if unit and (existing_shard or {}).get("volume_unit") == unit else {}
+            old.update({b[0]: b[5] for b in recent_bars})
+            merged = [b[:5] + [old.get(b[0])] for b in merged]
         divs_by_date = {d[0]: d[1] for d in existing_divs if len(d) >= 2}
         for d in fresh_divs:
             divs_by_date[d[0]] = d[1]
         all_divs = [[k, divs_by_date[k]] for k in sorted(divs_by_date.keys())]
 
         shard = encode_columnar(safe_id, merged, source=src_label, dividends=all_divs, batch_id=batch_id)
+        if recent_pack.get("volume_unit"):
+            shard["volume_unit"] = recent_pack["volume_unit"]
         if probed:
             shard["probed_15y"] = True
 

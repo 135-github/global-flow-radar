@@ -88,3 +88,49 @@ class TestCompletedSessions(unittest.TestCase):
         self.assertIsNone(fd.index_volumes(original, reference[:-1]))
         reference[-1][4] = 90
         self.assertIsNone(fd.index_volumes(original, reference))
+
+    def test_verified_index_cache_needs_matching_close_date_and_unit(self):
+        from unittest.mock import patch
+
+        primary = bars(*(str(i) for i in range(50)))
+        for sid, unit in fd.INDEX_UNITS.items():
+            meta = {"id": sid, "qt": sid, "vol_mult": 1}
+            saved = {"unit": unit, "rows": {b[0]: [10, 123400] for b in primary}}
+            with patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=TimeoutError) as fetch:
+                result, origin = fd.verified_index_bars(meta, primary, "Yahoo Finance", saved)
+                fetch.assert_not_called()
+                self.assertIn("同日", origin)
+                self.assertEqual(result[-1][5], 123400)
+                self.assertEqual(primary[-1][5], 100)
+                wrong, _ = fd.verified_index_bars(meta, primary, "Yahoo Finance", dict(saved, unit="invalid"))
+                self.assertTrue(all(b[5] is None for b in wrong))
+                shifted, _ = fd.verified_index_bars(meta, primary + bars("50"), "Yahoo Finance", saved)
+                self.assertIsNone(shifted[-1][5])
+                self.assertEqual(shifted[-2][5], 123400)
+                saved["rows"]["49"][0] = 11
+                corrected, _ = fd.verified_index_bars(meta, primary, "Yahoo Finance", saved)
+                self.assertIsNone(corrected[-1][5])
+
+    def test_verified_index_can_add_new_sessions(self):
+        from unittest.mock import patch
+
+        primary = bars(*(str(i) for i in range(50)))
+        quote = {"id": "000001", "vol_mult": 100, "qt": "sh000001"}
+        with patch.object(fd, "fetch_tencent_fqkline_daily", return_value=[b[:5]+[987600] for b in primary]):
+            result, _ = fd.verified_index_bars(quote, primary, "Yahoo Finance", {})
+        packed = fd.index_volume_cache({"000001": {"bars": result, "volume_unit": "shares"}})
+        self.assertEqual(packed["000001"]["rows"]["49"], [10, 987600])
+
+    def test_hsi_long_history_cannot_show_reported_shares_as_hkd(self):
+        from engines.columnar_history import encode_columnar, update_long_history_lake
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            file = root / "HSI.col.json"
+            raw = bars("2026-12-22", "2026-12-23", "2026-12-24")
+            file.write_text(json.dumps(encode_columnar("HSI", raw, source="Yahoo", batch_id="old")))
+            recent = {"HSI": {"bars": [raw[-1][:5] + [93402677647]], "volume_unit": "HKD"}}
+            update_long_history_lake(root, [{"id": "HSI"}], recent, batch_id="new", max_refresh_per_run=0)
+            output = json.loads(file.read_text(encoding="utf8"))
+            self.assertEqual(output["volume_unit"], "HKD")
+            self.assertEqual(output["vol"], [0, 0, 93402677647])
