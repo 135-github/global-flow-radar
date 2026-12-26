@@ -321,7 +321,7 @@ export function initCashflowRouterView(deps = {}) {
 
       deps.onCommitted?.();
       refresh();
-      showToast(`已完成闭环执行：写入 ${transactions.length} 笔 FIFO 批次，并自动封印 1 条决策复盘日记（总计 ${fmtCny(lastPlan.amountCny)}）。`);
+      showToast(`已记录 ${transactions.length} 笔交易和 1 篇日记（总计 ${fmtCny(lastPlan.amountCny)}）。`);
       return;
     }
 

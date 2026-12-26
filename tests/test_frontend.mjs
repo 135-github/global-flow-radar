@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { escHtml, getShortName } from "../docs/js/format.js";
+import { escHtml, getShortName, fmtNum, fmtSigned } from "../docs/js/format.js";
 import { AUTHORITATIVE_INSTITUTIONS, getOfficialLinks } from "../docs/js/links.js";
 import {
   InteractiveTimeSeriesChart,
@@ -557,7 +557,7 @@ test("Continuous gap bridging, untruncated Chinese short names & authoritative l
 
 import { observationPaths } from "../docs/js/chartUtils.js";
 import { sourceStatus } from "../docs/js/format.js";
-import { renderOverviewBottomCards, renderMethodSources } from "../docs/js/components.js";
+import { renderOverviewBottomCards, renderEtfCoverage, renderMethodSources } from "../docs/js/components.js";
 
 test("Gap modes preserve values and break long gaps", () => {
   const pts = [[0, 1], null, [2, 3]];
@@ -579,6 +579,7 @@ test("Coverage, rankings and source labels render from the dated snapshot", () =
   try {
     globalThis.document = { getElementById: key => boxes.get(key) };
     renderOverviewBottomCards(d);
+    renderEtfCoverage(d);
     renderMethodSources(d);
     const coverage = boxes.get("flow-coverage").innerHTML;
     assert.equal(coverage.split("<details>").length - 1, 6);
@@ -1678,7 +1679,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.equal((shell.match(/data-deferred>/g)||[]).length,5);
   assert.ok(shell.includes('src="./assets/main.js"'));
   assert.ok(shell.includes('rel="modulepreload" href="./assets/main.js"'));
-  assert.match(shell,/V20\.1\.0/);
+  assert.match(shell,/V20\.2\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -2668,10 +2669,10 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   }
 
   // 4. Contextual subnav definitions cover detail & explorer views
-  const compSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "components.js"), "utf8");
-  assert.match(compSrc, /detail:\s*\[/);
-  assert.match(compSrc, /explorer:\s*\[/);
-  assert.match(compSrc, /action:\s*"detail-back"/);
+  const directory = fs.readFileSync(path.join(rootDir,"docs","js","navigation.js"),"utf8");
+  assert.match(directory, /detail:\s*\[/);
+  assert.match(directory, /explorer:\s*\[/);
+  assert.match(directory, /onAction\("detail-back"\)/);
 
   // 5. Async race guards, re-entrancy guards, live FX sync & reset() cache invalidation across views
   const checks = [
@@ -2696,8 +2697,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v201-studio-1/);
-  assert.match(swSrc, /gfr-data-v201-studio-1/);
+  assert.match(swSrc, /gfr-shell-v202-studio-1/);
+  assert.match(swSrc, /gfr-data-v202-studio-1/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -3218,15 +3219,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V20 Studio · V20\.1\.0/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.1\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v20\.1\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V20 Studio · V20\.2\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.2\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v20\.2\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V20\.1\.0/);
+  assert.match(annualSrc, /Global Flow Radar V20\.2\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"20\.1\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"20\.2\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V20\.1\.0"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V20\.2\.0"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
@@ -3275,4 +3276,54 @@ test("Studio accepts only matching speculative bars and shares one request acros
       assert.equal(window.__GFR_TREND__,undefined);
     }
   } finally { Object.assign(globalThis,saved); }
+});
+
+import { spaces, currentSection, findTools } from "../docs/js/navigation.js";
+import { yieldTable } from "../docs/js/components.js";
+
+test("Workspace routes have unique anchors, including deferred and offline sections", () => {
+  const shell = fs.readFileSync(new URL("../src/index.html",import.meta.url),"utf8");
+  const seen = new Set();
+  for (const [key,[title,groups]] of Object.entries(spaces)) {
+    if (!["detail","explorer"].includes(key)) assert.ok(shell.includes('title="'+title+'"'),key);
+    for (const [group,...items] of groups) {
+      assert.equal(items.length % 2,0);
+      for (let i=0;i<items.length;i+=2) {
+        const id = items[i];
+        assert.equal(shell.split('id="'+id+'"').length,2,id);
+        assert.ok(!seen.has(id),id);
+        seen.add(id);
+        const selected = currentSection(key,new URLSearchParams({section:id}));
+        assert.equal(selected.group,group);
+        assert.equal(selected.first,items[0]);
+      }
+    }
+  }
+});
+
+test("Search routes and legacy links go to visible tools in the right workspace",()=>{
+  for (const [name,id] of [["账单","sec-v17-statement-import"],["定投回测","sec-backtest"],["财经日历","sec-macro"],["研究问答","sec-v10-copilot"],["QDII","sec-v13-qdii"]])
+    assert.equal(findTools(name)[0].id,id);
+  for (const [tab,query,first] of [["etf","view=list","sec-etf-table"],["overview","temp=CN","sec-temp-gauge"],["bonds","pair=CN","sec-eq-bond"],["calc","section=sec-macro","sec-portfolio"],["macro","section=bad","macro-intro"]])
+    assert.equal(currentSection(tab,new URLSearchParams(query)).first,first);
+});
+
+test("Treasury table aligns disjoint maturities and keeps separate close dates",()=>{
+  const table = yieldTable({cn_curve:[{tenor:"10Y",yield:1.2,as_of:"2026-12-25"}],us_curve:[{tenor:"1M",yield:4,as_of:"2026-12-24"}]});
+  assert.ok(table.indexOf("1M")<table.indexOf("10Y"));
+  assert.ok(table.includes("2026-12-25")&&table.includes("2026-12-24"));
+  assert.equal((table.match(/>—<\/td>/g)||[]).length,2);
+  assert.ok(table.includes("4.000%")&&table.includes("1.200%"));
+});
+
+test("Studio formats keep precision and sign across alternating cards and live ticks", () => {
+  assert.equal(fmtNum(1234.125, 3), "1,234.125");
+  assert.equal(fmtSigned(-1234, 0, "%"), "−1,234%");
+  assert.equal(fmtSigned(1.2), "+1.20");
+  assert.equal(fmtSigned(0, 3), "0.000");
+  assert.equal(fmtNum(0, 2), "0.00");
+  assert.equal(fmtSigned(null), "—");
+  assert.match(renderSparklineSvg([3, 4], 1), /var\(--up/);
+  assert.match(renderSparklineSvg([4, 3], -1), /var\(--down/);
+  assert.match(renderSparklineSvg([3, 3], 0), /var\(--text-sec/);
 });

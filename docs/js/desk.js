@@ -56,7 +56,7 @@ export function createDesk(state,sync,quote) {
   const doneBtn=$("v5-done"), fileInput=$("v5-file");
   const panels=["v5-heat","v5-watch","v5-rotation"].map(id=>[id,$(id)]);
   if(!manager||!query||!nameInput||!notice||!doneBtn||!fileInput||panels.some(([,el])=>!el)) {
-    return { toggle() {}, quotes() {}, setFlow() {}, render() {}, legacyShell: true };
+    return { toggle() {}, quotes() {}, heat() {}, showCoverage() {}, setFlow() {}, render() {}, legacyShell: true };
   }
   function switcher() {
     return `<select data-group-select aria-label="当前自选组">${groups.map((g,i)=>`<option value="${i}" ${i===current?"selected":""}>${h(g.name)} · ${g.ids.length}</option>`).join("")}</select>`;
@@ -97,7 +97,7 @@ export function createDesk(state,sync,quote) {
       <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?String(x.as_of||"—").slice(5):x.delay)}</small></span>
       ${renderSparklineSvg(x.sparkline,x.chg)}<span>${fmtNum(x.px,x.px<20?3:2)}<strong class="${valClass(x.chg)}">${fmtSigned(x.chg,2,"%")}</strong></span>
     </a>`).join("") || '<button type="button" class="v5-empty" data-edit>添加第一个关注标的 →</button>';
-    rows.scrollTop=old;
+    if (old) rows.scrollTop=old;
     if(focusRow) Array.from(rows.querySelectorAll("a")).find(a=>a.getAttribute("href")===focusRow)?.focus({preventScroll:true});
   }
   function candidates() {
@@ -125,7 +125,8 @@ export function createDesk(state,sync,quote) {
     let persisted=true;
     try { localStorage.setItem(storageKey,JSON.stringify({groups,current})); } catch (_) { persisted=false; }
     sync(group().ids);
-    heat(); quotes();
+    if ($("v5-heat")?.firstElementChild) heat();
+    quotes();
     if(manager.open) updateManager();
     notice.textContent=persisted ? msg||"已保存到本机" : "浏览器存储不可用，请导出分组备份";
   }
@@ -215,7 +216,7 @@ export function createDesk(state,sync,quote) {
     }
   });
   return {
-    toggle, quotes,
+    toggle, quotes, heat,
     showCoverage() {
       flow();
       const container = $("etf-coverage");
@@ -235,7 +236,7 @@ export function createDesk(state,sync,quote) {
       if(brief) brief.innerHTML=briefHTML(data,state.history?.records);
       const preview=$("v5-flow-preview");
       if(preview) preview.innerHTML=flowPreview(data);
-      heat(); quotes();
+      quotes();
     }
   };
 }

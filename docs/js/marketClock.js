@@ -13,8 +13,9 @@ const US_EARLY_CLOSE = new Set(dates.US_EARLY);
 
 const GLOBAL_CLOSED_DATES = new Set(dates.GLOBAL);
 
+const clockFormats = new Map();
 function getPartsInTz(date, timeZone) {
-  const fmt = new Intl.DateTimeFormat("en-GB", {
+  if (!clockFormats.has(timeZone)) clockFormats.set(timeZone, new Intl.DateTimeFormat("en-GB", {
     timeZone,
     weekday: "short",
     year: "numeric",
@@ -24,7 +25,8 @@ function getPartsInTz(date, timeZone) {
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
-  });
+  }));
+  const fmt = clockFormats.get(timeZone);
   const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
   const hour = Number(parts.hour) % 24;
   const minute = Number(parts.minute);

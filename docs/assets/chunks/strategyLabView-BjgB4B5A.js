@@ -1,38 +1,38 @@
-import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l as et,u as G,p as _,o as ot,a as lt}from"../main.js";import{decodeColumnarBars as U}from"./columnar-C2sGCWnL.js";import{l as j,s as it,t as ct}from"./wealthOs-Th9I156C.js";import{r as rt}from"./quantWorkerClient-DLPNVjFZ.js";import{c as M}from"./wealthContext-DatyCMX1.js";import{e as dt,b as pt}from"./regimeValidity-D7_vRVnm.js";import{n as W,S as J,b as ut,a as V}from"../workers/quant.worker.js";function R(n){const l=Number(n);return Number.isFinite(l)?Math.abs(l)>=1e4?`${(l/1e4).toFixed(2)}万`:l.toLocaleString("zh-CN",{maximumFractionDigits:0}):"—"}function Q(n){if(!n||n.error||!n.series?.dates?.length)return`<div class="chart-empty">${d(n?.error||"点击上方按钮开始 15 年跨周期验真")}</div>`;const{dates:l,strategy:t,naiveDca:o,invested:y,stratDd:q,dcaDd:x}=n.series,m=l.length;if(m<2)return'<div class="chart-empty">样本点不足</div>';const w=720,v=192,r=74,H=28,p={top:26,right:18,bottom:26,left:60},E=p.top+v+H+r+p.bottom,k=w-p.left-p.right,$=f=>p.left+f/(m-1)*k,T=[...t,...o,...y],u=Math.min(...T)*.95,a=Math.max(...T)*1.04,e=Math.max(1,a-u),s=f=>p.top+v-(f-u)/e*v,i=p.top+v+H,c=Math.min(-10,...q,...x)*1.08,b=f=>i+Math.min(0,f)/c*r,C=M("--s-1","#CFAF70"),P=M("--s-2","#5D9CEC"),L=M("--text-dim","#69798F"),z=M("--s-4","#24B38A"),A=M("--s-3","#E05A6A"),B=M("--grid","rgba(150,164,184,0.12)"),D=M("--text-sec","#96A4B8"),g=(f,N)=>f.map((Y,O)=>`${O===0?"M":"L"}${$(O).toFixed(1)},${N(Y).toFixed(1)}`).join(" "),F=g(t,s),I=`${F} L${$(m-1).toFixed(1)},${(p.top+v).toFixed(1)} L${$(0).toFixed(1)},${(p.top+v).toFixed(1)} Z`,tt=[0,.25,.5,.75,1].map(f=>{const N=u+e*f,Y=s(N).toFixed(1);return`<line x1="${p.left}" y1="${Y}" x2="${w-p.right}" y2="${Y}" stroke="${B}" />
-              <text x="${p.left-6}" y="${(Number(Y)+3).toFixed(1)}" text-anchor="end" fill="${D}" font-size="9.5">${d(R(N))}</text>`}).join(""),nt=[0,Math.floor(m*.25),Math.floor(m*.5),Math.floor(m*.75),m-1].map(f=>`<text x="${$(f).toFixed(1)}" y="${E-7}" text-anchor="middle" fill="${D}" font-size="9.5">${d(l[f].slice(0,7))}</text>`).join(""),at=[0,.5,1].map(f=>{const N=c*f,Y=b(N).toFixed(1);return`<line x1="${p.left}" y1="${Y}" x2="${w-p.right}" y2="${Y}" stroke="${B}" />
-              <text x="${p.left-6}" y="${(Number(Y)+3).toFixed(1)}" text-anchor="end" fill="${D}" font-size="9">${N.toFixed(0)}%</text>`}).join("");return`<svg class="v15-equity-svg simple-svg" viewBox="0 0 ${w} ${E}" width="100%" height="${E}" role="img" aria-label="规则策略与机械定投15年净值及水下回撤对比图">
-    <text x="${p.left}" y="14" fill="${D}" font-size="10.5">
+import"./studio-panel-styles-CZ0QUySt.js";import{e as r,f as h,v as T,n as st,l as et,u as G,p as _,o as ot,a as lt}from"../main.js";import{decodeColumnarBars as j}from"./columnar-C2sGCWnL.js";import{l as U,s as it,t as ct}from"./wealthOs-Th9I156C.js";import{r as dt}from"./quantWorkerClient-DLPNVjFZ.js";import{c as M}from"./wealthContext-DatyCMX1.js";import{e as rt,b as ut}from"./regimeValidity-D7_vRVnm.js";import{n as V,S as J,b as pt,a as O}from"../workers/quant.worker.js";function L(n){const l=Number(n);return Number.isFinite(l)?Math.abs(l)>=1e4?`${(l/1e4).toFixed(2)}万`:l.toLocaleString("zh-CN",{maximumFractionDigits:0}):"—"}function Q(n){if(!n||n.error||!n.series?.dates?.length)return`<div class="chart-empty">${r(n?.error||"点击上方按钮开始 15 年跨周期验真")}</div>`;const{dates:l,strategy:t,naiveDca:o,invested:y,stratDd:z,dcaDd:x}=n.series,m=l.length;if(m<2)return'<div class="chart-empty">样本点不足</div>';const w=720,v=192,d=74,H=28,u={top:26,right:18,bottom:26,left:60},E=u.top+v+H+d+u.bottom,k=w-u.left-u.right,$=f=>u.left+f/(m-1)*k,S=[...t,...o,...y],p=Math.min(...S)*.95,a=Math.max(...S)*1.04,e=Math.max(1,a-p),s=f=>u.top+v-(f-p)/e*v,i=u.top+v+H,c=Math.min(-10,...z,...x)*1.08,b=f=>i+Math.min(0,f)/c*d,C=M("--s-1","#CFAF70"),P=M("--s-2","#5D9CEC"),R=M("--text-dim","#69798F"),Y=M("--s-4","#24B38A"),A=M("--s-3","#E05A6A"),B=M("--grid","rgba(150,164,184,0.12)"),D=M("--text-sec","#96A4B8"),g=(f,N)=>f.map((q,W)=>`${W===0?"M":"L"}${$(W).toFixed(1)},${N(q).toFixed(1)}`).join(" "),F=g(t,s),I=`${F} L${$(m-1).toFixed(1)},${(u.top+v).toFixed(1)} L${$(0).toFixed(1)},${(u.top+v).toFixed(1)} Z`,tt=[0,.25,.5,.75,1].map(f=>{const N=p+e*f,q=s(N).toFixed(1);return`<line x1="${u.left}" y1="${q}" x2="${w-u.right}" y2="${q}" stroke="${B}" />
+              <text x="${u.left-6}" y="${(Number(q)+3).toFixed(1)}" text-anchor="end" fill="${D}" font-size="9.5">${r(L(N))}</text>`}).join(""),nt=[0,Math.floor(m*.25),Math.floor(m*.5),Math.floor(m*.75),m-1].map(f=>`<text x="${$(f).toFixed(1)}" y="${E-7}" text-anchor="middle" fill="${D}" font-size="9.5">${r(l[f].slice(0,7))}</text>`).join(""),at=[0,.5,1].map(f=>{const N=c*f,q=b(N).toFixed(1);return`<line x1="${u.left}" y1="${q}" x2="${w-u.right}" y2="${q}" stroke="${B}" />
+              <text x="${u.left-6}" y="${(Number(q)+3).toFixed(1)}" text-anchor="end" fill="${D}" font-size="9">${N.toFixed(0)}%</text>`}).join("");return`<svg class="v15-equity-svg simple-svg" viewBox="0 0 ${w} ${E}" width="100%" height="${E}" role="img" aria-label="规则策略与机械定投15年净值及水下回撤对比图">
+    <text x="${u.left}" y="14" fill="${D}" font-size="10.5">
       <tspan fill="${C}" font-weight="700">━━ 你的规则策略</tspan>
-      <tspan dx="12" fill="${P}" font-weight="600">━━ 无脑机械定投</tspan>
-      <tspan dx="12" fill="${L}">┈┈ 累计投入本金</tspan>
-      <tspan dx="14">区间 ${d(n.startDate)} ~ ${d(n.endDate)} (${n.years}年)</tspan>
+      <tspan dx="12" fill="${P}" font-weight="600">━━ 等额定投</tspan>
+      <tspan dx="12" fill="${R}">┈┈ 累计投入本金</tspan>
+      <tspan dx="14">区间 ${r(n.startDate)} ~ ${r(n.endDate)} (${n.years}年)</tspan>
     </text>
     ${tt}
     <path d="${I}" fill="${C}" opacity="0.08" />
-    <path d="${g(y,s)}" fill="none" stroke="${L}" stroke-width="1.25" stroke-dasharray="4,3" />
+    <path d="${g(y,s)}" fill="none" stroke="${R}" stroke-width="1.25" stroke-dasharray="4,3" />
     <path d="${g(o,s)}" fill="none" stroke="${P}" stroke-width="1.7" opacity="0.88" />
     <path d="${F}" fill="none" stroke="${C}" stroke-width="2.1" />
-    <text x="${p.left}" y="${(i-9).toFixed(1)}" fill="${D}" font-size="9.5">水下回撤曲线（TWR 口径）：<tspan fill="${z}">绿=规则策略</tspan> · <tspan fill="${A}">红=机械定投</tspan></text>
+    <text x="${u.left}" y="${(i-9).toFixed(1)}" fill="${D}" font-size="9.5">水下回撤曲线（TWR 口径）：<tspan fill="${Y}">绿=规则策略</tspan> · <tspan fill="${A}">红=机械定投</tspan></text>
     ${at}
     <path d="${g(x,b)}" fill="none" stroke="${A}" stroke-width="1.4" opacity="0.75" />
-    <path d="${g(q,b)}" fill="none" stroke="${z}" stroke-width="1.7" />
+    <path d="${g(z,b)}" fill="none" stroke="${Y}" stroke-width="1.7" />
     ${nt}
-  </svg>`}function K(n){if(!n||n.error||!n.cells?.length)return`<div class="chart-empty">${d(n?.error||"暂无参数高原矩阵")}</div>`;const l=440,t=74,o=16,y=36,q=42,x=(l-t-o)/5,m=38,w=y+5*m+q,v=M("--text-sec","#96A4B8"),r=M("--text","#EDF1F7"),H=M("--accent","#CFAF70"),p=[];for(let k=0;k<5;k++){const $=y+k*m;p.push(`<text x="${t-8}" y="${($+m/2+4).toFixed(1)}" text-anchor="end" fill="${v}" font-size="10.5">${d(String(n.yValues[k]))}</text>`);for(let T=0;T<5;T++){const u=n.cells[k][T],a=t+T*x,e=u.calmarDelta,s=e>=.08?"rgba(36,179,138,0.34)":e>=-.02||u.ddImprovePct>=1.5?"rgba(36,179,138,0.17)":e>=-.12?"rgba(207,175,112,0.20)":"rgba(224,90,106,0.24)",i=u.isCenter?H:"rgba(150,164,184,0.22)",c=u.isCenter?2.2:1,b=`${h(u.calmarDelta,2)}`,C=`DD ${u.maxDdPct.toFixed(0)}%`;p.push(`<g>
+  </svg>`}function K(n){if(!n||n.error||!n.cells?.length)return`<div class="chart-empty">${r(n?.error||"暂无参数对比")}</div>`;const l=440,t=74,o=16,y=36,z=42,x=(l-t-o)/5,m=38,w=y+5*m+z,v=M("--text-sec","#96A4B8"),d=M("--text","#EDF1F7"),H=M("--accent","#CFAF70"),u=[];for(let k=0;k<5;k++){const $=y+k*m;u.push(`<text x="${t-8}" y="${($+m/2+4).toFixed(1)}" text-anchor="end" fill="${v}" font-size="10.5">${r(String(n.yValues[k]))}</text>`);for(let S=0;S<5;S++){const p=n.cells[k][S],a=t+S*x,e=p.calmarDelta,s=e>=.08?"rgba(36,179,138,0.34)":e>=-.02||p.ddImprovePct>=1.5?"rgba(36,179,138,0.17)":e>=-.12?"rgba(207,175,112,0.20)":"rgba(224,90,106,0.24)",i=p.isCenter?H:"rgba(150,164,184,0.22)",c=p.isCenter?2.2:1,b=`${h(p.calmarDelta,2)}`,C=`DD ${p.maxDdPct.toFixed(0)}%`;u.push(`<g>
         <rect x="${(a+2).toFixed(1)}" y="${($+2).toFixed(1)}" width="${(x-4).toFixed(1)}" height="${(m-4).toFixed(1)}" rx="4" fill="${s}" stroke="${i}" stroke-width="${c}">
-          <title>${d(n.xLabel)}=${u.xVal}, ${d(n.yLabel)}=${u.yVal} | CAGR ${u.cagrPct}% | MaxDD ${u.maxDdPct}% | Calmar Δ ${b}</title>
+          <title>${r(n.xLabel)}=${p.xVal}, ${r(n.yLabel)}=${p.yVal} | CAGR ${p.cagrPct}% | MaxDD ${p.maxDdPct}% | Calmar Δ ${b}</title>
         </rect>
-        <text x="${(a+x/2).toFixed(1)}" y="${($+16).toFixed(1)}" text-anchor="middle" fill="${r}" font-size="10.5" font-weight="${u.isCenter?"700":"600"}">${d(b)}</text>
-        <text x="${(a+x/2).toFixed(1)}" y="${($+29).toFixed(1)}" text-anchor="middle" fill="${v}" font-size="9">${d(C)}</text>
-      </g>`)}}const E=n.xValues.map((k,$)=>`<text x="${(t+($+.5)*x).toFixed(1)}" y="${y+5*m+16}" text-anchor="middle" fill="${v}" font-size="10.5">${d(String(k))}</text>`).join("");return`<svg class="v15-plateau-svg simple-svg" viewBox="0 0 ${l} ${w}" width="100%" height="${w}" role="img" aria-label="2D参数敏感度高原热力图">
-    <text x="${t}" y="15" fill="${r}" font-size="11" font-weight="700">2D 参数敏感度高原（格内值 = Calmar 相对无脑定投差值）</text>
+        <text x="${(a+x/2).toFixed(1)}" y="${($+16).toFixed(1)}" text-anchor="middle" fill="${d}" font-size="10.5" font-weight="${p.isCenter?"700":"600"}">${r(b)}</text>
+        <text x="${(a+x/2).toFixed(1)}" y="${($+29).toFixed(1)}" text-anchor="middle" fill="${v}" font-size="9">${r(C)}</text>
+      </g>`)}}const E=n.xValues.map((k,$)=>`<text x="${(t+($+.5)*x).toFixed(1)}" y="${y+5*m+16}" text-anchor="middle" fill="${v}" font-size="10.5">${r(String(k))}</text>`).join("");return`<svg class="v15-plateau-svg simple-svg" viewBox="0 0 ${l} ${w}" width="100%" height="${w}" role="img" aria-label="2D参数敏感度高原热力图">
+    <text x="${t}" y="15" fill="${d}" font-size="11" font-weight="700">参数敏感度 · 与定投的 Calmar 比率差</text>
     <text x="${t}" y="29" fill="${v}" font-size="9.5">绿块越多越稳健 · 金框为当前参数点 · 稳健格 ${n.sturdyCount}/${n.totalCells} (${n.stabilityScore}%)</text>
-    ${p.join("")}
+    ${u.join("")}
     ${E}
-    <text x="${(t+(l-t-o)/2).toFixed(1)}" y="${w-6}" text-anchor="middle" fill="${v}" font-size="10">X轴：${d(n.xLabel)}  |  Y轴：${d(n.yLabel)}</text>
+    <text x="${(t+(l-t-o)/2).toFixed(1)}" y="${w-6}" text-anchor="middle" fill="${v}" font-size="10">X轴：${r(n.xLabel)}  |  Y轴：${r(n.yLabel)}</text>
   </svg>`}function X(n){if(!n||n.error)return"";const l=n.strategy,t=n.naiveDca,o=n.buyHold,y=n.fxAttribution?`<div class="v15-fx-strip">
-        <strong>USD/CNY 三维归因（${d(n.startDate)} ~ ${d(n.endDate)}）：</strong>
+        <strong>USD/CNY 三维归因（${r(n.startDate)} ~ ${r(n.endDate)}）：</strong>
         <span>本币总收益 <strong>${h(n.fxAttribution.localReturnPct,2,"%")}</strong></span>
-        <span>· 汇率贡献 (${n.fxAttribution.fxStart} &rarr; ${n.fxAttribution.fxEnd}) <strong class="${S(n.fxAttribution.fxReturnPct)}">${h(n.fxAttribution.fxReturnPct,2,"%")}</strong></span>
+        <span>· 汇率贡献 (${n.fxAttribution.fxStart} &rarr; ${n.fxAttribution.fxEnd}) <strong class="${T(n.fxAttribution.fxReturnPct)}">${h(n.fxAttribution.fxReturnPct,2,"%")}</strong></span>
         <span>· 折合 CNY 总收益 <strong>${h(n.fxAttribution.cnyReturnPct,2,"%")}</strong></span>
       </div>`:"";return`<div class="table-wrap">
     <table class="data-table compact-table">
@@ -52,32 +52,32 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
       <tbody>
         <tr class="v14-row-alloc">
           <td><strong>你的规则策略</strong> <span class="badge badge-ok">${n.config.mode==="regime_switch"?"趋势轮动":"智能定投"}</span></td>
-          <td class="num mono">${R(l.totalInvested)}</td>
-          <td class="num mono"><strong>${R(l.finalValue)}</strong></td>
-          <td class="num mono ${S(l.totalReturnPct)}"><strong>${h(l.totalReturnPct,2,"%")}</strong></td>
-          <td class="num mono ${S(l.cagrPct)}"><strong>${h(l.cagrPct,2,"%")}</strong></td>
+          <td class="num mono">${L(l.totalInvested)}</td>
+          <td class="num mono"><strong>${L(l.finalValue)}</strong></td>
+          <td class="num mono ${T(l.totalReturnPct)}"><strong>${h(l.totalReturnPct,2,"%")}</strong></td>
+          <td class="num mono ${T(l.cagrPct)}"><strong>${h(l.cagrPct,2,"%")}</strong></td>
           <td class="num mono val-down"><strong>${l.maxDrawdownPct.toFixed(2)}%</strong></td>
           <td class="num mono">${l.sharpe.toFixed(2)} / <strong>${l.calmar.toFixed(2)}</strong></td>
           <td class="num mono">${l.longestUnderwaterMonths} 月</td>
-          <td class="num muted">买${l.buyCount}/调${l.trimCount} · 费${R(l.feesPaid)} · 息${R(l.dividendsReinvested)}</td>
+          <td class="num muted">买${l.buyCount}/调${l.trimCount} · 费${L(l.feesPaid)} · 息${L(l.dividendsReinvested)}</td>
         </tr>
         <tr>
-          <td><strong>无脑等额定期定投</strong> <span class="badge badge-neutral">同现金流基准</span></td>
-          <td class="num mono">${R(t.totalInvested)}</td>
-          <td class="num mono">${R(t.finalValue)}</td>
-          <td class="num mono ${S(t.totalReturnPct)}">${h(t.totalReturnPct,2,"%")}</td>
-          <td class="num mono ${S(t.cagrPct)}">${h(t.cagrPct,2,"%")}</td>
+          <td><strong>等额定投</strong> <span class="badge badge-neutral">同现金流基准</span></td>
+          <td class="num mono">${L(t.totalInvested)}</td>
+          <td class="num mono">${L(t.finalValue)}</td>
+          <td class="num mono ${T(t.totalReturnPct)}">${h(t.totalReturnPct,2,"%")}</td>
+          <td class="num mono ${T(t.cagrPct)}">${h(t.cagrPct,2,"%")}</td>
           <td class="num mono val-down">${t.maxDrawdownPct.toFixed(2)}%</td>
           <td class="num mono">${t.sharpe.toFixed(2)} / ${t.calmar.toFixed(2)}</td>
           <td class="num mono">${t.longestUnderwaterMonths} 月</td>
-          <td class="num muted">按月机械投入 · 息${R(t.dividendsReinvested)}</td>
+          <td class="num muted">按月机械投入 · 息${L(t.dividendsReinvested)}</td>
         </tr>
         <tr>
           <td>期初一次性买入持有 <span class="badge badge-neutral">纯标的走势</span></td>
-          <td class="num mono">${R(o.totalInvested)}</td>
-          <td class="num mono">${R(o.finalValue)}</td>
-          <td class="num mono ${S(o.totalReturnPct)}">${h(o.totalReturnPct,2,"%")}</td>
-          <td class="num mono ${S(o.cagrPct)}">${h(o.cagrPct,2,"%")}</td>
+          <td class="num mono">${L(o.totalInvested)}</td>
+          <td class="num mono">${L(o.finalValue)}</td>
+          <td class="num mono ${T(o.totalReturnPct)}">${h(o.totalReturnPct,2,"%")}</td>
+          <td class="num mono ${T(o.cagrPct)}">${h(o.cagrPct,2,"%")}</td>
           <td class="num mono val-down">${o.maxDrawdownPct.toFixed(2)}%</td>
           <td class="num mono">${o.sharpe.toFixed(2)} / ${o.calmar.toFixed(2)}</td>
           <td class="num mono">${o.longestUnderwaterMonths} 月</td>
@@ -85,21 +85,21 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
         </tr>
       </tbody>
     </table>
-  </div>${y}`}function Z(n){if(!n||n.error||!n.folds?.length)return`<div class="chart-empty">${d(n?.error||"暂无样本外滚动验证结果")}</div>`;const l=n.folds.map(o=>`<tr>
+  </div>${y}`}function Z(n){if(!n||n.error||!n.folds?.length)return`<div class="chart-empty">${r(n?.error||"暂无样本外滚动验证结果")}</div>`;const l=n.folds.map(o=>`<tr>
       <td class="num muted">#${o.foldIndex}</td>
-      <td class="mono">${d(o.trainPeriod)}</td>
-      <td><code>${d(o.chosenParams)}</code></td>
+      <td class="mono">${r(o.trainPeriod)}</td>
+      <td><code>${r(o.chosenParams)}</code></td>
       <td class="num mono">${o.trainCalmar.toFixed(2)}</td>
-      <td class="mono"><strong>${d(o.testPeriod)}</strong></td>
-      <td class="num mono ${S(o.oosStratRetPct)}">${h(o.oosStratRetPct,2,"%")}</td>
-      <td class="num mono ${S(o.oosDcaRetPct)}">${h(o.oosDcaRetPct,2,"%")}</td>
+      <td class="mono"><strong>${r(o.testPeriod)}</strong></td>
+      <td class="num mono ${T(o.oosStratRetPct)}">${h(o.oosStratRetPct,2,"%")}</td>
+      <td class="num mono ${T(o.oosDcaRetPct)}">${h(o.oosDcaRetPct,2,"%")}</td>
       <td class="num mono">${o.oosStratDdPct.toFixed(1)}% vs ${o.oosDcaDdPct.toFixed(1)}%</td>
       <td><span class="badge ${o.oosBeatDca?"badge-ok":"badge-warn"}">${o.oosBeatDca?"样本外达标":"落后基准"}</span></td>
     </tr>`).join(""),t=n.decayRatioPct!=null?`样本外卡尔玛保持率 <strong>${n.decayRatioPct}%</strong>（训练均值 ${n.avgTrainCalmar} &rarr; 样本外均值 ${n.avgOosCalmar}）`:`样本外平均卡尔玛 <strong>${n.avgOosCalmar}</strong>`;return`<div class="v15-wf-summary">
     <span>滚动方案：<strong>${n.trainYears}年训练 &rarr; 1年未知样本外实考</strong>（共 ${n.foldCount} 折）</span>
     <span>· 样本外胜率 <strong>${n.winCount}/${n.foldCount} (${n.oosWinRatePct}%)</strong></span>
     <span>· ${t}</span>
-    <span>· 样本外平均减缓回撤 <strong class="${S(n.avgOosDdSaved)}">${h(n.avgOosDdSaved,2,"%")}</strong></span>
+    <span>· 样本外平均减缓回撤 <strong class="${T(n.avgOosDdSaved)}">${h(n.avgOosDdSaved,2,"%")}</strong></span>
   </div>
   <div class="table-wrap">
     <table class="data-table compact-table">
@@ -118,11 +118,11 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
       </thead>
       <tbody>${l}</tbody>
     </table>
-  </div>`}function bt(n={}){const l=document.getElementById("sec-v15-strategy-lab");if(!l)return{activate(){},redrawTheme(){},reload(){}};let t=W(j(V,null)),o=!1,y=null,q=null,x=null,m=null,w={sourceTag:"",barCount:0},v=0;const r=a=>document.getElementById(a);function H(){it(V,t)}function p(a){return rt("strategy_lab",a)}function E(){const a=r("v15-sym-select");if(!a)return;const e=n.getCatalog?.(),s=e&&e.size?Array.from(e.values()):[{id:"510300",name:"华泰柏瑞沪深300ETF"},{id:"SPY",name:"标普500ETF"},{id:"QQQ",name:"纳指100ETF"},{id:"GLD",name:"黄金现货ETF"},{id:"511010",name:"国债5年期ETF"},{id:"512890",name:"红利低波ETF"}];if(a.options.length===s.length){a.value=t.symbol;return}a.innerHTML=s.map(i=>`<option value="${d(i.id)}">${d(i.id)} · ${d(ot(i.id)||i.name)}</option>`).join(""),s.some(i=>i.id===t.symbol)||(t.symbol=s[0]?.id||"510300"),a.value=t.symbol}function k(){E();const a=(s,i)=>{const c=r(s);c&&(c.value=String(i))},e=(s,i)=>{const c=r(s);c&&(c.checked=!!i)};a("v15-sym-select",t.symbol),a("v15-mode",t.mode),a("v15-combinator",t.combinator),a("v15-horizon",t.horizonYears),a("v15-init-cap",t.initialCapital),a("v15-monthly",t.monthlyCash),a("v15-fee-bps",t.feeBps),e("v15-reinvest",t.reinvestDivs),e("v15-use-dd",t.useDrawdown),a("v15-dd-pct",t.ddThreshPct),e("v15-use-rsi",t.useRsi),a("v15-rsi-val",t.rsiThresh),e("v15-use-ma",t.useMa),a("v15-ma-win",t.maWindow),e("v15-use-boll",t.useBoll),e("v15-use-pct3y",t.usePct3y),a("v15-pct3y-val",t.pct3yThresh),a("v15-deploy-pct",t.deployFracPct),a("v15-cooldown",t.cooldownDays),e("v15-use-overheat",t.useOverheatExit),a("v15-overheat-rsi",t.overheatRsi),a("v15-overheat-ma",t.overheatMaPct),l.querySelectorAll("[data-v15-tpl]").forEach(s=>{s.classList.toggle("active",s.dataset.v15Tpl===t.templateId)})}function $(){const a=(s,i)=>{const c=Number(r(s)?.value);return Number.isFinite(c)?c:i},e=s=>!!r(s)?.checked;t=W({...t,symbol:r("v15-sym-select")?.value||t.symbol,mode:r("v15-mode")?.value||t.mode,combinator:r("v15-combinator")?.value||t.combinator,horizonYears:a("v15-horizon",t.horizonYears),initialCapital:a("v15-init-cap",t.initialCapital),monthlyCash:a("v15-monthly",t.monthlyCash),feeBps:a("v15-fee-bps",t.feeBps),reinvestDivs:e("v15-reinvest"),useDrawdown:e("v15-use-dd"),ddThreshPct:a("v15-dd-pct",t.ddThreshPct),useRsi:e("v15-use-rsi"),rsiThresh:a("v15-rsi-val",t.rsiThresh),useMa:e("v15-use-ma"),maWindow:a("v15-ma-win",t.maWindow),useBoll:e("v15-use-boll"),usePct3y:e("v15-use-pct3y"),pct3yThresh:a("v15-pct3y-val",t.pct3yThresh),deployFracPct:a("v15-deploy-pct",t.deployFracPct),cooldownDays:a("v15-cooldown",t.cooldownDays),useOverheatExit:e("v15-use-overheat"),overheatRsi:a("v15-overheat-rsi",t.overheatRsi),overheatMaPct:a("v15-overheat-ma",t.overheatMaPct)}),H()}function T(a){if(!a)return;const{backtest:e,plateau:s,walkForward:i,engine:c}=a,b=(g,F)=>{const I=r(g);I&&(I.textContent=F)},C=r("v15-source-badge");if(C&&(C.textContent=`${w.sourceTag} · ${w.barCount} 日线 · ${c==="worker"?"Web Worker 并行":"主线程"}`,C.className="badge badge-ok"),e?.error){b("v15-kpi-cagr","—"),b("v15-kpi-dd","—"),b("v15-kpi-plateau","—"),b("v15-kpi-wf","—");const g=r("v15-equity-host");g&&(g.innerHTML=`<div class="chart-empty">${d(e.error)}</div>`);return}b("v15-kpi-cagr",`${h(e.strategy.cagrPct,2,"%")} (vs ${h(e.naiveDca.cagrPct,2,"%")})`),b("v15-kpi-dd",`${e.strategy.maxDrawdownPct.toFixed(1)}% (${h(e.drawdownImprovementPct,1,"%")})`),b("v15-kpi-plateau",s&&!s.error?`${s.stabilityScore}/100 · ${s.sturdyCount}/25格`:"—"),b("v15-kpi-wf",i&&!i.error?`${i.oosWinRatePct}% (${i.winCount}/${i.foldCount}折)`:"样本不足");const P=r("v15-plateau-verdict");P&&s?.verdict&&(P.textContent=s.verdict.label,P.className=`badge badge-${s.verdict.level}`);const L=r("v15-regime-host");if(L){const g=n.getCatalog?.()?.get(t.symbol)||{id:t.symbol},F=dt({item:g,bars:q,latest:n.getLatest?.(),macro:x,positioning:m,backtestYears:e?.years||t.horizonYears||10});L.innerHTML=pt(F)}const z=r("v15-equity-host");z&&(z.innerHTML=Q(e));const A=r("v15-plateau-host");A&&(A.innerHTML=K(s));const B=r("v15-metrics-host");B&&(B.innerHTML=X(e));const D=r("v15-wf-host");D&&(D.innerHTML=Z(i))}async function u(){$();const a=++v,e=r("v15-equity-host");e&&(e.innerHTML=`<div class="chart-empty">正在加载 ${d(t.symbol)} 15 年列式日线并在 Web Worker 中执行回测、25 点参数高原与滚动样本外实考...</div>`);let s=[],i=[],c="5Y 历史";const b=x?Promise.resolve(x):st().catch(()=>null),C=m?Promise.resolve(m):et().catch(()=>null),P=await G(t.symbol);if(a!==v)return;if(P?.c?.length)s=U(P),i=Array.isArray(P.divs)?P.divs:[],c=`15Y 列式湖 (${s[0]?.[0]?.slice(0,4)||""}~${s[s.length-1]?.[0]?.slice(0,4)||""})`;else{const F=await _(t.symbol);if(a!==v)return;s=F?.bars||[],c="5Y 日线快照"}const L=n.getCatalog?.()?.get(t.symbol),z=!!(L&&(L.market==="US"||["美股","美债","商品"].includes(L.region))&&!/^\d{6}$/.test(t.symbol));let A=null;if(z){const F=await G("USDCNY");if(F?.c?.length?A=U(F):A=(await _("USDCNY"))?.bars||null,a!==v)return}const[B,D]=await Promise.all([b,C]);if(a!==v)return;B&&(x=B),D&&(m=D),q=s,w={sourceTag:c,barCount:s.length,divCount:i.length};const g=await p({bars:s,divs:i,fxBars:A,currency:z?"USD":"CNY",config:t});a===v&&(y=g,T(g))}return l.addEventListener("click",a=>{const e=a.target.closest("[data-v15-tpl]");if(e){const s=e.dataset.v15Tpl;J[s]&&(t=W({...J[s].config,templateId:s}),H(),k(),u());return}if(a.target.closest("#btn-v15-run")){u();return}if(a.target.closest("#btn-v15-export-sentinel")){$();const s=ut(t,n.getLatest?.()),i=JSON.stringify(s,null,2),c=r("v15-sentinel-export-box");c&&(c.textContent=i,c.classList.remove("hidden")),navigator.clipboard?.writeText&&navigator.clipboard.writeText(i).catch(()=>{});const b=r("v15-toast");b&&(b.textContent=`已生成 ${t.symbol} 的云端哨兵规则 JSON（已复制到剪贴板，可直接粘贴至 config/sentinel_rules.json）。`,b.classList.remove("hidden"));return}if(a.target.closest("#btn-v15-export-csv")){const s=y?.backtest?.series;if(!s?.dates?.length)return;lt(`strategy-lab-${t.symbol}-${ct()}.csv`,["日期","规则策略净值","机械定投净值","累计投入本金","策略回撤(%)","定投回撤(%)"],s.dates.map((i,c)=>[i,s.strategy[c],s.naiveDca[c],s.invested[c],s.stratDd[c],s.dcaDd[c]]))}}),l.addEventListener("change",a=>{(a.target.id==="v15-sym-select"||a.target.id==="v15-mode"||a.target.id==="v15-horizon")&&u()}),{activate(){k(),o||(o=!0,u())},reload(){t=W(j(V,null)),k(),o&&u()},reset(){v+=1,o=!1,y=null,q=null,x=null,m=null},redrawTheme(){y&&T(y)}}}{const n=document.querySelector("#panel-research[data-deferred]");n&&(n.innerHTML=`<div class="panel-card anchor-sec" id="sec-v15-strategy-lab">
+  </div>`}function bt(n={}){const l=document.getElementById("sec-v15-strategy-lab");if(!l)return{activate(){},redrawTheme(){},reload(){}};let t=V(U(O,null)),o=!1,y=null,z=null,x=null,m=null,w={sourceTag:"",barCount:0},v=0;const d=a=>document.getElementById(a);function H(){it(O,t)}function u(a){return dt("strategy_lab",a)}function E(){const a=d("v15-sym-select");if(!a)return;const e=n.getCatalog?.(),s=e&&e.size?Array.from(e.values()):[{id:"510300",name:"华泰柏瑞沪深300ETF"},{id:"SPY",name:"标普500ETF"},{id:"QQQ",name:"纳指100ETF"},{id:"GLD",name:"黄金现货ETF"},{id:"511010",name:"国债5年期ETF"},{id:"512890",name:"红利低波ETF"}];if(a.options.length===s.length){a.value=t.symbol;return}a.innerHTML=s.map(i=>`<option value="${r(i.id)}">${r(i.id)} · ${r(ot(i.id)||i.name)}</option>`).join(""),s.some(i=>i.id===t.symbol)||(t.symbol=s[0]?.id||"510300"),a.value=t.symbol}function k(){E();const a=(s,i)=>{const c=d(s);c&&(c.value=String(i))},e=(s,i)=>{const c=d(s);c&&(c.checked=!!i)};a("v15-sym-select",t.symbol),a("v15-mode",t.mode),a("v15-combinator",t.combinator),a("v15-horizon",t.horizonYears),a("v15-init-cap",t.initialCapital),a("v15-monthly",t.monthlyCash),a("v15-fee-bps",t.feeBps),e("v15-reinvest",t.reinvestDivs),e("v15-use-dd",t.useDrawdown),a("v15-dd-pct",t.ddThreshPct),e("v15-use-rsi",t.useRsi),a("v15-rsi-val",t.rsiThresh),e("v15-use-ma",t.useMa),a("v15-ma-win",t.maWindow),e("v15-use-boll",t.useBoll),e("v15-use-pct3y",t.usePct3y),a("v15-pct3y-val",t.pct3yThresh),a("v15-deploy-pct",t.deployFracPct),a("v15-cooldown",t.cooldownDays),e("v15-use-overheat",t.useOverheatExit),a("v15-overheat-rsi",t.overheatRsi),a("v15-overheat-ma",t.overheatMaPct),l.querySelectorAll("[data-v15-tpl]").forEach(s=>{s.classList.toggle("active",s.dataset.v15Tpl===t.templateId)})}function $(){const a=(s,i)=>{const c=Number(d(s)?.value);return Number.isFinite(c)?c:i},e=s=>!!d(s)?.checked;t=V({...t,symbol:d("v15-sym-select")?.value||t.symbol,mode:d("v15-mode")?.value||t.mode,combinator:d("v15-combinator")?.value||t.combinator,horizonYears:a("v15-horizon",t.horizonYears),initialCapital:a("v15-init-cap",t.initialCapital),monthlyCash:a("v15-monthly",t.monthlyCash),feeBps:a("v15-fee-bps",t.feeBps),reinvestDivs:e("v15-reinvest"),useDrawdown:e("v15-use-dd"),ddThreshPct:a("v15-dd-pct",t.ddThreshPct),useRsi:e("v15-use-rsi"),rsiThresh:a("v15-rsi-val",t.rsiThresh),useMa:e("v15-use-ma"),maWindow:a("v15-ma-win",t.maWindow),useBoll:e("v15-use-boll"),usePct3y:e("v15-use-pct3y"),pct3yThresh:a("v15-pct3y-val",t.pct3yThresh),deployFracPct:a("v15-deploy-pct",t.deployFracPct),cooldownDays:a("v15-cooldown",t.cooldownDays),useOverheatExit:e("v15-use-overheat"),overheatRsi:a("v15-overheat-rsi",t.overheatRsi),overheatMaPct:a("v15-overheat-ma",t.overheatMaPct)}),H()}function S(a){if(!a)return;const{backtest:e,plateau:s,walkForward:i,engine:c}=a,b=(g,F)=>{const I=d(g);I&&(I.textContent=F)},C=d("v15-source-badge");if(C&&(C.textContent=`${w.sourceTag} · ${w.barCount} 个交易日`,C.className="badge badge-ok"),e?.error){b("v15-kpi-cagr","—"),b("v15-kpi-dd","—"),b("v15-kpi-plateau","—"),b("v15-kpi-wf","—");const g=d("v15-equity-host");g&&(g.innerHTML=`<div class="chart-empty">${r(e.error)}</div>`);return}b("v15-kpi-cagr",`${h(e.strategy.cagrPct,2,"%")} (vs ${h(e.naiveDca.cagrPct,2,"%")})`),b("v15-kpi-dd",`${e.strategy.maxDrawdownPct.toFixed(1)}% (${h(e.drawdownImprovementPct,1,"%")})`),b("v15-kpi-plateau",s&&!s.error?`${s.stabilityScore}/100 · ${s.sturdyCount}/25格`:"—"),b("v15-kpi-wf",i&&!i.error?`${i.oosWinRatePct}% (${i.winCount}/${i.foldCount}折)`:"样本不足");const P=d("v15-plateau-verdict");P&&s?.verdict&&(P.textContent=s.verdict.label,P.className=`badge badge-${s.verdict.level}`);const R=d("v15-regime-host");if(R){const g=n.getCatalog?.()?.get(t.symbol)||{id:t.symbol},F=rt({item:g,bars:z,latest:n.getLatest?.(),macro:x,positioning:m,backtestYears:e?.years||t.horizonYears||10});R.innerHTML=ut(F)}const Y=d("v15-equity-host");Y&&(Y.innerHTML=Q(e));const A=d("v15-plateau-host");A&&(A.innerHTML=K(s));const B=d("v15-metrics-host");B&&(B.innerHTML=X(e));const D=d("v15-wf-host");D&&(D.innerHTML=Z(i))}async function p(){$();const a=++v,e=d("v15-equity-host");e&&(e.innerHTML=`<div class="chart-empty">正在加载 ${r(t.symbol)} 15 年列式日线并在 Web Worker 中执行回测、25 点参数高原与滚动样本外实考...</div>`);let s=[],i=[],c="近 5 年历史";const b=x?Promise.resolve(x):st().catch(()=>null),C=m?Promise.resolve(m):et().catch(()=>null),P=await G(t.symbol);if(a!==v)return;if(P?.c?.length)s=j(P),i=Array.isArray(P.divs)?P.divs:[],c=`历史日线 (${s[0]?.[0]?.slice(0,4)||""}~${s[s.length-1]?.[0]?.slice(0,4)||""})`;else{const F=await _(t.symbol);if(a!==v)return;s=F?.bars||[],c="近 5 年日线"}const R=n.getCatalog?.()?.get(t.symbol),Y=!!(R&&(R.market==="US"||["美股","美债","商品"].includes(R.region))&&!/^\d{6}$/.test(t.symbol));let A=null;if(Y){const F=await G("USDCNY");if(F?.c?.length?A=j(F):A=(await _("USDCNY"))?.bars||null,a!==v)return}const[B,D]=await Promise.all([b,C]);if(a!==v)return;B&&(x=B),D&&(m=D),z=s,w={sourceTag:c,barCount:s.length,divCount:i.length};const g=await u({bars:s,divs:i,fxBars:A,currency:Y?"USD":"CNY",config:t});a===v&&(y=g,S(g))}return l.addEventListener("click",a=>{const e=a.target.closest("[data-v15-tpl]");if(e){const s=e.dataset.v15Tpl;J[s]&&(t=V({...J[s].config,templateId:s}),H(),k(),p());return}if(a.target.closest("#btn-v15-run")){p();return}if(a.target.closest("#btn-v15-export-sentinel")){$();const s=pt(t,n.getLatest?.()),i=JSON.stringify(s,null,2),c=d("v15-sentinel-export-box");c&&(c.textContent=i,c.classList.remove("hidden")),navigator.clipboard?.writeText&&navigator.clipboard.writeText(i).catch(()=>{});const b=d("v15-toast");b&&(b.textContent=`已生成 ${t.symbol} 的云端哨兵规则 JSON（已复制到剪贴板，可直接粘贴至 config/sentinel_rules.json）。`,b.classList.remove("hidden"));return}if(a.target.closest("#btn-v15-export-csv")){const s=y?.backtest?.series;if(!s?.dates?.length)return;lt(`strategy-lab-${t.symbol}-${ct()}.csv`,["日期","规则策略净值","机械定投净值","累计投入本金","策略回撤(%)","定投回撤(%)"],s.dates.map((i,c)=>[i,s.strategy[c],s.naiveDca[c],s.invested[c],s.stratDd[c],s.dcaDd[c]]))}}),l.addEventListener("change",a=>{(a.target.id==="v15-sym-select"||a.target.id==="v15-mode"||a.target.id==="v15-horizon")&&p()}),{activate(){k(),o||(o=!0,p())},reload(){t=V(U(O,null)),k(),o&&p()},reset(){v+=1,o=!1,y=null,z=null,x=null,m=null},redrawTheme(){y&&S(y)}}}{const n=document.querySelector("#panel-research[data-deferred]");n&&(n.innerHTML=`<div class="panel-card anchor-sec" id="sec-v15-strategy-lab">
 <div class="card-head wrap-head">
 <div>
-<h3>策略回测与过拟合检验 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
-<p class="card-sub">对比规则策略、定期定投和买入持有，检查参数敏感性和样本外表现。</p>
+<h3>检验策略 <span class="badge badge-ok" id="v15-source-badge">15年历史数据</span> <span class="badge badge-neutral" id="v15-plateau-verdict">待运行</span></h3>
+<p class="card-sub">把同一笔钱分别用于规则策略、定投和长期持有，比较结果。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs active" data-v15-tpl="dip_value_dca" type="button">深跌分批定投</button>
@@ -133,41 +133,44 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 </div>
 <div class="v15-controls-grid">
 <label class="ind-param-field">
-<span>检验标的 (52只15年数据湖)</span>
+<span>回测标的</span>
 <select class="ctrl-select" id="v15-sym-select"></select>
 </label>
 <label class="ind-param-field">
 <span>执行模式</span>
 <select class="ctrl-select" id="v15-mode">
-<option value="smart_dca">智能现金流定投 (低位从安全垫加速投入)</option>
-<option value="regime_switch">趋势/条件轮动 (满足持有·破位转安全垫)</option>
+<option value="smart_dca">低位增加定投</option>
+<option value="regime_switch">轮动与现金切换</option>
 </select>
 </label>
 <label class="ind-param-field">
-<span>条件组合逻辑</span>
+<span>触发方式</span>
 <select class="ctrl-select" id="v15-combinator">
-<option value="AND">同时满足 (AND · 更严格)</option>
-<option value="OR">任一满足 (OR · 更宽松)</option>
+<option value="AND">全部满足</option>
+<option value="OR">满足任一条件</option>
 </select>
 </label>
 <label class="ind-param-field">
-<span>回测跨越年限</span>
+<span>回测区间</span>
 <select class="ctrl-select" id="v15-horizon">
 <option value="5">近 5 年</option>
 <option value="10">近 10 年</option>
 <option value="15" selected>近 15 年 (全周期)</option>
 </select>
 </label>
+</div>
+<details class="fold-notes" id="strategy-settings"><summary>调整本金、每月投入和筛选条件</summary>
+<div class="v15-controls-grid">
 <label class="ind-param-field">
 <span>初始资金 (元)</span>
 <input class="num-input" id="v15-init-cap" type="number" min="0" step="10000" value="100000" />
 </label>
 <label class="ind-param-field">
-<span>每月新增现金流 (元)</span>
+<span>每月投入（元）</span>
 <input class="num-input" id="v15-monthly" type="number" min="0" step="500" value="5000" />
 </label>
 <label class="ind-param-field">
-<span>单边摩擦成本 (bp)</span>
+<span>单边交易成本（基点）</span>
 <input class="num-input" id="v15-fee-bps" type="number" min="0" max="150" step="1" value="5" />
 </label>
 <label class="ind-param-field">
@@ -209,56 +212,57 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <span class="v15-block-body">RSI &ge; <input class="num-input v15-mini-in" id="v15-overheat-rsi" type="number" min="60" max="90" step="1" value="75" /> 且偏离年线 &ge; <input class="num-input v15-mini-in" id="v15-overheat-ma" type="number" min="5" max="60" step="1" value="22" />%</span>
 </label>
 </div>
+</details>
 <div class="toolbar v15-run-bar">
 <label class="v10-check-label">
 <input type="checkbox" id="v15-reinvest" checked />
-<span>叠加 15 年官方除权分红再投资（美股自动附带 USD/CNY 汇率三维归因）</span>
+<span>分红再投入 · 美股另计汇率影响</span>
 </label>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" id="btn-v15-export-csv" type="button">导出净值 CSV</button>
-<button class="ctrl-btn btn-xs" id="btn-v15-export-sentinel" type="button">一键导出云端哨兵规则 JSON</button>
-<button class="btn-primary" id="btn-v15-run" type="button">运行 15 年回测 + 防过拟合验真</button>
+<button class="ctrl-btn btn-xs" id="btn-v15-export-sentinel" type="button">导出预警规则 JSON</button>
+<button class="btn-primary" id="btn-v15-run" type="button">运行回测</button>
 </div>
 </div>
 <div id="v15-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
 <pre id="v15-sentinel-export-box" class="v15-json-pre hidden"></pre>
-<div class="v9-kpi-grid" style="margin-top:10px">
+<div class="v9-kpi-grid" id="v15-summary-grid" style="margin-top:10px">
 <div class="v9-kpi-box">
-<span class="muted">策略 TWR 年化 (vs 无脑定投)</span>
+<span class="muted">年化收益 · 对比定投</span>
 <strong id="v15-kpi-cagr">—</strong>
-<span class="muted">剔除现金流扭曲的真实时间加权年化</span>
+<span class="muted">按时间加权，减少资金进出的影响</span>
 </div>
 <div class="v9-kpi-box">
-<span class="muted">最大回撤 (相对机械定投改善)</span>
+<span class="muted">最大回撤 · 对比定投</span>
 <strong id="v15-kpi-dd">—</strong>
-<span class="muted">正值代表比无脑定投回撤更浅</span>
+<span class="muted">括号内为正，表示回撤更小</span>
 </div>
 <div class="v9-kpi-box">
-<span class="muted">2D 参数高原稳健评分</span>
+<span class="muted">参数稳定性</span>
 <strong id="v15-kpi-plateau">—</strong>
-<span class="muted">25 组相邻参数中抗过拟合达标占比</span>
+<span class="muted">25 组相近参数中达标的比例</span>
 </div>
 <div class="v9-kpi-box">
-<span class="muted">Walk-Forward 样本外胜率</span>
+<span class="muted">样本外胜率</span>
 <strong id="v15-kpi-wf">—</strong>
-<span class="muted">3年训练选参 &rarr; 1年未知年份盲测</span>
+<span class="muted">用前 3 年选参数，再检验下一年</span>
 </div>
 </div>
-<div id="v15-regime-host" style="margin-top:10px"></div>
-<div id="v15-metrics-host" style="margin-top:10px"></div>
 <div class="v15-split">
 <div class="v15-visual-box" id="v15-equity-host"></div>
 <div class="v15-visual-box" id="v15-plateau-host"></div>
 </div>
-<div class="v12-sec-title">Walk-Forward 样本外滚动实考明细（前 3 年选参 &rarr; 冻结后盲考下 1 年，防止马后炮过拟合）</div>
+<div id="v15-regime-host" style="margin-top:10px"></div>
+<div id="v15-metrics-host" style="margin-top:10px"></div>
+<div class="v12-sec-title">逐年检验结果</div>
 <div id="v15-wf-host"></div>
-<p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有策略回测、参数高原热力图与样本外滚动实考均基于历史公开行情进行确定性数学验证（严格 T 日收盘触发、T+1 执行，杜绝未来函数），历史统计规律绝不代表未来收益，不构成任何投资建议。</p>
+<p class="muted" style="font-size:11.5px;margin:8px 0 0">按收盘信号在下一交易日执行。历史结果仅供参考，不代表未来收益。</p>
 </div>
 <div class="panel-card anchor-sec" id="sec-backtest">
 <div class="card-head wrap-head">
 <div>
-<h3>定投与再平衡回测 <span class="badge badge-warn">历史数学模拟 · 不代表未来</span></h3>
-<p class="card-sub">基于 5 年真实日线收盘价验证初始本金、每月定期投入与周期再平衡的净值与回撤表现</p>
+<h3>定投与定期再平衡 <span class="badge badge-warn">历史表现仅供参考</span></h3>
+<p class="card-sub">调整投入节奏和持仓比例，看过去 5 年的收益和回撤。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" data-bt-preset="balanced50" type="button">50/40/10 示例</button>
@@ -310,8 +314,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-compare">
 <div class="card-head wrap-head">
 <div>
-<h3>多标的叠加对比（5 年日线）</h3>
-<p class="card-sub">最多同图叠加 6 只标的（首日 = 100），缩放时自动重算收益与回撤</p>
+<h3>多资产走势</h3>
+<p class="card-sub">最多选 6 个标的。区间起点统一为 100。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" data-cmp-preset="core" type="button">股债金经典</button>
@@ -357,8 +361,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-v8-quad">
 <div class="card-head wrap-head">
 <div>
-<h3>2×2 多市场联动工作区</h3>
-<p class="card-sub">悬停任一子图自动对齐 4 个市场同日走势与关键宏观事件日</p>
+<h3>四图联动</h3>
+<p class="card-sub">移动指针，四张图会一起对齐到同一天。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" data-quad-preset="core" type="button">股债金四联</button>
@@ -379,8 +383,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-corr">
 <div class="card-head wrap-head">
 <div>
-<h3>跨资产相关性矩阵热力图（日收益率 Pearson r）</h3>
-<p class="card-sub">严格按两两资产重合交易日收益率计算（不填充休市日 0 收益）；暖色正相关，冷色负相关，用于分散度检查</p>
+<h3>资产相关性</h3>
+<p class="card-sub">只比较共同交易日。暖色表示同向，冷色表示反向。</p>
 </div>
 <div class="toolbar">
 <div class="range-group" id="corr-win-group">
@@ -399,8 +403,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-v8-risk">
 <div class="card-head wrap-head">
 <div>
-<h3>风险平价与资金权重</h3>
-<p class="card-sub">按历史协方差矩阵拆解每项资产的真实波动贡献，识别“名义低股比、高波动占比”</p>
+<h3>持仓和风险占比</h3>
+<p class="card-sub">持仓占比和风险占比可能不同。这里看每项资产对组合波动的影响。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs active" data-risk-preset="bond70" type="button">30股 / 70债</button>
@@ -438,8 +442,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-v8-bond-sim">
 <div class="card-head wrap-head">
 <div>
-<h3>债券久期凸性与票息回本模拟器 <span class="badge badge-warn">数学推演</span></h3>
-<p class="card-sub">基于当前中债曲线模拟利率剧变下各久期涨跌及靠票息回本所需月数</p>
+<h3>利率变化对债券的影响</h3>
+<p class="card-sub">调整利率变化幅度，看债券价格可能怎么变、多久能靠票息补回。</p>
 </div>
 <div class="toolbar">
 <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px">
@@ -477,8 +481,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-v8-mc">
 <div class="card-head wrap-head">
 <div>
-<h3>历史危机重演与蒙特卡洛路径 <span class="badge badge-warn">历史重抽样</span></h3>
-<p class="card-sub">左表复盘近 5 年五大高波动窗口，右图展示 600 次分块重抽样 P10–P90 净值区间</p>
+<h3>历史回放与模拟区间 <span class="badge badge-warn">历史重抽样</span></h3>
+<p class="card-sub">对照历史波动期和 600 次模拟结果，图中范围为第 10 至第 90 百分位。</p>
 </div>
 <div class="toolbar">
 <div class="range-group" role="group" aria-label="蒙特卡洛推演年限">
@@ -514,8 +518,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,f as h,v as S,n as st,l 
 <div class="panel-card anchor-sec" id="sec-macro">
 <div class="card-head wrap-head">
 <div>
-<h3>全球宏观经济日历（FOMC / CPI / 非农 / LPR）</h3>
-<p class="card-sub">仅展示官方已公布排期与常规日程（绝不编造预测值或实际值）；具体时间以各央行与统计局公告为准</p>
+<h3>经济数据与央行日程</h3>
+<p class="card-sub">常规日程可能调整，准确时间以发布机构公告为准。</p>
 </div>
 <div class="toolbar">
 <div class="chip-group" id="macro-region-group">

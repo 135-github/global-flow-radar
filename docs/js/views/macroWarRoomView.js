@@ -139,7 +139,7 @@ export function initMacroWarRoomView(deps = {}) {
     if (srcBadge) {
       srcBadge.textContent = res.usingReference
         ? "参照组合 ¥20万 (录入FIFO账本后自动联动真实持仓)"
-        : `已直连真实 FIFO 账本 (${res.items.length} 只标的 · ${fmtCny(res.baseTotalCny)})`;
+        : `使用交易账本 (${res.items.length} 只标的 · ${fmtCny(res.baseTotalCny)})`;
       srcBadge.className = `badge ${res.usingReference ? "badge-neutral" : "badge-ok"}`;
     }
 

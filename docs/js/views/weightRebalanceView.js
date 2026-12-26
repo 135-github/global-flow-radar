@@ -1,3 +1,4 @@
+import { openSection } from "../navigation.js";
 /**
  * Global Flow Radar V19.4 — Black-Litterman Bounded Weight Rebalance Sandbox View
  * Lazy-loaded inside #/tab/calc (zero first-paint JS bloat).
@@ -174,7 +175,7 @@ export function initWeightRebalanceView(deps = {}) {
       const sl = $("v19-rb-fwd-slider");
       if (sl) sl.value = "30";
       render();
-      showToast("已重置为 V19.1 范式 + V19.2 政策 + V19.3 名著实时模型信号。");
+      showToast("已恢复模型默认值。");
       return;
     }
     if (e.target.closest("#btn-v19-rb-apply-v14")) {
@@ -190,8 +191,8 @@ export function initWeightRebalanceView(deps = {}) {
       });
       saveLocalJson(PAYDAY_STORAGE_KEY, nextCfg);
       deps.onApplyToPayday?.();
-      showToast("已将 V19.4 有界校准权重同步至上方「V14 发薪日闭环执行台」，免卖单注水分配已即时重算。");
-      document.getElementById("sec-v14-payday")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast("已更新目标比例，并重新计算新增资金的分配。");
+      openSection("sec-v14-payday");
     }
   });
 

@@ -264,12 +264,9 @@ export function renderSparklineSvg(values, changePct) {
   const pts = clean
     .map((v, i) => `${((i / (clean.length - 1)) * (w - 4) + 2).toFixed(1)},${(h - 3 - ((v - min) / span) * (h - 6)).toFixed(1)}`)
     .join(" ");
-  const stroke =
-    Number(changePct) > 0
-      ? getCssVar("--up") || "#E05A6A"
-      : Number(changePct) < 0
-      ? getCssVar("--down") || "#24B38A"
-      : getCssVar("--text-sec") || "#848E9C";
+  // Let SVG resolve colors when painted, including on a theme change.
+  const stroke = Number(changePct) > 0 ? "var(--up, #E05A6A)"
+    : Number(changePct) < 0 ? "var(--down, #24B38A)" : "var(--text-sec, #848E9C)";
   return `<svg class="spark-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" points="${pts}" /></svg>`;
 }
 

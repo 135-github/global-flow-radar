@@ -36,7 +36,7 @@ export const SENTINEL_METRIC_OPTIONS = [
 ];
 
 export const COPILOT_MODES = [
-  { id: "plain_explainer", label: "宏观与债市大白话翻译器", sub: "把当日真实利率、流动性与资金流翻译成通俗客观原理解读" },
+  { id: "plain_explainer", label: "解读宏观与债市", sub: "把当日真实利率、流动性与资金流翻译成通俗客观原理解读" },
   { id: "devils_advocate", label: "魔鬼代言人 (5条反方风险)", sub: "基于当前实时数据，对你的思路或组合结构做客观反方压力审讯" },
   { id: "filing_checklist", label: "官方公告与尽调核对清单", sub: "生成对应标的/主题的 SEC EDGAR / 巨潮 / 披露易核验清单" },
 ];
@@ -333,7 +333,7 @@ export function generateDeterministicBrief(mode, packet, userInput = "") {
 
   if (mode === "plain_explainer") {
     const lines = [
-      `### 宏观与债市大白话原理解读（批次 ${packet.batch_id} · 截至 ${packet.trade_date}）`,
+      `### 宏观与债市（截至 ${packet.trade_date}）`,
       topic ? `> 结合您的提问焦点：「${topic}」` : "",
       "",
       `1. **为什么国债收益率数字看着不高，债基的净值却会波动？**`,
@@ -485,9 +485,9 @@ export function generateIcDebate(packet, userInput = "") {
       points: [
         fXray
           ? `本机账本结构核对：${fXray.valueText} ${ref(fXray)}，建议逐项对照个人自设 IPS 权益上限、固收底线、单一标的集中度及应急现金垫要求。`
-          : `建议勾选「允许引用本机账本比例」或在 V9.0 财富 OS 录入真实批次，以自动核验个人 IPS 宪章偏离度。`,
+          : `想对照自己的比例，可以先在“我的资产”记录交易，再勾选使用本机账本的资产比例。`,
         `发薪日与再平衡纪律：优先通过 V14.0 免卖单 KKT 路由用新增现金填平低配大类（卖出摩擦 ¥0），高溢价标的触发熔断时暂存短债/现金安全垫，避开公募 <7 天 1.50% 短期惩罚费。`,
-        `行动前 3 项客观核查：① 核验 V12 条件雷达价格阶梯与 5 年历史胜率；② 在 V16 宏观冲击作战室检验极端情景下净值抗压；③ 任何执行动作同步封印一条含当下快照的决策复盘日记。`,
+        `想继续核对，可以去“条件筛选”看历史表现，在“我的资产”模拟压力情景，并把想法保存到日记。`,
       ],
     },
   ];

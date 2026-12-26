@@ -89,14 +89,14 @@ export function initPolicyCompassView(deps = {}) {
         <div class="v9-kpi-box">
           <span class="muted">客观权重防漂移公式</span>
           <strong>40% 政策 · 60% 实证</strong>
-          <span class="muted">实盘高频数据权重高于口头定调</span>
+          <span class="muted">市场数据占比较高</span>
         </div>`;
     }
 
     const portalsEl = $("v19-pc-portals");
     if (portalsEl && officialPortals.length) {
       portalsEl.innerHTML =
-        `<span class="muted" style="font-size:11.5px">权威一手公报官网核验：</span>` +
+        `<span class="muted" style="font-size:11.5px">查阅公报</span>` +
         officialPortals
           .map(
             (p) =>
@@ -123,8 +123,8 @@ export function initPolicyCompassView(deps = {}) {
         </div>
         <p class="v19-pc-focus-note">${escHtml(activeTrack.alignment.note)}</p>
         <div class="v19-pc-focus-metrics">
-          <span>权威政策边际：<strong>${activeTrack.policyScore}/100</strong></span>
-          <span>高频实盘兑现：<strong>${activeTrack.realizationScore}/100</strong></span>
+          <span>政策变化：<strong>${activeTrack.policyScore}/100</strong></span>
+          <span>市场反应：<strong>${activeTrack.realizationScore}/100</strong></span>
           <span>综合景气：<strong>${activeTrack.compositeScore}/100</strong></span>
           <span>关联纪要：<strong>${activeTrack.linkedEvents.length} 份</strong></span>
         </div>
@@ -160,7 +160,7 @@ export function initPolicyCompassView(deps = {}) {
       filterBtn.classList.toggle("active", onlySelectedTrack);
       filterBtn.textContent = onlySelectedTrack
         ? `仅看「${activeTrack?.short_name || "当前"}」`
-        : "筛选当前选中主线";
+        : "只看所选行业";
     }
 
     const clearBtn = $("btn-v19-pc-clear-notes");
@@ -249,7 +249,7 @@ export function initPolicyCompassView(deps = {}) {
     if (e.target.closest("#btn-v19-pc-clear-notes")) {
       userEvents = saveUserPolicyEvents([]);
       render();
-      showToast("已清空全部本地补充记录，恢复至权威内置基线。");
+      showToast("已清空本机补充记录，恢复默认内容。");
       return;
     }
 

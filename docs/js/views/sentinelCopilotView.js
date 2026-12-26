@@ -1,3 +1,4 @@
+import { openSection } from "../navigation.js";
 /**
  * Global Flow Radar V10.0 — Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot View
  * Renders 3 modules inside #panel-sentinel (#/tab/sentinel):
@@ -29,7 +30,7 @@ import {
  */
 export function buildSentinelRulesHtml(rows) {
   if (!Array.isArray(rows) || !rows.length) {
-    return `<tr><td colspan="7" class="empty-cell">暂无主动哨兵观察规则。</td></tr>`;
+    return `<tr><td colspan="7" class="empty-cell">还没有预警规则。</td></tr>`;
   }
   return rows
     .map((r) => {
@@ -43,7 +44,7 @@ export function buildSentinelRulesHtml(rows) {
               : badgeHtml("数据暂缺", "missing");
       const originTag = r._local
         ? `<span class="badge badge-neutral">本机规则</span>`
-        : `<span class="badge badge-ok">云端守护</span>`;
+        : `<span class="badge badge-ok">云端</span>`;
       const ops = r._local
         ? `<button class="ctrl-btn btn-xs" type="button" data-sent-toggle="${escHtml(r.id)}">${r.enabled ? "暂停" : "启用"}</button>
            <button class="ctrl-btn btn-xs btn-danger" type="button" data-sent-del="${escHtml(r.id)}">删除</button>`
@@ -109,13 +110,11 @@ export function buildBriefArchiveHtml(indexDoc) {
 export function buildCopilotFactsChipsHtml(packet) {
   const facts = packet?.facts || [];
   if (!facts.length) return `<span class="muted">等待加载已核验快照...</span>`;
-  return facts
-    .map(
-      (f) => `<span class="v10-fact-chip" title="来源：${escHtml(f.source)} · 日期：${escHtml(f.asOf)}">
-        <strong>[${escHtml(f.id)}]</strong> ${escHtml(f.label)}: <span>${escHtml(f.valueText)}</span>
-      </span>`
-    )
-    .join("");
+  return Array.from(new Map(facts.map(f=>[f.id,f])).values(),f=>
+    `<div class="answer-fact" tabindex="-1" id="answer-${escHtml(f.id)}">
+      <strong>[${escHtml(f.id)}]</strong><span>${escHtml(f.label)} · ${escHtml(f.valueText)}</span>
+      <small>${escHtml(f.source)} · ${escHtml(f.asOf)}</small>
+    </div>`).join("");
 }
 
 /**
@@ -125,17 +124,17 @@ export function buildCopilotAuditHtml(audit, engineLabel = "内置可核验引�
   if (!audit) return "";
   const citeBadge =
     audit.verifiedCount > 0 && audit.unknownIds.length === 0
-      ? badgeHtml(`已核验引用 ${audit.verifiedCount} 项 [D#] · 幻觉引用 0`, "ok")
+      ? badgeHtml(`已匹配 ${audit.verifiedCount} 个数据编号`, "ok")
       : audit.unknownIds.length > 0
-        ? badgeHtml(`发现未登记引用: ${audit.unknownIds.join(",")}`, "warn")
-        : badgeHtml("未检测到 [D#] 数据编号引用", "neutral");
+        ? badgeHtml(`未匹配的编号 ${audit.unknownIds.join(",")}`, "warn")
+        : badgeHtml("这段文字没有引用数据编号", "neutral");
   const compBadge =
     audit.adviceFlagCount === 0
-      ? badgeHtml("客观中立合规通过", "ok")
+      ? badgeHtml("未发现倾向性措辞", "ok")
       : badgeHtml(`第三方模型输出含 ${audit.adviceFlagCount} 处倾向性措辞，请独立核验`, "warn");
   return `
     <div class="v10-audit-bar">
-      <span class="muted">生成通道：<strong>${escHtml(engineLabel)}</strong></span>
+      <span class="muted">生成方式 · <strong>${escHtml(engineLabel)}</strong></span>
       ${citeBadge}
       ${compBadge}
     </div>`;
@@ -155,7 +154,7 @@ export function renderSafeBriefMarkdown(mdText) {
     }
     let safe = escHtml(line)
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-      .replace(/\[(D\d+)\]/g, `<span class="v10-cite-pill">[$1]</span>`);
+      .replace(/\[(D\d+)\]/g, `<button type="button" class="v10-cite-pill" data-cite="$1" aria-label="核对数据 $1">[$1]</button>`);
     if (safe.startsWith("### ")) {
       out.push(`<h4 class="v10-md-h4">${safe.slice(4)}</h4>`);
     } else if (safe.startsWith("&gt; ")) {
@@ -175,7 +174,7 @@ export function buildIcDebateHtml(debate) {
     .map((s) => {
       const items = (s.points || [])
         .map((p) => {
-          const safe = escHtml(p).replace(/\[(D\d+)\]/g, `<span class="v10-cite-pill">[$1]</span>`);
+          const safe = escHtml(p).replace(/\[(D\d+)\]/g, `<button type="button" class="v10-cite-pill" data-cite="$1" aria-label="核对数据 $1">[$1]</button>`);
           return `<li>${safe}</li>`;
         })
         .join("");
@@ -189,7 +188,7 @@ export function buildIcDebateHtml(debate) {
     })
     .join("");
   return `<div class="v18-ic-header">
-    <strong>三席虚拟投委会联席辩论</strong>
+    <strong>从三个角度看这个问题</strong>
     <span class="muted">议题：「${escHtml(debate.topic || "")}」 · 批次 ${escHtml(debate.batch_id || "—")} · 截至 ${escHtml(debate.trade_date || "—")}</span>
   </div>
   <div class="v18-ic-grid">${cards}</div>`;
@@ -269,22 +268,22 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     if (kpiEl) {
       kpiEl.innerHTML = `
         <div class="v9-kpi-box">
-          <span class="muted">当前已触发观察规则</span>
+          <span class="muted">已触发</span>
           <strong class="${triggeredTotal > 0 ? "val-up" : ""}">${triggeredTotal} / ${enabledTotal}</strong>
-          <span class="muted">严格客观阈值 · 零情绪判断</span>
+          <span class="muted">按设定条件核对</span>
         </div>
         <div class="v9-kpi-box">
-          <span class="muted">云端定时守护规则</span>
+          <span class="muted">云端规则</span>
           <strong>${repoRows.length} 条</strong>
           <span class="muted">批次 ${escHtml(ui.sentinel?.batch_id || latest?.batch_id || "—")}</span>
         </div>
         <div class="v9-kpi-box">
-          <span class="muted">本机自定义规则</span>
+          <span class="muted">本机规则</span>
           <strong>${localRows.length} 条</strong>
           <span class="muted">仅保存在当前浏览器</span>
         </div>
         <div class="v9-kpi-box">
-          <span class="muted">常规区间规则</span>
+          <span class="muted">未触发</span>
           <strong>${normalTotal} 条</strong>
           <span class="muted">截至 ${escHtml(ui.sentinel?.as_of || latest?.meta?.trade_date || "—")}</span>
         </div>`;
@@ -351,13 +350,13 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
       institutions: ui.institutions,
     });
     ui.lastPacket = packet;
-    const chipsEl = document.getElementById("v10-copilot-facts");
-    if (chipsEl) chipsEl.innerHTML = buildCopilotFactsChipsHtml(packet);
     return packet;
   }
 
-  function renderCopilotOutput(text, engineLabel, debateObj = null) {
-    const packet = ui.lastPacket || refreshCopilotContext();
+  // Pin citations to the snapshot behind the answer, even if a refresh finishes later.
+  function renderCopilotOutput(text, engineLabel, debateObj = null, packet = ui.lastPacket) {
+    const facts = document.getElementById("v10-copilot-facts");
+    if (facts) facts.innerHTML = buildCopilotFactsChipsHtml(packet);
     const audit = auditCopilotResponse(text, packet);
     const auditEl = document.getElementById("v10-copilot-audit");
     const outEl = document.getElementById("v10-copilot-output");
@@ -365,6 +364,11 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     if (outEl) {
       outEl.dataset.renderedOnce = "1";
       outEl.innerHTML = debateObj ? buildIcDebateHtml(debateObj) : renderSafeBriefMarkdown(text);
+      for (const btn of outEl.querySelectorAll("[data-cite]")) {
+        if (!document.getElementById("answer-"+btn.dataset.cite)) {
+          btn.disabled=true; btn.title="未找到对应的数据";
+        }
+      }
     }
   }
 
@@ -375,9 +379,9 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     ui.customByokRendered = false;
     if (ui.mode === "ic_debate") {
       const debate = generateIcDebate(packet, input);
-      renderCopilotOutput(debate.markdown, "V18 三席虚拟投委会引擎", debate);
+      renderCopilotOutput(debate.markdown, "三方观点", debate);
     } else {
-      renderCopilotOutput(generateDeterministicBrief(ui.mode, packet, input), "内置零 Key 可核验引擎");
+      renderCopilotOutput(generateDeterministicBrief(ui.mode, packet, input), "本机解读");
     }
   }
 
@@ -392,7 +396,16 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     }
   }
 
-  // ==================== EVENT BINDINGS ====================
+  document.getElementById("v10-copilot-output")?.addEventListener("click",event=>{
+    const btn = event.target.closest("[data-cite]");
+    if (!btn) return;
+    const box = document.getElementById("answer-sources");
+    const fact = document.getElementById("answer-"+btn.dataset.cite);
+    if (!fact || !box) return;
+    box.open=true;
+    fact.focus({preventScroll:true});
+    fact.scrollIntoView({block:"center",behavior:"instant"});
+  });
 
   document.getElementById("v10-rule-metric")?.addEventListener("change", (e) => {
     const hit = SENTINEL_METRIC_OPTIONS.find((x) => x.metric === e.target.value);
@@ -433,8 +446,8 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     const text = ui.sentinel?.brief_text || "暂无已生成的哨兵简报文本。";
     const notice = document.getElementById("v10-sent-notice");
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      if (notice) { notice.textContent = "已复制当前主动哨兵事实简报至剪贴板。"; notice.classList.remove("hidden"); }
+      await navigator.clipboard.writeText(text);
+      if (notice) { notice.textContent = "已复制预警简报。"; notice.classList.remove("hidden"); }
     } catch (_) {
       if (notice) { notice.textContent = text; notice.classList.remove("hidden"); }
     }
@@ -448,7 +461,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     const jsonText = JSON.stringify({ schema_version: 1, rules: merged }, null, 2);
     const notice = document.getElementById("v10-sent-notice");
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(jsonText);
+      await navigator.clipboard.writeText(jsonText);
       if (notice) { notice.textContent = `已复制合并后的 ${merged.length} 条规则 JSON，可直接粘贴至仓库 config/sentinel_rules.json 开启云端 Webhook 推送。`; notice.classList.remove("hidden"); }
     } catch (_) {
       if (notice) { notice.textContent = "请检查浏览器剪贴板权限。"; notice.classList.remove("hidden"); }
@@ -466,7 +479,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     ui.mode = "ic_debate";
     document.querySelectorAll("[data-v10-mode]").forEach((b) => b.classList.toggle("active", b.dataset.v10Mode === "ic_debate"));
     renderCurrentModeOutput();
-    document.getElementById("sec-v10-copilot")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    openSection("sec-v10-copilot");
   });
 
   // Copilot mode switchers
@@ -494,9 +507,9 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     const { fullCopyPrompt } = buildCopilotPrompt(ui.mode, packet, input);
     const msg = document.getElementById("v10-copilot-msg");
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(fullCopyPrompt);
+      await navigator.clipboard.writeText(fullCopyPrompt);
       if (msg) {
-        msg.textContent = `已复制带 ${packet.facts.length} 项已核验快照与防幻觉强引用协议的完整 Prompt（批次 ${packet.batch_id}），可直接粘贴至任意外部 AI 对话框。`;
+        msg.textContent = `已复制问题和 ${packet.facts.length} 项数据。`;
         msg.classList.remove("hidden");
       }
     } catch (_) {
@@ -526,7 +539,7 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
     const btn = document.getElementById("btn-v10-run-byok");
     try {
       if (btn) btn.disabled = true;
-      if (msg) { msg.textContent = "正在通过强引用协议调用自定义模型并等待返回..."; msg.classList.remove("hidden"); }
+      if (msg) { msg.textContent = "正在等待模型回答…"; msg.classList.remove("hidden"); }
       const packet = refreshCopilotContext();
       const input = document.getElementById("v10-copilot-input")?.value || "";
       const { systemPrompt, userPrompt } = buildCopilotPrompt(ui.mode, packet, input);
@@ -539,8 +552,8 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
         userPrompt,
       });
       ui.customByokRendered = true;
-      renderCopilotOutput(res.text, `${res.provider} (${res.model})`);
-      if (msg) { msg.textContent = `模型 ${res.provider} (${res.model}) 回复已完成并自动通过引用审计（API Key 未保存至本地存储）。`; msg.classList.remove("hidden"); }
+      renderCopilotOutput(res.text, `${res.provider} (${res.model})`, null, packet);
+      if (msg) { msg.textContent = "回答已生成。可在下方核对数据来源。"; msg.classList.remove("hidden"); }
     } catch (err) {
       if (msg) { msg.textContent = err?.message || "自定义模型调用失败"; msg.classList.remove("hidden"); }
     } finally {

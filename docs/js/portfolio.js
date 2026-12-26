@@ -222,7 +222,7 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
     }
 
     if (!snap.rows.length) {
-      tbodyEl.innerHTML = `<tr><td colspan="10" class="empty-cell">尚未录入持仓明细。可在上方选择站内 ETF/指数（自动联动准实时行情与汇率）或录入自定义条目；数据仅保存在当前浏览器本地。</td></tr>`;
+      tbodyEl.innerHTML = `<tr><td colspan="10" class="empty-cell">还没有持仓。选择标的或手动填写名称，再输入份额和成本。</td></tr>`;
     } else {
       tbodyEl.innerHTML = snap.rows
         .map((r) => {
@@ -303,11 +303,7 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
   document.getElementById("btn-pf-sync-calc")?.addEventListener("click", () => {
     if (!lastSnap || lastSnap.totalValueCny <= 0) return;
     onSyncToCalculator?.(lastSnap.categoryTotalsCny);
-    const btn = document.getElementById("btn-pf-sync-calc");
-    if (btn) {
-      btn.textContent = "已同步至计算器";
-      setTimeout(() => (btn.textContent = "同步市值至下方计算器"), 1600);
-    }
+
   });
 
   document.getElementById("btn-pf-csv")?.addEventListener("click", () => {

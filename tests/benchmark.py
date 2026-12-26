@@ -14,7 +14,7 @@ INIT = """
 localStorage.setItem('gfr_v3_disclaimer_ok','1');
 localStorage.setItem('gfr_v4_poll_ms','0');
 const ready = new MutationObserver(() => {
-  if (!document.querySelector('#v5-heat [data-fav]') || !document.querySelector('#v5-brief')?.textContent) return;
+  if (!document.querySelector('#trend-canvas .price-trace') || !document.querySelector('#v5-brief')?.textContent) return;
   ready.disconnect();
   requestAnimationFrame(() => requestAnimationFrame(() => window.radarReady = performance.now()));
 });
@@ -87,7 +87,7 @@ def assets(root):
     return files
 
 
-def measure(browser, url, width):
+def measure(browser, url, width, startup_only=False):
     context = browser.new_context(viewport={'width': width, 'height': 900 if width > 700 else 844}, service_workers="block")
     page = context.new_page()
     errors = []
@@ -97,6 +97,15 @@ def measure(browser, url, width):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.wait_for_function("window.radarReady > 0", timeout=15000)
+        if startup_only:
+            assert not errors, errors
+            row = page.evaluate("""() => ({
+              ready: Math.round(window.radarReady),
+              chartRequests: performance.getEntriesByType('resource')
+                .filter(entry=>new URL(entry.name).pathname.endsWith('/history/000001.json')).length
+            })""")
+            assert row["chartRequests"] == 1, row
+            return row
         row = page.evaluate(MEASURE)
         page.evaluate("location.hash='#/tab/radar'")
         page.wait_for_function("document.querySelector('#v12-scan-progress')?.textContent.includes('52/52')", timeout=15000)
@@ -107,11 +116,11 @@ def measure(browser, url, width):
         context.close()
 
 
-def run(base, trial, channel, rounds, lag):
+def run(base, trial, channel, rounds, lag, *, rate=0, startup_only=False, widths=(1440, 390)):
     files = [assets(base), assets(trial)]
     for name in ('data/latest.json', 'data/history.json', 'data/analytics.json'):
         assert json.loads(files[0][name]) == json.loads(files[1][name]), "Different datasets"
-    results = {'batch': json.loads(files[0]['data/latest.json'])['batch_id'], 'latency_ms': lag, 'runs': {}}
+    results = {'batch': json.loads(files[0]['data/latest.json'])['batch_id'], 'latency_ms': lag, 'kib_s_per_connection': rate, 'runs': {}}
     payloads = {'/'+str(i)+'/'+path: gzip.compress(data, compresslevel=6)
                 for i, group in enumerate(files) for path, data in group.items()}
 
@@ -133,7 +142,15 @@ def run(base, trial, channel, rounds, lag):
             self.send_header('Content-Encoding', 'gzip')
             self.end_headers()
             try:
-                self.wfile.write(payloads[name])
+                if rate:
+                    block = max(1, rate * 1024 // 50)
+                    payload = payloads[name]
+                    for start in range(0, len(payload), block):
+                        data = payload[start:start + block]
+                        time.sleep(len(data) / (rate * 1024))
+                        self.wfile.write(data)
+                else:
+                    self.wfile.write(payloads[name])
             except ConnectionError:
                 # A context may close with a deferred resource still in flight.
                 self.close_connection = True
@@ -144,12 +161,12 @@ def run(base, trial, channel, rounds, lag):
         browser = pw.chromium.launch(channel=channel, headless=True)
         results['browser'] = channel + ' ' + browser.version
         try:
-            for width in (1440, 390):
+            for width in widths:
                 sets = [[], []]
                 for i in range(rounds):
                     for k in (i % 2, 1 - i % 2):
                         url = f'http://127.0.0.1:{server.server_port}/{k}/'
-                        sets[k].append(measure(browser, url, width))
+                        sets[k].append(measure(browser, url, width, startup_only))
                 medians = [{key: statistics.median(row[key] for row in group) for key in group[0]} for group in sets]
                 results['runs'][width] = {'medians': medians, 'samples': sets}
                 print(width, medians, flush=True)
@@ -167,7 +184,11 @@ if __name__ == "__main__":
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--latency", type=int, default=60)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--rate", type=int, default=0, help="KiB/s per connection, 0 means unlimited")
+    parser.add_argument("--startup-only", action="store_true")
+    parser.add_argument("--widths", type=int, nargs="+", default=[1440, 390])
     args = parser.parse_args()
-    result = run(args.baseline, args.site, args.channel, args.rounds, args.latency)
+    result = run(args.baseline, args.site, args.channel, args.rounds, args.latency,
+                 rate=args.rate, startup_only=args.startup_only, widths=args.widths)
     if args.output:
         args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")

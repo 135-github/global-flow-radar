@@ -694,10 +694,10 @@ export function initMacroView() {
       const cov = ui.macro.coverage || {};
       const lvl = ui.macro.status === "ok" ? "ok" : ui.macro.status === "missing" ? "err" : "warn";
       badgeEl.className = `badge badge-${lvl}`;
-      badgeEl.textContent = `${cov.ok || 0}/${cov.total || 0} 项官方口径同步正常`;
+      badgeEl.textContent = `${cov.ok || 0}/${cov.total || 0} 项已更新`;
     }
     if (subEl) {
-      subEl.textContent = `全部来自纽约联储、美国财政部、中国人民银行、国家外汇管理局与国家统计局公开接口，明确标注日频 / 周频 / 月频，绝不插值伪造 · 采集于 ${fmtAbsTime(ui.macro.updated_at)}`;
+      subEl.textContent = `更新于 ${fmtAbsTime(ui.macro.updated_at)}`;
     }
 
     renderUsLiquidity();

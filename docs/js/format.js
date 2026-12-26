@@ -14,22 +14,29 @@ export function isValidNum(v) {
   return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
 }
 
+// Reuse the same locale rules across quote cards, tables and live refreshes.
+const numberFormats = new Map();
+function decimal(value, digits) {
+  let format = numberFormats.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    });
+    numberFormats.set(digits, format);
+  }
+  return format.format(value);
+}
+
 export function fmtNum(v, decimals = 2, suffix = "") {
   if (!isValidNum(v)) return "—";
-  return `${Number(v).toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })}${suffix}`;
+  return `${decimal(Number(v), decimals)}${suffix}`;
 }
 
 export function fmtSigned(v, decimals = 2, suffix = "") {
   if (!isValidNum(v)) return "—";
   const n = Number(v);
   const sign = n > 0 ? "+" : n < 0 ? "−" : "";
-  return `${sign}${Math.abs(n).toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })}${suffix}`;
+  return `${sign}${decimal(Math.abs(n), decimals)}${suffix}`;
 }
 
 export function fmtArrowChange(v, decimals = 2, suffix = "%") {

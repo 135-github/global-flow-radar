@@ -40,9 +40,14 @@ def check(browser, url, offline=False):
         page.evaluate("s => {location.hash=s}", "#/" + path)
     try:
         page.goto(url, wait_until="domcontentloaded")
-        loc("#v5-heat [data-fav]").first.wait_for()
+        loc(".price-trace").first.wait_for()
         assert loc(".benchmarks tbody tr").count() == 4
+        assert not loc("#side-panel-body").inner_html().strip()
+        if not offline:
+            assert page.evaluate("window.counts['000001.json']") == 1
+        loc('#section-shortcuts [data-section="sec-ov-norm"]').click()
         loc("#sec-ov-norm").scroll_into_view_if_needed()
+        assert loc("#side-panel-body").inner_html().strip()
         loc("#chart-overview-norm svg, #chart-overview-norm canvas").first.wait_for()
         loc('#ov-norm-ranges [data-range="6M"]').click()
         for tab in ["etf", "bonds", "global", "overview"]:

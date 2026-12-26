@@ -1,3 +1,4 @@
+import { currentSection, renderDirectory } from "./navigation.js";
 import { workspaceHeading, workspaceClock, workspaceMeta } from "./workspace.js";
 import { auditView, cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
 /**
@@ -116,144 +117,12 @@ export function renderHeaderStatus(state, errorMsg = null) {
   setFoot("foot-etf-flow", "cn_etf");
   setFoot("foot-etf-table", "cn_etf");
   setFoot("foot-bond-curve", "bonds");
-  setFoot("foot-bond-history", "bonds");
   setFoot("foot-global-table", "global");
 }
 
-export function renderSubNav(activeTab, onAction) {
-  workspaceHeading(activeTab);
-  const inner = document.getElementById("subnav-inner");
-  if (!inner) return;
-  const map = {
-    overview: [
-      { label: "市场走势", target: "quotes-focus" },
-      { label: "自选", target: "v5-watch" },
-      { label: "市场宽度与变化", target: "v5-brief" },
-      { label: "核心指标", target: "overview-kpis" },
-      { label: "观察位速览", target: "v12-overview-strip" },
-      { label: "全球热力图", target: "v5-heat" },
-      { label: "资金轮动", target: "v5-flow-preview" },
-      { label: "市场温度计", target: "sec-temp-gauge" },
-      { label: "跨市场对比", target: "sec-ov-norm" },
-      { label: "排行与回撤", target: "sec-ov-bottom" },
-    ],
-    radar: [
-      { label: "一键观察预设", target: "sec-v12-presets" },
-      { label: "全市场扫描榜", target: "sec-v12-matrix" },
-      { label: "具体价格阶梯与历史胜率", target: "sec-v12-spotlight" },
-    ],
-    macro: [
-      { label: "核心指标", target: "macro-kpi-grid", group: "流动性" },
-      { label: "美元流动性", target: "sec-macro-us-liq" },
-      { label: "实际利率", target: "sec-macro-rates" },
-      { label: "中国货币与储备", target: "sec-macro-cn" },
-      { label: "政策纪要", target: "sec-v19-policy-compass", group: "政策与周期" },
-      { label: "跨市场资金", target: "sec-v7-resonance" },
-      { label: "周期四象限", target: "sec-v7-regime" },
-      { label: "CFTC 持仓", target: "sec-v7-cot", group: "机构与跨境" },
-      { label: "QDII 溢价", target: "sec-v13-qdii" },
-      { label: "13F 持仓", target: "sec-v13-13f" },
-      { label: "官方来源", target: "sec-macro-sources", group: "数据" },
-    ],
-    etf: [
-      { label: "披露核对", target: "etf-coverage" },
-      { label: "资金与轮动", target: "v5-rotation" },
-      { label: "资金流趋势", target: "sec-etf-chart" },
-      { label: "多窗口监测", target: "sec-etf-table" },
-      { label: "切至列表视图", action: "etf-list" },
-      { label: "切至卡片视图", action: "etf-cards" },
-    ],
-    bonds: [
-      { label: "期限利差", target: "bond-spread-strip" },
-      { label: "中美利率曲线", target: "sec-bond-curves" },
-      { label: "股债相对强弱", target: "sec-eq-bond" },
-      { label: "区间说明", target: "sec-bond-regime" },
-    ],
-    global: [
-      { label: "全部标的", action: "global-all" },
-      { label: "美股", action: "global-美股" },
-      { label: "港股", action: "global-港股" },
-      { label: "商品与外汇", action: "global-商品" },
-    ],
-    research: [
-      { label: "策略验证", target: "sec-v15-strategy-lab", group: "回测" },
-      { label: "定投与再平衡", target: "sec-backtest" },
-      { label: "多标的叠加", target: "sec-compare", group: "跨市场对比" },
-      { label: "四图联动", target: "sec-v8-quad" },
-      { label: "相关性矩阵", target: "sec-corr" },
-      { label: "风险平价", target: "sec-v8-risk", group: "风险测算" },
-      { label: "债券久期", target: "sec-v8-bond-sim" },
-      { label: "危机模拟", target: "sec-v8-mc" },
-      { label: "经济日历", target: "sec-macro", group: "事件" },
-    ],
-    calc: [
-      { label: "持仓盈亏", target: "sec-portfolio", group: "持仓与账本" },
-      { label: "分批账本", target: "sec-v9-fifo" },
-      { label: "账单导入", target: "sec-v17-statement-import" },
-      { label: "比例试算", target: "sec-calc-main", group: "配置与再平衡" },
-      { label: "新增资金", target: "sec-v14-payday" },
-      { label: "权重分析", target: "sec-v19-rebalance" },
-      { label: "投资纪律", target: "sec-v9-ips" },
-      { label: "宏观冲击", target: "sec-v16-war-room", group: "风险与规划" },
-      { label: "压力测试", target: "sec-stress-sandbox" },
-      { label: "长期现金流", target: "sec-v17-life-planner" },
-      { label: "复盘日记", target: "sec-v9-journal", group: "记录与隐私" },
-      { label: "加密备份", target: "sec-v9-vault" },
-      { label: "知识备忘", target: "sec-calc-memo" },
-    ],
-    sentinel: [
-      { label: "主动哨兵规则", target: "sec-v10-sentinel" },
-      { label: "每周IC周报归档", target: "sec-v10-briefs" },
-      { label: "名著规则透镜", target: "sec-v19-book-lenses" },
-      { label: "可核验研究副驾驶", target: "sec-v10-copilot" },
-    ],
-    method: [
-      { label: "数据健康中心", target: "quality-center" },
-      { label: "30日SLA台账", target: "sec-v105-sla" },
-      { label: "字段健康状态", target: "method-sources" },
-      { label: "权威机构佐证", target: "sec-authority-sources" },
-      { label: "中转节点配置", target: "sec-worker-config" },
-    ],
-    detail: [
-      { label: "← 返回列表", action: "detail-back" },
-      { label: "核心报价与指标", target: "sec-detail-hero" },
-      { label: "交互K线与叠加", target: "sec-detail-kline" },
-      { label: "阶段涨跌收益", target: "detail-period-returns" },
-      { label: "净申赎估算", target: "detail-etf-flow-card" },
-    ],
-    explorer: [
-      { label: "← 返回上页", action: "detail-back" },
-      { label: "即时行情概览", target: "sec-explorer-hero" },
-      { label: "EMA20 走势图", target: "sec-explorer-chart" },
-      { label: "纳入永久跟踪", target: "sec-explorer-config" },
-    ],
-  };
-  const items = map[activeTab] || [];
-  const shortcuts = document.getElementById("section-shortcuts");
-  if (shortcuts) {
-    const chapters = items.filter(it=>it.group);
-    shortcuts.hidden = !chapters.length;
-    shortcuts.innerHTML = chapters.map(it=>`<button type="button" data-scroll="${it.target}">${it.group}</button>`).join("");
-  }
-  inner.innerHTML =
-    items
-      .map((it) =>
-        it.target
-          ? `<button class="subnav-pill" type="button" data-scroll="${escHtml(it.target)}">${escHtml(it.label)}</button>`
-          : `<button class="subnav-pill" type="button" data-action="${escHtml(it.action)}">${escHtml(it.label)}</button>`
-      )
-      .join("");
-
-  document.querySelectorAll("#section-shortcuts [data-scroll], #subnav-inner [data-scroll]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const section = document.getElementById(btn.dataset.scroll);
-      if (section?.tagName === "DETAILS") section.open = true;
-      section?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
-    });
-  });
-  inner.querySelectorAll("[data-action]").forEach((btn) => {
-    btn.addEventListener("click", () => onAction?.(btn.dataset.action));
-  });
+export function renderSubNav(tab,onAction,section=currentSection(tab,new URLSearchParams())) {
+  workspaceHeading(tab);
+  renderDirectory(tab,section,onAction);
 }
 
 export function renderTemperatureGauge(latest, activeMarket = "CN") {
@@ -599,11 +468,9 @@ export function renderSidePanel({ activeTab, catalogMap, latest, rtQuotes, watch
   });
 }
 
-export function renderOverviewBottomCards(latest) {
+export function renderEtfCoverage(latest) {
   const funds = latest?.cn_etfs || [];
   const meta = latest?.meta?.sources?.cn_etf || {};
-  const rankDate = document.getElementById("rank-date");
-  if (rankDate) rankDate.textContent = `${meta.flow_as_of || "日期待核验"} · 按净申赎绝对额排序 · ${meta.flow_count ?? "—"}/${meta.flow_total || funds.length} 只`;
   const coverage = document.getElementById("flow-coverage");
   if (coverage) {
     const groups = [
@@ -620,12 +487,19 @@ export function renderOverviewBottomCards(latest) {
         const subset = funds.filter(matches);
         const valid = subset.filter(f => isValidNum(f.net_flow_yi) && f.flow_as_of === meta.flow_as_of);
         const sum = valid.length === total ? valid.reduce((a, f) => a + f.net_flow_yi, 0) : null;
-        const detail = subset.map(f => `<a href="#/symbol/${encodeURIComponent(f.code)}">${escHtml(f.name)} · ${isValidNum(f.net_flow_yi) ? fmtSigned(f.net_flow_yi, 2) : "缺连续份额或估值"}</a>`).join("");
+        const detail = subset.map(f => `<a href="#/symbol/${encodeURIComponent(f.code)}">${escHtml(f.name)} · ${valid.includes(f) ? fmtSigned(f.net_flow_yi, 2) : "缺连续份额或估值"}</a>`).join("");
         return `<details><summary><span>${name} <small>${valid.length}/${total}</small></span>
           <b class="${sum == null ? "muted" : valClass(sum)}">${sum == null ? "暂缺" : fmtSigned(sum, 2)}</b></summary>${detail}</details>`;
       }).join("")}</div>
       <div class="coverage-note">展开分类查看成分与缺失项。三因子评分与申赎日对齐，多日统计仅使用连续交易记录。</div>`;
   }
+}
+
+export function renderOverviewBottomCards(latest) {
+  const funds = latest?.cn_etfs || [];
+  const meta = latest?.meta?.sources?.cn_etf || {};
+  const rankDate = document.getElementById("rank-date");
+  if (rankDate) rankDate.textContent = `${meta.flow_as_of || "日期待核验"} · 按净申赎绝对额排序 · ${meta.flow_count ?? "—"}/${meta.flow_total || funds.length} 只`;
   // 1. Mini ETF net flow ranking
   const rankEl = document.getElementById("mini-etf-rank");
   if (rankEl) {
@@ -948,6 +822,26 @@ export function renderGlobalTable(latest, { filter, query, sort, rtQuotes, prevP
   });
 }
 
+// Align maturities, preserving missing tenors and each curve's own close date.
+export function yieldTable(bonds) {
+  const markets = [["中国",bonds.cn_curve || []],["美国",bonds.us_curve || []]];
+  const months = t => parseFloat(t) * (t.endsWith("Y") ? 12 : 1);
+  const tenors = [...new Set(markets.flatMap(([,list])=>list.map(x=>x.tenor).filter(Boolean)))]
+    .sort((a,b)=>months(a)-months(b));
+  if (!tenors.length) return '<span class="muted">暂无利率明细</span>';
+  const rows = markets.map(([country,list])=>{
+    const dates = new Set(list.map(x=>x.as_of));
+    const same = dates.size===1 ? list[0].as_of : null;
+    const cells=tenors.map(t=>{
+      const x=list.find(p=>p.tenor===t);
+      if (!x) return '<td class="muted">—</td>';
+      return `<td><b>${fmtNum(x.yield,3,"%")}</b><span class="${valClass(x.change_bp)}">${fmtSigned(x.change_bp,1," bp")}</span>${same?"":"<small>"+escHtml(x.as_of||"—")+"</small>"}</td>`;
+    }).join("");
+    return `<tr><th scope="row">${country}<small>${escHtml(same||"")}</small></th>${cells}</tr>`;
+  }).join("");
+  return `<table class="yield-table"><caption>各期限收益率与日变化</caption><thead><tr><th scope="col">市场</th>${tenors.map(t=>'<th scope="col">'+escHtml(t)+'</th>').join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 export function renderBondSection(latest) {
   const bonds = latest?.bonds || {};
   const sp = bonds.spreads || {};
@@ -966,21 +860,8 @@ export function renderBondSection(latest) {
       .join("");
   }
 
-  const pills = document.getElementById("bond-curve-pills");
-  if (pills) {
-    const all = [...(bonds.cn_curve || []), ...(bonds.us_curve || [])];
-    pills.innerHTML = all.length
-      ? all
-          .map(
-            (x) => `<div class="curve-pill" title="日期：${escHtml(x.as_of || "—")}">
-              <span class="muted">${escHtml(x.label)}</span>
-              <strong>${fmtNum(x.yield, 3, "%")}</strong>
-              <span class="${valClass(x.change_bp)}">${fmtSigned(x.change_bp, 1, "bp")}</span>
-            </div>`
-          )
-          .join("")
-      : `<span class="muted">暂无明细</span>`;
-  }
+  const curve = document.getElementById("bond-curve-pills");
+  if (curve) curve.innerHTML = yieldTable(bonds);
 
   const regime = document.getElementById("bond-regime-grid");
   if (regime) {
@@ -998,7 +879,7 @@ export function renderBondSection(latest) {
   const bondAuthEl = document.getElementById("bond-official-links");
   if (bondAuthEl) {
     bondAuthEl.innerHTML =
-      `<span class="muted">权威利率佐证直达：</span>` +
+      `<span class="muted">查原始数据</span>` +
       BOND_OFFICIAL_LINKS.map(
         (lk) => `<a class="ext-link-btn ext-link-auth" href="${escHtml(lk.url)}" target="_blank" rel="noopener noreferrer">${escHtml(lk.label)} &#8599;</a>`
       ).join("");
@@ -1230,15 +1111,15 @@ export function renderOverviewRadarStrip(latest) {
   host.innerHTML = `
     <div class="v12-ov-left">
       <div class="v12-ov-title">
-        <span>条件雷达速览</span>
+        <span>条件筛选</span>
         <span class="badge badge-ok">回调 &ge;8%：${dipHits.length} 只</span>
         <span class="badge badge-neutral">低分位 &le;30%：${lowPctHits.length} 只</span>
         <span class="badge badge-warn">高位 &ge;90%：${highHits.length} 只</span>
       </div>
       <div class="v12-ov-chips">
-        ${chips || '<span class="muted" style="font-size:12px">当前多数标的处于中间区间，点击右侧进入查看具体三档观察价位与历史胜率</span>'}
+        ${chips || '<span class="muted" style="font-size:12px">多数标的处在中间区间，可查看具体价位和历史表现。</span>'}
       </div>
     </div>
-    <a class="ctrl-btn active v12-ov-cta" href="#/tab/radar">打开条件雷达（看价格触发位与 5 年胜率） &rarr;</a>
+    <a class="ctrl-btn active v12-ov-cta" href="#/tab/radar">查看筛选结果 &rarr;</a>
   `;
 }

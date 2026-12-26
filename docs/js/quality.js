@@ -82,7 +82,12 @@ export function cacheNotice(latest) {
       !rows.every(e => e.expected_close && e.as_of === e.expected_close && isValidNum(e.price) && e.price > 0)) return {};
   const cached = rows.filter(e => e.data_source?.includes("缓存"));
   if (!cached.length || g.missing_fields[0] !== `缓存降级(${cached.map(e => e.id).join(",")})`) return {};
-  const detail = cached.map(e => `${e.id} 沿用 ${e.as_of} 收盘记录`).join("、");
+  const dates = new Map();
+  for (const {as_of,id} of cached) {
+    if (!dates.has(as_of)) dates.set(as_of,[]);
+    dates.get(as_of).push(id);
+  }
+  const detail = Array.from(dates,([day,ids])=>ids.join("、")+" 沿用 "+day+" 收盘记录").join("。");
   const onlyCache = latest.meta.global_status === "degraded" &&
     ["cn_etf", "bonds", "southbound"].every(key =>
       ["ok", "fallback"].includes(sources[key]?.status) && !sources[key].missing_fields?.length);
@@ -114,8 +119,8 @@ export function renderQuality(latest) {
     ["同日折溢价", count(e => isValidNum(e.premium_pct)), "净值与收盘同日"],
     ["双源收盘一致", count(e => tag(e) === "matched"), `单源 ${count(e => tag(e) === "single")} · 错期 ${count(e => tag(e) === "different_day")} · 冲突或无效 ${count(blocked)}`]
   ];
-  el.innerHTML = `<div class="card-head wrap-head"><div><h3>数据健康中心</h3>
-    <p class="card-sub">申赎日 ${esc(rows[0].flow_as_of)} · 快照生成 ${esc(latest.meta.generated_at?.replace("T"," "))} · 批次 ${esc(latest.batch_id)}</p></div>
+  el.innerHTML = `<div class="card-head wrap-head"><div><h3>ETF 数据核对</h3>
+    <p class="card-sub">数据批次 ${esc(latest.batch_id)}</p></div>
     <button type="button" class="ctrl-btn" id="export-audit">导出核验记录</button></div>
     <div class="qa-grid">${cards.map(([key,n,info]) => `<div><span>${key}</span><strong>${n}<small> / ${rows.length}</small></strong>
       <progress max="${rows.length}" value="${n}" aria-label="${key}"></progress><small>${info}</small></div>`).join("")}</div>

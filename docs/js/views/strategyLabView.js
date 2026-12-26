@@ -97,7 +97,7 @@ export function buildEquityCompareSvg(bt) {
   return `<svg class="v15-equity-svg simple-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="规则策略与机械定投15年净值及水下回撤对比图">
     <text x="${pad.left}" y="14" fill="${cTxt}" font-size="10.5">
       <tspan fill="${cStrat}" font-weight="700">━━ 你的规则策略</tspan>
-      <tspan dx="12" fill="${cDca}" font-weight="600">━━ 无脑机械定投</tspan>
+      <tspan dx="12" fill="${cDca}" font-weight="600">━━ 等额定投</tspan>
       <tspan dx="12" fill="${cInv}">┈┈ 累计投入本金</tspan>
       <tspan dx="14">区间 ${escHtml(bt.startDate)} ~ ${escHtml(bt.endDate)} (${bt.years}年)</tspan>
     </text>
@@ -119,7 +119,7 @@ export function buildEquityCompareSvg(bt) {
  */
 export function buildPlateauHeatmapSvg(grid) {
   if (!grid || grid.error || !grid.cells?.length) {
-    return `<div class="chart-empty">${escHtml(grid?.error || "暂无参数高原矩阵")}</div>`;
+    return `<div class="chart-empty">${escHtml(grid?.error || "暂无参数对比")}</div>`;
   }
   const W = 440;
   const padL = 74;
@@ -170,7 +170,7 @@ export function buildPlateauHeatmapSvg(grid) {
     .join("");
 
   return `<svg class="v15-plateau-svg simple-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="2D参数敏感度高原热力图">
-    <text x="${padL}" y="15" fill="${cMain}" font-size="11" font-weight="700">2D 参数敏感度高原（格内值 = Calmar 相对无脑定投差值）</text>
+    <text x="${padL}" y="15" fill="${cMain}" font-size="11" font-weight="700">参数敏感度 · 与定投的 Calmar 比率差</text>
     <text x="${padL}" y="29" fill="${cTxt}" font-size="9.5">绿块越多越稳健 · 金框为当前参数点 · 稳健格 ${grid.sturdyCount}/${grid.totalCells} (${grid.stabilityScore}%)</text>
     ${rects.join("")}
     ${xLabels}
@@ -223,7 +223,7 @@ export function buildCompareMetricsHtml(bt) {
           <td class="num muted">买${s.buyCount}/调${s.trimCount} · 费${fmtMoney(s.feesPaid)} · 息${fmtMoney(s.dividendsReinvested)}</td>
         </tr>
         <tr>
-          <td><strong>无脑等额定期定投</strong> <span class="badge badge-neutral">同现金流基准</span></td>
+          <td><strong>等额定投</strong> <span class="badge badge-neutral">同现金流基准</span></td>
           <td class="num mono">${fmtMoney(d.totalInvested)}</td>
           <td class="num mono">${fmtMoney(d.finalValue)}</td>
           <td class="num mono ${valClass(d.totalReturnPct)}">${fmtSigned(d.totalReturnPct, 2, "%")}</td>
@@ -423,7 +423,7 @@ export function initStrategyLabView(deps = {}) {
 
     const srcBadge = $("v15-source-badge");
     if (srcBadge) {
-      srcBadge.textContent = `${lastMeta.sourceTag} · ${lastMeta.barCount} 日线 · ${engine === "worker" ? "Web Worker 并行" : "主线程"}`;
+      srcBadge.textContent = `${lastMeta.sourceTag} · ${lastMeta.barCount} 个交易日`;
       srcBadge.className = "badge badge-ok";
     }
 
@@ -483,7 +483,7 @@ export function initStrategyLabView(deps = {}) {
 
     let bars = [];
     let divs = [];
-    let sourceTag = "5Y 历史";
+    let sourceTag = "近 5 年历史";
 
     // Prefetch macro & COT positioning in parallel so Regime Validity Audit adds 0ms latency
     const macroPromise = macroSnap ? Promise.resolve(macroSnap) : loadMacroData().catch(() => null);
@@ -495,12 +495,12 @@ export function initStrategyLabView(deps = {}) {
     if (longShard?.c?.length) {
       bars = decodeColumnarBars(longShard);
       divs = Array.isArray(longShard.divs) ? longShard.divs : [];
-      sourceTag = `15Y 列式湖 (${bars[0]?.[0]?.slice(0, 4) || ""}~${bars[bars.length - 1]?.[0]?.slice(0, 4) || ""})`;
+      sourceTag = `历史日线 (${bars[0]?.[0]?.slice(0, 4) || ""}~${bars[bars.length - 1]?.[0]?.slice(0, 4) || ""})`;
     } else {
       const shortHist = await loadSymbolHistory(config.symbol);
       if (seq !== activeRunSeq) return;
       bars = shortHist?.bars || [];
-      sourceTag = "5Y 日线快照";
+      sourceTag = "近 5 年日线";
     }
 
     const catItem = deps.getCatalog?.()?.get(config.symbol);

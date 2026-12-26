@@ -131,7 +131,7 @@ export function summarizeFlows(latest,span) {
 export function flowPreview(latest) {
   const groups=summarizeFlows(latest,"5");
   return `<div class="v5-title"><h2>资金轮动 <small>近 5 个交易日 · 截至 ${h(latest.dashboard.anchor)} · 亿元</small></h2>
-    <a href="#/tab/etf?flow=5">进入轮动中心 →</a></div>
+    <a href="#/tab/etf?flow=5">查看 ETF 资金流 →</a></div>
     <div class="v5-flow-grid">${groups.map(g=>`<a href="#/tab/etf?flow=5&sector=${encodeURIComponent(g.name)}">
       <span>${g.name}<small>${g.count}/${g.members.length}</small></span>
       <strong class="${valClass(g.cur)}">${number(g.cur)?money(g.cur):"暂缺"}</strong>
@@ -167,6 +167,6 @@ export function rotationHTML(latest,span,sector,rank) {
       <div class="v5-rank-row v5-label"><span>基金名称</span><span>本期净额</span><span>较前期</span></div>
       <div class="v5-rank-list">${ranked.map(x=>`<a class="v5-rank-row" href="${sym(x)}"><span>${h(label(x))}<small>${h(x.id)}</small></span>${swatch(x.cur,money(x.cur))}${swatch(x.delta,money(x.delta))}</a>`).join("")||'<p class="v5-sub">暂无符合窗口要求的成分。</p>'}</div>
       ${omitted.length ? `<details class="v5-omitted"><summary>未参与排序 · ${omitted.length} 只</summary>${omitted.map(x=>`<a href="${sym(x)}">${h(label(x))} · ${number(x.cur)?"前期不足":"本期不足"} ›</a>`).join("")}</details>` : ""}
-      <div class="v5-foot"><button type="button" data-sector="">全部分类</button><a href="#/tab/method">核对缺失项 →</a></div>
+      <div class="v5-foot"><button type="button" data-sector="">全部分类</button><a href="#/tab/method">核对数据 →</a></div>
     </div></div>`;
 }

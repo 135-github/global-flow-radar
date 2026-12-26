@@ -304,7 +304,7 @@ export function buildJournalListHtml(entries, activeTag = "ALL", hindsightMap = 
     activeTag === "ALL" ? true : e.tag === activeTag
   );
   if (!list.length) {
-    return `<div class="chart-empty" style="min-height:84px">暂无决策复盘记录。写下一次思考或纪律核对，系统会自动将当下市场温度、中美 10Y 利率与批次快照封印进该条日记。</div>`;
+    return `<div class="chart-empty" style="min-height:84px">还没有日记。保存后，可以在这里回看当时的市场数据。</div>`;
   }
   return list
     .map((e) => {
@@ -352,7 +352,7 @@ export function buildJournalListHtml(entries, activeTag = "ALL", hindsightMap = 
           ${e.thesis ? `<p class="v9-journal-body">${escHtml(e.thesis)}</p>` : ""}
           ${e.disciplineNote ? `<div class="v9-journal-note">纪律核对：${escHtml(e.disciplineNote)}</div>` : ""}
           <div class="v9-snap-strip">
-            <span class="muted">封印市场快照：</span>
+            <span class="muted">当时的市场</span>
             ${chips.map((c) => `<span class="v9-snap-chip">${escHtml(c)}</span>`).join("")}
           </div>
           ${hsHtml}
@@ -627,7 +627,7 @@ export function initWealthOsView({
         isValidNum(us10?.yield) ? `美债10Y ${Number(us10.yield).toFixed(3)}%` : null,
         isValidNum(usLiq) ? `美元净流动性 $${Number(usLiq).toFixed(2)}T` : null,
       ].filter(Boolean);
-      previewEl.textContent = `提交时将自动封印当下快照：${parts.join(" · ")}`;
+      previewEl.textContent = `将一并保存${parts.join(" · ")}`;
     }
 
     const listEl = document.getElementById("v9-journal-list");
@@ -771,7 +771,6 @@ export function initWealthOsView({
       else if (c.id in totals) totals[c.id] += c.valueCny;
     }
     onSyncToCalculator?.(totals);
-    document.getElementById("sec-calc-main")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   // V18.0: 1-Click Print-Ready Private Annual/Quarterly Wealth Report (100% browser-local)

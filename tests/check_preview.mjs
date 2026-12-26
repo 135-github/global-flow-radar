@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "20.1.0";
+const RELEASE = "20.2.0";
 const html = fs.readFileSync(new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -179,7 +179,7 @@ assert.equal(icDebate.seats.length, 3);
 assert.ok(scView.buildIcDebateHtml(icDebate).includes("v18-ic-seat"));
 const reportMod = modules.get("radar/js/annualReport.js").namespace;
 const rptHtml = reportMod.generatePrivateAnnualReportHtml({ ledger: demoLedger, latest, todayIso: "2026-12-23" });
-assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V20.1.0"));
+assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V20.2.0"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

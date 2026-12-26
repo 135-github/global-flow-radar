@@ -1,4 +1,4 @@
-import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i as u,f as M,z as _t,a as rt,x as pt,p as Pt}from"../main.js";import{R as ut,C as vt,l as at,a as bt,D as N,t as S,b as St,c as mt,e as yt,p as Lt,d as Mt,J as Nt,S as A,s as st,f as Ft,g as At}from"./wealthOs-Th9I156C.js";import{d as et,s as gt,c as ht,P as Dt,e as Tt,r as jt,i as qt}from"./cryptoVault-CZlGIh_v.js";import{f as E,a as O,r as Yt,b as Ht}from"./wealthContext-DatyCMX1.js";function ft(i){if(!i)return P("—","neutral");const s=`${Number(i.ratePct).toFixed(2)}%`;return i.isShortPenalty?P(`${s} 短期惩罚`,"err"):i.ratePct>=.4?P(`${s} 中档费率`,"warn"):i.ratePct>.001?P(`${s} 低档费率`,"neutral"):P("0.00% 免赎回费","ok")}function xt(i){return i==="buy"?"买入":i==="reinvest"?"红利再投":i==="sell"?"卖出":i==="dividend"?"现金分红":i||"—"}function lt(i,s="暂无持仓数据"){const c=Array.isArray(i)?i.filter(o=>Number(o.valueCny)>0):[];if(!c.length)return`<div class="chart-empty" style="min-height:84px">${d(s)}</div>`;const w=c.reduce((o,g)=>o+Number(g.valueCny),0)||1,p=520,b=26;let m=0;const y=[];for(const o of c){const g=Math.max(0,Number(o.valueCny)/w),F=g*p;y.push(`<rect x="${m.toFixed(2)}" y="2" width="${Math.max(0,F-1).toFixed(2)}" height="${b-4}" rx="3" fill="${d(o.color||"#5D9CEC")}"><title>${d(o.label)}: ${E(o.valueCny,0)} (${(g*100).toFixed(1)}%)</title></rect>`),m+=F}const f=c.map(o=>`<span class="v9-xray-leg-item">
+import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as O,v as V,b as P,i as u,f as M,z as _t,a as rt,x as pt,p as Pt}from"../main.js";import{R as ut,C as vt,l as st,a as bt,D as N,t as S,b as St,c as mt,e as yt,p as Lt,d as Mt,J as Nt,S as F,s as at,f as At,g as Ft}from"./wealthOs-Th9I156C.js";import{d as et,s as gt,c as ht,P as Tt,e as Dt,r as jt,i as qt}from"./cryptoVault-CZlGIh_v.js";import{f as E,a as Y,r as Ht,b as Ot}from"./wealthContext-DatyCMX1.js";function ft(i){if(!i)return P("—","neutral");const a=`${Number(i.ratePct).toFixed(2)}%`;return i.isShortPenalty?P(`${a} 短期惩罚`,"err"):i.ratePct>=.4?P(`${a} 中档费率`,"warn"):i.ratePct>.001?P(`${a} 低档费率`,"neutral"):P("0.00% 免赎回费","ok")}function xt(i){return i==="buy"?"买入":i==="reinvest"?"红利再投":i==="sell"?"卖出":i==="dividend"?"现金分红":i||"—"}function lt(i,a="暂无持仓数据"){const c=Array.isArray(i)?i.filter(o=>Number(o.valueCny)>0):[];if(!c.length)return`<div class="chart-empty" style="min-height:84px">${d(a)}</div>`;const w=c.reduce((o,g)=>o+Number(g.valueCny),0)||1,p=520,b=26;let m=0;const y=[];for(const o of c){const g=Math.max(0,Number(o.valueCny)/w),A=g*p;y.push(`<rect x="${m.toFixed(2)}" y="2" width="${Math.max(0,A-1).toFixed(2)}" height="${b-4}" rx="3" fill="${d(o.color||"#5D9CEC")}"><title>${d(o.label)}: ${E(o.valueCny,0)} (${(g*100).toFixed(1)}%)</title></rect>`),m+=A}const f=c.map(o=>`<span class="v9-xray-leg-item">
         <i class="v9-xray-dot" style="background:${d(o.color||"#5D9CEC")}"></i>
         <span>${d(o.label)}</span>
         <strong>${Number(o.weightPct||0).toFixed(1)}%</strong>
@@ -9,21 +9,21 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
         ${y.join("")}
       </svg>
       <div class="v9-xray-legend">${f}</div>
-    </div>`}function wt(i){return!Array.isArray(i)||!i.length?'<tr><td colspan="10" class="empty-cell">暂无在途 FIFO 批次。点击上方「载入示例定投批次」立即体验 1年期 0% vs 5天期 1.5% 赎回费差测算，或手动录入您的真实定投记录。</td></tr>':i.map(s=>{const c=s.currentPrice<10?4:2,w=ut[s.scheduleId]?.shortLabel||s.scheduleId,p=s.tier.nextDropInDays!=null?`<span class="${s.tier.isShortPenalty?"val-down":"muted"}">再持 ${s.tier.nextDropInDays} 天降至 ${Number(s.tier.nextRatePct).toFixed(2)}%</span>`:'<span class="val-up">已达最低费率</span>',b=s.priceSource==="live"?"行情联动":"末次净值",m=s.isReinvest?' <span class="badge badge-ok">红利再投</span>':"";return`
+    </div>`}function wt(i){return!Array.isArray(i)||!i.length?'<tr><td colspan="10" class="empty-cell">暂无在途 FIFO 批次。点击上方「载入示例定投批次」立即体验 1年期 0% vs 5天期 1.5% 赎回费差测算，或手动录入您的真实定投记录。</td></tr>':i.map(a=>{const c=a.currentPrice<10?4:2,w=ut[a.scheduleId]?.shortLabel||a.scheduleId,p=a.tier.nextDropInDays!=null?`<span class="${a.tier.isShortPenalty?"val-down":"muted"}">再持 ${a.tier.nextDropInDays} 天降至 ${Number(a.tier.nextRatePct).toFixed(2)}%</span>`:'<span class="val-up">已达最低费率</span>',b=a.priceSource==="live"?"行情联动":"末次净值",m=a.isReinvest?' <span class="badge badge-ok">红利再投</span>':"";return`
         <tr>
           <td class="sticky-col">
-            <div class="cell-primary">${d(s.name)}${m}</div>
-            <div class="cell-code">${d(s.assetKey)} · ${d(w)} · ${d(s.currency)}</div>
+            <div class="cell-primary">${d(a.name)}${m}</div>
+            <div class="cell-code">${d(a.assetKey)} · ${d(w)} · ${d(a.currency)}</div>
           </td>
-          <td>${d(s.date)}</td>
-          <td class="num"><strong>${s.heldDays}</strong> 天</td>
-          <td class="num">${H(s.remShares,2)}</td>
-          <td class="num" title="${d(b)}">${H(s.currentPrice,c)}</td>
-          <td class="num">${E(s.marketValueCny,2)}</td>
-          <td class="num ${G(s.unrealizedPnlCny)}">${O(s.unrealizedPnlCny,2)}</td>
-          <td>${ft(s.tier)}</td>
+          <td>${d(a.date)}</td>
+          <td class="num"><strong>${a.heldDays}</strong> 天</td>
+          <td class="num">${O(a.remShares,2)}</td>
+          <td class="num" title="${d(b)}">${O(a.currentPrice,c)}</td>
+          <td class="num">${E(a.marketValueCny,2)}</td>
+          <td class="num ${V(a.unrealizedPnlCny)}">${Y(a.unrealizedPnlCny,2)}</td>
+          <td>${ft(a.tier)}</td>
           <td>${p}</td>
-          <td class="num">${E(s.feeNowCny,2)}</td>
+          <td class="num">${E(a.feeNowCny,2)}</td>
         </tr>`}).join("")}function Et(i){return!Array.isArray(i)||!i.length?'<tr><td colspan="9" class="empty-cell">暂无交易流水记录。</td></tr>':[...i].sort((c,w)=>c.date>w.date?-1:c.date<w.date?1:0).map(c=>{const w=c.unitPrice<10?4:2,p=vt[c.category]?.label||c.category,b=c.type==="sell"?"badge-warn":c.type==="reinvest"||c.type==="dividend"?"badge-ok":"badge-neutral";return`
         <tr>
           <td class="sticky-col">
@@ -32,13 +32,13 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
           </td>
           <td>${d(c.date)}</td>
           <td><span class="badge ${b}">${d(xt(c.type))}</span></td>
-          <td class="num">${c.shares>0?H(c.shares,2):"—"}</td>
-          <td class="num">${H(c.unitPrice,w)} ${d(c.currency)}</td>
-          <td class="num">${H(c.fee,2)}</td>
+          <td class="num">${c.shares>0?O(c.shares,2):"—"}</td>
+          <td class="num">${O(c.unitPrice,w)} ${d(c.currency)}</td>
+          <td class="num">${O(c.fee,2)}</td>
           <td><span class="muted">${d(ut[c.scheduleId]?.shortLabel||c.scheduleId)}</span></td>
           <td><span class="muted">${d(c.note||"—")}</span></td>
           <td class="num"><button class="ctrl-btn btn-xs btn-danger" type="button" data-del-tx="${d(c.id)}">删除</button></td>
-        </tr>`}).join("")}function $t(i){if(!i||i.availableTotalCny<=0)return'<div class="chart-empty" style="min-height:92px">请先录入定投批次或点击「载入示例定投批次」，即可自动按先进先出 (FIFO) 测算最低赎回费路径与等待省费节点。</div>';const s=i.now;if(!s||s.grossRequestedCny<=0)return'<div class="chart-empty" style="min-height:92px">请在上方输入拟提取金额（人民币），系统将按先进先出顺序计算每笔赎回费率与等待降费节省金额。</div>';const c=s.penaltyExposedCny>0?P(`触及 1.5% 短期惩罚 ¥${Math.round(s.penaltyExposedCny).toLocaleString("zh-CN")}`,"err"):P("未触及 7 天高费惩罚","ok"),w=s.shortfallCny>1?`<div class="v9-alert-banner v9-alert-warn">当前所选范围内可用市值 ${E(i.availableTotalCny,2)}，不足目标金额，尚缺 ${E(s.shortfallCny,2)}。</div>`:"";let p="";i.waitOpportunities.length?p=`
+        </tr>`}).join("")}function $t(i){if(!i||i.availableTotalCny<=0)return'<div class="chart-empty" style="min-height:92px">请先录入定投批次或点击「载入示例定投批次」，即可自动按先进先出 (FIFO) 测算最低赎回费路径与等待省费节点。</div>';const a=i.now;if(!a||a.grossRequestedCny<=0)return'<div class="chart-empty" style="min-height:92px">请在上方输入拟提取金额（人民币），系统将按先进先出顺序计算每笔赎回费率与等待降费节省金额。</div>';const c=a.penaltyExposedCny>0?P(`触及 1.5% 短期惩罚 ¥${Math.round(a.penaltyExposedCny).toLocaleString("zh-CN")}`,"err"):P("未触及 7 天高费惩罚","ok"),w=a.shortfallCny>1?`<div class="v9-alert-banner v9-alert-warn">当前所选范围内可用市值 ${E(i.availableTotalCny,2)}，不足目标金额，尚缺 ${E(a.shortfallCny,2)}。</div>`:"";let p="";i.waitOpportunities.length?p=`
       <div class="v9-wait-box">
         <div class="v9-wait-title">等待降费窗口测算（按现有份额 FIFO 持有天数自然推移，纯费率数学推演）</div>
         <div class="v9-wait-list">${i.waitOpportunities.slice(0,4).map(y=>`<div class="v9-wait-chip">
@@ -48,7 +48,7 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
           <span class="val-up">预计省费 <strong>${E(y.savedCny,2)}</strong></span>
           ${y.penaltyCleared?'<span class="badge badge-ok">解除1.5%惩罚</span>':""}
         </div>`).join("")}</div>
-      </div>`:s.totalFeeCny<=.01?p='<div class="v9-alert-banner v9-alert-ok">当前提取方案已全部落入 0.00% 免赎回费区间，无需为降费而等待。</div>':p='<div class="v9-alert-banner v9-alert-neutral">未来 365 天内所选批次费率阶梯无进一步下调节点（如场内 ETF 固定佣金或已达最低档）。</div>';const b=s.slices.map(m=>`
+      </div>`:a.totalFeeCny<=.01?p='<div class="v9-alert-banner v9-alert-ok">当前提取方案已全部落入 0.00% 免赎回费区间，无需为降费而等待。</div>':p='<div class="v9-alert-banner v9-alert-neutral">未来 365 天内所选批次费率阶梯无进一步下调节点（如场内 ETF 固定佣金或已达最低档）。</div>';const b=a.slices.map(m=>`
       <tr>
         <td><strong>${d(m.name)}</strong> <span class="cell-code">${d(m.assetKey)}</span></td>
         <td>${d(m.date)}</td>
@@ -63,15 +63,15 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
     <div class="v9-plan-kpis">
       <div class="v9-mini-kpi">
         <span class="muted">本次模拟提取额</span>
-        <strong>${E(s.grossCoveredCny,2)}</strong>
+        <strong>${E(a.grossCoveredCny,2)}</strong>
       </div>
       <div class="v9-mini-kpi">
         <span class="muted">立即提取手续费</span>
-        <strong class="${s.penaltyExposedCny>0?"val-down":""}">${E(s.totalFeeCny,2)} (${s.effectiveFeeRatePct.toFixed(3)}%)</strong>
+        <strong class="${a.penaltyExposedCny>0?"val-down":""}">${E(a.totalFeeCny,2)} (${a.effectiveFeeRatePct.toFixed(3)}%)</strong>
       </div>
       <div class="v9-mini-kpi">
         <span class="muted">预计净到手金额</span>
-        <strong class="val-up">${E(s.netProceedsCny,2)}</strong>
+        <strong class="val-up">${E(a.netProceedsCny,2)}</strong>
       </div>
       <div class="v9-mini-kpi">
         <span class="muted">短期 7 天惩罚检测</span>
@@ -95,18 +95,18 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
         </thead>
         <tbody>${b}</tbody>
       </table>
-    </div>`}function It(i){return!i||!Array.isArray(i.rules)?"":i.rules.map(s=>{const c=s.status==="ok"?P("符合自设护栏","ok"):s.status==="drift"?P("偏离自设护栏","warn"):P("待录入持仓","neutral");return`
-        <div class="v9-ips-row v9-ips-${d(s.status)}">
+    </div>`}function It(i){return!i||!Array.isArray(i.rules)?"":i.rules.map(a=>{const c=a.status==="ok"?P("符合自设护栏","ok"):a.status==="drift"?P("偏离自设护栏","warn"):P("待录入持仓","neutral");return`
+        <div class="v9-ips-row v9-ips-${d(a.status)}">
           <div class="v9-ips-head">
-            <strong>${d(s.label)}</strong>
+            <strong>${d(a.label)}</strong>
             ${c}
           </div>
           <div class="v9-ips-metrics">
-            <span class="muted">自设规则：<strong>${d(s.ruleText)}</strong></span>
-            <span>当前读数：<strong>${d(s.actualText)}</strong></span>
+            <span class="muted">自设规则：<strong>${d(a.ruleText)}</strong></span>
+            <span>当前读数：<strong>${d(a.actualText)}</strong></span>
           </div>
-          <div class="muted" style="font-size:12px">${d(s.gapText)}</div>
-        </div>`}).join("")}function kt(i,s="ALL",c=null){const w=(Array.isArray(i)?i:[]).filter(p=>s==="ALL"?!0:p.tag===s);return w.length?w.map(p=>{const b=p.snapshot||{},m=[`批次 ${b.batch_id||"—"}`,u(b.cn_temp)?`A股温度 ${Number(b.cn_temp).toFixed(1)}`:null,u(b.us_temp)?`美股温度 ${Number(b.us_temp).toFixed(1)}`:null,u(b.hk_temp)?`港股温度 ${Number(b.hk_temp).toFixed(1)}`:null,u(b.cn_10y)?`中债10Y ${Number(b.cn_10y).toFixed(3)}%`:null,u(b.us_10y)?`美债10Y ${Number(b.us_10y).toFixed(3)}%`:null,u(b.etf_5d_yi)?`宽基5日 ${M(b.etf_5d_yi,1,"亿")}`:null,u(b.us_net_liq_t)?`美元净流动性 $${Number(b.us_net_liq_t).toFixed(2)}T`:null].filter(Boolean),y=c?.[p.id]||null,f=y?[`已过 ${y.elapsedDays} 天`,u(y.retToDatePct)?`标的至今 ${M(y.retToDatePct,2,"%")}`:null,u(y.ret30dPct)?`T+30日 ${M(y.ret30dPct,2,"%")}`:null,u(y.ret90dPct)?`T+90日 ${M(y.ret90dPct,2,"%")}`:null,u(y.ret180dPct)?`T+180日 ${M(y.ret180dPct,2,"%")}`:null,u(y.cnTempDelta)?`A股温度变动 ${M(y.cnTempDelta,1)}`:null,u(y.cn10yDeltaBp)?`中债10Y变动 ${M(y.cn10yDeltaBp,0,"bp")}`:null].filter(Boolean):[],o=f.length?`<div class="v9-snap-strip v105-hindsight-strip"><span class="muted">后验复盘回填：</span>${f.map(g=>`<span class="v9-snap-chip">${d(g)}</span>`).join("")}</div>`:"";return`
+          <div class="muted" style="font-size:12px">${d(a.gapText)}</div>
+        </div>`}).join("")}function kt(i,a="ALL",c=null){const w=(Array.isArray(i)?i:[]).filter(p=>a==="ALL"?!0:p.tag===a);return w.length?w.map(p=>{const b=p.snapshot||{},m=[`批次 ${b.batch_id||"—"}`,u(b.cn_temp)?`A股温度 ${Number(b.cn_temp).toFixed(1)}`:null,u(b.us_temp)?`美股温度 ${Number(b.us_temp).toFixed(1)}`:null,u(b.hk_temp)?`港股温度 ${Number(b.hk_temp).toFixed(1)}`:null,u(b.cn_10y)?`中债10Y ${Number(b.cn_10y).toFixed(3)}%`:null,u(b.us_10y)?`美债10Y ${Number(b.us_10y).toFixed(3)}%`:null,u(b.etf_5d_yi)?`宽基5日 ${M(b.etf_5d_yi,1,"亿")}`:null,u(b.us_net_liq_t)?`美元净流动性 $${Number(b.us_net_liq_t).toFixed(2)}T`:null].filter(Boolean),y=c?.[p.id]||null,f=y?[`已过 ${y.elapsedDays} 天`,u(y.retToDatePct)?`标的至今 ${M(y.retToDatePct,2,"%")}`:null,u(y.ret30dPct)?`T+30日 ${M(y.ret30dPct,2,"%")}`:null,u(y.ret90dPct)?`T+90日 ${M(y.ret90dPct,2,"%")}`:null,u(y.ret180dPct)?`T+180日 ${M(y.ret180dPct,2,"%")}`:null,u(y.cnTempDelta)?`A股温度变动 ${M(y.cnTempDelta,1)}`:null,u(y.cn10yDeltaBp)?`中债10Y变动 ${M(y.cn10yDeltaBp,0,"bp")}`:null].filter(Boolean):[],o=f.length?`<div class="v9-snap-strip v105-hindsight-strip"><span class="muted">后验复盘回填：</span>${f.map(g=>`<span class="v9-snap-chip">${d(g)}</span>`).join("")}</div>`:"";return`
         <article class="v9-journal-card">
           <div class="v9-journal-top">
             <div class="v9-journal-title-row">
@@ -122,11 +122,11 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
           ${p.thesis?`<p class="v9-journal-body">${d(p.thesis)}</p>`:""}
           ${p.disciplineNote?`<div class="v9-journal-note">纪律核对：${d(p.disciplineNote)}</div>`:""}
           <div class="v9-snap-strip">
-            <span class="muted">封印市场快照：</span>
+            <span class="muted">当时的市场</span>
             ${m.map(g=>`<span class="v9-snap-chip">${d(g)}</span>`).join("")}
           </div>
           ${o}
-        </article>`}).join(""):'<div class="chart-empty" style="min-height:84px">暂无决策复盘记录。写下一次思考或纪律核对，系统会自动将当下市场温度、中美 10Y 利率与批次快照封印进该条日记。</div>'}function Ot({getLatest:i,getCatalog:s,getRtQuotes:c,getMacroSnapshot:w,onSyncToCalculator:p,onVaultRestored:b,onLedgerChanged:m}={}){if(!document.getElementById("sec-v9-fifo"))return{refresh:()=>{},reload:()=>{}};let f=K(),o=U(),g=z(),F="lots",J="ALL",C=null;const R=new Map;function K(){const t=at(A.lots,[]);return Array.isArray(t)?t.map((n,a)=>bt(n,a)):[]}function U(){const t=at(A.ips,null);return!t||typeof t!="object"?{...N}:{equityMaxPct:u(t.equityMaxPct)?Number(t.equityMaxPct):N.equityMaxPct,bondMinPct:u(t.bondMinPct)?Number(t.bondMinPct):N.bondMinPct,goldMinPct:u(t.goldMinPct)?Number(t.goldMinPct):N.goldMinPct,goldMaxPct:u(t.goldMaxPct)?Number(t.goldMaxPct):N.goldMaxPct,singleAssetMaxPct:u(t.singleAssetMaxPct)?Number(t.singleAssetMaxPct):N.singleAssetMaxPct,emergencyCashMinCny:u(t.emergencyCashMinCny)?Number(t.emergencyCashMinCny):N.emergencyCashMinCny,rebalanceBandPct:u(t.rebalanceBandPct)?Number(t.rebalanceBandPct):N.rebalanceBandPct}}function z(){const t=at(A.journal,[]);return Array.isArray(t)?t:[]}function D(){st(A.lots,f),m?.()}function it(){st(A.ips,o),m?.()}function dt(){st(A.journal,g)}function ct(){const t=i?.(),n=s?.()||new Map,a=c?.()||{};return{priceMap:Ht({catalog:n,rtQuotes:a}),fxRates:Yt({latest:t,catalog:n,rtQuotes:a})}}function Ct(){const t=document.getElementById("v9-tx-symbol");if(!t)return;const n=s?.();if(!n||!n.size||t.options.length>1)return;const a=Array.from(n.values()).sort((l,e)=>String(l.id).localeCompare(String(e.id)));for(const l of a){const e=document.createElement("option");e.value=l.id,e.textContent=`${l.id} · ${l.name}`,t.appendChild(e)}}function Bt(t){if(!t)return{category:"other",currency:"CNY"};const n=String(t.id||"").toUpperCase();return["511010","511090","511260","TLT","SHY","IEF"].includes(n)?{category:["511010","SHY"].includes(n)?"bond_short":"bond_mid",currency:t.region==="美股"?"USD":"CNY"}:["GLD","518880","IAU"].includes(n)?{category:"gold",currency:t.region==="美股"?"USD":"CNY"}:t.region==="美股"?{category:"us_eq",currency:"USD"}:t.region==="港股"?{category:"cn_eq",currency:"HKD"}:{category:"cn_eq",currency:"CNY"}}function ot(){Ct();const{priceMap:t,fxRates:n}=ct(),a=S(),l=mt(f,{priceMap:t,fxRates:n,refDateIso:a});C=l;const e=l.summary,v=document.getElementById("v9-fifo-kpis");if(v){const $=u(e.xirrPct)?M(e.xirrPct,2,"%"):"—",L=u(e.xirrPct)?"精确自然日资金加权年化":"需持仓满7天且有买/市值现金流",_=e.penaltyValueCny>0?"val-down":"val-up";v.innerHTML=`
+        </article>`}).join(""):'<div class="chart-empty" style="min-height:84px">还没有日记。保存后，可以在这里回看当时的市场数据。</div>'}function Yt({getLatest:i,getCatalog:a,getRtQuotes:c,getMacroSnapshot:w,onSyncToCalculator:p,onVaultRestored:b,onLedgerChanged:m}={}){if(!document.getElementById("sec-v9-fifo"))return{refresh:()=>{},reload:()=>{}};let f=z(),o=K(),g=U(),A="lots",J="ALL",C=null;const R=new Map;function z(){const t=st(F.lots,[]);return Array.isArray(t)?t.map((n,s)=>bt(n,s)):[]}function K(){const t=st(F.ips,null);return!t||typeof t!="object"?{...N}:{equityMaxPct:u(t.equityMaxPct)?Number(t.equityMaxPct):N.equityMaxPct,bondMinPct:u(t.bondMinPct)?Number(t.bondMinPct):N.bondMinPct,goldMinPct:u(t.goldMinPct)?Number(t.goldMinPct):N.goldMinPct,goldMaxPct:u(t.goldMaxPct)?Number(t.goldMaxPct):N.goldMaxPct,singleAssetMaxPct:u(t.singleAssetMaxPct)?Number(t.singleAssetMaxPct):N.singleAssetMaxPct,emergencyCashMinCny:u(t.emergencyCashMinCny)?Number(t.emergencyCashMinCny):N.emergencyCashMinCny,rebalanceBandPct:u(t.rebalanceBandPct)?Number(t.rebalanceBandPct):N.rebalanceBandPct}}function U(){const t=st(F.journal,[]);return Array.isArray(t)?t:[]}function T(){at(F.lots,f),m?.()}function it(){at(F.ips,o),m?.()}function dt(){at(F.journal,g)}function ct(){const t=i?.(),n=a?.()||new Map,s=c?.()||{};return{priceMap:Ot({catalog:n,rtQuotes:s}),fxRates:Ht({latest:t,catalog:n,rtQuotes:s})}}function Ct(){const t=document.getElementById("v9-tx-symbol");if(!t)return;const n=a?.();if(!n||!n.size||t.options.length>1)return;const s=Array.from(n.values()).sort((l,e)=>String(l.id).localeCompare(String(e.id)));for(const l of s){const e=document.createElement("option");e.value=l.id,e.textContent=`${l.id} · ${l.name}`,t.appendChild(e)}}function Bt(t){if(!t)return{category:"other",currency:"CNY"};const n=String(t.id||"").toUpperCase();return["511010","511090","511260","TLT","SHY","IEF"].includes(n)?{category:["511010","SHY"].includes(n)?"bond_short":"bond_mid",currency:t.region==="美股"?"USD":"CNY"}:["GLD","518880","IAU"].includes(n)?{category:"gold",currency:t.region==="美股"?"USD":"CNY"}:t.region==="美股"?{category:"us_eq",currency:"USD"}:t.region==="港股"?{category:"cn_eq",currency:"HKD"}:{category:"cn_eq",currency:"CNY"}}function ot(){Ct();const{priceMap:t,fxRates:n}=ct(),s=S(),l=mt(f,{priceMap:t,fxRates:n,refDateIso:s});C=l;const e=l.summary,v=document.getElementById("v9-fifo-kpis");if(v){const $=u(e.xirrPct)?M(e.xirrPct,2,"%"):"—",L=u(e.xirrPct)?"精确自然日资金加权年化":"需持仓满7天且有买/市值现金流",_=e.penaltyValueCny>0?"val-down":"val-up";v.innerHTML=`
         <div class="v9-kpi-box">
           <span class="muted">账本在途总市值</span>
           <strong>${E(e.totalMarketValueCny,2)}</strong>
@@ -134,26 +134,26 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
         </div>
         <div class="v9-kpi-box">
           <span class="muted">精准年化 XIRR</span>
-          <strong class="${G(e.xirrPct)}">${$}</strong>
+          <strong class="${V(e.xirrPct)}">${$}</strong>
           <span class="muted">${d(L)}</span>
         </div>
         <div class="v9-kpi-box">
           <span class="muted">累计总盈亏 (含分红/已实现)</span>
-          <strong class="${G(e.totalPnlCny)}">${O(e.totalPnlCny,2)}</strong>
-          <span class="muted">浮盈 ${O(e.totalUnrealizedPnlCny,0)} · 已实现+分红 ${O(e.realizedPnlCny+e.realizedDividendCny,0)}</span>
+          <strong class="${V(e.totalPnlCny)}">${Y(e.totalPnlCny,2)}</strong>
+          <span class="muted">浮盈 ${Y(e.totalUnrealizedPnlCny,0)} · 已实现+分红 ${Y(e.realizedPnlCny+e.realizedDividendCny,0)}</span>
         </div>
         <div class="v9-kpi-box">
           <span class="muted">未满 7 天高费警报 (1.5%)</span>
           <strong class="${_}">${E(e.penaltyValueCny,0)}</strong>
           <span class="muted">${e.penaltyLotsCount>0?`${e.penaltyLotsCount} 个批次未满 7 天`:"当前全部满 7 天或免短期惩罚"}</span>
-        </div>`}const h=document.getElementById("v9-fifo-warnings");h&&(h.innerHTML=l.warnings.length?l.warnings.map($=>`<div class="v9-alert-banner v9-alert-warn">${d($)}</div>`).join(""):"");const r=document.getElementById("v9-wd-scope");if(r){const $=r.value||"ALL",L=['<option value="ALL">全组合跨标的最低费率优先（各基金内部严格 FIFO）</option>',...l.positions.map(_=>`<option value="${d(_.assetKey)}">仅提取：${d(_.name)} (${d(_.assetKey)} · ${E(_.marketValueCny,0)})</option>`)];r.innerHTML=L.join(""),($==="ALL"||l.positions.some(_=>_.assetKey===$))&&(r.value=$)}T();const x=document.getElementById("v9-lots-tbody");x&&(x.innerHTML=wt(l.activeLots));const I=document.getElementById("v9-tx-tbody");I&&(I.innerHTML=Et(f),I.querySelectorAll("[data-del-tx]").forEach($=>{$.addEventListener("click",()=>{const L=$.dataset.delTx;f=f.filter(_=>_.id!==L),D(),B()})})),document.getElementById("v9-lots-wrap")?.classList.toggle("hidden",F!=="lots"),document.getElementById("v9-txs-wrap")?.classList.toggle("hidden",F!=="txs"),document.querySelectorAll("[data-v9-tab]").forEach($=>{$.classList.toggle("active",$.dataset.v9Tab===F)}),W(l),q()}function T(){const t=document.getElementById("v9-wd-output");if(!t||!C)return;const n=document.getElementById("v9-wd-scope")?.value||"ALL",a=Math.max(0,Number(document.getElementById("v9-wd-amount")?.value)||0),l=At(C.activeLots,a,{assetFilter:n,refDateIso:C.refDateIso});t.innerHTML=$t(l)}function W(t){const n=document.getElementById("v9-xray-cat"),a=document.getElementById("v9-xray-cur");n&&(n.innerHTML=lt(t.categoryXray,"录入定投流水后自动穿透各类资产占比")),a&&(a.innerHTML=lt(t.currencyXray,"录入定投流水后自动穿透 CNY / USD / HKD 币种敞口"));const l=document.getElementById("v105-xray-duration");if(l){const r=t.summary;r.totalMarketValueCny>0?l.innerHTML=`组合加权利率久期：<strong>${r.portfolioWeightedDuration.toFixed(2)} 年</strong>（其中固收部分加权久期 <strong>${r.bondWeightedDuration.toFixed(2)} 年</strong>）· 若利率平行上行 +50bp，估算组合债券端静态冲击 <strong class="${G(r.rateShock50bpPct)}">${M(r.rateShock50bpPct,2,"%")} (${O(r.rateShock50bpCny,0)})</strong>`:l.textContent="录入定投批次后自动测算组合加权修正久期与利率 +50bp 静态敏感度。"}const e=yt(t.summary,o),v=document.getElementById("v9-ips-badge");v&&(t.summary.totalMarketValueCny<=0?(v.className="badge badge-neutral",v.textContent="等待账本数据"):e.driftCount===0?(v.className="badge badge-ok",v.textContent=`全部通过 (${e.passCount}/${e.totalRules})`):(v.className="badge badge-warn",v.textContent=`${e.driftCount} 项偏离自设护栏`));const h=document.getElementById("v9-ips-list");h&&(h.innerHTML=It(e))}function V(){const t={"v9-ips-eq-max":o.equityMaxPct,"v9-ips-bd-min":o.bondMinPct,"v9-ips-gd-min":o.goldMinPct,"v9-ips-gd-max":o.goldMaxPct,"v9-ips-single-max":o.singleAssetMaxPct,"v9-ips-cash-min":o.emergencyCashMinCny};for(const[n,a]of Object.entries(t)){const l=document.getElementById(n);l&&(l.value=String(a))}}function j(){const t=document.getElementById("v9-journal-snap-preview"),n=i?.(),a=w?.();if(t){const e=n?.temperatures||{},v=(n?.bonds?.cn_curve||[]).find(I=>I.tenor==="10Y"),h=(n?.bonds?.us_curve||[]).find(I=>I.tenor==="10Y"),r=a?.series?.us_net_liquidity?.latest?.net_liq_t??a?.us_liquidity?.latest_net_liq_t??null,x=[`批次 ${n?.batch_id||"—"}`,u(e.CN?.score)?`A股温度 ${Number(e.CN.score).toFixed(1)}`:null,u(e.US?.score)?`美股温度 ${Number(e.US.score).toFixed(1)}`:null,u(v?.yield)?`中债10Y ${Number(v.yield).toFixed(3)}%`:null,u(h?.yield)?`美债10Y ${Number(h.yield).toFixed(3)}%`:null,u(r)?`美元净流动性 $${Number(r).toFixed(2)}T`:null].filter(Boolean);t.textContent=`提交时将自动封印当下快照：${x.join(" · ")}`}const l=document.getElementById("v9-journal-list");if(l){const e={},v=s?.()||new Map,h=[];for(const r of g){const x=String(r.assetRef||"").trim().toUpperCase(),I=x&&R.get(x)?R.get(x):null;x&&v.has(x)&&!R.has(x)&&h.push(x),e[r.id]=Ft(r,n,I)}l.innerHTML=kt(g,J,e),l.querySelectorAll("[data-del-journal]").forEach(r=>{r.addEventListener("click",()=>{const x=r.dataset.delJournal;g=g.filter(I=>I.id!==x),dt(),j(),q()})}),h.length&&Promise.all([...new Set(h)].map(async r=>{const x=await Pt(r);R.set(r,x?.bars||[])})).then(()=>j()).catch(()=>{})}}function q(){const t=document.getElementById("v9-vault-crypto-badge"),n=document.getElementById("v9-vault-summary"),a=qt();if(t&&(t.className=`badge ${a?"badge-ok":"badge-warn"}`,t.textContent=a?"Web Crypto AES-256-GCM 就绪":"需 HTTPS / localhost 启用加密"),n){const l=ht();n.textContent=`当前本机可加密封存的个人数据项：${l.key_count} / ${Dt.length} 项（含 FIFO 账本 ${f.length} 条、投资宪章、复盘日记 ${g.length} 条、持仓/计算器/自选/提醒/画线）。口令与 Token 仅驻留内存，绝不写入 localStorage。`}}function k(t,n="neutral"){const a=document.getElementById("v9-vault-msg");a&&(a.className=`v9-alert-banner v9-alert-${n}`,a.textContent=t,a.classList.remove("hidden"))}function B(){ot(),j(),q()}const Y=document.getElementById("v9-tx-date");Y&&!Y.value&&(Y.value=S()),document.getElementById("v9-tx-symbol")?.addEventListener("change",t=>{const n=t.target.value,a=s?.(),l=n&&a?.get(n);if(!l)return;const e=document.getElementById("v9-tx-name"),v=document.getElementById("v9-tx-cat"),h=document.getElementById("v9-tx-cur"),r=document.getElementById("v9-tx-sched"),x=document.getElementById("v9-tx-price"),{category:I,currency:$}=Bt(l);e&&(e.value=l.name),v&&(v.value=I),h&&(h.value=$),r&&(r.value="etf_exchange");const{priceMap:L}=ct();x&&u(L[n])&&(x.value=Number(L[n]).toFixed(L[n]<10?4:2))}),document.getElementById("v9-tx-form")?.addEventListener("submit",t=>{t.preventDefault();const n=bt({date:document.getElementById("v9-tx-date")?.value,type:document.getElementById("v9-tx-type")?.value,symbol:document.getElementById("v9-tx-symbol")?.value,name:document.getElementById("v9-tx-name")?.value,category:document.getElementById("v9-tx-cat")?.value,currency:document.getElementById("v9-tx-cur")?.value,shares:document.getElementById("v9-tx-shares")?.value,unitPrice:document.getElementById("v9-tx-price")?.value,fee:document.getElementById("v9-tx-fee")?.value,scheduleId:document.getElementById("v9-tx-sched")?.value,note:document.getElementById("v9-tx-note")?.value});n.type!=="dividend"&&(n.shares<=0||n.unitPrice<=0)||n.type==="dividend"&&n.unitPrice<=0||(f.push(n),D(),t.target.reset(),Y&&(Y.value=S()),B())});const X=document.getElementById("btn-v9-demo");X?.addEventListener("click",()=>{f=St(S()),D();const t=document.getElementById("v9-wd-amount");t&&(t.value="80000"),B();const n=document.getElementById("v9-wd-scope");n&&Array.from(n.options).some(a=>a.value==="DEMO_BOND_A")&&(n.value="DEMO_BOND_A",T())}),X&&(X.disabled=!1),document.getElementById("btn-v9-sync-calc")?.addEventListener("click",()=>{if(!C)return;const t={bond_short:0,bond_mid:0,cn_eq:0,us_eq:0,gold:0};for(const n of C.categoryXray)n.id==="cash"?t.bond_short+=n.valueCny:n.id in t&&(t[n.id]+=n.valueCny);p?.(t),document.getElementById("sec-calc-main")?.scrollIntoView({behavior:"smooth",block:"start"})}),document.getElementById("btn-v18-annual-report")?.addEventListener("click",async()=>{const{generatePrivateAnnualReportHtml:t}=await import("./annualReport-CG4CnmJI.js"),n=C||mt(f,{refDateIso:S()}),a=yt(n,o),l=S(),e=t({ledger:n,ipsReport:a,journalEntries:g,latest:i?.(),todayIso:l}),v=new Blob([e],{type:"text/html;charset=utf-8"});_t(`Global-Flow-Radar-Private-Report-${l}.html`,v);const h=document.getElementById("v9-fifo-warnings");h&&(h.innerHTML='<div class="v9-alert-banner v9-alert-ok">已在本机离线生成打印级《私人资产体检与纪律复盘报告》HTML（零数据上传，双击打开后可一键打印或另存为 PDF）。</div>')}),document.getElementById("btn-v9-export-csv")?.addEventListener("click",()=>{const t=["日期","类型","代码","名称","分类","币种","份额","单价","费用","费率模板","备注"],n=f.map(a=>[a.date,xt(a.type),a.assetKey,a.name,vt[a.category]?.label||a.category,a.currency,a.shares,a.unitPrice,a.fee,a.scheduleId,a.note]);rt(`wealth_fifo_ledger_${S()}.csv`,t,n)}),document.getElementById("btn-v9-import-csv")?.addEventListener("click",()=>{document.getElementById("v9-import-csv-file")?.click()}),document.getElementById("v9-import-csv-file")?.addEventListener("change",async t=>{const n=t.target.files?.[0];if(n)try{const a=await n.text(),{transactions:l,skipped:e}=Lt(a);l.length&&(f.push(...l),D(),B());const v=document.getElementById("v9-fifo-warnings");v&&(v.innerHTML=`<div class="v9-alert-banner v9-alert-ok">CSV 批量导入完成：成功记入 ${l.length} 条流水${e?`（跳过 ${e} 行格式不符记录）`:""}。</div>`)}finally{t.target.value=""}}),document.getElementById("btn-v9-clear-lots")?.addEventListener("click",()=>{f=[],D(),B()}),document.querySelectorAll("[data-v9-tab]").forEach(t=>{t.addEventListener("click",()=>{F=t.dataset.v9Tab,ot()})}),document.getElementById("v9-wd-scope")?.addEventListener("change",T),document.getElementById("v9-wd-amount")?.addEventListener("input",T),document.querySelectorAll("[data-v9-wd-chip]").forEach(t=>{t.addEventListener("click",()=>{const n=document.getElementById("v9-wd-amount");n&&(n.value=t.dataset.v9WdChip,T())})}),V(),document.getElementById("v9-ips-form")?.addEventListener("input",()=>{o={...o,equityMaxPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-eq-max")?.value)||0)),bondMinPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-bd-min")?.value)||0)),goldMinPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-gd-min")?.value)||0)),goldMaxPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-gd-max")?.value)||0)),singleAssetMaxPct:Math.max(5,Math.min(100,Number(document.getElementById("v9-ips-single-max")?.value)||5)),emergencyCashMinCny:Math.max(0,Number(document.getElementById("v9-ips-cash-min")?.value)||0)},it(),C&&W(C),q()}),document.getElementById("btn-v9-ips-reset")?.addEventListener("click",()=>{o={...N},it(),V(),C&&W(C)}),document.getElementById("v9-journal-form")?.addEventListener("submit",t=>{t.preventDefault();const n=Mt({title:document.getElementById("v9-jrn-title")?.value,tag:document.getElementById("v9-jrn-tag")?.value,assetRef:document.getElementById("v9-jrn-asset")?.value,thesis:document.getElementById("v9-jrn-thesis")?.value,disciplineNote:document.getElementById("v9-jrn-discipline")?.value},i?.(),w?.());g.unshift(n),dt(),t.target.reset(),j(),q()}),document.querySelectorAll("[data-v9-jtag]").forEach(t=>{t.addEventListener("click",()=>{J=t.dataset.v9Jtag,document.querySelectorAll("[data-v9-jtag]").forEach(n=>n.classList.toggle("active",n.dataset.v9Jtag===J)),j()})}),document.getElementById("btn-v9-jrn-csv")?.addEventListener("click",()=>{const t=["日期","标签","标题","关联标的","核心依据","纪律核对","快照批次","A股温度","美股温度","中债10Y%","美债10Y%"],n=g.map(a=>[a.date,a.tag,a.title,a.assetRef||"",a.thesis||"",a.disciplineNote||"",a.snapshot?.batch_id||"",a.snapshot?.cn_temp??"",a.snapshot?.us_temp??"",a.snapshot?.cn_10y??"",a.snapshot?.us_10y??""]);rt(`decision_journal_${S()}.csv`,t,n)}),document.getElementById("btn-v9-jrn-json")?.addEventListener("click",()=>{pt(`decision_journal_${S()}.json`,{exported_at:new Date().toISOString(),entries:g})});async function Q(){const t=document.getElementById("v9-vault-pass")?.value||"",n=ht();return Tt(n,t)}function Z(t){const n=document.getElementById("v9-vault-mode")?.value||"replace",a=jt(t,localStorage,n);return f=K(),o=U(),g=z(),V(),B(),b?.(a),a}function tt(t,n){if(t?.mode==="crdt"&&t.crdtStats){const a=t.crdtStats;return`${n}（CRDT 无损合并：共 ${t.count} 项，新增 ${a.addedLots} 笔批次 / ${a.addedJournals} 条日记，自动消解 ${a.conflictsResolved} 处冲突）。`}return`${n}，已恢复 ${t.count} 项本机个人数据（页面组件已即时刷新）。`}document.getElementById("btn-v9-vault-download")?.addEventListener("click",async()=>{try{const t=await Q(),n=document.getElementById("v9-vault-cipher");n&&(n.value=JSON.stringify(t,null,2)),pt(`global_flow_radar_${S()}.gfrvault.json`,t),k("已完成 PBKDF2-SHA256 (200,000次) + AES-256-GCM 加密并导出 .gfrvault.json 密文文件。","ok")}catch(t){k(t?.message||"加密导出失败","warn")}}),document.getElementById("btn-v9-vault-copy")?.addEventListener("click",async()=>{try{const t=await Q(),n=JSON.stringify(t,null,2),a=document.getElementById("v9-vault-cipher");a&&(a.value=n),navigator.clipboard?.writeText&&await navigator.clipboard.writeText(n),k("AES-256-GCM 密文已生成并写入下方文本框与剪贴板（不含任何明文与口令）。","ok")}catch(t){k(t?.message||"密文生成失败","warn")}}),document.getElementById("btn-v9-vault-import-file")?.addEventListener("click",()=>{document.getElementById("v9-vault-file")?.click()}),document.getElementById("v9-vault-file")?.addEventListener("change",async t=>{const n=t.target.files?.[0];if(n)try{const a=await n.text(),l=document.getElementById("v9-vault-cipher");l&&(l.value=a);const e=document.getElementById("v9-vault-pass")?.value||"",v=JSON.parse(a),h=await et(v,e),r=Z(h);k(tt(r,"AES-256-GCM 认证解密成功"),"ok")}catch(a){k(a?.message||"文件解密失败，请确认口令与 .gfrvault.json 文件","warn")}finally{t.target.value=""}}),document.getElementById("btn-v9-vault-decrypt-text")?.addEventListener("click",async()=>{try{const t=document.getElementById("v9-vault-cipher")?.value?.trim()||"";if(!t)throw new Error("请先在下方文本框粘贴 gfr-vault-v1 密文 JSON");const n=document.getElementById("v9-vault-pass")?.value||"",a=JSON.parse(t),l=await et(a,n),e=Z(l);k(tt(e,"密文解密并校验通过"),"ok")}catch(t){k(t?.message||"文本解密失败","warn")}}),document.getElementById("btn-v9-gist-push")?.addEventListener("click",async()=>{try{const t=document.getElementById("v9-gist-token")?.value?.trim()||"",n=document.getElementById("v9-gist-id"),a=n?.value?.trim()||"",l=await Q(),e=await gt({action:"push",token:t,gistId:a,vaultObj:l});n&&e.gistId&&(n.value=e.gistId),k(`密文已推送至私有 GitHub Gist（ID: ${e.gistId}，仅密文落云，Token 未持久化）。`,"ok")}catch(t){k(t?.message||"私有 Gist 密文推送失败","warn")}}),document.getElementById("btn-v9-gist-pull")?.addEventListener("click",async()=>{try{const t=document.getElementById("v9-gist-token")?.value?.trim()||"",n=document.getElementById("v9-gist-id")?.value?.trim()||"",a=document.getElementById("v9-vault-pass")?.value||"",l=await gt({action:"pull",token:t,gistId:n}),e=await et(l.vaultObj,a),v=Z(e);k(tt(v,`已从 Gist (${l.gistId}) 拉取密文并本地解密`),"ok")}catch(t){k(t?.message||"私有 Gist 拉取解密失败","warn")}});const nt=document.getElementById("v9-jrn-tag");if(nt&&!nt.options.length)for(const t of Nt){const n=document.createElement("option");n.value=t,n.textContent=t,nt.appendChild(n)}return B(),{refresh:()=>B(),reload:()=>{f=K(),o=U(),g=z(),V(),B()},redrawTheme:()=>B()}}{const i=document.querySelector("#panel-calc[data-deferred]");i&&(i.innerHTML=`<div class="panel-card anchor-sec" id="sec-portfolio">
+        </div>`}const h=document.getElementById("v9-fifo-warnings");h&&(h.innerHTML=l.warnings.length?l.warnings.map($=>`<div class="v9-alert-banner v9-alert-warn">${d($)}</div>`).join(""):"");const r=document.getElementById("v9-wd-scope");if(r){const $=r.value||"ALL",L=['<option value="ALL">全组合跨标的最低费率优先（各基金内部严格 FIFO）</option>',...l.positions.map(_=>`<option value="${d(_.assetKey)}">仅提取：${d(_.name)} (${d(_.assetKey)} · ${E(_.marketValueCny,0)})</option>`)];r.innerHTML=L.join(""),($==="ALL"||l.positions.some(_=>_.assetKey===$))&&(r.value=$)}D();const x=document.getElementById("v9-lots-tbody");x&&(x.innerHTML=wt(l.activeLots));const I=document.getElementById("v9-tx-tbody");I&&(I.innerHTML=Et(f),I.querySelectorAll("[data-del-tx]").forEach($=>{$.addEventListener("click",()=>{const L=$.dataset.delTx;f=f.filter(_=>_.id!==L),T(),B()})})),document.getElementById("v9-lots-wrap")?.classList.toggle("hidden",A!=="lots"),document.getElementById("v9-txs-wrap")?.classList.toggle("hidden",A!=="txs"),document.querySelectorAll("[data-v9-tab]").forEach($=>{$.classList.toggle("active",$.dataset.v9Tab===A)}),W(l),q()}function D(){const t=document.getElementById("v9-wd-output");if(!t||!C)return;const n=document.getElementById("v9-wd-scope")?.value||"ALL",s=Math.max(0,Number(document.getElementById("v9-wd-amount")?.value)||0),l=Ft(C.activeLots,s,{assetFilter:n,refDateIso:C.refDateIso});t.innerHTML=$t(l)}function W(t){const n=document.getElementById("v9-xray-cat"),s=document.getElementById("v9-xray-cur");n&&(n.innerHTML=lt(t.categoryXray,"录入定投流水后自动穿透各类资产占比")),s&&(s.innerHTML=lt(t.currencyXray,"录入定投流水后自动穿透 CNY / USD / HKD 币种敞口"));const l=document.getElementById("v105-xray-duration");if(l){const r=t.summary;r.totalMarketValueCny>0?l.innerHTML=`组合加权利率久期：<strong>${r.portfolioWeightedDuration.toFixed(2)} 年</strong>（其中固收部分加权久期 <strong>${r.bondWeightedDuration.toFixed(2)} 年</strong>）· 若利率平行上行 +50bp，估算组合债券端静态冲击 <strong class="${V(r.rateShock50bpPct)}">${M(r.rateShock50bpPct,2,"%")} (${Y(r.rateShock50bpCny,0)})</strong>`:l.textContent="录入定投批次后自动测算组合加权修正久期与利率 +50bp 静态敏感度。"}const e=yt(t.summary,o),v=document.getElementById("v9-ips-badge");v&&(t.summary.totalMarketValueCny<=0?(v.className="badge badge-neutral",v.textContent="等待账本数据"):e.driftCount===0?(v.className="badge badge-ok",v.textContent=`全部通过 (${e.passCount}/${e.totalRules})`):(v.className="badge badge-warn",v.textContent=`${e.driftCount} 项偏离自设护栏`));const h=document.getElementById("v9-ips-list");h&&(h.innerHTML=It(e))}function G(){const t={"v9-ips-eq-max":o.equityMaxPct,"v9-ips-bd-min":o.bondMinPct,"v9-ips-gd-min":o.goldMinPct,"v9-ips-gd-max":o.goldMaxPct,"v9-ips-single-max":o.singleAssetMaxPct,"v9-ips-cash-min":o.emergencyCashMinCny};for(const[n,s]of Object.entries(t)){const l=document.getElementById(n);l&&(l.value=String(s))}}function j(){const t=document.getElementById("v9-journal-snap-preview"),n=i?.(),s=w?.();if(t){const e=n?.temperatures||{},v=(n?.bonds?.cn_curve||[]).find(I=>I.tenor==="10Y"),h=(n?.bonds?.us_curve||[]).find(I=>I.tenor==="10Y"),r=s?.series?.us_net_liquidity?.latest?.net_liq_t??s?.us_liquidity?.latest_net_liq_t??null,x=[`批次 ${n?.batch_id||"—"}`,u(e.CN?.score)?`A股温度 ${Number(e.CN.score).toFixed(1)}`:null,u(e.US?.score)?`美股温度 ${Number(e.US.score).toFixed(1)}`:null,u(v?.yield)?`中债10Y ${Number(v.yield).toFixed(3)}%`:null,u(h?.yield)?`美债10Y ${Number(h.yield).toFixed(3)}%`:null,u(r)?`美元净流动性 $${Number(r).toFixed(2)}T`:null].filter(Boolean);t.textContent=`将一并保存${x.join(" · ")}`}const l=document.getElementById("v9-journal-list");if(l){const e={},v=a?.()||new Map,h=[];for(const r of g){const x=String(r.assetRef||"").trim().toUpperCase(),I=x&&R.get(x)?R.get(x):null;x&&v.has(x)&&!R.has(x)&&h.push(x),e[r.id]=At(r,n,I)}l.innerHTML=kt(g,J,e),l.querySelectorAll("[data-del-journal]").forEach(r=>{r.addEventListener("click",()=>{const x=r.dataset.delJournal;g=g.filter(I=>I.id!==x),dt(),j(),q()})}),h.length&&Promise.all([...new Set(h)].map(async r=>{const x=await Pt(r);R.set(r,x?.bars||[])})).then(()=>j()).catch(()=>{})}}function q(){const t=document.getElementById("v9-vault-crypto-badge"),n=document.getElementById("v9-vault-summary"),s=qt();if(t&&(t.className=`badge ${s?"badge-ok":"badge-warn"}`,t.textContent=s?"Web Crypto AES-256-GCM 就绪":"需 HTTPS / localhost 启用加密"),n){const l=ht();n.textContent=`当前本机可加密封存的个人数据项：${l.key_count} / ${Tt.length} 项（含 FIFO 账本 ${f.length} 条、投资宪章、复盘日记 ${g.length} 条、持仓/计算器/自选/提醒/画线）。口令与 Token 仅驻留内存，绝不写入 localStorage。`}}function k(t,n="neutral"){const s=document.getElementById("v9-vault-msg");s&&(s.className=`v9-alert-banner v9-alert-${n}`,s.textContent=t,s.classList.remove("hidden"))}function B(){ot(),j(),q()}const H=document.getElementById("v9-tx-date");H&&!H.value&&(H.value=S()),document.getElementById("v9-tx-symbol")?.addEventListener("change",t=>{const n=t.target.value,s=a?.(),l=n&&s?.get(n);if(!l)return;const e=document.getElementById("v9-tx-name"),v=document.getElementById("v9-tx-cat"),h=document.getElementById("v9-tx-cur"),r=document.getElementById("v9-tx-sched"),x=document.getElementById("v9-tx-price"),{category:I,currency:$}=Bt(l);e&&(e.value=l.name),v&&(v.value=I),h&&(h.value=$),r&&(r.value="etf_exchange");const{priceMap:L}=ct();x&&u(L[n])&&(x.value=Number(L[n]).toFixed(L[n]<10?4:2))}),document.getElementById("v9-tx-form")?.addEventListener("submit",t=>{t.preventDefault();const n=bt({date:document.getElementById("v9-tx-date")?.value,type:document.getElementById("v9-tx-type")?.value,symbol:document.getElementById("v9-tx-symbol")?.value,name:document.getElementById("v9-tx-name")?.value,category:document.getElementById("v9-tx-cat")?.value,currency:document.getElementById("v9-tx-cur")?.value,shares:document.getElementById("v9-tx-shares")?.value,unitPrice:document.getElementById("v9-tx-price")?.value,fee:document.getElementById("v9-tx-fee")?.value,scheduleId:document.getElementById("v9-tx-sched")?.value,note:document.getElementById("v9-tx-note")?.value});n.type!=="dividend"&&(n.shares<=0||n.unitPrice<=0)||n.type==="dividend"&&n.unitPrice<=0||(f.push(n),T(),t.target.reset(),H&&(H.value=S()),B())});const X=document.getElementById("btn-v9-demo");X?.addEventListener("click",()=>{f=St(S()),T();const t=document.getElementById("v9-wd-amount");t&&(t.value="80000"),B();const n=document.getElementById("v9-wd-scope");n&&Array.from(n.options).some(s=>s.value==="DEMO_BOND_A")&&(n.value="DEMO_BOND_A",D())}),X&&(X.disabled=!1),document.getElementById("btn-v9-sync-calc")?.addEventListener("click",()=>{if(!C)return;const t={bond_short:0,bond_mid:0,cn_eq:0,us_eq:0,gold:0};for(const n of C.categoryXray)n.id==="cash"?t.bond_short+=n.valueCny:n.id in t&&(t[n.id]+=n.valueCny);p?.(t)}),document.getElementById("btn-v18-annual-report")?.addEventListener("click",async()=>{const{generatePrivateAnnualReportHtml:t}=await import("./annualReport-COfuybdM.js"),n=C||mt(f,{refDateIso:S()}),s=yt(n,o),l=S(),e=t({ledger:n,ipsReport:s,journalEntries:g,latest:i?.(),todayIso:l}),v=new Blob([e],{type:"text/html;charset=utf-8"});_t(`Global-Flow-Radar-Private-Report-${l}.html`,v);const h=document.getElementById("v9-fifo-warnings");h&&(h.innerHTML='<div class="v9-alert-banner v9-alert-ok">已在本机离线生成打印级《私人资产体检与纪律复盘报告》HTML（零数据上传，双击打开后可一键打印或另存为 PDF）。</div>')}),document.getElementById("btn-v9-export-csv")?.addEventListener("click",()=>{const t=["日期","类型","代码","名称","分类","币种","份额","单价","费用","费率模板","备注"],n=f.map(s=>[s.date,xt(s.type),s.assetKey,s.name,vt[s.category]?.label||s.category,s.currency,s.shares,s.unitPrice,s.fee,s.scheduleId,s.note]);rt(`wealth_fifo_ledger_${S()}.csv`,t,n)}),document.getElementById("btn-v9-import-csv")?.addEventListener("click",()=>{document.getElementById("v9-import-csv-file")?.click()}),document.getElementById("v9-import-csv-file")?.addEventListener("change",async t=>{const n=t.target.files?.[0];if(n)try{const s=await n.text(),{transactions:l,skipped:e}=Lt(s);l.length&&(f.push(...l),T(),B());const v=document.getElementById("v9-fifo-warnings");v&&(v.innerHTML=`<div class="v9-alert-banner v9-alert-ok">CSV 批量导入完成：成功记入 ${l.length} 条流水${e?`（跳过 ${e} 行格式不符记录）`:""}。</div>`)}finally{t.target.value=""}}),document.getElementById("btn-v9-clear-lots")?.addEventListener("click",()=>{f=[],T(),B()}),document.querySelectorAll("[data-v9-tab]").forEach(t=>{t.addEventListener("click",()=>{A=t.dataset.v9Tab,ot()})}),document.getElementById("v9-wd-scope")?.addEventListener("change",D),document.getElementById("v9-wd-amount")?.addEventListener("input",D),document.querySelectorAll("[data-v9-wd-chip]").forEach(t=>{t.addEventListener("click",()=>{const n=document.getElementById("v9-wd-amount");n&&(n.value=t.dataset.v9WdChip,D())})}),G(),document.getElementById("v9-ips-form")?.addEventListener("input",()=>{o={...o,equityMaxPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-eq-max")?.value)||0)),bondMinPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-bd-min")?.value)||0)),goldMinPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-gd-min")?.value)||0)),goldMaxPct:Math.max(0,Math.min(100,Number(document.getElementById("v9-ips-gd-max")?.value)||0)),singleAssetMaxPct:Math.max(5,Math.min(100,Number(document.getElementById("v9-ips-single-max")?.value)||5)),emergencyCashMinCny:Math.max(0,Number(document.getElementById("v9-ips-cash-min")?.value)||0)},it(),C&&W(C),q()}),document.getElementById("btn-v9-ips-reset")?.addEventListener("click",()=>{o={...N},it(),G(),C&&W(C)}),document.getElementById("v9-journal-form")?.addEventListener("submit",t=>{t.preventDefault();const n=Mt({title:document.getElementById("v9-jrn-title")?.value,tag:document.getElementById("v9-jrn-tag")?.value,assetRef:document.getElementById("v9-jrn-asset")?.value,thesis:document.getElementById("v9-jrn-thesis")?.value,disciplineNote:document.getElementById("v9-jrn-discipline")?.value},i?.(),w?.());g.unshift(n),dt(),t.target.reset(),j(),q()}),document.querySelectorAll("[data-v9-jtag]").forEach(t=>{t.addEventListener("click",()=>{J=t.dataset.v9Jtag,document.querySelectorAll("[data-v9-jtag]").forEach(n=>n.classList.toggle("active",n.dataset.v9Jtag===J)),j()})}),document.getElementById("btn-v9-jrn-csv")?.addEventListener("click",()=>{const t=["日期","标签","标题","关联标的","核心依据","纪律核对","快照批次","A股温度","美股温度","中债10Y%","美债10Y%"],n=g.map(s=>[s.date,s.tag,s.title,s.assetRef||"",s.thesis||"",s.disciplineNote||"",s.snapshot?.batch_id||"",s.snapshot?.cn_temp??"",s.snapshot?.us_temp??"",s.snapshot?.cn_10y??"",s.snapshot?.us_10y??""]);rt(`decision_journal_${S()}.csv`,t,n)}),document.getElementById("btn-v9-jrn-json")?.addEventListener("click",()=>{pt(`decision_journal_${S()}.json`,{exported_at:new Date().toISOString(),entries:g})});async function Q(){const t=document.getElementById("v9-vault-pass")?.value||"",n=ht();return Dt(n,t)}function Z(t){const n=document.getElementById("v9-vault-mode")?.value||"replace",s=jt(t,localStorage,n);return f=z(),o=K(),g=U(),G(),B(),b?.(s),s}function tt(t,n){if(t?.mode==="crdt"&&t.crdtStats){const s=t.crdtStats;return`${n}（CRDT 无损合并：共 ${t.count} 项，新增 ${s.addedLots} 笔批次 / ${s.addedJournals} 条日记，自动消解 ${s.conflictsResolved} 处冲突）。`}return`${n}，已恢复 ${t.count} 项本机个人数据（页面组件已即时刷新）。`}document.getElementById("btn-v9-vault-download")?.addEventListener("click",async()=>{try{const t=await Q(),n=document.getElementById("v9-vault-cipher");n&&(n.value=JSON.stringify(t,null,2)),pt(`global_flow_radar_${S()}.gfrvault.json`,t),k("已完成 PBKDF2-SHA256 (200,000次) + AES-256-GCM 加密并导出 .gfrvault.json 密文文件。","ok")}catch(t){k(t?.message||"加密导出失败","warn")}}),document.getElementById("btn-v9-vault-copy")?.addEventListener("click",async()=>{try{const t=await Q(),n=JSON.stringify(t,null,2),s=document.getElementById("v9-vault-cipher");s&&(s.value=n),navigator.clipboard?.writeText&&await navigator.clipboard.writeText(n),k("AES-256-GCM 密文已生成并写入下方文本框与剪贴板（不含任何明文与口令）。","ok")}catch(t){k(t?.message||"密文生成失败","warn")}}),document.getElementById("btn-v9-vault-import-file")?.addEventListener("click",()=>{document.getElementById("v9-vault-file")?.click()}),document.getElementById("v9-vault-file")?.addEventListener("change",async t=>{const n=t.target.files?.[0];if(n)try{const s=await n.text(),l=document.getElementById("v9-vault-cipher");l&&(l.value=s);const e=document.getElementById("v9-vault-pass")?.value||"",v=JSON.parse(s),h=await et(v,e),r=Z(h);k(tt(r,"AES-256-GCM 认证解密成功"),"ok")}catch(s){k(s?.message||"文件解密失败，请确认口令与 .gfrvault.json 文件","warn")}finally{t.target.value=""}}),document.getElementById("btn-v9-vault-decrypt-text")?.addEventListener("click",async()=>{try{const t=document.getElementById("v9-vault-cipher")?.value?.trim()||"";if(!t)throw new Error("请先在下方文本框粘贴 gfr-vault-v1 密文 JSON");const n=document.getElementById("v9-vault-pass")?.value||"",s=JSON.parse(t),l=await et(s,n),e=Z(l);k(tt(e,"密文解密并校验通过"),"ok")}catch(t){k(t?.message||"文本解密失败","warn")}}),document.getElementById("btn-v9-gist-push")?.addEventListener("click",async()=>{try{const t=document.getElementById("v9-gist-token")?.value?.trim()||"",n=document.getElementById("v9-gist-id"),s=n?.value?.trim()||"",l=await Q(),e=await gt({action:"push",token:t,gistId:s,vaultObj:l});n&&e.gistId&&(n.value=e.gistId),k(`密文已推送至私有 GitHub Gist（ID: ${e.gistId}，仅密文落云，Token 未持久化）。`,"ok")}catch(t){k(t?.message||"私有 Gist 密文推送失败","warn")}}),document.getElementById("btn-v9-gist-pull")?.addEventListener("click",async()=>{try{const t=document.getElementById("v9-gist-token")?.value?.trim()||"",n=document.getElementById("v9-gist-id")?.value?.trim()||"",s=document.getElementById("v9-vault-pass")?.value||"",l=await gt({action:"pull",token:t,gistId:n}),e=await et(l.vaultObj,s),v=Z(e);k(tt(v,`已从 Gist (${l.gistId}) 拉取密文并本地解密`),"ok")}catch(t){k(t?.message||"私有 Gist 拉取解密失败","warn")}});const nt=document.getElementById("v9-jrn-tag");if(nt&&!nt.options.length)for(const t of Nt){const n=document.createElement("option");n.value=t,n.textContent=t,nt.appendChild(n)}return B(),{refresh:()=>B(),reload:()=>{f=z(),o=K(),g=U(),G(),B()},redrawTheme:()=>B()}}{const i=document.querySelector("#panel-calc[data-deferred]");i&&(i.innerHTML=`<div class="panel-card anchor-sec" id="sec-portfolio">
 <div class="card-head wrap-head">
 <div>
-<h3>持仓与盈亏 <span class="badge badge-neutral">纯本地存储</span></h3>
-<p class="card-sub">按行情和汇率折算为人民币。场外基金和其他资产可手动填写净值。</p>
+<h3>持仓与盈亏</h3>
+<p class="card-sub">资产按汇率折算成人民币。场外基金可以手动填写净值。</p>
 </div>
 <div class="toolbar">
-<button class="ctrl-btn btn-xs" id="btn-pf-sync-calc" type="button">同步至配置计算器</button>
+<button class="ctrl-btn btn-xs" id="btn-pf-sync-calc" type="button">带入资产配置</button>
 <button class="ctrl-btn btn-xs" id="btn-pf-csv" type="button">导出CSV</button>
 <button class="ctrl-btn btn-xs" id="btn-pf-export-json" type="button">备份JSON</button>
 <button class="ctrl-btn btn-xs" id="btn-pf-import-json" type="button">导入JSON</button>
@@ -211,13 +211,13 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card anchor-sec" id="sec-v9-fifo">
 <div class="card-head wrap-head">
 <div>
-<h3>分批交易账本与先进先出赎回费 <span class="badge badge-ok">本机隐私存储</span></h3>
-<p class="card-sub">逐笔追踪持有天数、真实年化 XIRR 与最低赎回费提取路径，提示等待省费窗口</p>
+<h3>分批交易与赎回费</h3>
+<p class="card-sub">按买入先后计算持有天数、卖出费用和年化收益。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs active" id="btn-v9-demo" type="button" disabled>载入示例定投批次</button>
 <button class="ctrl-btn btn-xs active" id="btn-v18-annual-report" type="button">生成私人年度体检报告 (打印/存PDF)</button>
-<button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">同步账本至计算器</button>
+<button class="ctrl-btn btn-xs" id="btn-v9-sync-calc" type="button">带入资产配置</button>
 <button class="ctrl-btn btn-xs" id="btn-v9-import-csv" type="button">批量导入CSV</button>
 <input type="file" id="v9-import-csv-file" accept=".csv,text/csv" class="hidden" />
 <button class="ctrl-btn btn-xs" id="btn-v9-export-csv" type="button">导出流水CSV</button>
@@ -346,8 +346,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card anchor-sec" id="sec-v17-statement-import">
 <div class="card-head wrap-head">
 <div>
-<h3>本地存储与账单导入 <span class="badge badge-ok" id="v17-idb-status-badge">检测 IndexedDB 中</span></h3>
-<p class="card-sub">纯本地解析交割单与基金对账单 CSV/TSV，自动识别分类并去重导入 FIFO 账本</p>
+<h3>导入账单 <span class="badge badge-ok" id="v17-idb-status-badge">检测 IndexedDB 中</span></h3>
+<p class="card-sub">在本机读取 CSV 或 TSV 文件。先确认预览，再把新交易记到账本里。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" id="btn-v17-idb-sync" type="button">立即镜像同步至 IndexedDB</button>
@@ -367,12 +367,12 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 </div>
 <div class="panel-header anchor-sec" id="sec-calc-main">
 <div>
-<h2>资产配置比例计算器（本地工具）</h2>
-<p class="panel-sub">计算当前配置与目标权重的偏差。结果仅供参考，输入保存在当前浏览器。</p>
+<h2>资产配置计算器</h2>
+<p class="panel-sub">输入保存在当前浏览器，可随时调整。</p>
 </div>
 <div class="toolbar">
-<button class="ctrl-btn" id="btn-preset-equal" type="button">等权示例</button>
-<button class="ctrl-btn" id="btn-preset-classic" type="button">60/30/10 数学示例</button>
+<button class="ctrl-btn" id="btn-preset-equal" type="button">平均分配</button>
+<button class="ctrl-btn" id="btn-preset-classic" type="button">60 / 30 / 10 示例</button>
 <button class="ctrl-btn btn-danger" id="btn-clear-local" type="button">清除本地数据</button>
 </div>
 </div>
@@ -380,8 +380,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card">
 <div class="card-head wrap-head">
 <div>
-<h3>输入各类资产市值（元）与目标权重（%）</h3>
-<p class="card-sub">自定义各资产类别，目标合计应为 100%</p>
+<h3>当前市值与目标比例</h3>
+<p class="card-sub">各类资产的目标比例加起来应为 100%。</p>
 </div>
 <div class="total-chip" id="calc-total-chip">合计：¥0.00</div>
 </div>
@@ -406,8 +406,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card">
 <div class="card-head">
 <div>
-<h3>当前权重分布与偏离度</h3>
-<p class="card-sub">±5.0% 作为数学偏离标注线</p>
+<h3>离目标还有多远</h3>
+<p class="card-sub">标出偏离目标超过 5 个百分点的类别。</p>
 </div>
 </div>
 <div class="donut-wrap" id="calc-donut"></div>
@@ -417,8 +417,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card anchor-sec" id="sec-v14-payday">
 <div class="card-head wrap-head">
 <div>
-<h3>新增资金再平衡 <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
-<p class="card-sub">用本月新增资金优先补齐低配大类（零卖出摩擦），高溢价或过热标的自动暂存安全垫</p>
+<h3>分配新增资金 <span class="badge badge-ok" id="v14-target-sum-badge">目标合计 100.0%</span></h3>
+<p class="card-sub">只用新钱补足低于目标的资产。溢价或市场温度过高时，先留作现金。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs active" data-v14-tpl="balanced_30_70" type="button">股债金稳健 (30/60/10)</button>
@@ -457,11 +457,11 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="v14-guard-bar">
 <label class="v10-check-label">
 <input type="checkbox" id="v14-guard-qdii" checked />
-<span>联动 V13 QDII 官方 NAV 溢价保护（高溢价自动暂存，避免追高溢价）</span>
+<span>跨境基金溢价过高时，暂留现金</span>
 </label>
 <label class="v10-check-label">
 <input type="checkbox" id="v14-guard-overheat" checked />
-<span>联动 V12 条件雷达高位过热警戒（过热标的自动暂存等待冷却）</span>
+<span>触发高位过热条件时，暂留现金</span>
 </label>
 </div>
 <div class="v9-kpi-grid v14-kpi-grid">
@@ -511,18 +511,18 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <button class="ctrl-btn btn-xs" id="btn-v14-normalize" type="button">归一化目标至 100%</button>
 <button class="ctrl-btn btn-xs" id="btn-v14-export-csv" type="button">导出本月执行单 CSV</button>
 </div>
-<button class="btn-primary" id="btn-v14-commit" type="button">一键写入 FIFO 账本并封印决策日记</button>
+<button class="btn-primary" id="btn-v14-commit" type="button">记到账本并保存日记</button>
 </div>
 <p class="muted" style="font-size:11.5px;margin:8px 0 0">数学模型说明：免卖单分配采用非负注水 KKT 精确求解，最小化新增资金注入后的权重 L2 偏离度；所有目标比例、熔断阈值与执行记录 100% 保存于本机浏览器（并已纳入 AES-256-GCM 加密保险箱），仅供个人纪律执行核对，不构成投资建议。</p>
 </div>
 <div class="panel-card anchor-sec" id="sec-v19-rebalance">
 <div class="card-head wrap-head">
 <div>
-<h3>Black-Litterman 有界权重再分析沙盒 <span class="badge badge-neutral" id="v19-rb-badge">按需校准</span></h3>
-<p class="card-sub">70% 量化历史基准 + 30% 政策与周期有界微调（单类限 ±10%–15%），实时对照极端情景抗压并可同步至发薪日</p>
+<h3>调整目标比例 <span class="badge badge-neutral" id="v19-rb-badge">正在计算</span></h3>
+<p class="card-sub">历史基准占 70%，政策和周期占 30%。可以给每类资产设调整上限。</p>
 </div>
 <div class="toolbar">
-<button class="ctrl-btn btn-xs active" data-v19-rb-tpl="payday_current" type="button">当前 V14 目标基准</button>
+<button class="ctrl-btn btn-xs active" data-v19-rb-tpl="payday_current" type="button">当前目标比例</button>
 <button class="ctrl-btn btn-xs" data-v19-rb-tpl="balanced_30_70" type="button">稳健 30/60/10</button>
 <button class="ctrl-btn btn-xs" data-v19-rb-tpl="all_weather" type="button">全天候 30/55/15</button>
 <button class="ctrl-btn btn-xs" data-v19-rb-tpl="barbell_defensive" type="button">哑铃 25/65/10</button>
@@ -542,8 +542,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <input type="range" id="v19-rb-fwd-slider" min="0" max="45" step="5" value="30" />
 </label>
 <div class="toolbar">
-<button class="ctrl-btn btn-xs" id="btn-v19-rb-reset-views" type="button">重置为 V19 实时模型信号</button>
-<button class="btn-primary" id="btn-v19-rb-apply-v14" type="button">一键同步校准权重至 V14 发薪日</button>
+<button class="ctrl-btn btn-xs" id="btn-v19-rb-reset-views" type="button">恢复模型默认值</button>
+<button class="btn-primary" id="btn-v19-rb-apply-v14" type="button">用于分配新增资金</button>
 </div>
 </div>
 <div id="v19-rb-toast" class="v9-alert-banner v9-alert-ok hidden"></div>
@@ -593,8 +593,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card anchor-sec" id="sec-v9-ips">
 <div class="card-head wrap-head">
 <div>
-<h3>资产穿透 X-Ray 与个人投资宪章 (IPS) 护栏自检 <span class="badge badge-neutral" id="v9-ips-badge">等待账本数据</span></h3>
-<p class="card-sub">自动透视多批次账本的资产大类与真实币种敞口 (CNY / USD / HKD)，并仅对照您自行设定的风控护栏输出客观偏离核对</p>
+<h3>持仓分布与投资纪律 <span class="badge badge-neutral" id="v9-ips-badge">等待账本数据</span></h3>
+<p class="card-sub">按资产和币种拆开持仓，检查有没有超出你设的范围。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" id="btn-v9-ips-reset" type="button">恢复默认护栏</button>
@@ -602,11 +602,11 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 </div>
 <div class="v9-xray-grid">
 <div class="v9-xray-panel">
-<div class="v9-xray-title">资产大类穿透 (按实时市值折合 CNY)</div>
+<div class="v9-xray-title">按资产类别（人民币）</div>
 <div id="v9-xray-cat"></div>
 </div>
 <div class="v9-xray-panel">
-<div class="v9-xray-title">真实币种敞口穿透 (CNY / USD / HKD)</div>
+<div class="v9-xray-title">按持有币种</div>
 <div id="v9-xray-cur"></div>
 </div>
 </div>
@@ -625,8 +625,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card anchor-sec" id="sec-v16-war-room">
 <div class="card-head wrap-head">
 <div>
-<h3>宏观情景模拟 <span class="badge badge-neutral" id="v16-war-source-badge">检测组合中</span></h3>
-<p class="card-sub">拖动 4 项宏观冲击滑杆或切换历史危机情景，实时定位组合最大拖累与有效对冲护盾</p>
+<h3>宏观变化对持仓的影响 <span class="badge badge-neutral" id="v16-war-source-badge">检测组合中</span></h3>
+<p class="card-sub">调整利率、汇率等条件，看哪些持仓影响最大。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs active" data-v16-scen="stagflation_2022" type="button">2022 滞胀股债双杀</button>
@@ -705,8 +705,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card sandbox-card anchor-sec" id="sec-stress-sandbox">
 <div class="card-head wrap-head">
 <div>
-<h3>组合情景压力测试沙盒（What-If Simulator） <span class="badge badge-warn">模拟沙盒 · 与真实行情严格隔离</span></h3>
-<p class="card-sub" id="sandbox-basis-note">基于上方输入的组合市值或目标权重，按久期近似与线性比例实时推演极端波动下的数学变动</p>
+<h3>组合压力测试</h3>
+<p class="card-sub" id="sandbox-basis-note">用资产配置里的市值或目标比例，估算组合在极端行情下的变化。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" data-scenario="eq_crash" type="button">权益回撤 25%</button>
@@ -736,13 +736,13 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 </div>
 <div class="sandbox-output" id="sandbox-output"></div>
 </div>
-<div class="chart-foot">注：本沙盒使用 ΔP% ≈ −修正久期 × Δy 近似估算债券价格变动，纯数学演练工具，不代表实际市场相关性，不构成预测或投资建议。</div>
+<div class="chart-foot">债券价格变动约等于负的修正久期乘以利率变化。模拟未计入资产间联动。</div>
 </div>
 <div class="panel-card anchor-sec" id="sec-v17-life-planner">
 <div class="card-head wrap-head">
 <div>
-<h3>人生现金流与安全提领率 (FIRE / SWR) 沙盘 <span class="badge badge-ok">扣除通胀实际购买力</span></h3>
-<p class="card-sub">设定储蓄节奏、大额支出节点与退休开销，测算长期购买力区间与安全提领率</p>
+<h3>退休现金流与提取率</h3>
+<p class="card-sub">把存款、未来的大笔支出和退休开销放在一起，估算资金能用多久。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" id="btn-v17-sync-ledger" type="button">从 FIFO 账本同步当前资产</button>
@@ -801,13 +801,13 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="v15-visual-box" id="v17-life-fan-host"></div>
 <div class="v15-visual-box" id="v17-swr-bar-host"></div>
 </div>
-<p class="muted" style="font-size:11.5px;margin:8px 0 0">客观声明：所有人生现金流路径均采用扣除通胀的实际购买力口径与固定种子肥尾蒙特卡洛抽样，仅用于长期财务目标抗压与序列风险理解，不构成理财或养老规划建议。</p>
+<p class="muted" style="font-size:11.5px;margin:8px 0 0">模拟按扣除通胀后的购买力计算，实际结果取决于收益、支出和提款顺序。</p>
 </div>
 <div class="panel-card anchor-sec" id="sec-v9-journal">
 <div class="card-head wrap-head">
 <div>
-<h3>决策日记与历史快照 <span class="badge badge-neutral">不可篡改时间戳快照</span></h3>
-<p class="card-sub">每次记录思考、纪律核对或复盘备忘时，自动把此刻的 A/美/港 5 因子温度、中美 10Y 收益率与数据批次封印进日记，供数月后客观回溯</p>
+<h3>复盘日记</h3>
+<p class="card-sub">保存想法时，自动记下当时的市场温度、利率和数据日期。</p>
 </div>
 <div class="toolbar">
 <button class="ctrl-btn btn-xs" id="btn-v9-jrn-csv" type="button">导出日记CSV</button>
@@ -824,7 +824,7 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="v9-jrn-row">
 <label class="ind-param-field" style="flex:1.5;min-width:220px"><span>客观依据与思考过程</span><textarea class="v9-textarea" id="v9-jrn-thesis" rows="2" placeholder="记录当时的客观数据背景、思考逻辑或待观察触发条件..."></textarea></label>
 <label class="ind-param-field" style="flex:1;min-width:180px"><span>IPS 纪律核对备忘 (可选)</span><textarea class="v9-textarea" id="v9-jrn-discipline" rows="2" placeholder="是否符合个人宪章护栏、是否避开短期 7 天高费区间..."></textarea></label>
-<button class="ctrl-btn active" type="submit" style="align-self:end">封印并保存日记</button>
+<button class="ctrl-btn active" type="submit" style="align-self:end">保存日记</button>
 </div>
 </form>
 <div class="chip-group" style="margin:10px 0">
@@ -840,8 +840,8 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <div class="panel-card anchor-sec" id="sec-v9-vault">
 <div class="card-head wrap-head">
 <div>
-<h3>零知识加密保险箱 <span class="badge badge-ok" id="v9-vault-crypto-badge">AES-256-GCM 就绪</span></h3>
-<p class="card-sub">在浏览器本地加密全部账本、日记与自选配置，安全导出密文跨设备迁移</p>
+<h3>加密备份与恢复 <span class="badge badge-ok" id="v9-vault-crypto-badge">AES-256-GCM 就绪</span></h3>
+<p class="card-sub">在本机加密账本、日记和自选，再导出到其他设备。</p>
 </div>
 </div>
 <div class="muted" id="v9-vault-summary" style="margin-bottom:10px;font-size:12.5px"></div>
@@ -891,7 +891,7 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 </div>
 <details class="panel-card fold-card anchor-sec" id="sec-calc-memo">
 <summary class="fold-summary">
-<span>通用金融基础知识备忘（点击展开，非投资建议）</span>
+<span>常用投资术语</span>
 <span class="muted">展开 / 收起</span>
 </summary>
 <div class="study-grid">
@@ -912,4 +912,4 @@ import"./studio-panel-styles-CZ0QUySt.js";import{e as d,h as H,v as G,b as P,i a
 <p>公募基金持有不足 7 个自然日赎回通常适用 1.50% 短期赎回费，分批份额按先进先出计费。</p>
 </div>
 </div>
-</details>`,i.removeAttribute("data-deferred"))}export{wt as buildFifoLotsTableHtml,It as buildIpsChecklistHtml,kt as buildJournalListHtml,Et as buildTxHistoryTableHtml,$t as buildWithdrawalPlanHtml,lt as buildXrayBarSvg,Ot as initWealthOsView};
+</details>`,i.removeAttribute("data-deferred"))}export{wt as buildFifoLotsTableHtml,It as buildIpsChecklistHtml,kt as buildJournalListHtml,Et as buildTxHistoryTableHtml,$t as buildWithdrawalPlanHtml,lt as buildXrayBarSvg,Yt as initWealthOsView};

@@ -15,14 +15,21 @@ def check(browser, url, width, height):
     context = browser.new_context(viewport={"width": width, "height": height},
                                   service_workers="block")
     page = context.new_page()
+    def chapter(anchor):
+        btn = page.locator(f'#section-shortcuts [data-section="{anchor}"]')
+        btn.click()
+        page.locator(f'.tab-panel.active[data-section="{anchor}"]').wait_for()
+        assert btn.get_attribute("aria-pressed") == "true"
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), anchor
+
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", lambda route: route.continue_()
                if route.request.url.startswith(url) else route.abort())
     try:
         page.goto(url, wait_until="domcontentloaded")
-        page.locator("#v5-heat [data-fav]").first.wait_for(timeout=15000)
-        assert "V20 Studio" in page.title() and "V20.1.0" in page.title(), "Old dashboard still served"
+        page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
+        assert "V20 Studio" in page.title() and "V20.2.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -38,6 +45,8 @@ def check(browser, url, width, height):
         page.locator('#trend-canvas .price-trace[aria-label^="HSI"]').wait_for(timeout=15000)
         page.locator('#trend-period [data-months="12"]').click()
         assert page.locator('#trend-period [aria-pressed="true"]').get_attribute("data-months") == "12"
+        assert page.locator("#v5-heat [data-fav]").count() == 0
+        chapter("heat-area")
         period = page.locator('#v5-heat [data-span="20"]')
         period.click(timeout=5000)
         page.locator('#v5-heat [data-span="20"][aria-pressed="true"]').wait_for(timeout=5000)
@@ -45,6 +54,11 @@ def check(browser, url, width, height):
         before = star.get_attribute("aria-pressed")
         star.click(timeout=5000)
         assert star.get_attribute("aria-pressed") != before, "Watchlist unchanged"
+        chapter("quotes-focus")
+        chapter("heat-area")
+        assert page.locator('#v5-heat [data-span="20"][aria-pressed="true"]').count() == 1
+        assert page.locator("#v5-heat [data-fav]").first.get_attribute("aria-pressed") != before
+        chapter("quotes-focus")
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
         assert page.locator(".daily-moves summary").count() == 3
         for row in page.locator(".daily-moves details").all():
@@ -54,6 +68,10 @@ def check(browser, url, width, height):
         page.evaluate("location.hash='#/tab/etf?flow=1'")
         page.locator(".coverage-list summary").click()
         assert page.locator(".coverage-list [data-fund]").count() == 17
+        chapter("sec-etf-chart")
+        assert page.locator("#flow-coverage details").count() == 6
+        chapter("sec-etf-table")
+        assert page.locator("#etf-tbody tr[data-nav]").count() == 17
         assert page.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1
         page.evaluate("location.hash='#/tab/overview'")
         page.locator("#panel-overview.active").wait_for()
@@ -79,27 +97,34 @@ def check(browser, url, width, height):
         macro_btn.click(timeout=5000)
         page.locator("#macro-kpi-grid .macro-kpi-card").first.wait_for(timeout=8000)
         assert page.locator("#macro-kpi-grid .macro-kpi-card").count() >= 4, "Macro KPI cards missing"
+        chapter("sec-v19-policy-compass")
         page.locator("#v19-pc-matrix svg").wait_for(timeout=8000)
         assert page.locator("#v19-pc-matrix svg").count() == 1, "V19.2 Policy Compass quadrant SVG missing"
         assert page.locator("#v19-pc-tracks .v19-pc-track").count() == 6, "V19.2 6 industry tracks missing"
         assert page.locator("#v19-pc-diff-list .v19-pc-diff-item").count() >= 6, "V19.2 Policy Diff items missing"
         page.locator("#v19-pc-tracks .v19-pc-track").nth(1).click(timeout=5000)
+        page.locator("#policy-notes summary").click()
         page.locator('[data-pc-region="US"]').click(timeout=5000)
         page.locator('[data-pc-region="ALL"]').click(timeout=5000)
         assert page.locator("#chart-macro-us-liq svg").count() == 1, "US Net Liquidity SVG missing"
         assert page.locator("#chart-macro-real-yield svg").count() == 1, "US Real Yield SVG missing"
         assert page.locator("#chart-macro-cn-reserves svg").count() == 1, "CN Reserves SVG missing"
+        chapter("sec-v7-cot")
         page.locator("#v7-cot-grid .cot-card").first.wait_for(timeout=8000)
         assert page.locator("#v7-cot-grid .cot-card").count() == 8, "CFTC COT cards missing"
         assert page.locator("#chart-v7-cot svg").count() == 1, "CFTC COT SVG missing"
         assert page.locator("#chart-v7-regime svg").count() == 1, "Macro Regime SVG missing"
         page.locator('[data-cot-id="UST10Y"]').click(timeout=5000)
+        chapter("sec-v7-resonance")
         page.locator('[data-regime-mkt="cn"]').click(timeout=5000)
         assert page.locator("#v7-regime-table tbody tr").count() >= 4, "CN Regime table missing"
+        chapter("macro-intro")
         page.locator('[data-macro-liq-ov="COMPONENTS"]').click(timeout=5000)
         page.locator('[data-macro-cn="lpr"]').click(timeout=5000)
+        chapter("sec-v13-qdii")
         page.locator("#v13-qdii-body tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v13-qdii-body tbody tr").count() >= 4, "V13 QDII monitor rows missing"
+        chapter("sec-v7-cot")
         page.locator("#chart-v13-brk-cash svg").wait_for(timeout=8000)
         page.locator("#v13-13f-tabs button").first.wait_for(timeout=8000)
         assert page.locator("#chart-v13-brk-cash svg").count() == 1, "V13 Berkshire XBRL SVG missing"
@@ -118,11 +143,15 @@ def check(browser, url, width, height):
         assert page.locator("#v15-plateau-host svg").count() == 1, "V15 2D Plateau Heatmap SVG missing"
         assert page.locator("#v15-regime-host .v19-rv-card").count() == 1, "V19.1 Regime Validity card missing in V15 Strategy Lab"
         assert page.locator("#v15-wf-host tbody tr").count() >= 1, "V15 Walk-Forward OOS rows missing"
+        page.locator("#strategy-settings summary").click()
+        page.locator("#strategy-settings input").first.wait_for()
         page.locator("#btn-v15-export-sentinel").click(timeout=5000)
         page.locator("#v15-sentinel-export-box").wait_for(state="visible", timeout=5000)
         assert "rules" in page.locator("#v15-sentinel-export-box").inner_text(), "V15 Sentinel export JSON missing"
+        chapter("sec-compare")
         page.locator("#v8-quad-grid .quad-pane svg").nth(3).wait_for(timeout=8000)
         assert page.locator("#v8-quad-grid .quad-pane svg").count() == 4, "2x2 Quad panes missing"
+        chapter("sec-v8-risk")
         page.locator("#chart-v8-risk svg").wait_for(timeout=8000)
         assert page.locator("#chart-v8-bond-conv svg").count() == 1, "Bond Convexity SVG missing"
         assert page.locator("#chart-v8-mc svg").count() == 1, "Monte Carlo Fan SVG missing"
@@ -132,6 +161,7 @@ def check(browser, url, width, height):
         # Verify V14.0 Payday Execution Router + V16.0 Macro Shock War Room + V9.0 Private Wealth OS
         calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
         calc_btn.click(timeout=5000)
+        chapter("sec-calc-main")
         page.locator("#v14-payday-tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v14-payday-tbody tr").count() == 6, "V14 Payday sleeve rows missing"
         assert page.locator("#v14-drift-svg-host svg").count() == 1, "V14 Drift compare SVG missing"
@@ -142,21 +172,26 @@ def check(browser, url, width, height):
         page.locator('[data-v19-rb-cap="15"]').click(timeout=5000)
         assert "±15%" in page.locator("#v19-rb-badge").inner_text(), "V19.4 cap switch did not update badge"
         page.locator('[data-v19-rb-cap="10"]').click(timeout=5000)
+        chapter("sec-v9-ips")
         page.locator("#v16-war-svg-host svg").wait_for(timeout=8000)
         assert page.locator("#v16-war-svg-host svg").count() == 1, "V16 Macro War Room waterfall SVG missing"
         assert page.locator("#v16-war-tbody tr").count() >= 4, "V16 Macro War Room rows missing"
         page.locator('[data-v16-scen="cn_easing"]').click(timeout=5000)
         assert "+" in page.locator("#v16-kpi-delta").inner_text(), "V16 cn_easing scenario did not update KPI"
+        chapter("sec-v9-fifo")
         page.locator("#btn-v9-demo:not([disabled])").wait_for(timeout=5000)
         page.locator("#btn-v9-demo").click(timeout=5000)
         page.locator("#v9-lots-tbody tr").nth(5).wait_for(timeout=6000)
-        assert "已直连真实 FIFO 账本" in page.locator("#v16-war-source-badge").inner_text(), "V16 War Room did not sync with FIFO demo ledger"
+        assert "使用交易账本" in page.locator("#v16-war-source-badge").inner_text(), "V16 War Room did not sync with FIFO demo ledger"
         assert page.locator("#v9-lots-tbody tr").count() == 6, "V9 FIFO demo lots missing"
         assert "再等 2 天" in page.locator("#v9-wd-output").inner_text(), "V9 FIFO waiting savings missing"
         assert page.locator("#v9-xray-cat svg").count() == 1, "V9 Category X-Ray SVG missing"
         assert page.locator("#v9-ips-list .v9-ips-row").count() == 5, "V9 IPS guardrail rows missing"
+        chapter("sec-calc-main")
         page.locator("#btn-v14-commit").click(timeout=5000)
+        chapter("sec-v9-fifo")
         page.locator("#v9-lots-tbody tr").nth(6).wait_for(timeout=6000)
+        chapter("sec-v9-journal")
         page.locator("#v9-journal-list .v9-journal-card").first.wait_for(timeout=5000)
         assert page.locator("#v9-lots-tbody tr").count() > 6, "V14 1-click commit did not append FIFO lots"
         assert page.locator("#v9-journal-list .v9-journal-card").count() >= 1, "V14 1-click commit did not seal journal"
@@ -165,11 +200,13 @@ def check(browser, url, width, height):
         page.locator("#v9-journal-list .v9-journal-card").nth(1).wait_for(timeout=5000)
         assert page.locator("#v9-journal-list .v9-journal-card").count() >= 2, "V9 sealed journal card missing"
         # Verify V17.0 Lifecycle SWR Monte Carlo + Zero-Upload Statement Adapter & Dedupe
+        chapter("sec-v17-life-planner")
         page.locator("#v17-life-fan-host svg").wait_for(timeout=8000)
         page.locator("#v17-swr-bar-host svg").wait_for(timeout=8000)
         assert page.locator("#v17-life-fan-host svg").count() == 1, "V17 Lifecycle Fan SVG missing"
         assert page.locator("#v17-swr-bar-host svg").count() == 1, "V17 SWR Bar SVG missing"
         lots_before_stmt = page.locator("#v9-lots-tbody tr").count()
+        chapter("sec-v9-fifo")
         page.locator("#btn-v17-stmt-sample").click(timeout=5000)
         page.locator("#v17-stmt-preview tbody tr").nth(4).wait_for(timeout=5000)
         page.locator("#btn-v17-stmt-commit").click(timeout=5000)
@@ -183,26 +220,34 @@ def check(browser, url, width, height):
         sent_btn = page.locator("#tab-sentinel") if width > 768 else page.locator('.mnav-btn[data-tab="sentinel"]')
         sent_btn.click(timeout=5000)
         page.locator("#v10-sentinel-tbody tr").first.wait_for(timeout=8000)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), "Alerts viewport overflow"
+        if width <= 768:
+            assert page.locator("#v10-sentinel-tbody").evaluate("el=>el.scrollWidth <= el.closest('.table-scroll').clientWidth+1")
+        chapter("sec-v10-briefs")
         page.locator("#v10-briefs-list .v10-brief-card").first.wait_for(timeout=8000)
         assert page.locator("#v10-sentinel-tbody tr").count() >= 6, "V10 Sentinel rows missing"
         assert page.locator("#v10-briefs-list .v10-brief-card").count() >= 1, "V10 Weekly IC Brief card missing"
+        chapter("sec-v19-book-lenses")
         page.locator("#v19-bl-body .v19-bl-card").nth(3).wait_for(timeout=6000)
         assert page.locator("#v19-bl-body .v19-bl-card").count() == 4, "V19.3 4 Classic Book Lenses missing"
         assert page.locator("#v19-bl-body svg.v19-bl-pendulum").count() == 1, "V19.3 Marks Pendulum SVG missing"
         page.locator('[data-bl-debate="dalio_debt"]').click(timeout=5000)
         page.locator("#v10-copilot-output .v18-ic-seat").nth(2).wait_for(timeout=5000)
         assert "名著周期框架实盘对照" in page.locator("#v10-copilot-output").inner_text(), "V19.3 Book Lens citation missing in IC debate"
-        assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V19.3 IC debate citation audit failed"
+        assert "已匹配" in page.locator("#v10-copilot-audit").inner_text(), "V19.3 IC debate citation audit failed"
         page.locator('[data-v10-mode="devils_advocate"]').click(timeout=5000)
         assert "魔鬼代言人" in page.locator("#v10-copilot-output").inner_text(), "V10 Copilot devils_advocate missing"
-        assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V10 Copilot citation audit missing"
+        assert "已匹配" in page.locator("#v10-copilot-audit").inner_text(), "V10 Copilot citation audit missing"
         page.locator('[data-v10-mode="ic_debate"]').click(timeout=5000)
         page.locator("#v10-copilot-output .v18-ic-seat").nth(2).wait_for(timeout=5000)
         assert page.locator("#v10-copilot-output .v18-ic-seat").count() == 3, "V18 3-seat IC debate cards missing"
-        assert "幻觉引用 0" in page.locator("#v10-copilot-audit").inner_text(), "V18 IC debate citation audit failed"
+        assert "已匹配" in page.locator("#v10-copilot-audit").inner_text(), "V18 IC debate citation audit failed"
         sent_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert sent_overflow <= 1, f"Sentinel tab horizontal overflow: {sent_overflow}px at {width}px"
         # Verify V7.0 Ctrl+K Ad-hoc Explorer entry
+        ref = page.locator('#v10-copilot-output [data-cite]:enabled').first
+        ref.click()
+        assert page.locator('#answer-sources[open] .answer-fact:focus').count() == 1
         page.locator("#btn-open-cmd").click(timeout=5000)
         page.locator("#cmd-input").fill("NVDA")
         assert page.locator(".cmd-item-explore").is_visible(), "Ad-hoc Explorer entry missing in Cmd+K"

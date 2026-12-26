@@ -63,11 +63,13 @@ export function volume(value, unit) {
 }
 
 let selected = "000001", months = 6, token = 0, series, observer, cursor = -1;
-let inspectPoint, moveTo;
+let inspectPoint, moveTo, drawnWidth, drawnHeight;
 function draw() {
   const host = $("trend-canvas");
   const w = host.clientWidth, height = host.clientHeight;
   if (!w || !height || !series) return;
+  drawnWidth = w;
+  drawnHeight = height;
   const rows = windowBars(series.bars, months);
   cursor = -1;
   inspectPoint = moveTo = null;
@@ -148,6 +150,7 @@ async function choose(id) {
   const loaded=await loadSymbolHistory(id).catch(()=>null);
   if (serial!==token) return;
   series=loaded || {};
+  drawnWidth=drawnHeight=0;
   draw();
 }
 
@@ -188,7 +191,10 @@ export function mountMarkets(latest) {
     document.addEventListener("keydown",e=>{
       if(e.key==="Escape" && $("trend").classList.contains("wide-trend")) expand.click();
     });
-    observer=new ResizeObserver(()=>{if(canvas.clientWidth) draw();});
+    observer=new ResizeObserver(()=>{
+      // The first resize notification may describe the chart we just drew.
+      if (canvas.clientWidth!==drawnWidth || canvas.clientHeight!==drawnHeight) draw();
+    });
     observer.observe(canvas);
   }
   choose(selected);

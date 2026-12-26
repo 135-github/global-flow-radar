@@ -1,3 +1,4 @@
+import { findTools, openSection } from "../navigation.js";
 /**
  * Global Flow Radar — Global Command Search Palette (Ctrl+K / Cmd+K)
  * Decoupled vertical UI controller supporting preset catalog search, instant ad-hoc
@@ -17,8 +18,9 @@ export function initCommandPalette({ getCatalog } = {}) {
   let currentMatches = [];
   let openerEl = null;
 
-  const navigateTo = (id, isExplore) => {
+  const navigateTo = ({id,_explore:isExplore,_tool}) => {
     close();
+    if (_tool) return openSection(id);
     const prefix = isExplore ? "#/explore/" : "#/symbol/";
     window.location.hash = `${prefix}${encodeURIComponent(id)}`;
   };
@@ -45,6 +47,9 @@ export function initCommandPalette({ getCatalog } = {}) {
             .includes(needle)
       )
       .slice(0, 12);
+    const tools = findTools(needle);
+    if (/[\u4e00-\u9fff]/.test(needle)) currentMatches.unshift(...tools);
+    else currentMatches.push(...tools);
     const adhoc = needle ? parseAdhocSymbol(q) : null;
     const exactInCatalog = adhoc && catalog.has(adhoc.id);
     if (adhoc && !exactInCatalog) {
@@ -60,13 +65,13 @@ export function initCommandPalette({ getCatalog } = {}) {
       ? currentMatches
           .map(
             (m, i) => `
-            <div class="cmd-item ${i === 0 ? "selected" : ""} ${m._explore ? "cmd-item-explore" : ""}" data-cid="${escHtml(m.id)}" data-explore="${m._explore ? "1" : ""}">
-              <div><strong>${escHtml(m.name)}</strong> <span class="cell-code">${escHtml(m.id)}</span></div>
+            <div class="cmd-item ${i === 0 ? "selected" : ""} ${m._explore ? "cmd-item-explore" : ""}" data-index="${i}">
+              <div><strong>${escHtml(m.name)}</strong> <span class="cell-code">${m._tool?"功能":escHtml(m.id)}</span></div>
               <span class="muted">${escHtml(m.region || m.category || "")}</span>
             </div>`
           )
           .join("")
-      : `<div class="muted" style="padding:16px;text-align:center">未找到匹配标的，可直接输入 A股/港股/美股代码（如 NVDA / 00700 / 600519）即时探索</div>`;
+      : `<div class="muted" style="padding:16px;text-align:center">没有找到匹配项。试试基金代码或功能名称，如“账单”。</div>`;
   };
 
   const open = () => {
@@ -90,7 +95,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   results.addEventListener("click", (e) => {
     const row = e.target.closest(".cmd-item");
     if (!row) return;
-    navigateTo(row.dataset.cid, row.dataset.explore === "1");
+    navigateTo(currentMatches[Number(row.dataset.index)]);
   });
 
   document.getElementById("btn-open-cmd")?.addEventListener("click", open);
@@ -112,7 +117,7 @@ export function initCommandPalette({ getCatalog } = {}) {
     } else if (e.key === "Enter" && currentMatches[selIdx]) {
       e.preventDefault();
       const target = currentMatches[selIdx];
-      navigateTo(target.id, Boolean(target._explore));
+      navigateTo(target);
     }
   });
 
