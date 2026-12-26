@@ -536,7 +536,7 @@ export function initStrategyLabView(deps = {}) {
     renderResult(result);
   }
 
-  host.addEventListener("click", (e) => {
+  host.addEventListener("click", async (e) => {
     const tplBtn = e.target.closest("[data-v15-tpl]");
     if (tplBtn) {
       const id = tplBtn.dataset.v15Tpl;
@@ -563,12 +563,14 @@ export function initStrategyLabView(deps = {}) {
         box.textContent = jsonStr;
         box.classList.remove("hidden");
       }
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(jsonStr).catch(() => {});
-      }
+      let status = "请从下方复制。";
+      try {
+        await navigator.clipboard.writeText(jsonStr);
+        status = "已复制到剪贴板。";
+      } catch { /* The visible JSON is still available. */ }
       const msg = $("v15-toast");
       if (msg) {
-        msg.textContent = `已生成 ${config.symbol} 的云端哨兵规则 JSON（已复制到剪贴板，可直接粘贴至 config/sentinel_rules.json）。`;
+        msg.textContent = `已生成 ${config.symbol} 的预警规则 JSON。${status}`;
         msg.classList.remove("hidden");
       }
       return;

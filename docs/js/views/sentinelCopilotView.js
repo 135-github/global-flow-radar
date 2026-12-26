@@ -588,12 +588,13 @@ export function initSentinelCopilotView({ getLatest, getCatalog, getRtQuotes } =
       ui.loaded = true;
       renderAll();
     } finally {
-      ui.loading = false;
+      if (seq === loadSeq) ui.loading = false;
     }
   }
 
   function reset() {
     loadSeq += 1;
+    ui.loading = false;
     ui.loaded = false;
     ui.macro = null;
     ui.positioning = null;

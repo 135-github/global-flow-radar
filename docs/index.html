@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>全球资金雷达 V20 Studio · V20.2.0 · Global Flow Radar</title>
+<title>全球资金雷达 V20.3 Professional · V20.3.0 · Global Flow Radar</title>
 <meta name="description" content="查看全球市场行情、ETF 份额和资金流，比较利率与股债走势，回测投资策略，管理自选、资产和预警。" />
 <meta name="theme-color" content="#102946" />
 <script>
@@ -30,12 +30,12 @@ window.__GFR_TREND__ = {stamp, request};
 }
 </script>
 <meta property="og:type" content="website" />
-<meta property="og:title" content="全球资金雷达 V20 Studio · Global Flow Radar OS v20.2.0" />
+<meta property="og:title" content="全球资金雷达 V20.3 Professional · Global Flow Radar OS v20.3.0" />
 <meta property="og:description" content="跟踪全球市场、ETF 资金流和宏观变化，回测策略，管理资产与预警。" />
 <meta property="og:image" content="./favicon.svg" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./assets/app.css?v=e961cb2fc91f" />
+<link rel="stylesheet" href="./assets/app.css?v=948ed4942d5c" />
 <link rel="modulepreload" href="./assets/main.js">
 </head>
 <body>
@@ -43,7 +43,7 @@ window.__GFR_TREND__ = {stamp, request};
 <aside class="rail" id="rail">
 <a href="#/tab/overview" class="brand-link" aria-label="全球资金雷达 · 返回总览">
 <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg>
-<span class="brand-title">全球资金雷达<small title="GLOBAL FLOW RADAR · 20.2.0">GLOBAL FLOW RADAR</small></span>
+<span class="brand-title">全球资金雷达<small title="GLOBAL FLOW RADAR · 20.3.0">GLOBAL FLOW RADAR</small></span>
 </a>
 <nav class="tab-bar" role="tablist" aria-label="终端主视图" aria-orientation="vertical">
 <span role="presentation" class="rail-group">行情与资金</span>
@@ -63,7 +63,7 @@ window.__GFR_TREND__ = {stamp, request};
 <div class="rail-tail">
 <button type="button" class="rail-watch v5-open-watch" title="自选管理"><svg class="ui-icon ui-star" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l3 6.4 7 .9-5.1 5 1.3 7-6.2-3.4-6.2 3.4 1.3-7-5.1-5 7-.9Z"/></svg><span>自选管理</span></button>
 <div class="session-board"><b>交易时段</b><div id="rail-clocks"></div></div>
-<span class="build-label">V20 Studio　·　20.2.0</span>
+<span class="build-label">V20.3 Professional</span>
 </div>
 </aside>
 <header class="topbar">
@@ -318,11 +318,11 @@ window.__GFR_TREND__ = {stamp, request};
 </div>
 </section>
 <section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
-<div id="quotes-focus" class="anchor-sec" role="group" aria-label="核心市场收盘行情，选择以切换走势"></div>
+<div id="quotes-focus" class="anchor-sec" role="group" aria-label="核心市场行情，选择以切换日线走势"></div>
 <div class="focus-layout">
 <section class="panel-card anchor-sec" id="trend" aria-label="收盘走势">
 <div class="trend-top">
-<div class="trend-label"><h2>市场走势</h2><a id="trend-link"></a></div>
+<div class="trend-label"><h2>收盘走势</h2><a id="trend-link"></a></div>
 <div class="trend-actions">
 <div id="trend-period" role="group" aria-label="走势区间"><button type="button" aria-pressed="false" data-months="1">1个月</button><button type="button" aria-pressed="false" data-months="3">3个月</button><button type="button" aria-pressed="true" data-months="6">6个月</button><button type="button" aria-pressed="false" data-months="12">1年</button><button type="button" aria-pressed="false" data-months="36">3年</button></div>
 <button type="button" class="icon-btn" id="expand-trend" aria-label="放大或还原走势图" title="放大或还原走势图" aria-pressed="false"><svg class="ui-icon ui-expand" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
@@ -475,7 +475,7 @@ window.__GFR_TREND__ = {stamp, request};
 <div class="card-head wrap-head">
 <div>
 <h3>逐只比较净申赎</h3>
-<p class="card-sub">比较 1 至 60 个交易日的累计净申赎。</p>
+<p class="card-sub">比较 1 至 60 个交易日的累计净申赎，单位为亿元。</p>
 </div>
 <div class="toolbar">
 <input class="search-input" id="etf-search" type="search" placeholder="搜索代码 / 名称 / 指数..." aria-label="搜索A股ETF" />
@@ -749,7 +749,7 @@ window.__GFR_TREND__ = {stamp, request};
 免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
 </p>
 <div class="footer-meta">
-<span>Global Flow Radar OS v20.2.0</span>
+<span>Global Flow Radar OS v20.3.0</span>
 <span>·</span>
 <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
 </div>
@@ -766,7 +766,7 @@ window.__GFR_TREND__ = {stamp, request};
 </div>
 <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 <div class="modal-box" tabindex="-1">
-<div class="intro-title"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="welcome-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#welcome-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v20.2.0</span></div></div>
+<div class="intro-title"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="welcome-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#welcome-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v20.3.0</span></div></div>
 <p>对比全球行情，追踪 ETF 资金流，管理持仓。</p>
 <ul>
 <li><strong>行情与日期</strong>各市场按当地交易日更新，港股免费行情通常延迟 15 分钟。公开数据可能缺失，最终以交易所披露为准。</li>

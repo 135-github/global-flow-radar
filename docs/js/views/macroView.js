@@ -61,23 +61,32 @@ export function buildMacroKpisHtml(macro) {
   if (!kpis.length) {
     return `<div class="chart-empty" style="grid-column:1/-1">宏观流动性核心指标暂缺，等待下一次官方数据采集。</div>`;
   }
-  return kpis
-    .map(
-      (k) => `
+  const sources = new Map((macro.sources || []).map(s => [s.id, s]));
+  const companions = { jp_carry: "us_credit_ratio", cn_money_supply: "cn_lpr" };
+  return kpis.map(k => {
+    const source = sources.get(k.id);
+    const extra = sources.get(companions[k.id]);
+    const missing = source?.status === "missing";
+    const stale = source?.status === "stale";
+    const warning = missing ? "数据暂缺" : stale
+      ? (source.note?.includes("保留") ? "沿用上次" : "数据滞后")
+      : ["stale", "missing"].includes(extra?.status) ? "附加指标待更新" : "";
+    return `
       <article class="kpi-card macro-kpi-card">
         <div class="kpi-top">
           <span class="kpi-title">${escHtml(k.title)}</span>
           <div class="macro-kpi-badges">
             <span class="freq-pill">${escHtml(k.frequency_label || "—")}</span>
-            ${badgeHtml(k.badge, k.level)}
+            ${missing ? "" : badgeHtml(k.badge, k.level)}
           </div>
         </div>
-        <div class="kpi-val">${escHtml(k.value)}</div>
-        <div class="kpi-sub">${escHtml(k.sub || "")}</div>
+        <div class="kpi-val">${missing ? "—" : escHtml(k.value)}</div>
+        ${warning ? badgeHtml(warning, missing ? "err" : "warn", (missing || stale ? source : extra)?.note) : ""}
+        ${stale && source.note ? `<div class="kpi-detail">${escHtml(source.note)}</div>` : ""}
+        <div class="kpi-sub">${missing ? "" : escHtml(k.sub || "")}</div>
         <div class="kpi-detail">${escHtml(k.authority || "")} · 截至 ${escHtml(k.as_of || "—")}</div>
-      </article>`
-    )
-    .join("");
+      </article>`;
+  }).join("");
 }
 
 export function buildMacroSourcesHtml(macro) {
@@ -784,12 +793,13 @@ export function initMacroView() {
         kpiEl.innerHTML = `<div class="chart-empty" style="grid-column:1/-1">宏观流动性快照暂不可用，请点击顶部“刷新”重试。</div>`;
       }
     } finally {
-      ui.loading = false;
+      if (seq === loadSeq) ui.loading = false;
     }
   }
 
   function reset() {
     loadSeq += 1;
+    ui.loading = false;
     ui.loaded = false;
     ui.macro = null;
     ui.symbolCache = {};

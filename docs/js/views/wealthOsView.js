@@ -985,8 +985,12 @@ export function initWealthOsView({
       const text = JSON.stringify(vault, null, 2);
       const box = document.getElementById("v9-vault-cipher");
       if (box) box.value = text;
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      setVaultMessage("AES-256-GCM 密文已生成并写入下方文本框与剪贴板（不含任何明文与口令）。", "ok");
+      try {
+        await navigator.clipboard.writeText(text);
+        setVaultMessage("加密备份已生成并复制，请妥善保存。", "ok");
+      } catch {
+        setVaultMessage("加密备份已生成。浏览器未允许复制，请手动复制下方密文。", "warn");
+      }
     } catch (err) {
       setVaultMessage(err?.message || "密文生成失败", "warn");
     }

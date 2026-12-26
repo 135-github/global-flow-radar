@@ -270,8 +270,10 @@ function renderCorrelationSvg(container, corr) {
 }
 
 export function initResearchView({ getCatalog }) {
-  const seriesMap = {};
-  let activated = false;
+  let seriesMap = {};
+  const activated = new Set();
+  let bound = false;
+  const requests = new Map();
   let compareIds = [...COMPARE_PRESETS.core];
   let compareRange = "3Y";
   let compareChart = null;
@@ -281,13 +283,17 @@ export function initResearchView({ getCatalog }) {
   let corrWindow = 252;
   let lastCorrResult = null;
 
-  const ensureSymbolsLoaded = async (ids) => {
+  const ensureSymbolsLoaded = async (ids, kind) => {
+    const ticket = {};
+    requests.set(kind,ticket);
     const missing = [...new Set(ids)].filter((id) => id && !seriesMap[id]);
-    if (!missing.length) return;
+    if (!missing.length) return true;
     const loaded = await Promise.all(missing.map((id) => loadSymbolHistory(id).then((d) => [id, d?.bars || null])));
+    if (requests.get(kind) !== ticket) return false;
     for (const [id, bars] of loaded) {
       if (Array.isArray(bars) && bars.length) seriesMap[id] = bars;
     }
+    return true;
   };
 
   const getAllSymbolChoices = () => {
@@ -352,7 +358,7 @@ export function initResearchView({ getCatalog }) {
     const stage = document.getElementById("chart-compare");
     if (!stage) return;
     stage.innerHTML = `<div class="chart-empty">正在按需加载所选标的 5 年真实历史分片...</div>`;
-    await ensureSymbolsLoaded(compareIds);
+    if (!await ensureSymbolsLoaded(compareIds,"compare")) return;
     compareAligned = alignCompareSeries(seriesMap, compareIds);
     if (!compareAligned.validIds.length || compareAligned.rows.length < 2) {
       stage.innerHTML = `<div class="chart-empty">所选标的缺少共同 5 年历史数据，请更换组合。</div>`;
@@ -417,7 +423,7 @@ export function initResearchView({ getCatalog }) {
 
     chartEl.innerHTML = `<div class="chart-empty">正在加载真实历史收盘价并运行回测...</div>`;
     const needed = btHoldings.map((h) => h.id).concat(benchmarkId ? [benchmarkId] : []);
-    await ensureSymbolsLoaded(needed);
+    if (!await ensureSymbolsLoaded(needed,"backtest")) return;
 
     const res = runPortfolioBacktest({
       seriesMap,
@@ -459,7 +465,7 @@ export function initResearchView({ getCatalog }) {
     const summaryEl = document.getElementById("corr-summary");
     if (!stage) return;
     stage.innerHTML = `<div class="chart-empty">正在加载 11 个跨市场资产历史分片并计算相关性矩阵...</div>`;
-    await ensureSymbolsLoaded(CORR_ASSETS.map((a) => a.id));
+    if (!await ensureSymbolsLoaded(CORR_ASSETS.map(a=>a.id),"correlation")) return;
     lastCorrResult = computeCorrelationMatrix(seriesMap, CORR_ASSETS, corrWindow);
     renderCorrelationSvg(stage, lastCorrResult);
     if (summaryEl && lastCorrResult.minPair && lastCorrResult.maxPair) {
@@ -625,15 +631,22 @@ export function initResearchView({ getCatalog }) {
   };
 
   return {
-    async activate() {
-      if (!activated) {
-        activated = true;
-        initControls();
-        await Promise.all([runCompare(true), executeBacktest(), runCorrelation()]);
-      }
+    activate(section) {
+      if (!bound) { initControls(); bound = true; }
+      if (activated.has(section)) return;
+      activated.add(section);
+      if (section === "sec-compare") { runCompare(true); runCorrelation(); }
+      if (section === "sec-backtest") executeBacktest();
+    },
+    reset() {
+      requests.clear();
+      activated.clear();
+      seriesMap = {};
+      compareAligned = { validIds: [], rows: [] };
+      lastBtResult = lastCorrResult = null;
     },
     redrawTheme() {
-      if (!activated) return;
+      if (!activated.size) return;
       if (compareChart && compareAligned.validIds.length) {
         const colors = getSeriesColors();
         compareChart.seriesConfig = compareAligned.validIds.map((id, i) => ({

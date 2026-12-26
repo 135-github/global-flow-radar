@@ -15,17 +15,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Compile Python collector
         run: python -m py_compile start_radar.py scripts/analytics.py scripts/ohlcv_providers.py scripts/collectors/macro_liquidity.py scripts/collectors/cot_positioning.py scripts/collectors/sec_13f.py scripts/engines/macro_regime.py scripts/engines/columnar_history.py scripts/engines/qdii_premium.py scripts/engines/sentinel.py scripts/engines/weekly_brief.py scripts/engines/audit_ledger.py scripts/fetch_data.py scripts/verify_repo.py scripts/build_preview.py
@@ -52,8 +52,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Check published dashboard on GitHub Pages

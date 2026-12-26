@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-RELEASE = "20.2.0"
+RELEASE = "20.3.0"
 
 
 def read(path):
@@ -52,7 +52,7 @@ export function validateBatch(pack) {
 }
 export async function loadMarketData() {
   const { latest, history } = window.snapshot;
-  return { latest, history, isOfflineBundle: true, error: "离线查看模式，实时行情与分钟线已停用。" };
+  return { latest, history, analytics: window.snapshot.analytics, isOfflineBundle: true, error: "离线查看模式，实时行情与分钟线已停用。" };
 }
 export async function loadSymbolHistory(id) { return window.snapshot.series[id] || null; }
 export async function loadAnalyticsData() { return window.snapshot.analytics; }

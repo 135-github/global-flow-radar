@@ -1679,7 +1679,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.equal((shell.match(/data-deferred>/g)||[]).length,5);
   assert.ok(shell.includes('src="./assets/main.js"'));
   assert.ok(shell.includes('rel="modulepreload" href="./assets/main.js"'));
-  assert.match(shell,/V20\.2\.0/);
+  assert.match(shell,/V20\.3\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -2638,10 +2638,12 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   assert.match(mainSrc, /initSymbolDetailView/);
   assert.match(mainSrc, /renderSubNav\("detail"/);
   assert.match(mainSrc, /renderSubNav\("explorer"/);
-  assert.match(mainSrc, /explorerCtrl\?\.redrawTheme\(\)/);
-  assert.match(mainSrc, /quadChartCtrl\?\.reset\(\)/);
-  assert.match(mainSrc, /quantLabCtrl\?\.reset\(\)/);
-  assert.match(mainSrc, /strategyLabCtrl\?\.reset\(\)/);
+  for (const key of ["explorerCtrl","quadChartCtrl","quantLabCtrl","strategyLabCtrl"]) {
+    assert.ok(mainSrc.includes(key+": null"), key+" missing");
+    if (key !== "explorerCtrl") assert.ok(mainSrc.includes(key.slice(0,-4)+": () => import("), key+" loader missing");
+  }
+  assert.ok(mainSrc.includes('notifyViews("redrawTheme")') && mainSrc.includes('notifyViews("reset")'));
+  assert.ok(mainSrc.includes('key.endsWith("Ctrl")') && mainSrc.includes('view?.[method]?.()'));
   assert.ok(fs.existsSync(path.join(viewsDir, "commandPalette.js")));
   assert.ok(fs.existsSync(path.join(viewsDir, "symbolDetailView.js")));
 
@@ -2697,8 +2699,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v202-studio-1/);
-  assert.match(swSrc, /gfr-data-v202-studio-1/);
+  assert.match(swSrc, /gfr-shell-v203-professional-1/);
+  assert.match(swSrc, /gfr-data-v203-professional-1/);
 });
 
 test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme strokes, IDB cold recovery & offline preview contract", async () => {
@@ -2760,7 +2762,7 @@ test("Round 1 forensic hardening: intraday ETag 304, BYOK timeout, Light-theme s
 
   // 4. Incremental realtime quote merge, cold-start IDB hydration & V12 held-symbol net-share check
   const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
-  assert.match(mainSrc, /state\.rtQuotes = \{ \.\.\.state\.rtQuotes, \.\.\.quotes \}/);
+  assert.ok(mainSrc.includes("state.rtQuotes = mergeQuotes(state.rtQuotes, quotes)"));
   assert.match(mainSrc, /hydrateLocalFromIdb/);
   const radarSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "signalRadarView.js"), "utf8");
   assert.match(radarSrc, /h\?\.symbolId \|\| h\?\.id/);
@@ -3219,15 +3221,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V20 Studio · V20\.2\.0/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.2\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v20\.2\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V20.3 Professional · V20\.3\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.3\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v20\.3\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V20\.2\.0/);
+  assert.match(annualSrc, /Global Flow Radar V20\.3\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"20\.2\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"20\.3\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V20\.2\.0"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V20\.3\.0"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
@@ -3326,4 +3328,87 @@ test("Studio formats keep precision and sign across alternating cards and live t
   assert.match(renderSparklineSvg([3, 4], 1), /var\(--up/);
   assert.match(renderSparklineSvg([4, 3], -1), /var\(--down/);
   assert.match(renderSparklineSvg([3, 3], 0), /var\(--text-sec/);
+});
+
+test("Missing quote fields stay missing, genuine zero values survive and late quotes cannot regress a market", async () => {
+  const {mergeQuotes} = await import("../docs/js/providers/realtime.js");
+  const {lookupRtQuote} = await import("../docs/js/components.js");
+  const fields = Array(38).fill("");
+  fields[3] = "101"; fields[4] = "100"; fields[30]="20261228100600";
+  const first = parseTencentQuoteString("sh000001",fields.join("~"));
+  assert.equal(first.changePct,1);
+  assert.equal(first.volume,null);
+  assert.equal(first.turnover,null);
+  fields[32] = fields[36] = fields[37] = "0";
+  const second = parseTencentQuoteString("sh000001",fields.join("~"));
+  assert.equal(second.changePct,0);
+  assert.equal(second.volume,0);
+  const old = {sh000001:first,other:{price:123}};
+  const late = {...first,quoteTime:"2026-12-28 10:04:00"};
+  const next = mergeQuotes(old, {sh000001:late, another:{price:50}});
+  assert.equal(next.sh000001,first);
+  assert.equal(next.other,old.other);
+  assert.equal(old.another,undefined);
+  const item = {id:"000001",qt:"sh000001",as_of:"2026-12-25",price:100};
+  assert.equal(lookupRtQuote({...item,as_of:"2026-12-29"},next),null);
+  const html = marketCards({global_markets:[item]},"000001",next);
+  assert.match(html,/10:06/);
+  assert.match(html,/101\.00/);
+  assert.match(html,/\+1\.00%/);
+  assert.doesNotMatch(html,/NaN|undefined/);
+});
+
+test("ETF coverage separates missing NAVs from zero flows and suppresses incomplete totals", () => {
+  const d=comparisonFixture();
+  for (const f of d.cn_etfs) { f.nav_as_of=f.shares_as_of; f.nav=1; }
+  d.cn_etfs[1].nav_as_of="2000-01-01";
+  d.cn_etfs[0].net_flow_yi=2.3;
+  const html=coverageHTML(d);
+  assert.match(html,/当日净值 <b>7\/8/);
+  assert.match(html,/1\.0000 · 01\/01/);
+  assert.match(html,/\+2\.30 亿元/);
+  assert.match(html,/流入 1 只　流出 0 只　持平 7 只/);
+  d.cn_etfs[3].net_flow_yi=null;
+  assert.doesNotMatch(coverageHTML(d),/\+2\.30 亿元/);
+  assert.match(coverageHTML(d),/待补齐 1 只/);
+});
+
+test("Share feedback survives dispatch and offline links point to the published dashboard", async () => {
+  const {shareRoute}=await import("../docs/js/navigation.js");
+  const saved = new Map(["navigator","location","setTimeout"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  let result, restore;
+  try {
+    Object.defineProperty(globalThis,"location",{value:{protocol:"file:"},configurable:true});
+    Object.defineProperty(globalThis,"navigator",{value:{clipboard:{writeText:async value=>{result=value;}}},configurable:true});
+    globalThis.setTimeout = callback=>{restore=callback;};
+    const button = {textContent:"分享链接"};
+    await shareRoute(button,"#/tab/overview?temp=US");
+    assert.equal(result,"https://135-github.github.io/global-flow-radar/#/tab/overview?temp=US");
+    assert.equal(button.textContent,"已复制");
+    restore();
+    assert.equal(button.textContent,"分享链接");
+    assert.equal(button.disabled,false);
+  } finally {
+    for (const [key,desc] of saved) {
+      if (desc) Object.defineProperty(globalThis,key,desc);
+      else delete globalThis[key];
+    }
+  }
+});
+
+test("Macro cards distinguish a saved quote from a fresh reading or a missing series", () => {
+  const quote = {id: "jp_carry", status: "stale", note: "日期回退，保留上次核验记录"};
+  const credit = {id: "us_credit_ratio", status: "ok"};
+  const render = () => buildMacroKpisHtml({
+    kpis: [{id: "jp_carry", title: "USD/JPY", value: "161.80", badge: "波动平稳", level: "ok"}],
+    sources: [credit, quote],
+  });
+  assert.match(render(), /161\.80[\s\S]+沿用上次/);
+  quote.status = "ok";
+  assert.doesNotMatch(render(), /沿用上次|数据滞后|待更新/);
+  credit.status = "stale";
+  assert.match(render(), /附加指标待更新/);
+  quote.status = "missing";
+  assert.match(render(), /数据暂缺/);
+  assert.doesNotMatch(render(), /161\.80|波动平稳/);
 });

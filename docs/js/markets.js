@@ -1,5 +1,6 @@
 import { loadSymbolHistory } from "./data.js";
-import { escHtml as h, fmtNum, fmtSigned, valClass } from "./format.js";
+import { lookupRtQuote } from "./components.js";
+import { escHtml as h, getShortName, fmtNum, fmtSigned, valClass } from "./format.js";
 
 const $ = id => document.getElementById(id);
 const finite = Number.isFinite;
@@ -29,15 +30,22 @@ function miniature(series, key) {
     <polyline points="${pts}" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" fill="none" vector-effect="non-scaling-stroke"/>
   </svg>`;
 }
-export function marketCards(latest, selected) {
+export function marketCards(latest, selected, quotes) {
   const rows = latest.global_markets || [];
   return markets.map(([id,label,region]) => {
     const item = rows.find(row=>row.id===id);
-    const delta = finite(item?.price) && finite(item?.prev_close) ? item.price - item.prev_close : null;
-    return `<button type="button" class="market-tile" data-market-id="${id}" ${item ? "" : "disabled"} aria-pressed="${selected===id}" title="${label} · ${id} · ${h(item?.as_of || "暂无")} 收盘 · 近 20 个交易日">
-      <span class="tile-head">${insignia(region)}${label}<time>${h(item?.as_of?.slice(5).replace("-","/") || "—")}</time></span>
-      <span class="tile-body ${valClass(item?.change_pct)}"><span class="tile-values"><b>${fmtNum(item?.price)}</b>
-        <span><strong>${fmtSigned(item?.change_pct,2,"%")}</strong><span>${fmtSigned(delta)}</span></span></span>
+    const rt = lookupRtQuote(item, quotes);
+    const price = rt?.price ?? item?.price;
+    const prev = rt ? rt.prevClose : item?.prev_close;
+    const change = rt ? rt.changePct : item?.change_pct;
+    const delta = finite(price) && finite(prev) ? price - prev : null;
+    const time = rt?.quoteTime?.slice(11,16);
+    const stamp = rt ? (id==="HSI" ? "延迟 " : "") + (time || "报价") : item?.as_of?.slice(5).replace("-","/");
+    const info = rt ? [rt.quoteTime,rt.delayLabel].filter(Boolean).join(" · ") : (item?.as_of || "暂无") + " 收盘";
+    return `<button type="button" class="market-tile" data-market-id="${id}" ${item ? "" : "disabled"} aria-pressed="${selected===id}" title="${label} · ${id} · ${h(info)} · 小图为近 20 个交易日收盘">
+      <span class="tile-head">${insignia(region)}${label}<time class="${rt?"quote-time":""}">${h(stamp || "—")}</time></span>
+      <span class="tile-body ${valClass(change)}"><span class="tile-values"><b>${fmtNum(price)}</b>
+        <span><strong>${fmtSigned(change,2,"%")}</strong><span>${fmtSigned(delta)}</span></span></span>
         ${miniature(item?.sparkline,id)}
       </span></button>`;
   }).join("");
@@ -62,7 +70,7 @@ export function volume(value, unit) {
   return fmtNum(value/scale,scale===1?0:2) + (scale===1e8?"亿":scale===1e4?"万":"") + (unit==="HKD"?"港元":unit==="shares"?"股":"");
 }
 
-let selected = "000001", months = 6, token = 0, series, observer, cursor = -1;
+let catalog, selected = "000001", months = 6, token = 0, series, observer, cursor = -1;
 let inspectPoint, moveTo, drawnWidth, drawnHeight;
 function draw() {
   const host = $("trend-canvas");
@@ -86,7 +94,11 @@ function draw() {
   const tick=([1,1.5,2,2.5,3,4,5,6,8,10].find(v=>v*factor>=raw)||10)*factor;
   const floor=Math.floor(low/tick)*tick, ceil=Math.max(floor+tick,Math.ceil(high/tick)*tick);
   const maxVol=Math.max(0,...rows.map(r=>finite(r[5])?r[5]:0));
-  const left=max>=10000?57:48, right=w-13, top=12, bottom=height-29;
+  const digits = max<20 ? 3 : 2;
+  const axisDigits = Math.max(0, -Math.round(Math.log10(factor)) + (Math.abs(tick/factor-1.5)<1e-8 ? 1 : 0));
+  const tagWidth = 14+fmtNum(last[4],digits).length*7;
+  const tag = w>=480;
+  const left=Math.max(42,fmtNum(ceil,axisDigits).length*7+13), right=w-(tag?tagWidth+10:12), top=12, bottom=height-29;
   const end=maxVol ? bottom-Math.round(height*.20) : bottom;
   const dx=(right-left)/(n-1), bw=Math.max(.7, Math.min(12,dx*.64));
   const points=prices.map((p,i)=>[+(left+dx*i).toFixed(2), +(end-(p-floor)*(end-top)/(ceil-floor)).toFixed(2)]);
@@ -94,7 +106,7 @@ function draw() {
   const grid=[];
   for(let j=0;j<=Math.round((ceil-floor)/tick);j++){
     const y=top+j*tick*(end-top)/(ceil-floor);
-    grid.push(`<path class="chart-gridline" d="M${left} ${y}H${right}"/><text x="${left-10}" y="${y+4}" text-anchor="end">${fmtNum(ceil-j*tick, tick%1 ? 2:0)}</text>`);
+    grid.push(`<path class="chart-gridline" d="M${left} ${y}H${right}"/><text x="${left-10}" y="${y+4}" text-anchor="end">${fmtNum(ceil-j*tick,axisDigits)}</text>`);
   }
   const ticks=Math.min(n-1, Math.max(2, Math.min(Math.floor((right-left)/(months>=12?94:75)),7)));
   for(let j=0;j<=ticks;j++) {
@@ -114,6 +126,7 @@ function draw() {
     ${grid.join("")}<g opacity=".50">${columns}</g>
     <path d="${fill}" fill="url(#trend-wash)"/>
     <path d="${line}" stroke="var(--chart-blue)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    ${tag ? `<path d="M${left} ${y} H${right+9}" class="last-close-line"/><rect x="${right+8}" y="${y-10}" rx="4" width="${tagWidth}" height="20" fill="var(--chart-blue)"/><text class="last-close" x="${right+8+tagWidth/2}" y="${y+4}" text-anchor="middle">${fmtNum(last[4],digits)}</text>` : ""}
     <circle cx="${x}" cy="${y}" r="7" fill="var(--chart-blue)" opacity=".14"/>
     <circle cx="${x}" cy="${y}" r="3.8" fill="var(--chart-blue)" stroke="var(--panel)" stroke-width="1.6"/>
     <g id="trace-guide" visibility="hidden"><path d="M0 ${top}V${bottom}" stroke="var(--text-dim)" stroke-dasharray="3 3"/><circle r="4.4" fill="var(--chart-blue)" stroke="var(--panel)" stroke-width="2"/></g>
@@ -129,7 +142,7 @@ function draw() {
     const [x,y]=points[cursor], r=rows[cursor];
     guide.setAttribute("transform","translate("+x+" 0)");
     guide.lastElementChild.setAttribute("cy",y);
-    tip.innerHTML=`<strong>${r[0]}</strong><br>收盘　${fmtNum(r[4])}<br>${amount}　${volume(r[5],units)}`;
+    tip.innerHTML=`<strong>${r[0]}</strong><br>收盘　${fmtNum(r[4],digits)}<br>${amount}　${volume(r[5],units)}`;
     tip.style.left=Math.max(0,x+tip.offsetWidth+16>w ? x-tip.offsetWidth-12 : x+12)+"px";
   };
   moveTo=(x,offset)=>inspectPoint(Math.max(0,Math.min(n-1,x==null ? (cursor<0?n-1:cursor+offset) : Math.round((x-left)/dx))));
@@ -138,7 +151,9 @@ function draw() {
 async function choose(id) {
   const serial=++token;
   selected=id;
-  const title=markets.find(item=>item[0]===id)[1];
+  lastTiles=null;
+  const title=markets.find(item=>item[0]===id)?.[1] || getShortName(id,catalog?.get(id)?.name) || id;
+  document.querySelectorAll("[data-preview]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.preview===id)));
   $("trend-link").textContent=title+" ↗";
   $("trend-link").href="#/symbol/"+id;
   $("trend-link").title="查看 "+id+" 的详细行情";
@@ -154,13 +169,32 @@ async function choose(id) {
   draw();
 }
 
-export function mountMarkets(latest) {
+export function updateMarkets(latest, quotes) {
+  const tiles = $("quotes-focus");
+  if (!tiles?.firstElementChild || !latest) return;
+  const focus = tiles.contains(document.activeElement) ? document.activeElement.dataset.marketId : null;
+  const markup = marketCards(latest, selected, quotes);
+  if (markup === lastTiles) return;
+  tiles.innerHTML = lastTiles = markup;
+  if (focus) tiles.querySelector(`[data-market-id="${focus}"]`)?.focus({preventScroll:true});
+}
+
+let lastTiles;
+export function previewMarket(id) {
+  if (!catalog?.has(id)) return;
+  choose(id);
+  if (matchMedia("(max-width: 900px)").matches) $("trend").scrollIntoView({block:"center"});
+}
+export function selectedMarket() { return selected; }
+
+export function mountMarkets(latest, items, quotes) {
+  catalog = items;
   const tiles=$("quotes-focus"), canvas=$("trend-canvas");
   if (!tiles || !canvas) return;
-  if (!markets.some(([id])=>id===selected && latest.global_markets.some(r=>r.id===id))) {
+  if (!catalog?.has(selected)) {
     selected=markets.find(([id])=>latest.global_markets.some(r=>r.id===id))?.[0] || "000001";
   }
-  tiles.innerHTML=marketCards(latest,selected);
+  tiles.innerHTML=lastTiles=marketCards(latest,selected,quotes);
   if (!observer) {
     tiles.onclick=e=>{
       const button=e.target.closest("[data-market-id]");

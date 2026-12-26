@@ -55,7 +55,7 @@ def check(browser, url, offline=False):
             loc("#panel-" + tab + ".active").wait_for()
         assert loc("#ov-norm-ranges .active").get_attribute("data-range") == "6M"
         loc("#etf-search").evaluate("el=>{el.value='510300';el.dispatchEvent(new Event('input'))}")
-        go("tab/etf")
+        go("tab/etf?section=sec-etf-table")
         loc("#panel-etf.active").wait_for()
         assert loc("#etf-tbody tr[data-nav]").count() == 1
         go("tab/overview")
@@ -127,6 +127,86 @@ def check(browser, url, offline=False):
         page.close()
 
 
+def check_quotes(browser, url):
+    """Use a deterministic local JSONP response. No market-data service needed."""
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, service_workers="block")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script("""
+      localStorage.setItem("gfr_v3_disclaimer_ok", "1");
+      localStorage.setItem("gfr_v4_poll_ms", "0");
+      Object.defineProperty(navigator,"clipboard",{value:{writeText:async url=>{window.copied=url}}});
+    """)
+
+    def respond(route):
+        if route.request.url.startswith(url):
+            return route.continue_()
+        if route.request.url.startswith("https://qt.gtimg.cn/"):
+            lines = []
+            for code, price, prev, change in [
+                ("sh000001", "3622", "3557.74", "1.81"),
+                ("sh510300", "4.20", "3.978", "5.58"),
+                ("sz159915", "2.10", "2.206", "-4.81")]:
+                fields = [""] * 38
+                fields[3], fields[4], fields[30], fields[32] = price, prev, "20991228094102", change
+                lines.append('window.v_'+code+'="'+('~'.join(fields))+'";')
+            return route.fulfill(content_type="application/javascript", body="\n".join(lines))
+        route.abort()
+    page.route("**/*", respond)
+    page.set_default_timeout(10000)
+    loc = page.locator
+
+    def go(tab):
+        page.evaluate("t=>location.hash='#/tab/'+t", tab)
+        loc('#panel-'+tab.split('?')[0]+'.active').wait_for()
+
+    try:
+        page.goto(url, wait_until="domcontentloaded")
+        loc(".price-trace").first.wait_for()
+        loc('[data-preview="510300"]').click()
+        loc('.price-trace[aria-label^="510300"]').wait_for()
+        loc('[data-market-id="000001"]').click()
+        loc('.price-trace[aria-label^="000001"]').wait_for()
+        page.wait_for_timeout(550)
+        loc("#btn-refresh").click()
+        page.wait_for_function("document.querySelector('[data-market-id=\"000001\"] .tile-values b').textContent==='3,622.00'")
+        assert "09:41" in loc('[data-market-id="000001"] time').inner_text()
+        go("etf?view=list")
+        loc('#etf-table [data-sort="change_pct"]').click()
+        assert loc("#etf-tbody [data-nav]").first.get_attribute("data-nav") == "510300"
+        assert "+5.58%" in loc("#etf-tbody [data-nav]").first.inner_text()
+        loc("#th-etf-win").click()
+        loc('[data-win="flow_20d_yi"]').click()
+        assert loc("#th-etf-win").get_attribute("aria-sort") == "descending"
+        loc("#etf-search").fill("510300")
+        assert loc("#etf-tbody [data-nav]").count() == 1
+        loc("#etf-tbody [data-star]").click()
+        loc('#etf-view-switch [data-view="cards"]').click()
+        assert loc(".etf-flow-cell.current").first.inner_text().startswith("20日")
+        loc('#etf-card-grid [data-share-sym]').first.click()
+        assert page.evaluate("window.copied.endsWith('#/symbol/510300')")
+        go("overview?temp=US")
+        loc("#btn-share-temp").click()
+        assert loc("#btn-share-temp").inner_text() == "已复制"
+        assert page.evaluate("window.copied.endsWith('#/tab/overview?temp=US')")
+        loc("#temp-drawer summary").click()
+        loc("#chart-temp-history svg").wait_for()
+        go("bonds?pair=CN_BROAD&mode=ratio")
+        loc("#chart-eqbond svg").wait_for()
+        loc("#btn-share-eqbond").click()
+        assert page.evaluate("window.copied.endsWith('&mode=ratio')")
+        page.keyboard.press("Control+k")
+        loc("#cmd-input").fill("账单")
+        loc("#cmd-input").evaluate("e=>e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}))")
+        assert loc("#cmd-input").is_visible()
+        page.keyboard.press("Escape")
+        assert not loc("#cmd-input").is_visible()
+        assert not errors, errors
+        print("Simulated quotes, live sorting, watchlist, links, IME and charts verified", flush=True)
+    finally:
+        page.close()
+
+
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--site", default="dist")
@@ -137,7 +217,9 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(channel=options.channel)
         try:
-            check(browser, f"http://127.0.0.1:{server.server_port}/")
+            base = f"http://127.0.0.1:{server.server_port}/"
+            check(browser, base)
+            check_quotes(browser, base)
             if options.offline:
                 check(browser, options.offline.resolve().as_uri(), True)
         finally:

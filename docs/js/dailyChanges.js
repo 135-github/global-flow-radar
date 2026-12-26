@@ -105,13 +105,28 @@ export function changesHTML(latest, records, lines) {
 export function coverageHTML(latest) {
   const {target,items,shares,flows,total} = disclosureRows(latest);
   if (!target || !total) return "";
-  return `<details class="coverage-list"><summary><strong>${h(target)}　ETF 披露核对</strong>
+  const lagging = [], counts = [0,0,0];
+  let totalFlow = flows === total ? 0 : null;
+  for (const {x,flow} of items) {
+    if (x.nav_as_of !== target || !valid(x.nav) || x.nav <= 0) lagging.push(h(x.code));
+    if (flow == null) continue;
+    counts[flow > 0 ? 0 : flow < 0 ? 1 : 2]++;
+    if (totalFlow !== null) totalFlow += flow;
+  }
+  return `<div class="fund-brief">
+    <div><span>跟踪样本 · ${h(short(target))} 净申赎估算</span>
+      <strong class="${valClass(totalFlow)}">${totalFlow==null?"待补齐":fmtSigned(totalFlow,2," 亿元")}</strong></div>
+    <div class="fund-mix"><span>流入 ${counts[0]} 只　流出 ${counts[1]} 只　持平 ${counts[2]} 只</span>
+      <div aria-hidden="true">${counts.map(n=>`<i style="flex:${n}"></i>`).join("")}<i style="flex:${total-flows}"></i></div></div>
+    <div><span>当日净值 <b>${total-lagging.length}/${total}</b></span>
+      <small>${lagging.length ? lagging.join("、")+" 暂缺当日净值" : "全部采用当日净值"}</small></div>
+  </div><details class="coverage-list"><summary><strong>${h(target)}　ETF 披露核对</strong>
     <span>份额 <b>${shares}/${total}</b></span><span>可计算申赎 <b>${flows}/${total}</b></span>
-    <span class="coverage-state">${flows === total ? "已齐全" : "待补齐 " + (total - flows) + " 只"}　⌄</span></summary>
-    <div class="v5-sub">仅统计目标交易日。未披露显示为“—”，零申赎保留为 0。下方轮动表使用 ${h(latest.dashboard.anchor || "最近可用日期")} 数据。</div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>标的</th><th>市场</th><th class="num">当日份额（亿份）</th><th class="num">净申赎（亿元）</th><th>估值口径 / 缺口</th></tr></thead>
+    <span class="coverage-state">${flows === total ? "份额与申赎已齐全" : "待补齐 " + (total - flows) + " 只"}　⌄</span></summary>
+    <div class="v5-sub">未披露显示为“—”，份额不变显示为 0。下方轮动表截至 ${h(latest.dashboard.anchor || "最近可用日期")} 数据。</div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>标的</th><th>市场</th><th class="num">当日份额（亿份）</th><th class="num">净申赎（亿元）</th><th>估值口径 / 缺口</th><th class="num">单位净值（元）· 日期</th></tr></thead>
     <tbody>${items.map(({x,shares,flow})=>`<tr data-fund="${h(x.code)}"><td><a href="${sym(x)}">${h(x.code)}　${h(name(x))}</a></td>
       <td>${h(x.exchange)}</td><td class="num">${fmtNum(shares,4)}</td>
-      <td class="num ${valClass(flow)}">${fmtSigned(flow,2)}</td><td>${h(shares == null ? "待披露" : flow == null ? (x.flow_audit?.reason || "申赎待核验") : (x.flow_audit?.method || "已核算"))}</td></tr>`).join("")}</tbody>
+      <td class="num ${valClass(flow)}">${fmtSigned(flow,2)}</td><td>${h(shares == null ? "待披露" : flow == null ? (x.flow_audit?.reason || "申赎待核验") : (x.flow_audit?.method || "已核算"))}</td><td class="num">${valid(x.nav) && x.nav > 0 && x.nav_as_of ? fmtNum(x.nav,4)+" · "+h(short(x.nav_as_of)) : "—"}</td></tr>`).join("")}</tbody>
     </table></div></details>`;
 }

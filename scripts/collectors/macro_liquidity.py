@@ -910,7 +910,8 @@ def _merge_subseries(
         )
 
     if prev_series and prev_as_of:
-        reason = "日期回退，保留上次核验记录" if (fresh and fresh_as_of and fresh_as_of < prev_as_of) else "上游暂不可达，保留上次核验记录"
+        reason = (f"上游有效日期回退至 {fresh_as_of}，保留上次核验记录（{prev_as_of}）"
+                  if fresh_as_of and fresh_as_of < prev_as_of else "上游暂不可达，保留上次核验记录")
         return prev_series, _source_entry(key, name, authority, freq, prev_as_of, "stale", url, note=reason)
 
     return None, _source_entry(key, name, authority, freq, None, "missing", url, note="本次采集未取得有效记录")

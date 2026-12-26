@@ -1,6 +1,6 @@
-import { currentSection, displaySection, spaces, openSection } from "./navigation.js";
+import { shareRoute, currentSection, displaySection, spaces, openSection } from "./navigation.js";
 import { initWorkspace } from "./workspace.js";
-import { mountMarkets } from "./markets.js";
+import { mountMarkets, updateMarkets } from "./markets.js";
 import { createDesk } from "./desk.js";
 /**
  * Global Flow Radar v4 — Main Terminal Controller
@@ -13,13 +13,13 @@ import { createDesk } from "./desk.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { clearAnalyticsCache, loadAnalyticsData, loadAuditLog, loadCachedMarketData, loadMarketData } from "./data.js";
+import { loadAuditLog, loadCachedMarketData, loadMarketData } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
-import { escHtml, fmtSigned, getCssVar, getShortName, isValidNum, valClass } from "./format.js";
+import { isValidNum, getCssVar, getShortName } from "./format.js";
 import { DEFAULT_IND_PARAMS } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
-import { RealtimePoller } from "./providers/realtime.js";
+import { mergeQuotes, RealtimePoller } from "./providers/realtime.js";
 import {
   DEFAULT_WORKER_URL,
   checkWorkerHealth,
@@ -28,13 +28,6 @@ import {
 } from "./providers/worker.js";
 import { initCommandPalette } from "./views/commandPalette.js";
 import { hideTooltip } from "./chartUtils.js";
-import {
-  renderEquityBondChart,
-  renderEtfFlowChart,
-  renderTemperatureHistoryChart,
-  renderYieldCurveChart,
-  renderYieldHistoryChart,
-} from "./simpleCharts.js";
 import {
   lookupRtQuote,
   renderBondSection,
@@ -93,7 +86,7 @@ const state = {
   latest: null,
   history: null,
   isOfflineBundle: false,
-  analyticsLoaded: false,
+  analytics: null,
   catalog: new Map(), // id -> unified instrument item
   rtQuotes: {},       // qtCode -> parsed quote
   prevPrices: new Map(),
@@ -108,7 +101,7 @@ const state = {
   tempMarket: "CN",
   watchlist: loadList(KEYS.watchlist, ["510300", "512890", "SPY", "QQQ", "GLD", "2800"]),
   alerts: loadList(KEYS.alerts, []),
-  etf: { filter: "all", query: "", sort: { key: "turnover_yi", dir: "desc" }, view: "list", winKey: "flow_5d_yi", winLabel: "5日累计(亿)" },
+  etf: { filter: "all", query: "", sort: { key: "turnover_yi", dir: "desc" }, view: null, winKey: "flow_5d_yi", winLabel: "5日累计(亿)" },
   global: { filter: "all", query: "", sort: { key: "drawdown_52w_pct", dir: "asc" } },
   eqBond: { pairId: "CN_BROAD", mode: "norm" },
   ranges: { "etf-flow": "3M", "bond-history": "3M", "eq-bond": "1Y" },
@@ -169,51 +162,76 @@ function ensureLazyModule(key, loaderFn) {
   return state.lazyPromises.get(key);
 }
 
-function activateTabLazy(target) {
-  if (target === "macro") {
-    return ensureLazyModule("macro", async () => {
-      const [{ initMacroView }, { initRegimeCotView }, { initInstitutionsView }, { initPolicyCompassView }] = await Promise.all([
-        import("./views/macroView.js"),
-        import("./views/regimeCotView.js"),
-        import("./views/institutionsView.js"),
-        import("./views/policyCompassView.js"),
-      ]);
-      state.macroCtrl = initMacroView();
-      renderHeaderStatus(state);
-      state.regimeCotCtrl = initRegimeCotView();
-      state.institutionsCtrl = initInstitutionsView({ getLatest: () => state.latest });
-      state.policyCompassCtrl = initPolicyCompassView({ getLatest: () => state.latest, getCatalog: () => state.catalog });
-    }).then(() => {
-      state.macroCtrl?.activate();
-      state.regimeCotCtrl?.activate();
-      state.institutionsCtrl?.activate();
-      state.policyCompassCtrl?.activate();
-    });
-  } else if (target === "research") {
-    return ensureLazyModule("research", async () => {
-      const [{ initResearchView }, { initQuadChartView }, { initQuantLabView }, { initStrategyLabView }] = await Promise.all([
-        import("./research.js"),
-        import("./views/quadChartView.js"),
-        import("./views/quantLabView.js"),
-        import("./views/strategyLabView.js"),
-      ]);
-      state.researchCtrl = initResearchView({ getCatalog: () => state.catalog });
-      state.quadChartCtrl = initQuadChartView();
-      state.quantLabCtrl = initQuantLabView({
-        getLatest: () => state.latest,
-        getBtHoldings: () => state.researchCtrl?.getBtHoldings?.(),
-      });
-      state.strategyLabCtrl = initStrategyLabView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-      });
-    }).then(() => {
-      state.researchCtrl?.activate();
-      state.quadChartCtrl?.activate();
-      state.quantLabCtrl?.activate();
-      state.strategyLabCtrl?.activate();
-    });
-  } else if (target === "calc") {
+// Keep each chapter's data requests alongside its controller. The main module
+// of each panel also supplies the deferred HTML for direct links.
+const viewData = {
+  getLatest: () => state.latest,
+  getCatalog: () => state.catalog,
+  getRtQuotes: () => state.rtQuotes,
+  getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
+  getBtHoldings: () => state.researchCtrl?.getBtHoldings?.()
+};
+const chapterViews = {
+  "macro-intro": ["macro"],
+  "sec-macro-sources": ["macro"],
+  "sec-v19-policy-compass": ["policyCompass"],
+  "sec-v7-resonance": ["regimeCot"],
+  "sec-v7-cot": ["regimeCot","institutions"],
+  "sec-v13-qdii": ["institutions"],
+  "sec-v15-strategy-lab": ["strategyLab"],
+  "sec-backtest": ["research"],
+  "sec-macro": ["research"],
+  "sec-compare": ["research","quadChart"],
+  "sec-v8-risk": ["research","quantLab"]
+};
+const loadView = {
+  macro: () => import("./views/macroView.js").then(m=>m.initMacroView),
+  policyCompass: () => import("./views/policyCompassView.js").then(m=>m.initPolicyCompassView),
+  regimeCot: () => import("./views/regimeCotView.js").then(m=>m.initRegimeCotView),
+  institutions: () => import("./views/institutionsView.js").then(m=>m.initInstitutionsView),
+  strategyLab: () => import("./views/strategyLabView.js").then(m=>m.initStrategyLabView),
+  research: () => import("./research.js").then(m=>m.initResearchView),
+  quadChart: () => import("./views/quadChartView.js").then(m=>m.initQuadChartView),
+  quantLab: () => import("./views/quantLabView.js").then(m=>m.initQuantLabView)
+};
+
+async function activateChapter(target, section, seq) {
+  const keys = chapterViews[section.first];
+  const entry = target==="macro" ? "macro" : "strategyLab";
+  const mount = new Set([entry, ...keys]);
+  const panel = document.getElementById("panel-"+target);
+  try {
+    const init = await Promise.all([...mount].map(key=>state[key+"Ctrl"] || loadView[key]()));
+    if (seq!==routeSequence) return;
+    panel.querySelector("[data-retry-view]")?.remove();
+    displaySection(target,section);
+    let i=0;
+    for (const key of mount) {
+      const create = init[i++];
+      if (!state[key+"Ctrl"]) state[key+"Ctrl"] = create(viewData);
+    }
+    if (target==="macro") renderHeaderStatus(state, state.snapshotError);
+    for (const key of keys) {
+      const view = state[key+"Ctrl"];
+      if (key==="research") view.activate(section.first);
+      else view.activate();
+    }
+  } catch (error) {
+    if (seq!==routeSequence) return;
+    const retry=document.createElement("button");
+    retry.className="ctrl-btn";
+    retry.dataset.retryView="";
+    retry.textContent="加载失败，点击重试";
+    retry.onclick=()=>handleRoute();
+    panel.querySelector("[data-retry-view]")?.remove();
+    panel.prepend(retry);
+    console.error(error);
+  }
+}
+
+function activateTabLazy(target,section,seq) {
+  if (chapterViews[section.first]) return activateChapter(target,section,seq);
+  if (target === "calc") {
     return ensureLazyModule("calc", async () => {
       const [{ initCalculator }, { initPortfolioTracker }, { initWealthOsView }, { initCashflowRouterView }, { initWeightRebalanceView }, { initMacroWarRoomView }, { initLifePlannerView }] = await Promise.all([
         import("./calculator.js"),
@@ -230,15 +248,11 @@ function activateTabLazy(target) {
         openSection("sec-calc-main");
       };
       state.portfolioCtrl = initPortfolioTracker({
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
+        ...viewData,
         onSyncToCalculator,
       });
       state.wealthOsCtrl = initWealthOsView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
-        getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
+        ...viewData,
         onSyncToCalculator,
         onLedgerChanged: () => {
           state.cashflowCtrl?.refresh();
@@ -255,10 +269,7 @@ function activateTabLazy(target) {
         },
       });
       state.cashflowCtrl = initCashflowRouterView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
-        getMacroSnapshot: () => state.macroCtrl?.getSnapshot?.(),
+        ...viewData,
         onCommitted: () => {
           state.wealthOsCtrl?.reload?.();
           state.portfolioCtrl?.refresh();
@@ -266,16 +277,10 @@ function activateTabLazy(target) {
           state.lifePlannerCtrl?.refresh();
         },
       });
-      state.warRoomCtrl = initMacroWarRoomView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
-      });
-      state.rebalanceCtrl = initWeightRebalanceView({ getLatest: () => state.latest, getCatalog: () => state.catalog, onApplyToPayday: () => state.cashflowCtrl?.reload() });
+      state.warRoomCtrl = initMacroWarRoomView(viewData);
+      state.rebalanceCtrl = initWeightRebalanceView({ ...viewData, onApplyToPayday: () => state.cashflowCtrl?.reload() });
       state.lifePlannerCtrl = initLifePlannerView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
+        ...viewData,
         onLedgerImported: () => {
           state.wealthOsCtrl?.reload?.();
           state.cashflowCtrl?.refresh();
@@ -284,6 +289,7 @@ function activateTabLazy(target) {
         },
       });
     }).then(() => {
+      if (seq !== routeSequence) return;
       state.portfolioCtrl?.refresh();
       state.wealthOsCtrl?.refresh();
       state.cashflowCtrl?.refresh();
@@ -294,26 +300,21 @@ function activateTabLazy(target) {
   } else if (target === "sentinel") {
     return ensureLazyModule("sentinel", async () => {
       const { initSentinelCopilotView } = await import("./views/sentinelCopilotView.js");
-      state.sentinelCtrl = initSentinelCopilotView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
-      });
+      state.sentinelCtrl = initSentinelCopilotView(viewData);
     }).then(() => {
-      state.sentinelCtrl?.activate();
+      if (seq === routeSequence) state.sentinelCtrl?.activate();
     });
   } else if (target === "radar") {
     return ensureLazyModule("radar", async () => {
       const { initSignalRadarView } = await import("./views/signalRadarView.js");
       state.radarCtrl = initSignalRadarView({
-        getLatest: () => state.latest,
-        getCatalog: () => state.catalog,
-        getRtQuotes: () => state.rtQuotes,
+        ...viewData,
         getWatchlist: () => state.watchlist,
         onAddAlert: addAlert,
         onToggleWatch: toggleWatchlist,
       });
     }).then(() => {
+      if (seq !== routeSequence) return;
       state.radarCtrl?.activate(state.pendingRadarSym || null);
       state.pendingRadarSym = null;
     });
@@ -436,25 +437,15 @@ function handleRoute(event) {
 
   const detailView = document.getElementById("symbol-detail-view");
   const explorerView = document.getElementById("explorer-view");
-  const panels = document.querySelectorAll(".tab-panel");
-
-  const clearActiveTabs = () => {
-    document.querySelectorAll('.tab-btn[role="tab"]').forEach((t) => {
-      t.classList.remove("active");
-      t.setAttribute("aria-selected", "false");
-      t.setAttribute("tabindex", "-1");
-    });
-    document.querySelectorAll(".mnav-btn[data-tab]").forEach((b) => b.classList.remove("active"));
-  };
 
   if (expMatch) {
     const rawCode = decodeRoute(expMatch[1]);
     state.detailLoadSeq += 1;
     state.activeSymbol = null;
     state.activeExplorer = rawCode;
-    clearActiveTabs();
+    routeSequence++;
+    selectWorkspace(null);
     renderSubNav("explorer", handleSubNavAction);
-    panels.forEach((p) => p.classList.remove("active"));
     detailView?.classList.add("hidden");
     explorerView?.classList.remove("hidden");
     ensureLazyModule("explorer", async () => {
@@ -471,9 +462,9 @@ function handleRoute(event) {
     const symId = decodeRoute(symMatch[1]);
     state.activeExplorer = null;
     state.activeSymbol = symId;
-    clearActiveTabs();
+    routeSequence++;
+    selectWorkspace(null);
     renderSubNav("detail", handleSubNavAction);
-    panels.forEach((p) => p.classList.remove("active"));
     explorerView?.classList.add("hidden");
     detailView?.classList.remove("hidden");
     if (state.symbolDetailCtrl) state.symbolDetailCtrl.open(symId);
@@ -500,11 +491,18 @@ function handleRoute(event) {
     document.querySelectorAll("#temp-market-switch .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.market === state.tempMarket));
   }
   const pPair = params.get("pair");
-  if (pPair) state.eqBond.pairId = pPair;
-  const pView = params.get("view");
+  if (pPair) {
+    state.eqBond.pairId = pPair;
+    const mode = params.get("mode");
+    if (mode==="norm" || mode==="ratio") {
+      state.eqBond.mode = mode;
+      document.querySelectorAll("#eqbond-mode-switch .range-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+    }
+  }
+  const pView = (tabMatch?.[1] === "etf" && params.get("view")) || (!state.etf.view && (innerWidth<=600 ? "cards" : "list"));
   if (pView === "cards" || pView === "list") {
     state.etf.view = pView;
-    document.querySelectorAll("#etf-view-switch .range-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === pView));
+    syncEtfView();
   }
 
   state.detailLoadSeq += 1;
@@ -513,9 +511,7 @@ function handleRoute(event) {
   detailView?.classList.add("hidden");
   explorerView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
-  if (tab === "radar" && params.has("sym")) {
-    state.pendingRadarSym = params.get("sym");
-  }
+  state.pendingRadarSym = tab === "radar" ? params.get("sym") : null;
   switchTabUI(tab,params,event?.type==="hashchange" || params.has("section"));
   if (tab === "etf" && params.has("flow")) desk?.setFlow(params.get("flow"),params.get("sector"));
 }
@@ -533,7 +529,7 @@ function renderTabStaticContent(target, section) {
     if (key === "heat-area") return desk.heat();
     if (key === "sec-ov-norm") return renderOverviewBottomCards(state.latest);
     if (key !== "quotes-focus") return;
-    mountMarkets(state.latest);
+    mountMarkets(state.latest, state.catalog, state.rtQuotes);
     renderOverviewKpis(state.latest);
     renderOverviewRadarStrip(state.latest);
   } else if (target === "etf") {
@@ -556,14 +552,7 @@ function switchTabUI(tabName,params,scroll) {
   const within = state.renderedTabs.has(target) && panel.classList.contains("active") && panel.dataset.section && params.has("section");
   state.activeTab = target;
 
-  document.querySelectorAll('.tab-btn[role="tab"]').forEach((t) => {
-    const act = t.dataset.tab === target;
-    t.classList.toggle("active", act);
-    t.setAttribute("aria-selected", String(act));
-    t.setAttribute("tabindex", act ? "0" : "-1");
-  });
-  document.querySelectorAll(".mnav-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
-  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${target}`));
+  selectWorkspace(target);
   renderSubNav(target, handleSubNavAction,section);
   displaySection(target,section);
   if (section.first === "sec-ov-norm") refreshSidePanel();
@@ -574,36 +563,43 @@ function switchTabUI(tabName,params,scroll) {
     if (seq!==routeSequence || !panel.classList.contains("active")) return;
     displaySection(target,section,scroll);
   };
-  const pending = within ? null : activateTabLazy(target);
+  const pending = within && !chapterViews[section.first] ? null : activateTabLazy(target,section,seq);
   if (pending) pending.then(settle);
   else if (scroll) settle();
 }
 
+// Only the active desktop tab, mobile tab and matching panel change on a route.
+let selectWorkspace;
 function initNavigation() {
-  window.addEventListener("scroll", hideTooltip, { passive: true });
   const tabs = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const mobile = Array.from(document.querySelectorAll(".mnav-btn[data-tab]"));
+  const panels = Array.from(document.querySelectorAll(".tab-panel"));
+  let active;
+  selectWorkspace = target => {
+    if (target === active) return;
+    active = target;
+    for (const button of tabs) {
+      const selected = button.dataset.tab === target;
+      if (button.classList.contains("active") === selected) continue;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    for (const button of mobile) button.classList.toggle("active", button.dataset.tab === target);
+    for (const panel of panels) panel.classList.toggle("active", panel.id === "panel-" + target);
+  };
+  window.addEventListener("scroll", hideTooltip, { passive: true });
+  for (const button of [...tabs, ...mobile]) {
+    button.addEventListener("click", () => { location.hash = "#/tab/" + button.dataset.tab; });
+  }
   tabs.forEach((tab, idx) => {
-    tab.addEventListener("click", () => {
-      window.location.hash = `#/tab/${tab.dataset.tab}`;
-    });
-    tab.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-        e.preventDefault();
-        const next = tabs[(idx + 1) % tabs.length];
-        window.location.hash = `#/tab/${next.dataset.tab}`;
-        next.focus();
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-        e.preventDefault();
-        const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
-        window.location.hash = `#/tab/${prev.dataset.tab}`;
-        prev.focus();
-      }
-    });
-  });
-
-  document.querySelectorAll(".mnav-btn[data-tab]").forEach((b) => {
-    b.addEventListener("click", () => {
-      window.location.hash = `#/tab/${b.dataset.tab}`;
+    tab.addEventListener("keydown", event => {
+      const step = { ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const target = tabs[(idx + step + tabs.length) % tabs.length];
+      target.focus();
+      target.click();
     });
   });
 
@@ -793,20 +789,16 @@ function initControls() {
     if (e.currentTarget.open) redrawTemperature();
   });
 
-  document.getElementById("btn-share-temp")?.addEventListener("click", async (e) => {
-    const url = `${window.location.origin}${window.location.pathname}#/tab/overview?temp=${state.tempMarket}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      const btn = e.currentTarget;
-      btn.textContent = "已复制";
-      setTimeout(() => (btn.textContent = "分享链接"), 1500);
-    } catch (_) {}
-  });
+  for (const [id, route] of [
+    ["temp", () => "#/tab/overview?temp=" + state.tempMarket],
+    ["eqbond", () => "#/tab/bonds?pair=" + encodeURIComponent(state.eqBond.pairId)+"&mode="+state.eqBond.mode],
+  ]) document.getElementById("btn-share-"+id)?.addEventListener("click", e => shareRoute(e.currentTarget, route()));
 
   // v4: ETF multi-window selector & List/Card view switcher
   document.getElementById("etf-window-switch")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".range-btn");
     if (!btn) return;
+    if (state.etf.sort.key === state.etf.winKey) state.etf.sort.key = btn.dataset.win;
     state.etf.winKey = btn.dataset.win;
     state.etf.winLabel = btn.dataset.label;
     e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
@@ -817,7 +809,7 @@ function initControls() {
     const btn = e.target.closest(".range-btn");
     if (!btn) return;
     state.etf.view = btn.dataset.view;
-    e.currentTarget.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    syncEtfView();
     redrawTables();
   });
 
@@ -830,15 +822,6 @@ function initControls() {
     redrawEquityBond();
   });
 
-  document.getElementById("btn-share-eqbond")?.addEventListener("click", async (e) => {
-    const url = `${window.location.origin}${window.location.pathname}#/tab/bonds?pair=${encodeURIComponent(state.eqBond.pairId)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      const btn = e.currentTarget;
-      btn.textContent = "已复制";
-      setTimeout(() => (btn.textContent = "分享链接"), 1500);
-    } catch (_) {}
-  });
 
   // Other range groups (etf-flow, bond-history, eq-bond)
   document.querySelectorAll(".range-group[data-chart]").forEach((grp) => {
@@ -857,26 +840,20 @@ function initControls() {
     redrawChartsOnly();
   });
 
-  // Filters, search & table sort
-  document.getElementById("etf-search")?.addEventListener("input", (e) => { state.etf.query = e.target.value; redrawTables(); });
-  document.getElementById("etf-filters")?.addEventListener("click", (e) => {
-    const btn = e.target.closest(".chip");
-    if (!btn) return;
-    state.etf.filter = btn.dataset.filter;
-    e.currentTarget.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === btn));
-    redrawTables();
-  });
-  bindTableSort("etf-table", state.etf.sort, redrawTables);
-
-  document.getElementById("global-search")?.addEventListener("input", (e) => { state.global.query = e.target.value; redrawTables(); });
-  document.getElementById("global-filters")?.addEventListener("click", (e) => {
-    const btn = e.target.closest(".chip");
-    if (!btn) return;
-    state.global.filter = btn.dataset.filter;
-    e.currentTarget.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === btn));
-    redrawTables();
-  });
-  bindTableSort("global-table", state.global.sort, redrawTables);
+  for (const tab of ["etf", "global"]) {
+    document.getElementById(tab+"-search")?.addEventListener("input", e => {
+      state[tab].query = e.target.value;
+      redrawTables();
+    });
+    document.getElementById(tab+"-filters")?.addEventListener("click", e => {
+      const btn = e.target.closest(".chip");
+      if (!btn) return;
+      state[tab].filter = btn.dataset.filter;
+      e.currentTarget.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c === btn));
+      redrawTables();
+    });
+    bindTableSort(tab+"-table", state[tab].sort, redrawTables);
+  }
 
   document.getElementById("btn-refresh")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
@@ -910,8 +887,22 @@ function initControls() {
   }
 }
 
+function syncEtfView() {
+  const cards = state.etf.view === "cards";
+  document.getElementById("btn-density-etf").hidden = cards;
+  document.querySelectorAll("#etf-view-switch .range-btn").forEach(b=>{
+    const active = b.dataset.view===state.etf.view;
+    b.classList.toggle("active",active);
+    b.setAttribute("aria-pressed",String(active));
+  });
+}
+
 function bindTableSort(tableId, sortObj, cb) {
   document.getElementById(tableId)?.querySelectorAll("th.sortable").forEach((th) => {
+    th.tabIndex = 0;
+    th.onkeydown = e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); th.click(); }
+    };
     th.addEventListener("click", () => {
       const k = th.dataset.sort;
       if (sortObj.key === k) sortObj.dir = sortObj.dir === "desc" ? "asc" : "desc";
@@ -967,10 +958,11 @@ function initRealtimePoller() {
         if (isValidNum(cur)) state.prevPrices.set(id, cur);
       }
       // Preserve fresh cross-asset/equity quotes from the other channel during partial or cross-only ticks
-      state.rtQuotes = { ...state.rtQuotes, ...quotes };
+      state.rtQuotes = mergeQuotes(state.rtQuotes, quotes);
       state.lastLiveSyncIso = new Date().toISOString();
       updateMetaLine(state);
       refreshTicker();
+      updateMarkets(state.latest, state.rtQuotes);
       desk?.quotes();
       refreshSidePanel();
       redrawTables();
@@ -1056,88 +1048,57 @@ function getOverviewSeriesConfig() {
   ];
 }
 
-function mergeAnalyticsIntoLatest(analytics) {
-  if (!state.latest || !analytics) return;
-  const tHist = analytics.temperature_histories || {};
-  for (const [k, hist] of Object.entries(tHist)) {
-    if (state.latest.temperatures?.[k]) {
-      state.latest.temperatures[k].history = hist;
+// The loader validates all three files together. Keep chart series separate
+// from the original snapshot so a late redraw cannot mutate a new batch.
+// Keep secondary charts off the overview download path. Only the newest
+// request for a container may draw, even if the module was still in flight.
+let chartLibrary;
+const pendingCharts = new WeakMap();
+async function drawChart(id, method, ...args) {
+  const host = document.getElementById(id);
+  if (!host) return;
+  if (!chartLibrary) {
+    pendingCharts.set(host, args);
+    host.textContent = "正在加载图表…";
+    try {
+      chartLibrary = await import("./simpleCharts.js");
+    } catch {
+      if (pendingCharts.get(host) === args) {
+        const retry = document.createElement("button");
+        retry.className = "ctrl-btn";
+        retry.textContent = "图表加载失败，点击重试";
+        retry.onclick = () => drawChart(id, method, ...args);
+        host.replaceChildren(retry);
+      }
+      return;
     }
+    if (pendingCharts.get(host) !== args) return;
   }
-  const rSeries = analytics.equity_bond_series || {};
-  for (const r of state.latest.equity_bond_ratios || []) {
-    if (r?.id && rSeries[r.id]) {
-      r.series_1y = rSeries[r.id];
-    }
-  }
-}
-
-async function ensureAnalyticsLoaded() {
-  if (!state.latest) return false;
-  if (state.analyticsLoaded) return true;
-  const temps = Object.values(state.latest.temperatures || {});
-  const ratios = state.latest.equity_bond_ratios || [];
-  const hasInline =
-    (temps.length === 0 || temps.every((t) => Array.isArray(t?.history))) &&
-    (ratios.length === 0 || ratios.every((r) => Array.isArray(r?.series_1y)));
-  if (hasInline) {
-    state.analyticsLoaded = true;
-    return true;
-  }
-  const data = await loadAnalyticsData();
-  if (data) {
-    mergeAnalyticsIntoLatest(data);
-    state.analyticsLoaded = true;
-    return true;
-  }
-  return false;
+  pendingCharts.delete(host);
+  chartLibrary[method](host, ...args);
 }
 
 function redrawTemperature() {
-  if (!state.latest) return;
-  const activeTemp = renderTemperatureGauge(state.latest, state.tempMarket);
-  if (!activeTemp) return;
-  const chartEl = document.getElementById("chart-temp-history");
-  const drawerOpen = Boolean(document.getElementById("temp-drawer")?.open);
-  if (Array.isArray(activeTemp.history)) {
-    renderTemperatureHistoryChart(chartEl, activeTemp);
-  } else if (drawerOpen) {
-    if (!state.analyticsLoaded) {
-      if (chartEl) chartEl.innerHTML = `<div class="chart-empty">正在按需加载 1 年温度历史曲线...</div>`;
-      ensureAnalyticsLoaded().then((ok) => {
-        if (ok) redrawTemperature();
-        else if (chartEl) renderTemperatureHistoryChart(chartEl, activeTemp);
-      });
-    } else {
-      renderTemperatureHistoryChart(chartEl, activeTemp);
-    }
-  }
+  if (!state.latest || state.activeTab !== "overview") return;
+  const temp = renderTemperatureGauge(state.latest, state.tempMarket);
+  if (!temp || !document.getElementById("temp-drawer")?.open) return;
+  const history = state.analytics?.temperature_histories?.[state.tempMarket] ?? temp.history;
+  drawChart("chart-temp-history","renderTemperatureHistoryChart", { ...temp, history });
 }
 
 function redrawEquityBond() {
-  if (!state.latest) return;
-  const activeRatio = renderEquityBondCards(state.latest, state.eqBond.pairId, (pid) => {
-    state.eqBond.pairId = pid;
+  if (!state.latest || state.activeTab !== "bonds") return;
+  const ratio = renderEquityBondCards(state.latest, state.eqBond.pairId, id => {
+    state.eqBond.pairId = id;
     redrawEquityBond();
   });
-  if (!activeRatio) return;
-  const chartEl = document.getElementById("chart-eqbond");
-  if (Array.isArray(activeRatio.series_1y)) {
-    renderEquityBondChart(chartEl, activeRatio, state.ranges["eq-bond"] || "1Y", state.eqBond.mode);
-  } else if (state.activeTab === "bonds") {
-    if (!state.analyticsLoaded) {
-      if (chartEl) chartEl.innerHTML = `<div class="chart-empty">正在按需加载股债强弱历史曲线...</div>`;
-      ensureAnalyticsLoaded().then((ok) => {
-        if (ok) redrawEquityBond();
-        else if (chartEl) renderEquityBondChart(chartEl, activeRatio, state.ranges["eq-bond"] || "1Y", state.eqBond.mode);
-      });
-    } else {
-      renderEquityBondChart(chartEl, activeRatio, state.ranges["eq-bond"] || "1Y", state.eqBond.mode);
-    }
-  }
+  if (!ratio) return;
+  state.eqBond.pairId = ratio.id;
+  const series_1y = state.analytics?.equity_bond_series?.[ratio.id] ?? ratio.series_1y;
+  drawChart("chart-eqbond","renderEquityBondChart", { ...ratio, series_1y },
+    state.ranges["eq-bond"], state.eqBond.mode);
 }
 
-// Only reuse previously drawn overviews and ETF charts on a return visit.
 const chartInputs = new Map();
 function redrawChartsOnly(returning = false) {
   if (!state.latest || !state.history) return;
@@ -1150,7 +1111,7 @@ function redrawChartsOnly(returning = false) {
   const recs = state.history.records || [];
   const tab = state.activeTab;
   if (tab === "overview" || tab === "etf") {
-    const key = [document.getElementById("panel-"+tab)?.dataset.section,innerWidth, innerHeight, state.tempMarket, state.ranges["etf-flow"], state.analyticsLoaded,
+    const key = [document.getElementById("panel-"+tab)?.dataset.section,innerWidth, innerHeight, state.tempMarket, state.ranges["etf-flow"],
       document.documentElement.dataset.density, document.getElementById("temp-drawer")?.open].join("|");
     if (returning && chartInputs.get(tab) === key && (tab === "etf" || !state.overviewDataDirty)) return;
     chartInputs.set(tab, key);
@@ -1183,15 +1144,15 @@ function redrawChartsOnly(returning = false) {
         state.overviewChart.render();
       }
     }
-    renderYieldCurveChart(document.getElementById("chart-mini-curve"), state.latest.bonds);
+    drawChart("chart-mini-curve","renderYieldCurveChart", state.latest.bonds);
   } else if (tab === "etf") {
     if (document.getElementById("panel-etf").dataset.section!=="sec-etf-chart") return;
     const cnSessions = recs.filter((r) => isValidNum(r.etf_510300_close) || isValidNum(r.etf_512890_close) || isValidNum(r.cn_etf_net_flow_yi));
-    renderEtfFlowChart(document.getElementById("chart-etf-flow"), cnSessions, state.ranges["etf-flow"]);
+    drawChart("chart-etf-flow","renderEtfFlowChart", cnSessions, state.ranges["etf-flow"]);
   } else if (tab === "bonds") {
     if (document.getElementById("panel-bonds").dataset.section==="sec-eq-bond") return redrawEquityBond();
-    renderYieldCurveChart(document.getElementById("chart-bond-curve"), state.latest.bonds);
-    renderYieldHistoryChart(document.getElementById("chart-bond-history"), recs, state.ranges["bond-history"], state.bondSpreadMode);
+    drawChart("chart-bond-curve","renderYieldCurveChart", state.latest.bonds);
+    drawChart("chart-bond-history","renderYieldHistoryChart", recs, state.ranges["bond-history"], state.bondSpreadMode);
   }
 }
 
@@ -1220,6 +1181,7 @@ const tableInputs = new Map();
 function redrawTables() {
   const tab = state.activeTab;
   if (!state.latest || state.activeSymbol || state.activeExplorer || !["etf", "global"].includes(tab)) return;
+  if (tab === "etf" && document.getElementById("panel-etf").dataset.section !== "sec-etf-table") return;
   const key = JSON.stringify([state[tab], state.watchlist]);
   const prev = tableInputs.get(tab);
   if (prev?.key === key && prev.quotes === state.rtQuotes) return;
@@ -1227,6 +1189,12 @@ function redrawTables() {
   render(state.latest, { ...state[tab], rtQuotes: state.rtQuotes, prevPrices: state.prevPrices,
     watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
   tableInputs.set(tab, {key, quotes: state.rtQuotes});
+}
+
+function notifyViews(method) {
+  for (const [key, view] of Object.entries(state)) {
+    if (key.endsWith("Ctrl")) view?.[method]?.();
+  }
 }
 
 function invalidateViews() {
@@ -1237,26 +1205,12 @@ function invalidateViews() {
 function redrawVisuals() {
   invalidateViews();
   if (!state.latest) return;
+  updateMarkets(state.latest, state.rtQuotes);
   desk?.quotes();
   refreshTicker();
   redrawTables();
   redrawChartsOnly();
-  state.researchCtrl?.redrawTheme();
-  state.quadChartCtrl?.redrawTheme();
-  state.quantLabCtrl?.redrawTheme();
-  state.strategyLabCtrl?.redrawTheme();
-  state.macroCtrl?.redrawTheme();
-  state.regimeCotCtrl?.redrawTheme();
-  state.institutionsCtrl?.redrawTheme();
-  state.policyCompassCtrl?.redrawTheme();
-  state.wealthOsCtrl?.redrawTheme();
-  state.cashflowCtrl?.redrawTheme();
-  state.rebalanceCtrl?.redrawTheme();
-  state.warRoomCtrl?.redrawTheme();
-  state.lifePlannerCtrl?.redrawTheme();
-  state.sentinelCtrl?.redrawTheme();
-  state.radarCtrl?.redrawTheme();
-  state.explorerCtrl?.redrawTheme();
+  notifyViews("redrawTheme");
   if (state.activeTab === "calc") {
     state.portfolioCtrl?.refresh();
   }
@@ -1266,6 +1220,7 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   const prevBatchId = state.latest?.batch_id || null;
   const nextBatchId = res?.latest?.batch_id || null;
   state.isOfflineBundle = res.isOfflineBundle;
+  state.snapshotError = res.error;
   // Keep the enriched snapshot together with its catalog and loaded analytics.
   if (preserveIfSameBatch && prevBatchId && nextBatchId === prevBatchId) {
     renderHeaderStatus(state, res.error);
@@ -1276,18 +1231,8 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   renderHeaderStatus(state, res.error);
   if (!state.latest) return;
 
-  state.analyticsLoaded = false;
-  clearAnalyticsCache();
-  state.macroCtrl?.reset();
-  state.regimeCotCtrl?.reset();
-  state.institutionsCtrl?.reset();
-  state.policyCompassCtrl?.reset();
-  state.quadChartCtrl?.reset();
-  state.quantLabCtrl?.reset();
-  state.strategyLabCtrl?.reset();
-  state.sentinelCtrl?.reset();
-  state.radarCtrl?.reset();
-  state.rebalanceCtrl?.reset();
+  state.analytics = res.analytics;
+  notifyViews("reset");
   state.catalog = buildCatalog(state.latest);
   state.renderedTabs.clear();
   invalidateViews();

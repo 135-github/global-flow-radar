@@ -17,6 +17,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   let selIdx = 0;
   let currentMatches = [];
   let openerEl = null;
+  const shell = document.querySelector(".terminal-shell");
 
   const navigateTo = ({id,_explore:isExplore,_tool}) => {
     close();
@@ -38,6 +39,7 @@ export function initCommandPalette({ getCatalog } = {}) {
     const catalog = getCatalog?.() || new Map();
     const needle = (q || "").trim().toLowerCase();
     const all = Array.from(catalog.values());
+    const exact = catalog.get(needle.toUpperCase());
     currentMatches = all
       .filter(
         (x) =>
@@ -47,6 +49,7 @@ export function initCommandPalette({ getCatalog } = {}) {
             .includes(needle)
       )
       .slice(0, 12);
+    if (exact) currentMatches = [exact, ...currentMatches.filter(item => item !== exact)].slice(0, 12);
     const tools = findTools(needle);
     if (/[\u4e00-\u9fff]/.test(needle)) currentMatches.unshift(...tools);
     else currentMatches.push(...tools);
@@ -76,6 +79,7 @@ export function initCommandPalette({ getCatalog } = {}) {
 
   const open = () => {
     openerEl = document.activeElement;
+    if (shell && !shell.contains(modal)) shell.inert = true;
     modal.classList.remove("hidden");
     input.value = "";
     renderMatches("");
@@ -84,6 +88,7 @@ export function initCommandPalette({ getCatalog } = {}) {
 
   const close = () => {
     modal.classList.add("hidden");
+    if (shell && !shell.contains(modal)) shell.inert = false;
     if (openerEl && typeof openerEl.focus === "function") {
       try {
         openerEl.focus({ preventScroll: true });
@@ -104,6 +109,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   });
   input.addEventListener("input", () => renderMatches(input.value));
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape") {
       close();
     } else if (e.key === "ArrowDown" && currentMatches.length) {
@@ -122,7 +128,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (document.getElementById("v5-manager")?.open || document.querySelector(".terminal-shell[inert]")) return;
+    if (document.getElementById("v5-manager")?.open || (shell?.inert && modal.classList.contains("hidden"))) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (modal.classList.contains("hidden")) open();

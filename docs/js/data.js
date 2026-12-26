@@ -75,15 +75,16 @@ function savedPack() {
 }
 
 function accept(pack, error = null) {
-  if (current?.latest.batch_id !== pack.latest.batch_id) {
+  const changed = current?.latest.batch_id !== pack.latest.batch_id;
+  if (changed) {
     cache.clear();
     inflight.clear();
   }
   current = pack;
-  if (!error) {
+  if (changed && !error) {
     try { localStorage.setItem(storageKey, JSON.stringify(pack)); } catch (_) {}
   }
-  return { latest: pack.latest, history: pack.history, isOfflineBundle: Boolean(error), error };
+  return { latest: pack.latest, history: pack.history, analytics: pack.analytics, isOfflineBundle: Boolean(error), error };
 }
 
 function loadOfflineBundleFallback() {
@@ -107,6 +108,7 @@ export function loadCachedMarketData() {
   return {
     latest: saved.latest,
     history: saved.history,
+    analytics: saved.analytics,
     isOfflineBundle: false,
     isCachedWarmStart: true,
     error: null,

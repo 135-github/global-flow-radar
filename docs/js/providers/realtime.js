@@ -20,6 +20,18 @@ const DEFAULT_POLL_MS = 10000;
 const WAKE_CHECK_MS = 30000;
 const MAX_BACKOFF_MS = 120000;
 
+// Equity and cross-asset requests finish independently. A delayed response
+// must neither drop other markets nor move an instrument back in time.
+export function mergeQuotes(previous, incoming) {
+  const next = { ...previous };
+  for (const [key,quote] of Object.entries(incoming)) {
+    const before = previous[key]?.quoteTime;
+    if (before && quote.quoteTime && quote.quoteTime < before) continue;
+    next[key] = quote;
+  }
+  return next;
+}
+
 function formatRawQuoteTime(raw) {
   if (!raw || typeof raw !== "string") return null;
   const s = raw.trim();
@@ -41,14 +53,15 @@ export function parseTencentQuoteString(qtCode, rawStr) {
   const prevClose = Number(p[4]);
   const open = Number(p[5]);
   const quoteTime = formatRawQuoteTime(p[30]);
-  const changePct = Number(p[32]);
+  const changePct = p[32]?.trim() ? Number(p[32]) : NaN;
   const high = Number(p[33]);
   const low = Number(p[34]);
-  const volume = Number(p[36]);
-  const turnover = Number(p[37]);
+  const volume = p[36]?.trim() ? Number(p[36]) : NaN;
+  const turnover = p[37]?.trim() ? Number(p[37]) : NaN;
 
   if (!Number.isFinite(price) || price <= 0) return null;
-  if (Number.isFinite(changePct) && Math.abs(changePct) > 40) return null;
+  const pct = Number.isFinite(changePct) ? changePct : prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : null;
+  if (pct != null && (!Number.isFinite(pct) || Math.abs(pct) > 40)) return null;
 
   const isHk = qtCode.startsWith("hk");
   const isUs = qtCode.startsWith("us");
@@ -60,7 +73,7 @@ export function parseTencentQuoteString(qtCode, rawStr) {
     open: Number.isFinite(open) && open > 0 ? open : null,
     high: Number.isFinite(high) && high > 0 ? high : null,
     low: Number.isFinite(low) && low > 0 ? low : null,
-    changePct: Number.isFinite(changePct) ? changePct : prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : null,
+    changePct: pct,
     volume: Number.isFinite(volume) ? volume : null,
     turnover: Number.isFinite(turnover) ? turnover : null,
     quoteTime,

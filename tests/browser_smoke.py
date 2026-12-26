@@ -29,7 +29,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
-        assert "V20 Studio" in page.title() and "V20.2.0" in page.title(), "Old dashboard still served"
+        assert "V20.3 Professional" in page.title() and "V20.3.0" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -71,6 +71,9 @@ def check(browser, url, width, height):
         chapter("sec-etf-chart")
         assert page.locator("#flow-coverage details").count() == 6
         chapter("sec-etf-table")
+        if width<=600:
+            assert page.locator("#etf-card-grid [data-nav]").count()==17
+            page.locator('#etf-view-switch [data-view="list"]').click()
         assert page.locator("#etf-tbody tr[data-nav]").count() == 17
         assert page.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1
         page.evaluate("location.hash='#/tab/overview'")

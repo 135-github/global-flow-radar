@@ -120,6 +120,7 @@ export function displaySection(tab,section,scroll=false) {
   if (!panel?.classList.contains("active") || panel.hasAttribute("data-deferred")) return;
   let group = spaces[tab][1][0][1];
   for (const block of panel.children) {
+    if (block.hasAttribute("data-retry-view")) continue;
     const item=sections.get(block.id);
     if (item) group=item.first;
     block.classList.toggle("off-topic",group!==section.first);
@@ -146,8 +147,14 @@ export function renderDirectory(tab,section,onAction) {
   // A new first tab is already left-aligned. Avoid measuring the whole page
   // while the watchlist and trend chart are still being mounted.
   if (active && active!==bar.firstElementChild) {
+    bar.dataset.scrolled="1";
     bar.scrollLeft=active.offsetLeft - (bar.clientWidth-active.offsetWidth)/2;
-  } else if (active && !firstMount) bar.scrollLeft=0;
+  } else if (active && !firstMount && bar.dataset.scrolled) {
+    bar.scrollLeft = 0;
+    delete bar.dataset.scrolled;
+  }
+  if (menu.dataset.tab === tab) return;
+  menu.dataset.tab = tab;
   const back=tab==="detail"||tab==="explorer";
   menu.innerHTML=(back?'<button class="subnav-pill" data-back type="button">← 返回</button>':"")+
     groups.map(([name,...pairs])=>`<div class="index-group">${groups.length>1?`<strong>${h(name)}</strong>`:""}${pairs.map((id,i)=>i%2?"":`<button class="subnav-pill" type="button" data-section="${id}">${h(pairs[i+1])}</button>`).join("")}</div>`).join("");
@@ -158,4 +165,22 @@ export function renderDirectory(tab,section,onAction) {
     if (btn.hasAttribute("data-back")) onAction("detail-back");
     else openSection(btn.dataset.section);
   };
+}
+
+export async function shareRoute(button, hash) {
+  if (!button || button.disabled) return;
+  // Capturing the button before awaiting is essential: currentTarget is cleared after dispatch.
+  const label = button.textContent;
+  const base = location.protocol === "file:" ? "https://135-github.github.io/global-flow-radar/" : location.href;
+  const url = new URL(hash, base).href;
+  button.disabled = true;
+  try {
+    await navigator.clipboard.writeText(url);
+    button.textContent = "已复制";
+  } catch {
+    button.textContent = "手动复制";
+    window.prompt("浏览器未允许自动复制，请复制下方链接", url);
+  } finally {
+    setTimeout(() => { button.textContent = label; button.disabled = false; }, 1400);
+  }
 }

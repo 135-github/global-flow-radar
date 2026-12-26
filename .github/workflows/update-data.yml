@@ -53,13 +53,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           # Read the latest published batch even after waiting for another run.
           ref: ${{ github.ref }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: "pip"
@@ -70,7 +70,7 @@ jobs:
           CRON: ${{ github.event.schedule }}
         run: python scripts/schedule_check.py
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: steps.plan.outputs.collect == 'true'
         with:
           node-version: '22'
@@ -81,13 +81,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v20.2.0 unit test suite
+      - name: Run v20.3.0 unit test suite
         if: steps.plan.outputs.collect == 'true'
         run: |
           pytest tests/ -v
           node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v20.2.0 market, macro liquidity, CFTC COT, official shares & yield data
+      - name: Fetch verified v20.3.0 market, macro liquidity, CFTC COT, official shares & yield data
         if: steps.plan.outputs.collect == 'true'
         run: python scripts/fetch_data.py --strict
 
@@ -117,6 +117,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v20.2.0 verified snapshots, 15Y lake, SEC 13F & 5Y histories"
+            git commit -m "chore(data): update v20.3.0 verified snapshots, 15Y lake, SEC 13F & 5Y histories"
             git push
           fi

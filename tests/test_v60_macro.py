@@ -183,6 +183,8 @@ class TestFrequencyFreshnessPreservationAndSealing(unittest.TestCase):
         self.assertEqual(chosen2["as_of"], "2026-12-21")
         self.assertEqual(src2["status"], "stale")
         self.assertIn("回退", src2["note"])
+        self.assertIn("2026-11-20", src2["note"])
+        self.assertIn("2026-12-21", src2["note"])
 
     def test_macro_sealing_and_batch_guard(self):
         latest = fd.load_json(fd.LATEST_PATH)

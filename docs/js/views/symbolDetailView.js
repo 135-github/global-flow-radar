@@ -1,3 +1,4 @@
+import { shareRoute } from "../navigation.js";
 /**
  * Global Flow Radar — Symbol Detail Interactive K-Line View Controller (#/symbol/:id)
  * Vertical modular extraction from main.js:
@@ -248,14 +249,7 @@ export function initSymbolDetailView({
       if (state.activeSymbol) toggleWatchlist(state.activeSymbol);
     });
 
-    document.getElementById("btn-detail-share")?.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        const btn = document.getElementById("btn-detail-share");
-        btn.textContent = "已复制链接";
-        setTimeout(() => (btn.textContent = "复制分享链接"), 1500);
-      } catch (_) {}
-    });
+    document.getElementById("btn-detail-share")?.addEventListener("click", e => shareRoute(e.currentTarget, location.hash));
 
     document.getElementById("btn-detail-alert")?.addEventListener("click", () => {
       if (!state.activeSymbol) return;

@@ -270,6 +270,7 @@ export function initInstitutionsView({ getLatest } = {}) {
 
   async function activate() {
     renderQdii();
+    if (document.getElementById("panel-macro")?.dataset.section==="sec-v13-qdii") return;
     if (loading) return;
     if (loaded && instData) {
       render13f();
@@ -285,7 +286,7 @@ export function initInstitutionsView({ getLatest } = {}) {
       instData = data;
       render13f();
     } finally {
-      loading = false;
+      if (seq === loadSeq) loading = false;
     }
   }
 
@@ -293,6 +294,7 @@ export function initInstitutionsView({ getLatest } = {}) {
     activate,
     reset() {
       loadSeq += 1;
+    loading = false;
       loaded = false;
       instData = null;
     },

@@ -33,7 +33,7 @@ async () => {
     document.querySelector('#tab-'+tab).click();
     await changed;
     if (!document.querySelector('#panel-'+tab+'.active')) throw Error('wrong tab');
-    if(tab==='etf' && document.querySelectorAll('#etf-tbody tr[data-nav]').length!==17) throw Error('missing rows');
+    if(tab==='etf' && document.querySelectorAll('.coverage-list [data-fund]').length!==17) throw Error('missing ETF disclosure rows');
     return performance.now()-start;
   };
   const times=[];

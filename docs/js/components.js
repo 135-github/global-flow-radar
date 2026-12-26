@@ -1,4 +1,4 @@
-import { currentSection, renderDirectory } from "./navigation.js";
+import { shareRoute, currentSection, renderDirectory } from "./navigation.js";
 import { workspaceHeading, workspaceClock, workspaceMeta } from "./workspace.js";
 import { auditView, cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
 /**
@@ -214,9 +214,12 @@ export function renderMarketClockBar(sessions) {
 
 export function lookupRtQuote(item, rtQuotes) {
   if (!item || !rtQuotes) return null;
-  if (item.qt && rtQuotes[item.qt]) return rtQuotes[item.qt];
-  if (item.symbol && rtQuotes[item.symbol]) return rtQuotes[item.symbol];
-  return null;
+  const quote = rtQuotes[item.qt] || rtQuotes[item.symbol];
+  if (!quote || !Number.isFinite(quote.price)) return null;
+  // A delayed response from a prior trading day cannot supersede a newer close.
+  const day = quote.quoteTime?.match?.(/^\d{4}-\d\d-\d\d/)?.[0];
+  if (day && item.as_of && day < item.as_of) return null;
+  return quote;
 }
 
 export function renderTickerStrip(catalogMap, latest, rtQuotes) {
@@ -562,9 +565,14 @@ function sortRows(rows, sortState) {
 function syncSortHeaders(tableId, sortState) {
   const table = document.getElementById(tableId);
   if (!table) return;
+  const order = sortState.key + "/" + sortState.dir;
+  if (table.dataset.order===order) return;
+  table.dataset.order = order;
   table.querySelectorAll("th.sortable").forEach((th) => {
     th.classList.remove("sort-asc", "sort-desc");
+    th.removeAttribute("aria-sort");
     if (th.dataset.sort === sortState.key) {
+      th.setAttribute("aria-sort",sortState.dir==="asc" ? "ascending" : "descending");
       th.classList.add(sortState.dir === "asc" ? "sort-asc" : "sort-desc");
     }
   });
@@ -591,17 +599,85 @@ function fmtStreakOrStatus(e) {
   return `<span class="streak-pill streak-out">连出 ${Math.abs(n)}日</span>`;
 }
 
-export function renderEtfTable(
-  latest,
-  { filter, query, sort, view = "list", winKey = "flow_5d_yi", winLabel = "5日累计(亿)", rtQuotes, prevPrices, watchlist, onToggleWatch }
-) {
+// Build quote rows once for a snapshot and quote revision. Search and column
+// sorting move existing nodes instead of rebuilding sparklines and listeners.
+const grids = new WeakMap();
+function quoteGrid(root, data, options, markup, empty) {
+  const { filter, query, sort, rtQuotes, prevPrices, watchlist, onToggleWatch, winKey } = options;
+  const etf = !!winKey;
+  const cards = root.id === "etf-card-grid";
+  const revision = JSON.stringify([winKey, watchlist]);
+  let grid = grids.get(root);
+  if (!grid || grid.data !== data || grid.quotes !== rtQuotes || grid.revision !== revision) {
+    const rows = data.map(item => {
+      const rt = lookupRtQuote(item, rtQuotes);
+      const price = rt?.price ?? item.price;
+      const prev = prevPrices.get(item.id);
+      const keys = etf ? [item.code,item.name,item.index_tracked,item.category] :
+        [item.id,item.symbol,item.name,item.tracked_index,item.region];
+      return {...item, price, change_pct:rt?.changePct ?? item.change_pct,
+        search:keys.join(" ").toLowerCase(), starred:watchlist.includes(item.id),
+        flashCls:prev != null && price !== prev ? (price > prev ? "flash-up" : "flash-down") : "",
+        _delayLabel:rt ? [rt.delayLabel,rt.quoteTime].filter(Boolean).join(" · ") : "收盘快照"};
+    });
+    const template = document.createElement(cards ? "div" : "tbody");
+    template.innerHTML = rows.map(markup).join("");
+    const nodes = [...template.children];
+    rows.forEach((row,i) => { row.node = nodes[i]; });
+    grid = {data, revision, quotes:rtQuotes, rows};
+    grids.set(root,grid);
+    root.onclick = event => {
+      const action = event.target.closest("[data-star],[data-share-sym],[data-nav]");
+      if (!action) return;
+      const {star,shareSym,nav} = action.dataset;
+      if (star) onToggleWatch(star);
+      else if (shareSym) shareRoute(action, "#/symbol/"+encodeURIComponent(shareSym));
+      else if (nav) location.hash = "#/symbol/"+encodeURIComponent(nav);
+    };
+  }
+  const q = (query || "").trim().toLowerCase();
+  const order = [filter,sort.key,sort.dir].join("/");
+  if (grid.order !== order) {
+    grid.sorted = sortRows(grid.rows.filter(item=>matchesGroup(item,filter,etf)),sort);
+    grid.order = order;
+  }
+  const selected = q ? grid.sorted.filter(item => item.search.includes(q)) : grid.sorted;
+  if (!selected.length) {
+    if (!root.querySelector(".empty-cell,.chart-empty")) root.innerHTML = empty;
+    return;
+  }
+  const nodes = selected.map(row => row.node);
+  if (root.children.length !== nodes.length || nodes.some((node,i)=>root.children[i]!==node)) {
+    const focused = root.contains(document.activeElement) && document.activeElement?.dataset.star;
+    root.replaceChildren(...nodes);
+    if (focused) [...root.querySelectorAll("[data-star]")].find(el=>el.dataset.star===focused)?.focus({preventScroll:true});
+  }
+}
+
+function matchesGroup(item,filter,etf) {
+  if (!filter || filter === "all") return true;
+  if (!etf) return item.region===filter || (filter==="外汇" && item.region==="美债");
+  if (filter==="broad") return item.is_broad;
+  if (filter==="style") return ["科创成长","创业成长","红利因子"].includes(item.category);
+  if (filter==="cross") return ["跨境港股","跨境美股","商品黄金","利率债"].includes(item.category);
+  if (filter==="volume") return Number(item.volume_ratio)>=1.5;
+  if (filter==="inflow") return Number(item.net_flow_yi)>0;
+  return true;
+}
+
+function starButton(item) {
+  return `<button class="star-btn ${item.starred ? "starred" : ""}" aria-label="切换自选 ${escHtml(item.id)}" aria-pressed="${item.starred}" data-star="${escHtml(item.id)}" type="button">${item.starred ? "&#9733;" : "&#9734;"}</button>`;
+}
+
+export function renderEtfTable(latest, options) {
+  const {winKey="flow_5d_yi", winLabel="5日累计(亿)", sort, view="list"} = options;
   const tbody = document.getElementById("etf-tbody");
   const tableWrap = document.getElementById("etf-table-wrap");
   const cardGrid = document.getElementById("etf-card-grid");
   const thWin = document.getElementById("th-etf-win");
   if (!tbody) return;
 
-  if (thWin) {
+  if (thWin && (thWin.dataset.sort!==winKey || thWin.textContent!==winLabel)) {
     thWin.dataset.sort = winKey;
     thWin.textContent = winLabel;
   }
@@ -610,216 +686,113 @@ export function renderEtfTable(
   if (tableWrap) tableWrap.classList.toggle("hidden", view === "cards");
   if (cardGrid) cardGrid.classList.toggle("hidden", view !== "cards");
 
-  const q = (query || "").trim().toLowerCase();
-  const enriched = (latest?.cn_etfs || []).map((e) => {
-    const rt = lookupRtQuote(e, rtQuotes);
-    return {
-      ...e,
-      _livePrice: rt?.price ?? e.price,
-      _liveChg: rt?.changePct ?? e.change_pct,
-      _isLive: Boolean(rt),
-      _delayLabel: rt?.delayLabel || "收盘快照",
-    };
-  });
-
-  const base = enriched.filter((e) => {
-    if (filter === "broad" && !e.is_broad) return false;
-    if (filter === "style" && !["科创成长", "创业成长", "红利因子"].includes(e.category)) return false;
-    if (filter === "cross" && !["跨境港股", "跨境美股", "商品黄金", "利率债"].includes(e.category)) return false;
-    if (filter === "volume" && !(isValidNum(e.volume_ratio) && Number(e.volume_ratio) >= 1.5)) return false;
-    if (filter === "inflow" && !(isValidNum(e.net_flow_yi) && Number(e.net_flow_yi) > 0)) return false;
-    if (q && !`${e.code} ${e.name} ${e.index_tracked} ${e.category}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
-
-  const rows = sortRows(base, sort);
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="13" class="empty-cell">暂无匹配的 A 股 ETF 标的</td></tr>`;
-    if (cardGrid) cardGrid.innerHTML = `<div class="chart-empty" style="grid-column:1/-1">暂无匹配的 A 股 ETF 标的</div>`;
-    return;
+  const rows = latest?.cn_etfs || [];
+  const state = {...options, winKey};
+  if (view === "cards" && cardGrid) {
+    quoteGrid(cardGrid,rows,state,e=>etfCard(e, winKey),'<div class="chart-empty" style="grid-column:1/-1">暂无匹配的 A 股 ETF 标的</div>');
+  } else {
+    quoteGrid(tbody,rows,state,e=>etfRow(e,winKey),'<tr><td colspan="13" class="empty-cell">暂无匹配的 A 股 ETF 标的</td></tr>');
   }
-
-  tbody.innerHTML = rows
-    .map((e) => {
-      const prevPx = prevPrices.get(e.id);
-      const flashCls = prevPx != null && e._livePrice !== prevPx ? (e._livePrice > prevPx ? "flash-up" : "flash-down") : "";
-      const starred = watchlist.includes(e.id);
-      const volStyle = isValidNum(e.volume_ratio) && Number(e.volume_ratio) >= 1.5 ? 'style="color:var(--accent);font-weight:700"' : "";
-      const winVal = e[winKey];
-      const navTip = isValidNum(e.nav)
-        ? `${e._delayLabel} · 单位净值 ${Number(e.nav).toFixed(4)} (${e.nav_as_of || "—"}) · 折溢价 ${isValidNum(e.premium_pct) ? fmtSigned(e.premium_pct, 2, "%") : "—"}`
-        : e._delayLabel;
-      const premSub = isValidNum(e.premium_pct) && Math.abs(Number(e.premium_pct)) >= 3.0
-        ? `<div class="cell-code" style="color:var(--st-warn)" title="二级市场价格相对官方单位净值折溢价，净申赎已按净值口径测算">折溢 ${fmtSigned(e.premium_pct, 1, "%")}</div>`
-        : "";
-      return `
-        <tr class="${flashCls}" data-nav="${escHtml(e.id)}">
-          <td class="sticky-col">
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="star-btn ${starred ? "starred" : ""}" data-star="${escHtml(e.id)}" type="button">${starred ? "&#9733;" : "&#9734;"}</button>
-              <div>
-                <div class="cell-primary">${escHtml(e.name)}</div>
-                <div class="cell-code">${escHtml(e.code)} · ${escHtml(e.exchange)} · ${escHtml(e.index_tracked)}</div>
-              </div>
-            </div>
-          </td>
-          <td><span class="muted">${escHtml(e.category)}</span></td>
-          <td class="num" title="${escHtml(navTip)}">${fmtNum(e._livePrice, 3)}${premSub}</td>
-          <td class="num ${valClass(e._liveChg)}">${fmtArrowChange(e._liveChg, 2, "%")}</td>
-          <td>${renderSparklineSvg(e.sparkline, e._liveChg)}</td>
-          <td class="num">${fmtNum(e.turnover_yi, 2)}</td>
-          <td class="num" ${volStyle}>${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</td>
-          <td class="num" title="${e.shares_as_of ? `份额日期：${escHtml(e.shares_as_of)}` : "交易所份额暂缺"}">${fmtNum(e.shares_yi, 2)}${shareDateNote(e)}</td>
-          <td class="num ${valClass(e.net_flow_yi)}" title="${escHtml(e.net_flow_method || "需连续两日官方份额")}">${fmtSigned(e.net_flow_yi, 2)}</td>
-          <td class="num ${valClass(winVal)}" title="历史不足窗口显示 —">${fmtSigned(winVal, 2)}</td>
-          <td class="num">${fmtStreakOrStatus(e)}</td>
-          <td class="num">${isValidNum(e.three_factor_score) ? e.three_factor_score : "—"}</td>
-          <td>${badgeHtml(e.signal, e.signal_level, e.anomaly || "量能40%+净申赎40%+背离20%")}</td>
-        </tr>`;
-    })
-    .join("");
-
-  if (cardGrid && view === "cards") {
-    cardGrid.innerHTML = rows
-      .map((e) => {
-        const starred = watchlist.includes(e.id);
-        const fCell = (lbl, v) => `<div class="etf-flow-cell"><span>${lbl}</span><strong class="${valClass(v)}">${isValidNum(v) ? fmtSigned(v, 1) : "—"}</strong></div>`;
-        return `
-          <article class="etf-card" data-nav="${escHtml(e.id)}">
-            <div class="etf-card-top">
-              <div>
-                <div class="cell-primary">${escHtml(e.name)}</div>
-                <div class="cell-code">${escHtml(e.code)} · ${escHtml(e.exchange)} · ${escHtml(e.category)}</div>
-              </div>
-              <div style="display:flex;align-items:center;gap:4px">
-                <button class="ctrl-btn btn-xs" data-share-sym="${escHtml(e.id)}" type="button" title="复制标的详情页链接">分享</button>
-                <button class="star-btn ${starred ? "starred" : ""}" data-star="${escHtml(e.id)}" type="button">${starred ? "&#9733;" : "&#9734;"}</button>
-              </div>
-            </div>
-            <div class="etf-card-price">
-              <div>
-                <strong>${fmtNum(e._livePrice, 3)}</strong>
-                <span class="${valClass(e._liveChg)}" style="margin-left:6px">${fmtArrowChange(e._liveChg, 2, "%")}</span>
-              </div>
-              ${renderSparklineSvg(e.sparkline, e._liveChg)}
-            </div>
-            <div class="etf-flow-strip" title="各窗口累计净申赎估算（亿元），历史不足窗口显示 —">
-              ${fCell("1D", e.net_flow_yi)}
-              ${fCell("5D", e.flow_5d_yi)}
-              ${fCell("10D", e.flow_10d_yi)}
-              ${fCell("20D", e.flow_20d_yi)}
-              ${fCell("60D", e.flow_60d_yi)}
-            </div>
-            <div class="etf-card-foot">
-              <span>份额 ${fmtNum(e.shares_yi, 1)}亿${shareDateNote(e)} · 量比 ${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</span>
-              <span style="display:inline-flex;align-items:center;gap:5px">${fmtStreakOrStatus(e)}${badgeHtml(e.signal, e.signal_level)}</span>
-            </div>
-          </article>`;
-      })
-      .join("");
-  }
-
-  const bindNavAndStar = (root) => {
-    if (!root) return;
-    root.querySelectorAll("[data-star]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        onToggleWatch(btn.dataset.star);
-      });
-    });
-    root.querySelectorAll("[data-share-sym]").forEach((btn) => {
-      btn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const url = `${window.location.origin}${window.location.pathname}#/symbol/${encodeURIComponent(btn.dataset.shareSym)}`;
-        try {
-          await navigator.clipboard.writeText(url);
-          btn.textContent = "已复制";
-          setTimeout(() => (btn.textContent = "分享"), 1400);
-        } catch (_) {}
-      });
-    });
-    root.querySelectorAll("[data-nav]").forEach((node) => {
-      node.addEventListener("click", () => {
-        window.location.hash = `#/symbol/${encodeURIComponent(node.dataset.nav)}`;
-      });
-    });
-  };
-  bindNavAndStar(tbody);
-  bindNavAndStar(cardGrid);
 }
 
-export function renderGlobalTable(latest, { filter, query, sort, rtQuotes, prevPrices, watchlist, onToggleWatch }) {
+function etfRow(e,winKey) {
+  const volStyle = isValidNum(e.volume_ratio) && Number(e.volume_ratio) >= 1.5 ? 'style="color:var(--accent);font-weight:700"' : "";
+  const winVal = e[winKey];
+  const navTip = isValidNum(e.nav)
+    ? `${e._delayLabel} · 单位净值 ${Number(e.nav).toFixed(4)} (${e.nav_as_of || "—"}) · 折溢价 ${isValidNum(e.premium_pct) ? fmtSigned(e.premium_pct, 2, "%") : "—"}`
+    : e._delayLabel;
+  const premSub = isValidNum(e.premium_pct) && Math.abs(Number(e.premium_pct)) >= 3.0
+    ? `<div class="cell-code" style="color:var(--st-warn)" title="二级市场价格相对官方单位净值折溢价，净申赎已按净值口径测算">折溢 ${fmtSigned(e.premium_pct, 1, "%")}</div>`
+    : "";
+  return `
+    <tr class="${e.flashCls}" data-nav="${escHtml(e.id)}">
+      <td class="sticky-col">
+        <div style="display:flex;align-items:center;gap:6px">
+          ${starButton(e)}
+          <div>
+            <div class="cell-primary">${escHtml(e.name)}</div>
+            <div class="cell-code">${escHtml(e.code)} · ${escHtml(e.exchange)} · ${escHtml(e.index_tracked)}</div>
+          </div>
+        </div>
+      </td>
+      <td><span class="muted">${escHtml(e.category)}</span></td>
+      <td class="num" title="${escHtml(navTip)}">${fmtNum(e.price, 3)}${premSub}</td>
+      <td class="num ${valClass(e.change_pct)}">${fmtArrowChange(e.change_pct, 2, "%")}</td>
+      <td>${renderSparklineSvg(e.sparkline, e.change_pct)}</td>
+      <td class="num">${fmtNum(e.turnover_yi, 2)}</td>
+      <td class="num" ${volStyle}>${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</td>
+      <td class="num" title="${e.shares_as_of ? `份额日期：${escHtml(e.shares_as_of)}` : "交易所份额暂缺"}">${fmtNum(e.shares_yi, 2)}${shareDateNote(e)}</td>
+      <td class="num ${valClass(e.net_flow_yi)}" title="${escHtml(e.net_flow_method || "需连续两日官方份额")}">${fmtSigned(e.net_flow_yi, 2)}</td>
+      <td class="num ${valClass(winVal)}" title="历史不足窗口显示 —">${fmtSigned(winVal, 2)}</td>
+      <td class="num">${fmtStreakOrStatus(e)}</td>
+      <td class="num">${isValidNum(e.three_factor_score) ? e.three_factor_score : "—"}</td>
+      <td>${badgeHtml(e.signal, e.signal_level, e.anomaly || "量能40%+净申赎40%+背离20%")}</td>
+    </tr>`;
+}
+
+function etfCard(e, winKey) {
+  return `
+    <article class="etf-card" data-nav="${escHtml(e.id)}">
+      <div class="etf-card-top">
+        <div>
+          <div class="cell-primary">${escHtml(e.name)}</div>
+          <div class="cell-code">${escHtml(e.code)} · ${escHtml(e.exchange)} · ${escHtml(e.category)}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px">
+          <button class="ctrl-btn btn-xs" data-share-sym="${escHtml(e.id)}" type="button" title="复制标的详情页链接">分享</button>
+          ${starButton(e)}
+        </div>
+      </div>
+      <div class="etf-card-price">
+        <div>
+          <strong>${fmtNum(e.price, 3)}</strong>
+          <span class="${valClass(e.change_pct)}" style="margin-left:6px">${fmtArrowChange(e.change_pct, 2, "%")}</span>
+        </div>
+        ${renderSparklineSvg(e.sparkline, e.change_pct)}
+      </div>
+      <div class="etf-flow-strip" title="各窗口净申赎估算（亿元），历史不足显示 —">
+        ${[1,5,10,20,60].map(n=>{
+          const key = n===1 ? "net_flow_yi" : `flow_${n}d_yi`;
+          const value = e[key];
+          return `<div class="etf-flow-cell${key===winKey ? " current" : ""}"><span>${n}日</span><strong class="${valClass(value)}">${fmtSigned(value,2)}</strong></div>`;
+        }).join("")}
+      </div>
+      <div class="etf-card-foot">
+        <span>份额 ${fmtNum(e.shares_yi, 2)}亿${shareDateNote(e)} · 量比 ${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</span>
+        <span style="display:inline-flex;align-items:center;gap:5px">${fmtStreakOrStatus(e)}${badgeHtml(e.signal, e.signal_level)}</span>
+      </div>
+    </article>`;
+}
+
+export function renderGlobalTable(latest,options) {
   const tbody = document.getElementById("global-tbody");
   if (!tbody) return;
-  syncSortHeaders("global-table", sort);
+  syncSortHeaders("global-table", options.sort);
+  quoteGrid(tbody,latest?.global_markets||[],options,globalRow,'<tr><td colspan="9" class="empty-cell">暂无匹配的全球标的</td></tr>');
+}
 
-  const q = (query || "").trim().toLowerCase();
-  const enriched = (latest?.global_markets || []).map((g) => {
-    const rt = lookupRtQuote(g, rtQuotes);
-    return {
-      ...g,
-      _livePrice: rt?.price ?? g.price,
-      _liveChg: rt?.changePct ?? g.change_pct,
-      _delayLabel: rt ? `${rt.delayLabel}${rt.quoteTime ? ` · ${rt.quoteTime}` : ""}` : "收盘快照",
-    };
-  });
-
-  const base = enriched.filter((g) => {
-    if (filter !== "all") {
-      if (filter === "外汇") {
-        if (!["外汇", "美债"].includes(g.region)) return false;
-      } else if (g.region !== filter) return false;
-    }
-    if (q && !`${g.id} ${g.symbol} ${g.name} ${g.tracked_index} ${g.region}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
-
-  const rows = sortRows(base, sort);
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">暂无匹配的全球标的</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .map((g) => {
-      const dec = isValidNum(g._livePrice) && Number(g._livePrice) < 20 ? 3 : 2;
-      const prevPx = prevPrices.get(g.id);
-      const flashCls = prevPx != null && g._livePrice !== prevPx ? (g._livePrice > prevPx ? "flash-up" : "flash-down") : "";
-      const starred = watchlist.includes(g.id);
-      return `
-        <tr class="${flashCls}" data-nav="${escHtml(g.id)}">
-          <td class="sticky-col">
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="star-btn ${starred ? "starred" : ""}" aria-label="切换自选 ${escHtml(g.id)}" aria-pressed="${starred}" data-star="${escHtml(g.id)}" type="button">${starred ? "&#9733;" : "&#9734;"}</button>
-              <div>
-                <div class="cell-primary">${escHtml(g.name)}</div>
-                <div class="cell-code">${escHtml(g.id)} · ${escHtml(g.region)} · ${escHtml(g.as_of || "—")}</div>
-              </div>
-            </div>
-          </td>
-          <td class="num" title="${escHtml(g._delayLabel)}">${fmtNum(g._livePrice, dec)}</td>
-          <td class="num ${valClass(g._liveChg)}">${fmtArrowChange(g._liveChg, 2, "%")}</td>
-          <td>${renderSparklineSvg(g.sparkline, g._liveChg)}</td>
-          <td><span class="muted">${escHtml(g.tracked_index)}</span></td>
-          <td class="num">${fmtSigned(g.drawdown_52w_pct, 2, "%")}</td>
-          <td class="num">${isValidNum(g.percentile_52w) ? `${Number(g.percentile_52w).toFixed(1)}%` : "—"}</td>
-          <td class="num" title="${g.volume_ratio == null ? "该类型标的无适用成交量比" : "相对近20日均量"}">${isValidNum(g.volume_ratio) ? `${Number(g.volume_ratio).toFixed(2)}x` : "—"}</td>
-          <td>${badgeHtml(g.state_label, g.state_level, g.state_desc)}</td>
-        </tr>`;
-    })
-    .join("");
-
-  tbody.querySelectorAll("[data-star]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      onToggleWatch(btn.dataset.star);
-    });
-  });
-  tbody.querySelectorAll("tr[data-nav]").forEach((tr) => {
-    tr.addEventListener("click", () => {
-      window.location.hash = `#/symbol/${encodeURIComponent(tr.dataset.nav)}`;
-    });
-  });
+function globalRow(g) {
+  const dec = isValidNum(g.price) && Number(g.price) < 20 ? 3 : 2;
+  return `
+    <tr class="${g.flashCls}" data-nav="${escHtml(g.id)}">
+      <td class="sticky-col">
+        <div style="display:flex;align-items:center;gap:6px">
+          ${starButton(g)}
+          <div>
+            <div class="cell-primary">${escHtml(g.name)}</div>
+            <div class="cell-code">${escHtml(g.id)} · ${escHtml(g.region)} · ${escHtml(g.as_of || "—")}</div>
+          </div>
+        </div>
+      </td>
+      <td class="num" title="${escHtml(g._delayLabel)}">${fmtNum(g.price, dec)}</td>
+      <td class="num ${valClass(g.change_pct)}">${fmtArrowChange(g.change_pct, 2, "%")}</td>
+      <td>${renderSparklineSvg(g.sparkline, g.change_pct)}</td>
+      <td><span class="muted">${escHtml(g.tracked_index)}</span></td>
+      <td class="num">${fmtSigned(g.drawdown_52w_pct, 2, "%")}</td>
+      <td class="num">${isValidNum(g.percentile_52w) ? `${Number(g.percentile_52w).toFixed(1)}%` : "—"}</td>
+      <td class="num" title="${g.volume_ratio == null ? "该类型标的无适用成交量比" : "相对近20日均量"}">${isValidNum(g.volume_ratio) ? `${Number(g.volume_ratio).toFixed(2)}x` : "—"}</td>
+      <td>${badgeHtml(g.state_label, g.state_level, g.state_desc)}</td>
+    </tr>`;
 }
 
 // Align maturities, preserving missing tenors and each curve's own close date.

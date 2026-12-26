@@ -1,3 +1,4 @@
+import { previewMarket, selectedMarket } from "./markets.js";
 import { escHtml as h, fmtSigned, fmtNum, valClass } from "./format.js";
 import { briefHTML, heatHTML, rotationHTML, flowPreview, flowSpans, label } from "./marketDesk.js";
 import { exportJson } from "./exporter.js";
@@ -80,7 +81,8 @@ export function createDesk(state,sync,quote) {
     if(sort==="up") items.sort((a,b)=>b.chg-a.chg);
     if(sort==="down") items.sort((a,b)=>a.chg-b.chg);
     const old=$("v5-watch-rows")?.scrollTop || 0;
-    const focusRow=document.activeElement?.closest?.(".v5-watch-row")?.getAttribute("href");
+    const focusRow=document.activeElement && host.contains(document.activeElement) && document.activeElement.dataset.preview;
+    const focusLink=document.activeElement && host.contains(document.activeElement) && document.activeElement.getAttribute("href");
     if(!host.querySelector("#v5-watch-rows")) {
       host.innerHTML=`<div class="v5-title"><h2>我的自选</h2><div id="v5-watch-switch"></div><button type="button" aria-label="添加标的与管理分组" title="添加标的与管理分组" data-edit>＋</button></div>
         <div class="watch-head"><span>标的</span><span>近 20 日</span><button type="button" title="点击切换排序方式" data-sort-watch></button></div>
@@ -93,12 +95,15 @@ export function createDesk(state,sync,quote) {
     }
     host.querySelector("[data-sort-watch]").textContent=({manual:"涨跌幅 ⇅",up:"涨幅优先 ↓",down:"跌幅优先 ↑"})[sort];
     const rows=$("v5-watch-rows");
-    rows.innerHTML=items.map(x=>`<a class="v5-watch-row" href="#/symbol/${encodeURIComponent(x.id)}">
+    rows.innerHTML=items.map(x=>`<div class="v5-watch-row">
+      <a href="#/symbol/${encodeURIComponent(x.id)}">
       <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?String(x.as_of||"—").slice(5):x.delay)}</small></span>
-      ${renderSparklineSvg(x.sparkline,x.chg)}<span>${fmtNum(x.px,x.px<20?3:2)}<strong class="${valClass(x.chg)}">${fmtSigned(x.chg,2,"%")}</strong></span>
-    </a>`).join("") || '<button type="button" class="v5-empty" data-edit>添加第一个关注标的 →</button>';
+      </a><button type="button" data-preview="${h(x.id)}" aria-pressed="${selectedMarket()===x.id}" title="在主图查看 ${h(label(x))}" aria-label="在主图查看 ${h(label(x))}">${renderSparklineSvg(x.sparkline,x.chg)}</button>
+      <a href="#/symbol/${encodeURIComponent(x.id)}" aria-label="${h(label(x))} 详情"><span>${fmtNum(x.px,x.px<20?3:2)}<strong class="${valClass(x.chg)}">${fmtSigned(x.chg,2,"%")}</strong></span>
+    </a></div>`).join("") || '<button type="button" class="v5-empty" data-edit>添加第一个关注标的 →</button>';
     if (old) rows.scrollTop=old;
-    if(focusRow) Array.from(rows.querySelectorAll("a")).find(a=>a.getAttribute("href")===focusRow)?.focus({preventScroll:true});
+    if (focusRow) [...rows.querySelectorAll("[data-preview]")].find(b=>b.dataset.preview===focusRow)?.focus({preventScroll:true});
+    if (focusLink) [...rows.querySelectorAll("a")].find(a=>a.getAttribute("href")===focusLink)?.focus({preventScroll:true});
   }
   function candidates() {
     const q=query.value.trim().toLowerCase();
@@ -198,6 +203,7 @@ export function createDesk(state,sync,quote) {
     if(!b) return;
     const a=b.dataset;
     if("edit" in a) return edit();
+    if(a.preview) return previewMarket(a.preview);
     if("fav" in a) {
       toggle(a.fav);
       if(e.detail===0) Array.from($(id).querySelectorAll("[data-fav]")).find(x=>x.dataset.fav===a.fav)?.focus({preventScroll:true});
@@ -220,7 +226,11 @@ export function createDesk(state,sync,quote) {
     showCoverage() {
       flow();
       const container = $("etf-coverage");
-      if (container) container.innerHTML = coverageHTML(state.latest);
+      if (container) {
+        const open = container.querySelector("details")?.open;
+        container.innerHTML = coverageHTML(state.latest);
+        if (open && container.firstElementChild) container.querySelector("details").open = true;
+      }
     },
     setFlow(value,filter) {
       if(flowSpans.some(([k])=>k===value)) windowKey=value;
