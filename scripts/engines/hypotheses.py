@@ -2,6 +2,7 @@
 from copy import deepcopy
 from math import isfinite
 
+from engines import review
 from engines.wealth import ASSETS, change_map, monthly, ordinal
 
 # A rule change needs a new series ID. Months refer to the outcome, including for TLT.
@@ -62,7 +63,10 @@ def lock_signals(book, report, macro):
     changes = []
     for name in ("us_credit_ratio", "us_real_yields"):
         rows = (macro.get("series", {}).get(name) or {}).get("rows") or []
-        if not rows or rows[-1][0][:7] != now:
+        monthly_days = {r[0] for r in rows if len(r) > 3 and r[3] is not None}
+        if (not rows or rows[-1][0][:7] != now or rows[-1][0] > stamp[:10]
+                or any(review.last_session(shift(now, i)) not in monthly_days for i in (-1, -4))
+                or any(s.get("id")==name and s["status"] != "ok" for s in macro.get("sources", []))):
             return
         delta = change_map(monthly(rows, stamp, 3), 3, name == "us_real_yields")
         value = delta.get(shift(now, -1))
@@ -106,20 +110,32 @@ def closed(key, period, stamp, macro, latest):
     return all(dates.get(k, "") > period for k in required)
 
 
-def update(prior, report, latest, macro):
+def eligible(key, period, prices, real_days):
+    if key == "gold":
+        return all(month in prices["GLD"] and review.last_session(month) in real_days
+                   for month in (period, shift(period, -1)))
+    if key == "bonds":
+        return all(month in prices[k] for k in ("TLT", "SPY")
+                   for month in (period, shift(period, -1)))
+    return True
+
+
+def update(prior, report, latest, macro, histories=None):
     if not prior or prior.get("series") != SERIES:
         raise ValueError("Missing registered hypothesis history")
     if "score" in prior["items"][0]:
         validate(prior, report)
-    book = deepcopy(prior)
-    # Preserve first confirmed month-end prices for locally registered forecasts.
-    dates = {m["id"]: (m.get("as_of") or "")[:7] for m in latest.get("global_markets", [])}
-    for key, series in report["prices"].items():
-        for month, price in series:
-            if REGISTERED[:7] <= month < dates.get(key, "") and price > 0:
-                book["prices"][key].setdefault(month, dict(close=price, date=report["generated_at"][:10],
-                                                          batch=report["batch_id"]))
     stamp = report["generated_at"][:10]
+    book = deepcopy(prior)
+    prices = review.confirmed_prices(histories or {}, report, latest)
+    for key, series in prices.items():
+        for month, reading in series.items():
+            if month >= REGISTERED[:7]:
+                book["prices"][key].setdefault(month, dict(**reading, date=stamp, batch=report["batch_id"]))
+    real = (macro.get("series", {}).get("us_real_yields") or {}).get("rows") or []
+    real_days = {r[0] for r in real if len(r) > 1 and r[1] is not None}
+    if any(s.get("id")=="us_real_yields" and s["status"] != "ok" for s in macro.get("sources", [])):
+        real_days.clear()
     lock_signals(book, report, macro)
     for rule, item, trial in zip(RULES, book["items"], report["trials"]):
         key = item["key"]
@@ -131,19 +147,23 @@ def update(prior, report, latest, macro):
         # Keep the first release as the score and every subsequent published revision for review.
         for p, row in old.items():
             later = values.get(p)
-            if later and not unavailable and any(past.get(p, row)[k] != v for k,v in later.items()):
+            blocked = p.split()[-1] in unavailable if key == "ai" else bool(unavailable)
+            if (later and not blocked and eligible(key, p, prices, real_days)
+                    and any(past.get(p, row)[k] != v for k,v in later.items())):
                 item["revisions"].append(dict(period=p, date=stamp, batch=report["batch_id"], **later))
             period = advance(key, p)
         while closed(key, period, stamp, macro, latest):
             if key == "bonds" and period not in book["signals"]:
                 item["records"].append(dict(period=period, date=stamp, batch=report["batch_id"],
                                             trigger=False, hit=None, value=None, missed=True))
-            elif period not in values or (period.split()[-1] in unavailable if key == "ai" else unavailable):
+            elif (period not in values or not eligible(key, period, prices, real_days)
+                  or (period.split()[-1] in unavailable if key == "ai" else unavailable)):
                 break
             else:
                 item["records"].append(dict(period=period, date=stamp, batch=report["batch_id"], **values[period]))
             period = advance(key, period)
         item.update(next=period, pending=unavailable, score=summary(item))
+    report["review"] = dict(entries=review.calendar(book, stamp), events=review.changes(prior, book))
     validate(book, report)
     return book
 
@@ -155,8 +175,10 @@ def validate(book, report):
         raise ValueError("Invalid hypothesis registry")
     if set(book["prices"]) != set(ASSETS):
         raise ValueError("Invalid price series")
-    for series in book["prices"].values():
+    for asset, series in book["prices"].items():
         for month, obs in series.items():
+            if obs.get("as_of") != review.last_session(month, "GLOBAL" if asset == "BRENT" else "US"):
+                raise ValueError("Missing month-end evidence")
             if not (REGISTERED[:7] <= month < obs["date"][:7] and obs["date"] <= stamp and
                     obs["batch"] and isfinite(obs["close"]) and obs["close"] > 0):
                 raise ValueError("Invalid forward price")

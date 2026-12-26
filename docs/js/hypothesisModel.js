@@ -38,3 +38,30 @@ export function results(rule, book) {
   const hit=(rule.side==="up"?change:-change)+1e-10>=rule.target;
   return {state:hit?"通过":"失效",base,series,hit};
 }
+
+function restoreRule(raw, today) {
+  if (!raw || typeof raw.created!=="string" || !/^\d{4}-\d\d-\d\d$/.test(raw.created) ||
+      raw.created<"2026-12-26" || raw.created>today || !Number.isFinite(Date.parse(raw.created)) ||
+      new Date(raw.created).toISOString().slice(0,10)!==raw.created ||
+      typeof raw.title!=="string" || typeof raw.asset!=="string" ||
+      !Number.isFinite(raw.months) || !Number.isFinite(raw.target)) throw Error("备份中存在无效日期或字段。");
+  const r=personalRule(raw,raw.created);
+  if (raw.start!==r.start || raw.end!==r.end) throw Error("备份中的起止月份与登记规则不一致。");
+  return r;
+}
+
+// Only import the original rules. Recalculate every outcome from this site's verified prices.
+export function mergeBackup(existing, exported, today) {
+  if (exported?.mode!=="mine" || !Array.isArray(exported.payload))
+    throw Error("请选择从「我的判断」导出的 JSON 文件。");
+  const rules=exported.payload.map(raw=>restoreRule(raw,today));
+  const identity=r=>JSON.stringify([r.created,r.title,r.asset,r.side,r.target,r.months]);
+  const known=new Set(existing.map(identity)), add=[];
+  for(const r of rules){
+    const id=identity(r);
+    if(known.has(id))continue;
+    known.add(id);
+    add.push(r);
+  }
+  return {rows:[...existing,...add],added:add.length,duplicates:rules.length-add.length};
+}

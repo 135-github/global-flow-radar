@@ -159,6 +159,9 @@ def check_data_guard() -> None:
     research = json.loads((DOCS / "data" / "wealth.json").read_text(encoding="utf8"))
     check_wealth(research, d)
     hypotheses.validate(research["tracking"], research)
+    from engines.review import calendar
+    if research["review"]["entries"] != calendar(research["tracking"], research["generated_at"][:10]):
+        raise ValueError("Inconsistent review schedule")
     from engines.data_trust import validate
     validate(json.loads((DOCS / "data" / "trust.json").read_text(encoding="utf8")), d)
     profile = json.loads((DOCS / "data" / "daily_stock.json").read_text(encoding="utf8"))

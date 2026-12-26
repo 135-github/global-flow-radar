@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-RELEASE = "21.1.0"
+RELEASE = "21.2.0"
 
 
 def read(path):

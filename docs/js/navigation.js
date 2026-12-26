@@ -65,7 +65,7 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
-  "hypothesis-center":"宏观假设长期追踪 判断 验证 失效 复盘 跟踪 研究记录 预测",
+  "hypothesis-center":"宏观假设长期追踪 复盘日历 备份 恢复 判断 验证 失效 复盘 跟踪 研究记录 预测",
   "wealth-center":"美债 美国财政 债务模拟器 AI投资回报 购买力 通胀 跨境资金 全球财富迁移地图 战略资源 铜 电力 情景推演 历史验证",
   "trust-center":"核对 异常 重试 数据源 历史缺口 补采 份额 净值 缓存",
   "daily-stock":"A股 股票推荐 好公司 财报 盈利 现金流 负债 风险 估值 行业竞争力 股息率 分红 公司档案 入选跟踪",

@@ -1,8 +1,16 @@
-# 全球资金雷达 V21.1.0 Professional（21.1.0）
+# 全球资金雷达 V21.2.0 Professional（21.2.0）
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf?flow=1) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
 
-## V21.1.0 Professional
+## V21.2.0 Professional
+
+### 复盘日历与备份恢复
+
+在[假设追踪](https://135-github.github.io/global-flow-radar/#/tab/macro?section=hypothesis-center)选择「复盘日历」，可按最早复核日查看六项判断。复核日是观察期结束后的第一天。收盘行情、财报和月报到齐后才会结算。点击一行即可查看该项登记规则和历次记录。
+
+每次云端采集会更新日历和批次摘要，记录新增观察、信号、通过、失效和数据修订。历史成绩仍以首次记录为准。月末价格必须与交易日历对应的最后一个交易日收盘价一致，且已取得次月行情。缺失时等待后续采集补齐。
+
+换设备时，先在原浏览器的「我的判断」导出个人 JSON，再到新浏览器选择「从个人备份恢复」。支持 V21.1 的个人导出。相同判断只恢复一次，原记录保留。结果从当前可用的月末价格重新计算。公开导出、日期矛盾或字段错误的文件将被拒绝。个人判断不会上传到 GitHub。
 
 ### 宏观假设长期追踪
 
@@ -81,7 +89,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 入口模板在 `src/index.html`，可维护脚本和样式在 `docs/js/`、`docs/styles.css`。首次执行 `npm ci`，修改前端后执行 `npm run build`。构建同时生成独立的 `dist/` 以及 GitHub Pages 发布所需的 `docs/index.html` 和 `docs/assets/`，请将发布文件与源码一同提交。数据快照仍由采集任务独立更新，无需每次重新打包。部署时保留原有的 GitHub Pages 目录和 Cloudflare Worker 配置。
 
-提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-21.1.0.html` 检查模拟缺失、慢请求和周期切换。
+提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-21.2.0.html` 检查模拟缺失、慢请求和周期切换。
 
 ## V19.4.0 更新说明（前瞻研判体系：回测范式失真度审计、2027 政策罗盘、经典名著透镜、Black-Litterman 有界权重再分析与商务视觉升级）
 
@@ -223,7 +231,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-21.1.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-21.2.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

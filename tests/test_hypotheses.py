@@ -21,11 +21,12 @@ class TrackingTests(unittest.TestCase):
         self.doc["prices"] = {s:[] for s in h.ASSETS}
         self.book = h.update(h.register(self.doc), self.doc, {}, {})
         self.macro = {"series":{}}
+        self.histories = {}
 
     def collect(self, day, markets=()):
         self.doc["generated_at"] = day+"T08:00:00+08:00"
         latest = {"global_markets": [dict(id=m,as_of=day) for m in markets]}
-        self.book = h.update(self.book, self.doc, latest, self.macro)
+        self.book = h.update(self.book, self.doc, latest, self.macro, self.histories)
 
     def test_no_historical_or_partial_month_credit(self):
         self.doc["trials"][3]["samples"] = [["2026-12", True, 7],["2027-01", True, 2]]
@@ -89,6 +90,9 @@ class TrackingTests(unittest.TestCase):
         self.macro = {}
         self.doc["trials"][5]["controls"] = [["2027-02",True,3]]
         self.doc["trials"][5]["samples"] = [["2027-03",True,5]]
+        for k in ("SPY","TLT"):
+            self.doc["prices"][k] = [["2027-01",10],["2027-02",11]]
+            self.histories[k] = {"bars":[["2027-01-29",0,0,0,10],["2027-02-26",0,0,0,11]]}
         self.collect("2027-04-06",("SPY","TLT"))
         item = self.book["items"][5]
         self.assertEqual(item["score"]["total"],1)
@@ -97,12 +101,13 @@ class TrackingTests(unittest.TestCase):
 
     def test_stale_market_gated_and_price_retained(self):
         self.doc["trials"][2]["samples"] = [["2027-01",False,-1]]
-        self.doc["prices"]["GLD"] = [["2027-01",15],["2027-02",18]]
+        self.doc["prices"]["GLD"] = [["2026-12",16],["2027-01",15],["2027-02",18]]
+        self.histories["GLD"] = {"bars":[["2026-12-31",0,0,0,16],["2027-01-29",0,0,0,15]]}
         self.collect("2027-02-05")
         self.assertEqual(self.book["prices"]["GLD"],{})
-        self.macro = {"series":{"us_real_yields":{"rows":[["2027-02-02",1,0,2]]}}}
+        self.macro = {"series":{"us_real_yields":{"rows":[["2026-12-31",3],["2027-01-29",2],["2027-02-02",1,0,2]]}}}
         self.collect("2027-02-06",("GLD",))
-        self.doc["prices"]["GLD"][0][1] = 8
+        self.doc["prices"]["GLD"][1][1] = 8
         self.collect("2027-02-07",("GLD",))
         self.assertEqual(self.book["prices"]["GLD"]["2027-01"]["close"],15)
         self.assertNotIn("2027-02",self.book["prices"]["GLD"])
@@ -116,3 +121,62 @@ class TrackingTests(unittest.TestCase):
             trial["items"][0][k] = v
             with self.assertRaises(ValueError):
                 h.validate(trial,self.doc)
+
+    def test_wrong_session_close_is_not_a_month_end(self):
+        self.doc["prices"]["GLD"] = [["2027-01",13]]
+        self.histories["GLD"] = {"bars":[["2027-01-27",0,0,0,13]]}
+        self.collect("2027-02-09",("GLD",))
+        self.assertEqual(self.book["prices"]["GLD"],{})
+        self.histories["GLD"]["bars"].append(["2027-01-29",0,0,0,17])
+        self.collect("2027-02-10",("GLD",))
+        self.assertEqual(self.book["prices"]["GLD"],{})
+        self.doc["prices"]["GLD"] = [["2027-01",17]]
+        self.collect("2027-02-11",("GLD",))
+        obs = self.book["prices"]["GLD"]["2027-01"]
+        self.assertEqual((obs["as_of"],obs["close"]),("2027-01-29",17))
+        obs["as_of"] = "2027-01-27"
+        with self.assertRaises(ValueError):
+            h.validate(self.book,self.doc)
+
+    def test_no_early_signal_with_missing_credit_day(self):
+        self.macro["series"] = {k:{"rows":[["2026-10-30",0,0,3],["2027-01-27",0,0,2],
+                                                ["2027-02-02",0,0,2]]}
+                                 for k in ("us_credit_ratio","us_real_yields")}
+        self.collect("2027-02-03")
+        self.assertFalse(self.book["signals"])
+        for source in self.macro["series"].values():
+            source["rows"][1][0]="2027-01-29"
+        self.macro["sources"]=[dict(id="us_credit_ratio",status="stale")]
+        self.collect("2027-02-04")
+        self.assertFalse(self.book["signals"])
+        self.macro["sources"][0]["status"]="ok"
+        self.collect("2027-02-05")
+        self.assertEqual(self.doc["review"]["events"],[dict(key="bonds",kind="locked",period="2027-02")])
+
+    def test_calendar_pending_and_recovery(self):
+        from trust_summary import review_summary
+        def entry(k):
+            return next(e for e in self.doc["review"]["entries"] if e["key"]==k)
+        self.assertEqual(entry("tic")["earliest"],"2027-02-01")
+        self.assertEqual(entry("ai")["earliest"],"2027-07-01")
+        self.assertEqual(entry("debt")["earliest"],"2027-10-01")
+        self.collect("2027-02-02")
+        self.assertEqual(entry("tic")["state"],"waiting")
+        self.doc["sources"]["TIC"]["state"]="cached"
+        self.collect("2027-02-04")
+        self.assertEqual(entry("tic")["state"],"source")
+        self.doc["sources"]["TIC"]["state"]="ok"
+        self.doc["trials"][3]["samples"]=[["2027-01",True,23]]
+        self.collect("2027-03-19")
+        self.assertEqual(entry("tic")["period"],"2027-02")
+        self.assertEqual(entry("tic")["remaining"],5)
+        self.assertIn("资金迁移 · 2027-01 · 命中",review_summary(self.doc,"first"))
+        with self.assertRaises(ValueError):
+            review_summary(self.doc,"wrong")
+        self.collect("2027-03-20")
+        self.assertFalse(self.doc["review"]["events"])
+
+    def test_fiscal_calendar_december_leap_and_year_rollover(self):
+        self.assertEqual(h.review.earliest("ai","2027 META"),"2028-01-01")
+        self.assertEqual(h.review.earliest("tic","2028-02"),"2028-03-01")
+        self.assertEqual(h.review.last_session("2027-01"),"2027-01-29")

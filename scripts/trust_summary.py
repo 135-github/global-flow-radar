@@ -23,10 +23,31 @@ def summary(doc, failed):
     return "\n\n".join(lines), notices
 
 
+def review_summary(doc, batch):
+    if doc.get("batch_id") != batch:
+        raise ValueError("Research and trust batch mismatch")
+    review = doc["review"]
+    topics = {r["key"]: r["topic"] for r in doc["tracking"]["items"]}
+    labels = {"hit":"命中", "miss":"未命中", "inactive":"未触发", "missed":"缺少事先信号",
+              "revision":"数据修订，保留原判", "passed":"轮次通过", "failed":"轮次失效", "locked":"信号已保存"}
+    waiting = [topics[r["key"]] for r in review["entries"] if r["state"] in ("source","waiting","signal")]
+    lines = ["## [宏观复盘日历](https://135-github.github.io/global-flow-radar/#/tab/macro?section=hypothesis-center)",
+             f"本批 {len(review['events'])} 项变化 · 仍待数据 {len(waiting)} 项"]
+    if waiting:
+        lines.append("等待更新 · " + "、".join(waiting))
+    for event in review["events"]:
+        lines.append(f"- {topics[event['key']]} · {event['period']} · {labels[event['kind']]}")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     failed = os.environ["JOB_STATUS"] != "success"
     data = {} if failed else json.loads(Path("docs/data/trust.json").read_text(encoding="utf8"))
     message, notices = summary(data, failed)
+    if not failed:
+        research = json.loads(Path("docs/data/wealth.json").read_text(encoding="utf8"))
+        message += "\n\n" + review_summary(research, data["batch_id"])
+        print("[review]", len(research["review"]["entries"]), "topics,", len(research["review"]["events"]), "changes")
     for notice in notices:
         print(notice)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as f:

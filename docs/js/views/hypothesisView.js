@@ -1,7 +1,7 @@
 import {loadWealth} from "../data.js";
 import {escHtml as escape} from "../format.js";
 import {assetNames} from "../wealthModel.js";
-import {personalRule, results, totalScore, shiftMonth} from "../hypothesisModel.js";
+import {mergeBackup, personalRule, results, totalScore, shiftMonth} from "../hypothesisModel.js";
 
 const esc = v=>escape(String(v));
 const storageKey = "gfr_hypotheses_v1";
@@ -19,6 +19,37 @@ const notes={
   bonds:"先记录 HYG / IEF 与十年盈亏平衡通胀率的三个月变化，待当月结束再对比价格。未提前留存信号的月份跳过，不含分红和票息。"
 };
 
+const states={planned:"未到观察期",active:"观察中",signal:"等待信号",locked:"已留存信号",source:"等待来源恢复",waiting:"等待数据"};
+const updates={hit:"命中",miss:"未命中",inactive:"未触发",missed:"缺少预先信号",revision:"数据修订，保留原判",passed:"轮次通过",failed:"轮次失效",locked:"已保存信号"};
+const companyNames={MSFT:"微软",GOOGL:"Alphabet",AMZN:"亚马逊",META:"Meta"};
+
+function reviewView(doc) {
+  const {entries,events}=doc.review;
+  const topics=Object.fromEntries(doc.tracking.items.map(r=>[r.key,r]));
+  const waiting=entries.filter(e=>["source","waiting","signal"].includes(e.state));
+  let last="";
+  const timeline=entries.map(e=>{
+    const r=topics[e.key];
+    const company=e.period.split(" ")[1];
+    const date=e.earliest!==last?e.earliest:"";
+    last=e.earliest;
+    const note=e.state==="source"?e.sources.join("、"):e.state==="signal"?"等待信用与通胀数据":e.state==="waiting"?"尚无完整数据":r.outcome;
+    return `<div class="hy-event"><time datetime="${esc(e.earliest)}">${esc(date)}</time>
+      <button data-open="${esc(e.key)}" aria-label="查看${esc(r.topic)}判断">
+        <span><b>${esc(r.topic)}</b><small>${esc(e.period.split(" ")[0])}${company?" · "+esc(companyNames[company]):""}</small></span>
+        <span class="hy-event-note">${esc(note)}<small>本轮还需 ${e.remaining} 次有效观察</small></span>
+        <span class="hy-status" data-state="${esc(e.state)}">${esc(states[e.state])}</span>
+      </button></div>`;
+  }).join("");
+  return `<div class="hy-calendar"><article class="hy-card"><div class="hy-line"><h4>最早复核日</h4><small>按观察期结束时间排序</small></div>
+    <p>周期结束后才开始核对，实际结算还要等市场收盘或报告披露。点击专题查看判断依据。</p>
+    ${timeline}</article><div class="hy-body"><article class="hy-card">
+    <h4>本批变化</h4><p>${esc(doc.generated_at.slice(0,10))} · ${events.length} 项</p>
+    ${events.length?events.map(e=>`<p><strong>${esc(topics[e.key].topic)}</strong>　${esc(e.period)}<br>${esc(updates[e.kind])}</p>`).join(""):"<p>这次没有新增观察、轮次结算或历史修订。</p>"}</article>
+    <article class="hy-card"><h4>待核对</h4><p>${waiting.length?waiting.map(r=>esc(topics[r.key].topic)).join("、"):"当前没有已到期且缺少资料的专题。"}</p>
+    <p>缺报时保留原记录。后续采集会再核对，修订值单独列出。</p></article></div></div>`;
+}
+
 function grid(head,rows) {
   return `<div class="hy-scroll" tabindex="0"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
@@ -32,6 +63,7 @@ function header(book,mode) {
       .map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div></div>
     <div class="hy-nav"><div role="group" aria-label="记录范围">
       <button data-mode="public" aria-pressed="${mode==="public"}">公开追踪</button>
+      <button data-mode="calendar" aria-pressed="${mode==="calendar"}">复盘日历</button>
       <button data-mode="mine" aria-pressed="${mode==="mine"}">我的判断</button></div>
       <button data-export>导出${mode==="mine"?"个人":"公开"}记录 ↓</button></div>`;
 }
@@ -91,8 +123,8 @@ function publicView(doc,key) {
     </article></div></div>`;
 }
 
-function personalView(rows,book,date,warning) {
-  const cards=rows.slice().reverse().map(r=>{
+function personalCards(rows,book) {
+  return rows.slice().reverse().map(r=>{
     const result=results(r,book);
     const last=result.series.at(-1);
     return `<article class="hy-card"><div class="hy-line"><small>${esc(assetNames[r.asset])} · ${esc(r.created)} 提出</small><b class="hy-status">${result.state}</b></div>
@@ -101,6 +133,10 @@ function personalView(rows,book,date,warning) {
       ${last?`<details><summary>逐月价格与表现</summary>${grid(["月份","价格","累计涨跌","记录日期"],result.series.map(x=>[x.month,x.close,sign(x.change)+"%",x.date]))}</details>`:""}
       </article>`;
   }).join("");
+}
+
+function personalView(rows,book,date,warning) {
+  const cards=personalCards(rows,book);
   return `<div class="hy-personal"><form class="hy-card" id="hy-form"><h4>记录一项判断</h4>
     <label>为什么这样判断？<input name="title" required maxlength="64" placeholder="写下你想验证的观点"></label>
     <label>观察资产<select name="asset">${Object.entries(assetNames).map(([k,v])=>`<option value="${k}">${v} · ${k}</option>`).join("")}</select></label>
@@ -109,6 +145,8 @@ function personalView(rows,book,date,warning) {
     <label>观察期<select name="months">${[1,3,6,12].map(n=>`<option value="${n}">${n} 个月</option>`).join("")}</select></label></div>
     <p>以登记次月（${shiftMonth(date,1)}）月末价格为起点，只按到期月末涨跌判定。缺少价格时保持等待。</p>
     <button type="submit" ${warning?"disabled":""}>保存到本机</button><p role="status">${esc(warning)}</p>
+    <div class="hy-backup"><label>从个人备份恢复<input type="file" accept=".json,application/json" data-backup ${warning?"disabled":""}></label>
+    <p>只添加不重复的判断，成绩按本批价格重新计算。</p><p role="status" data-import-status></p></div>
     <p>只保存在当前浏览器，不会上传。清除浏览器数据会丢失记录，请及时导出备份。填写后不能修改条件。</p></form>
     <section class="hy-body">${cards||'<article class="hy-card"><h4>还没有个人判断</h4><p>填好判断和衡量标准。再次打开这里时，系统会用云端留存的月末价格核对进展。</p></article>'}</section></div>`;
 }
@@ -129,7 +167,7 @@ export function initHypothesisView({getLatest}) {
   let data, seq=0, mode="public", key="gold";
   function draw() {
     const local=mode==="mine"?readLocal():null;
-    host.innerHTML=header(data.tracking,mode)+(local?personalView(local.rows,data.tracking,today(),local.warning):publicView(data,key))+
+    host.innerHTML=header(data.tracking,mode)+(local?personalView(local.rows,data.tracking,today(),local.warning):mode==="calendar"?reviewView(data):publicView(data,key))+
       `<p class="hy-footer">资料截至 ${esc(data.generated_at.slice(0,16).replace("T"," "))} 北京时间 · ${esc(data.batch_id)}<br>通过率按已结轮次计算。历史关联和价格表现不能保证未来收益。</p>`;
     host.dataset.batch=data.batch_id;
   }
@@ -145,13 +183,36 @@ export function initHypothesisView({getLatest}) {
       a.href=URL.createObjectURL(blob);a.download="radar-"+mode+"-"+today()+".json";a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),2000);return;
     }
-    if(btn.dataset.mode)mode=btn.dataset.mode;
+    if(btn.dataset.open){mode="public";key=btn.dataset.open;}
+    else if(btn.dataset.mode)mode=btn.dataset.mode;
     else if(btn.dataset.rule)key=btn.dataset.rule;
     else return;
     draw();
     const target=host.querySelector(btn.dataset.rule?"[data-rule][aria-pressed=true]":"[data-mode][aria-pressed=true]");
     target?.focus({preventScroll:true});
+    if(btn.dataset.open)host.scrollIntoView({block:"start"});
     if(btn.dataset.rule && innerWidth<860)target?.scrollIntoView({block:"nearest",inline:"nearest"});
+  });
+  host.addEventListener("change",async e=>{
+    const input=e.target;
+    if(!input.matches("[data-backup]") || mode!=="mine")return;
+    const file=input.files?.[0], status=host.querySelector("[data-import-status]");
+    if(!file)return;
+    try {
+      if(file.size>16*1024*1024)throw Error("文件超过 16 MB，请检查是否为个人判断备份。");
+      const backup=JSON.parse(await file.text());
+      if(!host.contains(input))return;
+      const local=readLocal();
+      if(local.warning)throw Error(local.warning);
+      const merged=mergeBackup(local.rows,backup,today());
+      if(merged.added){
+        localStorage.setItem(storageKey,JSON.stringify(merged.rows));
+        host.querySelector(".hy-body").innerHTML=personalCards(merged.rows,data.tracking);
+      }
+      status.textContent="已恢复 "+merged.added+" 条，跳过重复 "+merged.duplicates+" 条。";
+    } catch(err) {
+      status.textContent=err.name==="Error"?err.message:"导入失败，原记录已保留。请检查文件格式和本机空间。";
+    } finally {input.value="";}
   });
   host.addEventListener("submit",e=>{
     e.preventDefault();
@@ -172,7 +233,7 @@ export function initHypothesisView({getLatest}) {
     try {
       const d=await loadWealth();
       if(id!==seq)return;
-      if(!d?.tracking||d.batch_id!==getLatest()?.batch_id)throw Error();
+      if(!d?.tracking||d.review?.entries?.length!==6||d.batch_id!==getLatest()?.batch_id)throw Error();
       data=d;draw();
     } catch {
       if(id!==seq)return;

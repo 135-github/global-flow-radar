@@ -1692,7 +1692,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
   assert.ok(sources.some(s=>s.includes("../"+entry)));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V21\.1\.0/);
+  assert.match(shell,/V21\.2\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3234,15 +3234,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V21\.1\.0 Professional · 全球宏观与财富迁移研究中心/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 21\.1\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v21\.1\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V21\.2\.0 Professional · 全球宏观与财富迁移研究中心/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 21\.2\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v21\.2\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V21\.1\.0/);
+  assert.match(annualSrc, /Global Flow Radar V21\.2\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"21\.1\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"21\.2\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V21\.1\.0 Professional"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V21\.2\.0 Professional"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
@@ -3565,4 +3565,24 @@ test("Local forecasts reject invalid direction, horizon, ticker and threshold",(
   const base={asset:"SPY",side:"up",target:10,title:"test",months:6};
   for(const patch of [{asset:"constructor"},{months:5},{title:" "},{target:""},{target:"NaN"},{side:"maybe"},{target:-1}])
     assert.throws(()=>personalRule({...base,...patch},"2027-01-01"));
+});
+
+import {mergeBackup} from "../docs/js/hypothesisModel.js";
+test("Forecast import is a union, ignores supplied scores and keeps the original",()=>{
+  const r=personalRule({asset:"GLD",side:"down",months:3,target:5,title:"test"},"2026-12-26");
+  const other={...r,title:"other",results:{hit:true},note:"never copied"};
+  const data={mode:"mine",payload:[r,other,other]};
+  const restored=mergeBackup([r],data,"2027-01-01");
+  assert.equal(restored.added,1);
+  assert.equal(restored.duplicates,2);
+  assert.deepEqual(restored.rows,[r,{...r,title:"other"}]);
+  assert.equal(mergeBackup(restored.rows,data,"2027-01-01").added,0);
+});
+test("Reject entire backup on invalid dates, shape, forged periods or public register",()=>{
+  const r=personalRule({asset:"GLD",side:"down",months:3,target:5,title:"ok"},"2026-12-26");
+  const old=[r];
+  for(const patch of [{created:"2027-02-30"},{start:"2026-03"},{created:"2031-01-01"},{end:"2029-09"},{asset:"bad"},{target:"5"},{title:42}])
+    assert.throws(()=>mergeBackup(old,{mode:"mine",payload:[{...r,title:"extra"},{...r,...patch}]},"2027-03-01"));
+  assert.throws(()=>mergeBackup(old,{mode:"public",payload:[]},"2027-03-01"));
+  assert.deepEqual(old,[r]);
 });

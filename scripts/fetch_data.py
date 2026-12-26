@@ -1934,7 +1934,7 @@ def _collect(strict: bool) -> int:
     prior = load_json(wealth_path) or {}
     inputs = collect(prior, gen_iso[:10], force=os.environ.get("REFRESH_RESEARCH") == "true")
     research = wealth.build(latest, macro_payload, merged_ohlcv, inputs)
-    research["tracking"] = hypotheses.update(prior.get("tracking"), research, latest, macro_payload)
+    research["tracking"] = hypotheses.update(prior.get("tracking"), research, latest, macro_payload, merged_ohlcv)
     print("[tracking]", [(r["key"], r["score"]["total"], r["next"]) for r in research["tracking"]["items"]])
     wealth.validate(research, latest)
     save_json(wealth_path, research)

@@ -29,7 +29,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
-        assert "V21.1.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
+        assert "V21.2.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -142,7 +142,12 @@ def check(browser, url, width, height):
         assert research.locator("button[data-rule]").count() == 6
         research.locator('[data-rule="ai"]').click()
         assert research.locator(".hy-progress span").count() == 4
+        research.locator('[data-mode="calendar"]').click()
+        assert research.locator("button[data-open]").count() == 6
+        research.locator('[data-open="tic"]').click()
+        assert research.locator('[data-rule="tic"]').get_attribute("aria-pressed") == "true"
         research.locator('[data-mode="mine"]').click()
+        assert research.locator("[data-backup]").count() == 1
         assert research.locator('select[name="asset"] option').count() == 8
         assert research.get_attribute("data-batch") == wealth.get_attribute("data-batch")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
