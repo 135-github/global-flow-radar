@@ -155,7 +155,8 @@ def check_data_guard() -> None:
         icov = ins.get("coverage") or {}
         inst_info = f" | 13F={icov.get('ok', 0)}/{icov.get('total', 0)}"
     from engines.wealth import validate as check_wealth
-    from engines import hypotheses
+    from engines import hypotheses, decision
+    decision.validate(json.loads((DOCS / "data" / "decision.json").read_text(encoding="utf8")), d)
     research = json.loads((DOCS / "data" / "wealth.json").read_text(encoding="utf8"))
     check_wealth(research, d)
     hypotheses.validate(research["tracking"], research)
@@ -240,7 +241,7 @@ def check_http_serving() -> None:
     paths.extend("/" + p.relative_to(DOCS).as_posix() for p in (DOCS / "assets").rglob("*.js") if p.name != "main.js")
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/daily_stock.json", "/data/trust.json", "/data/wealth.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/daily_stock.json", "/data/trust.json", "/data/wealth.json", "/data/decision.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
     if (DOCS / "briefs").exists():

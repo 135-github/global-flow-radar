@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-RELEASE = "21.2.0"
+RELEASE = "22.0.0"
 
 
 def read(path):
@@ -63,6 +63,7 @@ export async function loadBriefsIndex() { return window.snapshot.briefs || { sch
 export async function loadAuditLog() { return window.snapshot.audit_log || null; }
 export async function loadInstitutionsData() { return window.snapshot.institutions || null; }
 export async function loadLongHistory(id) { return (window.snapshot.long_series || {})[id] || null; }
+export async function loadDecision() { return window.snapshot.decision || null; }
 export async function loadWealth() { return window.snapshot.wealth || null; }
 export async function loadTrust() { return window.snapshot.trust || null; }
 export async function loadDailyStock() { return window.snapshot.daily_stock || null; }
@@ -89,7 +90,7 @@ export async function loadPolicyCompassData() { return window.snapshot.policy_co
 
     data = DOCS / "data"
     snapshot = {key: json.loads(read(data / (key + ".json"))) for key in ("latest", "history", "analytics")}
-    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log", "policy_compass", "daily_stock", "trust", "wealth"):
+    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log", "policy_compass", "daily_stock", "trust", "wealth", "decision"):
         f = data / f"{extra}.json"
         if f.exists():
             snapshot[extra] = json.loads(read(f))

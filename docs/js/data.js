@@ -340,3 +340,10 @@ export function loadWealth() {
     validate: d => d.schema === 1 && d.sources && d.trials?.length === 6 && Array.isArray(d.scenarios),
   });
 }
+
+export function loadDecision() {
+  return loadResource({
+    key:"decision",url:"./data/decision.json",offlineKey:"decision",
+    validate:d=>d.schema===1 && d.features && d.matches && d.prices && d.alerts?.length===10,
+  });
+}

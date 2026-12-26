@@ -1692,7 +1692,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
   assert.ok(sources.some(s=>s.includes("../"+entry)));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V21\.2\.0/);
+  assert.match(shell,/V22\.0\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3234,15 +3234,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V21\.2\.0 Professional · 全球宏观与财富迁移研究中心/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 21\.2\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v21\.2\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V22\.0\.0 Professional · 全球宏观与财富迁移研究中心/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 22\.0\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v22\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V21\.2\.0/);
+  assert.match(annualSrc, /Global Flow Radar V22\.0\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"21\.2\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"22\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V21\.2\.0 Professional"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V22\.0\.0 Professional"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
@@ -3585,4 +3585,41 @@ test("Reject entire backup on invalid dates, shape, forged periods or public reg
     assert.throws(()=>mergeBackup(old,{mode:"mine",payload:[{...r,title:"extra"},{...r,...patch}]},"2027-03-01"));
   assert.throws(()=>mergeBackup(old,{mode:"public",payload:[]},"2027-03-01"));
   assert.deepEqual(old,[r]);
+});
+
+import * as decisionModel from "../docs/js/decisionModel.js";
+test("Decision replay sums signed contributions in CNY and preserves uninvested cash",()=>{
+  const r=decisionModel.evaluate({A:50,B:25},{A:-20,B:4},100000,9);
+  assert.equal(r.money,-9000);
+  assert.equal(r.change,-9);
+  assert.equal(r.breached,true);
+  assert.equal(r.cash,25);
+  assert.equal(r.rows[0].money,-10000);
+});
+test("Decision stress rejects unsupported weights, missing quotes and leverage",()=>{
+  for(const w of [{A:101},{A:-2},{A:NaN},{A:70,B:31},{A:0},{}])
+    assert.ok(decisionModel.evaluate(w,{A:2,B:1},500,10).error);
+  assert.ok(decisionModel.evaluate({A:1},{A:null},500,10).error);
+  assert.ok(decisionModel.evaluate({A:1},{A:-101},500,10).error);
+  assert.ok(decisionModel.evaluate({A:1},{A:1},500,0).error);
+});
+test("Stress import groups duplicates without silently dropping unsupported holdings",()=>{
+  const rows=[{symbolId:"A",shares:1,mvCny:10},{symbolId:"B",shares:1,mvCny:20},{symbolId:"A",shares:1,mvCny:10}];
+  assert.ok(decisionModel.mapPositions(rows,{A:{}}).error);
+  assert.deepEqual(decisionModel.mapPositions(rows,{A:{},B:{}}),{amount:40,weights:{A:50,B:50}});
+});
+test("Rolling samples include prior endpoints only and reject incomplete prices",()=>{
+  const d={prices:{A:{"2025-01":100,"2025-02":110,"2025-03":99,"2025-04":500}},anchor:"2025-03",
+           features:{"2025-01":[],"2025-02":[],"2025-03":[]},matches:{1:[{month:"2024-12",end:"2025-01"}]}};
+  const r=decisionModel.benchmark(d,1,{A:100},1000,10);
+  assert.equal(r.n,2);assert.ok(Math.abs(r.median)<1e-7);
+  assert.equal(decisionModel.summarize(decisionModel.samples(d,1,{A:100},1000,10)).n,0);
+});
+test("Personal threshold only runs with current, complete observations",()=>{
+  const d={ready:true,anchor:"2026-12",prices:{GLD:{"2026-09":100,"2026-12":92}}};
+  const rule={asset:"GLD",months:3,limit:10};
+  assert.equal(decisionModel.priceAlert(d,rule).state,"watch");
+  assert.equal(decisionModel.priceAlert(d,{...rule,limit:8}).state,"failed");
+  assert.equal(decisionModel.priceAlert(d,{...rule,months:6}).state,"missing");
+  assert.equal(decisionModel.priceAlert({...d,ready:false},rule).state,"missing");
 });

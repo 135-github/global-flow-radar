@@ -47,6 +47,17 @@ if __name__ == "__main__":
     if not failed:
         research = json.loads(Path("docs/data/wealth.json").read_text(encoding="utf8"))
         message += "\n\n" + review_summary(research, data["batch_id"])
+        decision = json.loads(Path("docs/data/decision.json").read_text(encoding="utf8"))
+        if decision["batch_id"] != data["batch_id"]:
+            raise ValueError("Decision batch mismatch")
+        labels = dict(watch="关注", failed="失效", pending="等待样本", clear="正常", missing="资料不足")
+        message += "\n\n## [全球资产决策研究](https://135-github.github.io/global-flow-radar/#/tab/macro?section=decision-center)\n"
+        for row in decision["alerts"]:
+            message += f"\n- {row['label']} · {labels[row['state']]} · {row['actual']}"
+        for change in decision["changes"]:
+            key = change["key"]
+            kind = "warning" if change["after"] in ("watch","failed") else "notice"
+            print(f"::{kind}::Decision {key} {change['before']} to {change['after']}")
         print("[review]", len(research["review"]["entries"]), "topics,", len(research["review"]["events"]), "changes")
     for notice in notices:
         print(notice)

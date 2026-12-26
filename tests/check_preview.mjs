@@ -4,7 +4,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
-const RELEASE = "21.2.0";
+const RELEASE = "22.0.0";
 const html = fs.readFileSync(process.argv[2] || new URL(`../Global-Flow-Radar-${RELEASE}.html`, import.meta.url), "utf8");
 
 let snapshot;
@@ -65,6 +65,9 @@ if (profile.library?.cards) {
   assert.ok(profile.library.cards.every(c=>c.annual.length===5));
   assert.ok(Array.isArray(profile.tracking));
 }
+const decision = await loader.loadDecision();
+assert.equal(decision.batch_id, latest.batch_id);
+assert.equal(decision.alerts.length,10);
 const macro = await loader.loadMacroData();
 assert.ok(macro && macro.batch_id === latest.batch_id, "macro.json batch_id mismatch");
 assert.ok(Array.isArray(macro.kpis) && macro.kpis.length >= 4, "macro KPIs missing");
@@ -188,7 +191,7 @@ assert.equal(icDebate.seats.length, 3);
 assert.ok(scView.buildIcDebateHtml(icDebate).includes("v18-ic-seat"));
 const reportMod = modules.get("radar/js/annualReport.js").namespace;
 const rptHtml = reportMod.generatePrivateAnnualReportHtml({ ledger: demoLedger, latest, todayIso: "2026-12-23" });
-assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V21.2.0"));
+assert.ok(rptHtml.includes("@media print") && rptHtml.includes("Global Flow Radar V22.0.0"));
 for (const item of [...latest.cn_etfs, ...latest.global_markets]) {
   const series = await loader.loadSymbolHistory(item.id);
   assert.ok(series?.bars.length > 0, item.id);

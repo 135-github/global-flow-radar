@@ -144,7 +144,7 @@ export function computePortfolioSnapshot(positions, catalogMap, rtQuotes) {
   };
 }
 
-function loadPositions() {
+export function loadPositions() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     return Array.isArray(raw) ? raw : [];

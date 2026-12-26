@@ -1940,6 +1940,12 @@ def _collect(strict: bool) -> int:
     save_json(wealth_path, research)
     print("[wealth] sources", {key: value["state"] for key, value in inputs.items()},
           "trials", [row["total"] for row in research["trials"]])
+    from engines import decision
+    decision_path = DATA_DIR / "decision.json"
+    report = decision.build(latest, macro_payload, merged_ohlcv, stock, research, load_json(decision_path) or {})
+    decision.validate(report, latest)
+    save_json(decision_path, report)
+    print("[decision]", report["anchor"], len(report["features"]), "months", len(report["changes"]), "changes")
     trust_path = DATA_DIR / "trust.json"
     trust = data_trust.build(latest, macro_payload, stock, shares_cache, nav_cache, recovery,
                              load_json(trust_path) or {}, research)

@@ -173,6 +173,7 @@ const viewData = {
 };
 const chapterViews = {
   "macro-intro": ["macro"],
+  "decision-center": ["decision"],
   "hypothesis-center": ["hypothesis"],
   "wealth-center": ["wealth"],
   "sec-macro-sources": ["macro"],
@@ -187,6 +188,7 @@ const chapterViews = {
   "sec-v8-risk": ["research","quantLab"]
 };
 const loadView = {
+  decision: () => import("./views/decisionView.js").then(m=>m.initDecisionView),
   hypothesis: () => import("./views/hypothesisView.js").then(m=>m.initHypothesisView),
   wealth: () => import("./views/wealthView.js").then(m=>m.initWealthView),
   macro: () => import("./views/macroView.js").then(m=>m.initMacroView),

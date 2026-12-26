@@ -19,6 +19,7 @@ export const spaces = {
   radar: ["条件筛选", [["条件筛选","sec-v12-presets","筛选条件与预设","sec-v12-matrix","筛选结果","sec-v12-spotlight","触发价格与历史表现"]]],
   macro: ["宏观与政策", [
     ["资金环境","macro-intro","宏观指标","sec-macro-us-liq","美元流动性","sec-macro-rates","实际利率与通胀","sec-macro-cn","中国信贷与外汇储备"],
+    ["资产决策","decision-center","全球资产决策研究平台"],
     ["财富迁移研究","wealth-center","全球宏观与财富迁移研究中心"],
     ["假设追踪","hypothesis-center","宏观假设长期追踪"],
     ["政策动向","sec-v19-policy-compass","政策纪要与行业动向"],
@@ -65,6 +66,7 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
+  "decision-center":"全球资产决策研究平台 历史相似时期对照 组合压力测试 投资逻辑失效预警 风险敞口",
   "hypothesis-center":"宏观假设长期追踪 复盘日历 备份 恢复 判断 验证 失效 复盘 跟踪 研究记录 预测",
   "wealth-center":"美债 美国财政 债务模拟器 AI投资回报 购买力 通胀 跨境资金 全球财富迁移地图 战略资源 铜 电力 情景推演 历史验证",
   "trust-center":"核对 异常 重试 数据源 历史缺口 补采 份额 净值 缓存",

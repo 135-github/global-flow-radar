@@ -29,7 +29,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
-        assert "V21.2.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
+        assert "V22.0.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -127,6 +127,16 @@ def check(browser, url, width, height):
         macro_btn.click(timeout=5000)
         page.locator("#macro-kpi-grid .macro-kpi-card").first.wait_for(timeout=8000)
         assert page.locator("#macro-kpi-grid .macro-kpi-card").count() >= 4, "Macro KPI cards missing"
+        chapter("decision-center")
+        decision = page.locator("#decision-center")
+        decision.locator("button[data-tab=stress]").wait_for(timeout=12000)
+        decision.locator("button[data-tab=stress]").click()
+        assert decision.locator("[data-weight]").count() == 5
+        decision.locator("[data-field=budget]").fill("2")
+        assert "已触发" in decision.locator("#dc-out").inner_text()
+        decision.locator("button[data-tab=alerts]").click()
+        assert decision.locator(".dc-alert").count() == 10
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         chapter("wealth-center")
         wealth = page.locator("#wealth-center")
         wealth.locator(".wm-map").wait_for(timeout=12000)
