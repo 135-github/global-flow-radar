@@ -414,6 +414,7 @@ def fetch_daily_bars_with_fallback(
     min_bars: int = 2,
     closed_through: Optional[str] = None,
     require_traded_close: bool = False,
+    recovery=None,
     yf_fn: Callable[..., List[List[Any]]] = fetch_yfinance_daily,
     yf_direct_fn: Callable[..., List[List[Any]]] = fetch_yahoo_direct_chart_daily,
     qt_fn: Callable[..., List[List[Any]]] = fetch_tencent_fqkline_daily,
@@ -452,7 +453,8 @@ def fetch_daily_bars_with_fallback(
     candidate = None
     for label, is_fb, fn in attempts:
         try:
-            bars = settled(fn() or [], label)
+            rows = recovery.request(symbol_id, label, fn) if recovery else fn()
+            bars = settled(rows or [], label)
             if bars and len(bars) >= min_bars:
                 last = bars[-1][0]
                 if floor and last >= floor and (len(bars) < len(cached) * .90 or
@@ -465,11 +467,15 @@ def fetch_daily_bars_with_fallback(
                     if last >= floor and (candidate is None or last > candidate[0][-1][0]):
                         candidate = (sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False)
                     continue
+                if recovery and is_fb:
+                    recovery.note("switch", symbol_id, label)
                 return sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False
         except Exception as exc:
             print(f"[warn] {symbol_id} ({label}) failed: {exc}", file=sys.stderr)
 
     if candidate:
+        if recovery and candidate[2]:
+            recovery.note("switch", symbol_id, candidate[1])
         return candidate
     if len(cached) >= min_bars:
         print(f"[date] {symbol_id} retaining published bars through {floor}", file=sys.stderr)
@@ -514,6 +520,7 @@ def fetch_eastmoney_etf_nav_history(
     max_pages_cold: int = 8,
     timeout: int = 10,
     http_get: Callable[..., str] = _http_get_text,
+    recovery=None,
 ) -> Tuple[Dict[str, Dict[str, float]], int]:
     """
     Fetch official daily unit NAV (DWJZ) from Eastmoney fundf10 lsjz API (capped at 20 rows/page).
@@ -541,8 +548,12 @@ def fetch_eastmoney_etf_nav_history(
                     break
                 except Exception as exc:
                     if attempt == 0:
+                        if recovery:
+                            recovery.note("retry", code, "东方财富净值")
                         time.sleep(0.4)
                     else:
+                        if recovery:
+                            recovery.note("failed", code, "东方财富净值")
                         print(f"[warn] EM NAV {code} p{page} failed: {exc}", file=sys.stderr)
             if not rows:
                 break
@@ -552,6 +563,9 @@ def fetch_eastmoney_etf_nav_history(
                 dt = str(r.get("FSRQ") or "").strip()[:10]
                 dwjz = _safe_float(r.get("DWJZ"))
                 if len(dt) == 10 and dwjz is not None and dwjz > 0:
+                    if recovery and code in nav_cache.get(dt, {}) and nav_cache[dt][code] != round(dwjz, 4):
+                        recovery.note("conflict", code, "东方财富净值 " + dt)
+                        continue
                     nav_cache.setdefault(dt, {})[code] = round(dwjz, 4)
                     code_ok = True
                     if page_oldest is None or dt < page_oldest:

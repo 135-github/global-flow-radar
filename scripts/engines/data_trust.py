@@ -1,0 +1,148 @@
+"""Data-quality evidence from one sealed collection batch."""
+from collections import Counter
+from datetime import datetime
+from math import isfinite
+
+from engines.recovery import WINDOW, missing, positive
+from sessions import DATES, closed_through
+
+STATES = ("verified", "single", "pending", "cached", "error", "closed")
+
+
+def transitions(rows, previous):
+    old = {r["key"]: r for r in previous.get("alerts", [])}
+    active, changes = [], []
+    for row in rows:
+        if row["state"] not in ("error", "cached"):
+            continue
+        prior = old.pop(row["key"], None)
+        alert = {k: row[k] for k in ("key", "name", "state", "note", "as_of")}
+        active.append(alert)
+        if not prior or prior["state"] != alert["state"]:
+            changes.append(dict(alert, change="new" if not prior else "changed"))
+    # An omitted module is not proof of recovery.
+    valid = {r["key"] for r in rows if r["state"] in ("single", "verified", "closed")}
+    changes.extend(dict(r, change="resolved") for k, r in old.items() if k in valid)
+    return active, changes
+
+
+def build(latest, macro, stock, shares, nav, recovery, previous):
+    meta = latest["meta"]
+    stamp = datetime.fromisoformat(meta.get("collection_started_at") or meta["generated_at"])
+    day = closed_through("CN", "", stamp)
+    sources = meta["sources"]
+    etf = sources["cn_etf"]
+    waiting = set((etf.get("share_coverage") or {}).get("pending", []))
+    rows, holes = [], []
+    coverage = Counter()
+    conflicts = {e["key"] for e in recovery.events if e["kind"] == "conflict"}
+
+    def add(key, group, name, state, as_of, source, note="", expected=None):
+        rows.append(dict(key=key, group=group, name=name, state=state, as_of=as_of,
+                         source=source, note=note or "", expected=expected))
+
+    for fund in latest["cn_etfs"]:
+        c = fund["code"]
+        price = fund.get("price_check") or {}
+        state = "verified" if price.get("state") == "matched" and price.get("ref_day") == day else "single"
+        if "缓存" in fund.get("data_source", ""):
+            state = "cached"
+        if (price.get("state") in ("conflict", "invalid") or not positive(fund.get("price"))
+                or fund.get("as_of") != day):
+            state = "error"
+        name = c + " · "
+        add(c + "/close", "ETF", name + "收盘价", state, fund.get("as_of"), fund.get("data_source"),
+            "与" + price["secondary"] + "一致" if state == "verified" and price.get("secondary")
+            else ("请核对报价日期和来源" if state == "error" else fund["name"]), day)
+        days = recovery.days.get(c, [])
+        grace = 2 if fund.get("category", "").startswith("跨境") else 1
+        pending = c in waiting and etf.get("disclosure_state") == "pending"
+        for kind, data, label in (("shares", shares, "份额"), ("nav", nav, "净值")):
+            absent = missing(days, data, c)
+            is_nav = kind == "nav"
+            current = fund.get(kind + "_as_of")
+            value = fund.get("nav" if is_nav else "shares_yi")
+            present = current == day and positive(value) and positive(data.get(day, {}).get(c))
+            allowed = days[-grace:] if is_nav else ([day] if pending else [])
+            late = [d for d in absent if d not in allowed]
+            if late:
+                holes.append(dict(code=c, field=kind, dates=late))
+            if present:
+                coverage[kind] += 1
+            state = "single" if present else ("pending" if day in allowed and day in absent and (not current or current < day) else "error")
+            note = ""
+            if is_nav and c in conflicts:
+                state, note = "error", "两源历史记录有差异，已隔离并保留原值"
+            elif late:
+                state, note = "error", f"仍缺 {len(late)} 个交易日，见补采记录"
+            elif state == "pending":
+                note = "目标日尚未披露，保留实际日期"
+            elif state == "error":
+                note = "目标日没有有效记录"
+            src = (recovery.nav_origins.get(current, {}).get(c, "东方财富")
+                   if is_nav else ("上交所" if fund["exchange"] == "SSE" else "深交所"))
+            add(c + "/" + kind, "ETF", name + label, state, current, src, note, day)
+
+        flow = fund.get("net_flow_yi")
+        ok = (fund.get("flow_as_of") == day and type(flow) in (float, int) and isfinite(flow)
+              and len(days) > 1 and days[-1] == day and not missing(days[-2:], shares, c))
+        coverage["flow"] += int(ok)
+        state = ("single" if fund.get("nav_as_of") == day else "cached") if ok else ("pending" if pending else "error")
+        if state == "cached" and fund.get("nav_as_of") in days[-grace-1:] and day in days:
+            state = "pending"
+        add(c + "/flow", "ETF", name + "资金流", state, fund.get("flow_as_of"), "份额差 × 估值",
+            fund.get("net_flow_method") if ok else "需连续两日份额和有效估值", day)
+
+    for item in latest["global_markets"]:
+        key, market = item["id"], item["market"]
+        target = item.get("expected_close") or closed_through(market, key, stamp)
+        actual, source = item.get("as_of"), item.get("data_source", "")
+        state, note = "single", ""
+        if actual != target or not positive(item.get("price")):
+            state, note = "error", "未取得应有的收盘记录"
+        elif "缓存" in source:
+            state, note = "cached", "在线源未通过检查"
+        elif day > target and day in DATES.get(market, ()):
+            state, note = "closed", day + " 当地休市，已核对上一交易日"
+        add("market/" + key, "全球行情", item["name"], state, actual, source, note, target)
+
+    def source_row(key, group, name, item):
+        state = {"ok": "single", "fallback": "single", "stale": "cached", "pending": "pending"}.get(
+            item.get("status"), "error")
+        add(key, group, name, state if item.get("as_of") else "error", item.get("as_of"),
+            item.get("authority") or item.get("name"),
+            item.get("note") or "、".join(map(str, item.get("missing_fields") or [])))
+    for item in macro["sources"]:
+        source_row("macro/" + item["id"], "宏观", item["name"], item)
+    for key, name in (("bonds", "债券收益率"), ("southbound", "南向资金"), ("cot", "期货持仓"),
+                      ("institutions", "机构持仓")):
+        source_row(key, "其他", name, sources.get(key, {}))
+    cards = (stock.get("library") or {}).get("cards", [])
+    ready = stock.get("status") == "ready" and stock.get("day") == day and cards
+    add("stock", "其他", "每日一股与研究库", "single" if ready else "error", stock.get("day"),
+        "公司财报与收盘行情", f"{len(cards)} 家公司已收录" if ready else "今日研究资料不完整", day)
+    counts = Counter(row["state"] for row in rows)
+    alerts, changes = transitions(rows, previous)
+    snapshot = dict(batch_id=latest["batch_id"], generated_at=meta["generated_at"],
+                    alerts=len(alerts), filled=recovery.counts["shares"] + recovery.counts["nav"])
+    history = [r for r in previous.get("history", []) if r["batch_id"] != snapshot["batch_id"]]
+    return dict(schema=1, batch_id=latest["batch_id"], generated_at=meta["generated_at"], target=day,
+                rows=rows, counts={k: counts[k] for k in STATES}, actions=dict(recovery.counts),
+                events=recovery.events, alerts=alerts, changes=changes, history=([snapshot] + history)[:30],
+                coverage=dict(total=len(latest["cn_etfs"]), **{k: coverage[k] for k in ("shares", "nav", "flow")}),
+                gaps=dict(window=WINDOW, total=sum(len(x["dates"]) for x in holes), items=holes))
+
+
+def validate(doc, latest):
+    rows = doc["rows"]
+    if (doc["schema"] != 1 or doc["batch_id"] != latest["batch_id"] or
+            doc["generated_at"] != latest["meta"]["generated_at"] or
+            len(rows) != len({row["key"] for row in rows}) or
+            set(doc["counts"]) != set(STATES) or
+            set(row["state"] for row in rows).difference(STATES) or
+            doc["coverage"]["total"] != len(latest["cn_etfs"]) or
+            len(doc["alerts"]) != doc["counts"]["cached"] + doc["counts"]["error"] or
+            Counter(doc["counts"]) != Counter(r["state"] for r in rows) or
+            len(rows) < 4 * len(latest["cn_etfs"]) + len(latest["global_markets"]) + 5 or
+            doc["gaps"]["total"] != sum(len(r["dates"]) for r in doc["gaps"]["items"])):
+        raise ValueError("Inconsistent trust report")

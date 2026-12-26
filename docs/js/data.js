@@ -326,3 +326,10 @@ export function loadDailyStock() {
     validate: d => d.schema === 1 && Array.isArray(d.issues),
   });
 }
+
+export function loadTrust() {
+  return loadResource({
+    key: "trust", url: "./data/trust.json", offlineKey: "trust",
+    validate: d => d.schema === 1 && Array.isArray(d.rows) && d.coverage && d.gaps && d.actions,
+  });
+}

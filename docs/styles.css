@@ -2129,7 +2129,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(20, 28, 38, 0.36); }
 }
 
 /* @endpanels */
-/* V20.3.1 Professional (20.3.1) · workspace shell, shared across all ten workspaces */
+/* V20.4.0 Professional (20.4.0) · workspace shell, shared across all ten workspaces */
 :root {
   --rail:210px; --gutter:clamp(18px,2.05vw,36px); --gap:18px; --radius:15px; --radius-sm:8px;
   --red:#d6374f; --green:#008560; --chart-blue:#2463d3;
@@ -3040,5 +3040,50 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
   .cr-log tr td:before {display:block;content:attr(data-horizon);font-weight:600;margin-bottom:3px;color:var(--text-sec)}
   .cr-log tr td small {white-space:normal}
   .cr-log tr td b {font-size:16px}
+}
+/* @endpanels */
+
+/* @panels */
+#trust-center { font-size:13px; line-height:1.6; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.trust-head,.trust-tools,.trust-guide div {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.trust-head h2 {font-size:19px;line-height:1.45;margin:0}
+#trust-center small,.trust-item span,.trust-item time,.trust-explain,.trust-guide {font-size:12px;color:var(--text-sec)}
+#trust-center small {display:block}
+.trust-health {color:var(--accent);font-weight:600}
+.trust-health[data-level=warn],.trust-item b:is([data-status=cached],[data-status=pending]) {color:var(--st-warn)}
+.trust-kpi {display:grid;grid-template-columns:1.2fr repeat(3,1fr);align-items:center;background:linear-gradient(110deg,var(--accent-soft),var(--panel-alt));gap:clamp(16px,4vw,60px);padding:16px 20px;border-radius:12px;margin-top:16px}
+.trust-kpi strong {display:block;font-size:21px;line-height:1.5}
+.trust-kpi div:first-child strong {font-size:15px}
+.trust-kpi em {font-size:14px;color:var(--text-sec);font-weight:400;font-style:normal}
+.trust-kpi progress {display:block;width:100%;height:4px;appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--border)}
+.trust-kpi progress::-webkit-progress-bar {background:var(--border)}
+.trust-kpi progress::-webkit-progress-value {background:var(--accent)}
+.trust-kpi progress::-moz-progress-bar {background:var(--accent)}
+.trust-explain {margin:10px 0 18px}
+.trust-tools div {display:flex;gap:3px;padding:3px;background:var(--panel-alt);border-radius:9px}
+.trust-tools button,.trust-tools input {font:inherit;color:var(--text);border:1px solid transparent;border-radius:7px;padding:6px 12px;background:transparent;cursor:pointer}
+.trust-tools button[aria-pressed=true] {background:var(--panel);border-color:var(--border);color:var(--accent);font-weight:600}
+.trust-tools input {border-color:var(--border-strong);cursor:text;width:236px;max-width:100%}
+.trust-list {margin:12px 0;max-height:360px;overflow:auto;scrollbar-width:thin}
+.trust-list ul {list-style:none;margin:0;padding:0}
+.trust-item {display:grid;grid-template-columns:minmax(140px,1fr) 1.4fr 148px 76px;gap:14px;align-items:center;padding:12px 4px;border-top:1px solid var(--border)}
+.trust-item b,.trust-item time {text-align:right;font-size:12px}
+.trust-item b {color:var(--accent)}
+.trust-item b[data-status=error] {color:var(--st-err)}
+.trust-list p,.trust-list details {padding:7px 0;border-bottom:1px solid var(--border);margin:0}
+.trust-guide {border-top:1px solid var(--border);padding-top:10px}
+#trust-center summary {cursor:pointer;color:var(--text-sec)}
+.trust-guide div {justify-content:start;color:var(--accent);margin:10px 0}
+@media(max-width:780px){
+ .trust-kpi {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;padding:12px}
+ .trust-kpi div:first-child {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+ .trust-tools input,.trust-tools div {width:100%}
+ .trust-tools button {flex:1;padding:7px 0}
+ .trust-head,.trust-tools {gap:8px}
+ .trust-item {grid-template-columns:1fr auto;gap:6px;padding:12px 0}
+ .trust-item b {grid-area:1/2;align-self:start}
+ .trust-item time {grid-area:2/1;text-align:left;grid-column:1/-1}
+ .trust-item span {grid-column:1/-1}
+ .trust-kpi strong,.trust-head h2 {font-size:17px}
 }
 /* @endpanels */

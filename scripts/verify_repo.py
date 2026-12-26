@@ -154,6 +154,8 @@ def check_data_guard() -> None:
         assert isinstance(ins.get("managers"), list), "Invalid institutions.json structure"
         icov = ins.get("coverage") or {}
         inst_info = f" | 13F={icov.get('ok', 0)}/{icov.get('total', 0)}"
+    from engines.data_trust import validate
+    validate(json.loads((DOCS / "data" / "trust.json").read_text(encoding="utf8")), d)
     profile = json.loads((DOCS / "data" / "daily_stock.json").read_text(encoding="utf8"))
     assert profile["batch_id"] == d["batch_id"] and profile["day"] == d["meta"]["market_dates"]["CN"]
     if profile["status"] == "ready":
@@ -230,7 +232,7 @@ def check_http_serving() -> None:
     paths.extend("/" + p.relative_to(DOCS).as_posix() for p in (DOCS / "assets").rglob("*.js") if p.name != "main.js")
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/daily_stock.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/daily_stock.json", "/data/trust.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
     if (DOCS / "briefs").exists():

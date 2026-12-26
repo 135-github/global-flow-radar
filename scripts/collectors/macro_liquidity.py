@@ -490,9 +490,20 @@ def fetch_us_funding_stress(
 
 def _fetch_yahoo_closes(symbol: str, http_get: Callable[..., str] = _http_get_text) -> Dict[str, float]:
     url = YAHOO_CHART_URL.format(symbol=urllib.parse.quote(symbol, safe=""))
-    payload = json.loads(http_get(url, timeout=15))
+    # Keep the same daily close convention on failover. Reject mismatched symbols.
+    for endpoint in (url, url.replace("query2.", "query1.")):
+        try:
+            result = _parse_closes(json.loads(http_get(endpoint, timeout=15)), symbol)
+            if result:
+                return result
+        except (ValueError, TypeError, KeyError, IndexError, OSError, AttributeError, RuntimeError):
+            continue
+    return {}
+
+
+def _parse_closes(payload, symbol):
     res = ((payload.get("chart") or {}).get("result") or [None])[0]
-    if not res:
+    if not res or (res.get("meta") or {}).get("symbol", symbol) != symbol:
         return {}
     ts_list = res.get("timestamp") or []
     closes = (((res.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []

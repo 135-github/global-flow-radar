@@ -1,9 +1,9 @@
 {
-  "name": "全球资金雷达 V20.3.1 Professional · Global Flow Radar",
+  "name": "全球资金雷达 V20.4.0 Professional · Global Flow Radar",
   "short_name": "资金雷达",
   "description": "好公司研究库、A股宽基ETF份额资金流、中美国债收益率曲线与全球跨市场行情监控终端",
   "id": "./index.html",
-  "start_url": "./index.html?gfr=20.3.1",
+  "start_url": "./index.html?gfr=20.4.0",
   "display": "standalone",
   "background_color": "#EFF3F8",
   "theme_color": "#102946",

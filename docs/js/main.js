@@ -13,7 +13,7 @@ import { createDesk } from "./desk.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData } from "./data.js";
+import { loadTrust, loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { isValidNum, getCssVar, getShortName } from "./format.js";
@@ -331,6 +331,18 @@ function activateTabLazy(target,section,seq) {
   } else if (target === "method") {
     loadAuditLog().then((doc) => renderSlaAuditMatrix(doc)).catch(() => {});
     state.runWorkerHealthCheck?.();
+    const host = document.getElementById("trust-center");
+    const batch = state.latest.batch_id;
+    const render = () => Promise.all([import("./views/trustView.js"), loadTrust()]).then(([view, doc]) => {
+      if (state.latest.batch_id !== batch) return;
+      if (!doc || doc.batch_id !== batch) throw new Error("trust unavailable");
+      view.mountTrust(host, doc);
+    }).catch(() => {
+      if (state.latest.batch_id !== batch) return;
+      host.innerHTML = '<h2>数据可信度中心</h2><p>同批次报告暂未载入，其他数据仍可查看。</p><button class="btn">重新加载</button>';
+      host.querySelector("button").onclick = render;
+    });
+    if (host && host.dataset.batch !== batch) return render();
   }
 }
 

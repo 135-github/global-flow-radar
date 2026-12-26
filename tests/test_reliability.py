@@ -125,7 +125,8 @@ class TestQuality(unittest.TestCase):
              "coverage": {"ok": 1, "total": 1, "live_ok": 1}, "berkshire_cash_series": [], "managers": []},
             {"name": "SEC 13F测试源", "status": "ok", "missing_fields": [], "as_of": "2026-09-30", "fetched_at": "2026-12-18T16:00:00+08:00"},
         )
-        with patch.object(fd, "load_json", side_effect=with_prior_trade), \
+        with patch("engines.recovery.Recovery.repair_shares"), patch("engines.recovery.Recovery.repair_nav"), \
+             patch.object(fd, "load_json", side_effect=with_prior_trade), \
              patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
              patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=second_source), \
              patch.object(fd, "fetch_eastmoney_daily", return_value=[]), \

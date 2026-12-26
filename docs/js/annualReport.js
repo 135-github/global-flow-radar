@@ -95,7 +95,7 @@ export function generatePrivateAnnualReportHtml({
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escHtml(title)} · Global Flow Radar V20.3.1</title>
+  <title>${escHtml(title)} · Global Flow Radar V20.4.0</title>
   <style>
     :root { --bg:#F4F2EC; --card:#FFFFFF; --inset:#F8F6F1; --border:#E2DDD3; --border-strong:#C9C1B3; --ink:#141C26; --navy:#101722; --muted:#526072; --accent:#8F6B26; --brass:#CFAF70; --ok:#148361; --warn:#C03B4B; }
     * { box-sizing:border-box; }
@@ -213,7 +213,7 @@ export function generatePrivateAnnualReportHtml({
     </section>
 
     <footer class="foot">
-      免责声明：本私人资产体检报告由 Global Flow Radar V20.3.1 在本机浏览器离线生成，所有数据仅来源于您本人录入的本地账本与公开行情快照，仅供个人财务归档与纪律复盘，不构成任何投资或税务建议。
+      免责声明：本私人资产体检报告由 Global Flow Radar V20.4.0 在本机浏览器离线生成，所有数据仅来源于您本人录入的本地账本与公开行情快照，仅供个人财务归档与纪律复盘，不构成任何投资或税务建议。
     </footer>
   </div>
 </body>

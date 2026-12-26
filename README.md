@@ -1,10 +1,14 @@
-# 全球资金雷达 V20.3.1 Professional（20.3.1）
+# 全球资金雷达 V20.4.0 Professional（20.4.0）
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf?flow=1) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
 
-## V20.3.1 Professional
+## V20.4.0 Professional
 
-新版本在「市场总览」直接显示「好公司研究库」。网页按构建内容生成脚本文件名，预加载、分块导入和离线缓存指向同一文件。重新打开时会验证网页版本，并保留浏览器中的自选和工作台设置。
+从顶部状态进入[数据可信度中心](https://135-github.github.io/global-flow-radar/#/tab/method)。报告与行情按批次配对，分别展示核验、单源、待披露、缓存、异常和休市，支持按代码查来源与日期。ETF 追溯各自最近 120 个有效交易日，份额按交易所日期补采，净值优先用东方财富历史单位净值，备用新浪基金需通过重叠日期核对。每轮历史份额最多处理 48 组日期与交易所，未完成的留待下轮。待披露按本项目规则给境内净值 1 个交易日、跨境净值 2 个交易日，期间仍展示实际估值依据。
+
+GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留上一批数据。已配置的市场哨兵通知保持原样。公开快照 `docs/data/trust.json` 不保存密钥、异常原文或个人订阅信息。
+
+「市场总览」直接显示「好公司研究库」。网页按构建内容生成脚本文件名，预加载、分块导入和离线缓存指向同一文件。重新打开时会验证网页版本，并保留浏览器中的自选和工作台设置。
 
 [使用说明](STUDIO.md) · [条件筛选](https://135-github.github.io/global-flow-radar/#/tab/radar) · [宏观与政策](https://135-github.github.io/global-flow-radar/#/tab/macro) · [回测与风险](https://135-github.github.io/global-flow-radar/#/tab/research) · [我的资产](https://135-github.github.io/global-flow-radar/#/tab/calc) · [预警与研报](https://135-github.github.io/global-flow-radar/#/tab/sentinel)
 
@@ -41,7 +45,7 @@
 
 入口模板在 `src/index.html`，可维护脚本和样式在 `docs/js/`、`docs/styles.css`。首次执行 `npm ci`，修改前端后执行 `npm run build`。构建同时生成独立的 `dist/` 以及 GitHub Pages 发布所需的 `docs/index.html` 和 `docs/assets/`，请将发布文件与源码一同提交。数据快照仍由采集任务独立更新，无需每次重新打包。部署时保留原有的 GitHub Pages 目录和 Cloudflare Worker 配置。
 
-提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-20.3.1.html` 检查模拟缺失、慢请求和周期切换。
+提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-20.4.0.html` 检查模拟缺失、慢请求和周期切换。
 
 ## V19.4.0 更新说明（前瞻研判体系：回测范式失真度审计、2027 政策罗盘、经典名著透镜、Black-Litterman 有界权重再分析与商务视觉升级）
 
@@ -183,7 +187,7 @@
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-20.3.1.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-20.4.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

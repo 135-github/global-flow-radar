@@ -29,7 +29,7 @@ def check(browser, url, width, height):
     try:
         page.goto(url, wait_until="domcontentloaded")
         page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
-        assert "V20.3.1 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
+        assert "V20.4.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()

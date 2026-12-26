@@ -51,7 +51,7 @@ export const spaces = {
     ["研究问答","sec-v10-copilot","数据问答与多角度分析"]
   ]],
   method: ["数据与设置", [
-    ["数据核对","quality-center","ETF 数据完整性","sec-v105-sla","近 30 日可用性"],
+    ["可信度中心","trust-center","数据可信度中心","quality-center","ETF 数据完整性","sec-v105-sla","近 30 日可用性"],
     ["采集来源","source-board","数据渠道与更新日期"],
     ["计算方法","method-guide","口径与延迟说明"],
     ["官方链接","sec-authority-sources","交易所与官方机构"],
@@ -63,6 +63,7 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
+  "trust-center":"核对 异常 重试 数据源 历史缺口 补采 份额 净值 缓存",
   "daily-stock":"A股 股票推荐 好公司 财报 盈利 现金流 负债 风险 估值 行业竞争力 股息率 分红 公司档案 入选跟踪",
   "sec-v17-statement-import":"账单导入 交割单 CSV",
   "sec-v10-copilot":"投研 副驾驶 投委会",

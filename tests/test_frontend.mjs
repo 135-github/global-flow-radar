@@ -1692,7 +1692,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
   assert.ok(sources.some(s=>s.includes("../"+entry)));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V20\.3\.1/);
+  assert.match(shell,/V20\.4\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3234,15 +3234,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V20\.3\.1 Professional · 好公司研究库/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.3\.1/);
-  assert.match(htmlSrc, /Global Flow Radar OS v20\.3\.1/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V20\.4\.0 Professional · 数据可信度中心与好公司研究库/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.4\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v20\.4\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V20\.3\.1/);
+  assert.match(annualSrc, /Global Flow Radar V20\.4\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"20\.3\.1"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"20\.4\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V20\.3\.1 Professional"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V20\.4\.0 Professional"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
