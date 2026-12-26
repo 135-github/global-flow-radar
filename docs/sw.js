@@ -1,5 +1,5 @@
 /**
- * Global Flow Radar — Lightweight PWA Service Worker (V20.3.0)
+ * Global Flow Radar — Lightweight PWA Service Worker (V20.3.1)
  * - App shell (HTML/JS/CSS): Network-First with cache fallback so HTML and ES modules stay version-matched across releases
  * - Other static assets (SVG/manifest/icons): Stale-While-Revalidate
  * - Snapshot data (/data/*.json, /data/bundle.js): Network-First with cache fallback
@@ -7,7 +7,8 @@
  * - Cross-origin live quote endpoints (Tencent JSONP, Cloudflare Worker): bypassed
  */
 
-const SHELL_CACHE = "gfr-shell-v203-professional-3";
+// build.mjs stamps the shell cache and asset URLs from the deployed HTML.
+const SHELL_CACHE = "gfr-shell-6da2d598ca29";
 const DATA_CACHE = "gfr-data-v203-professional-3";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 const SHELL_NET_TIMEOUT_MS = 2500;
@@ -15,8 +16,8 @@ const SHELL_NET_TIMEOUT_MS = 2500;
 const PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./assets/app.css",
-  "./assets/main.js",
+  "./assets/app.css?v=3a0e9cbc8902",
+  "./assets/main-J-GlqxVd.js",
   "./manifest.json",
   "./favicon.svg",
 ];
@@ -25,7 +26,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(PRECACHE_URLS.map(path => new Request(path, {cache:"reload"}))))
       .catch(() => {})
       .then(() => self.skipWaiting())
   );
@@ -84,13 +85,14 @@ self.addEventListener("fetch", (event) => {
   if (isCoreShell) {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
-        const cached = (await cache.match(cleanKey)) || (isNav ? await cache.match("./index.html") : null);
-        const networkPromise = fetch(req)
+        const key = !isNav && url.searchParams.has("v") ? req : cleanKey;
+        const cached = (await cache.match(key)) || (isNav ? await cache.match("./index.html") : null);
+        const networkPromise = fetch(req, {cache: isNav || !url.pathname.includes("/assets/") ? "no-cache" : "default"})
           .then((fresh) => {
             if (fresh && fresh.ok && fresh.type === "basic") {
-              cache.put(cleanKey, fresh.clone()).catch(() => {});
+              cache.put(key, fresh.clone()).catch(() => {});
             }
-            return fresh;
+            return fresh?.ok ? fresh : (cached || fresh);
           })
           .catch(() => null);
 

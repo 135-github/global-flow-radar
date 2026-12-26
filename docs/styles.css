@@ -2129,7 +2129,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(20, 28, 38, 0.36); }
 }
 
 /* @endpanels */
-/* V20.3 Professional (20.3.0) · workspace shell, shared across all ten workspaces */
+/* V20.3.1 Professional (20.3.1) · workspace shell, shared across all ten workspaces */
 :root {
   --rail:210px; --gutter:clamp(18px,2.05vw,36px); --gap:18px; --radius:15px; --radius-sm:8px;
   --red:#d6374f; --green:#008560; --chart-blue:#2463d3;
@@ -2874,8 +2874,9 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
 }
 
 @media(max-width:760px) {
-  #section-shortcuts[data-tab=overview]:not([hidden]) {flex-wrap:nowrap;gap:clamp(9px,calc(12vw - 33px),17px)}
+  #section-shortcuts[data-tab=overview]:not([hidden]) {flex-wrap:nowrap;gap:clamp(7px,calc(10vw - 29px),17px)}
   #section-shortcuts[data-tab=overview] button {flex:none}
+  @media(max-width:389px){#section-shortcuts[data-tab=overview] button{font-size:12px}}
 }
 /* @panels */
 #daily-stock {--pad:clamp(16px,2.1vw,32px);font-variant-numeric:tabular-nums;color:var(--text)}

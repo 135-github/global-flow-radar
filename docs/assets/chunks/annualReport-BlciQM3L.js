@@ -1,4 +1,4 @@
-import{j as i,g as c,e as a,h as w}from"../main.js";import{t as C}from"./wealthOs-Th9I156C.js";import{a as d,f as e}from"./wealthContext-CfXJ6Uap.js";function h(o){return!Array.isArray(o)||!o.length?'<tr><td colspan="4" class="muted">暂无持仓分布记录</td></tr>':o.map(s=>{const n=Math.max(0,Math.min(100,Number(s.weightPct)||0));return`<tr>
+import{j as i,g as c,e as a,h as w}from"../main-J-GlqxVd.js";import{t as C}from"./wealthOs-Th9I156C.js";import{a as d,f as e}from"./wealthContext-B1X3daBU.js";function h(o){return!Array.isArray(o)||!o.length?'<tr><td colspan="4" class="muted">暂无持仓分布记录</td></tr>':o.map(s=>{const n=Math.max(0,Math.min(100,Number(s.weightPct)||0));return`<tr>
         <td><span class="dot" style="background:${a(s.color||"#5D9CEC")}"></span><strong>${a(s.label||s.id)}</strong></td>
         <td class="num">${e(s.valueCny,2)}</td>
         <td class="num"><strong>${n.toFixed(1)}%</strong></td>
@@ -29,7 +29,7 @@ import{j as i,g as c,e as a,h as w}from"../main.js";import{t as C}from"./wealthO
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${a(p)} · Global Flow Radar V20.3.0</title>
+  <title>${a(p)} · Global Flow Radar V20.3.1</title>
   <style>
     :root { --bg:#F4F2EC; --card:#FFFFFF; --inset:#F8F6F1; --border:#E2DDD3; --border-strong:#C9C1B3; --ink:#141C26; --navy:#101722; --muted:#526072; --accent:#8F6B26; --brass:#CFAF70; --ok:#148361; --warn:#C03B4B; }
     * { box-sizing:border-box; }
@@ -147,7 +147,7 @@ import{j as i,g as c,e as a,h as w}from"../main.js";import{t as C}from"./wealthO
     </section>
 
     <footer class="foot">
-      免责声明：本私人资产体检报告由 Global Flow Radar V20.3.0 在本机浏览器离线生成，所有数据仅来源于您本人录入的本地账本与公开行情快照，仅供个人财务归档与纪律复盘，不构成任何投资或税务建议。
+      免责声明：本私人资产体检报告由 Global Flow Radar V20.3.1 在本机浏览器离线生成，所有数据仅来源于您本人录入的本地账本与公开行情快照，仅供个人财务归档与纪律复盘，不构成任何投资或税务建议。
     </footer>
   </div>
 </body>

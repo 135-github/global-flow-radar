@@ -69,6 +69,7 @@ const bundle = await rollup({
 // Merge the initial dependency graph so a cold page doesn't wait for a chain of imports.
 const startup = new Set();
 const output = await bundle.write({
+  entryFileNames: chunk => chunk.name === "assets/main" ? "assets/main-[hash].js" : "[name].js",
   dir: "dist", format: "es", chunkFileNames: "assets/chunks/[name]-[hash].js",
   onlyExplicitManualChunks: true,
   manualChunks(id, { getModuleInfo, getModuleIds }) {
@@ -85,7 +86,8 @@ const output = await bundle.write({
 });
 await bundle.close();
 const outputs = new Map(output.output.map(file => [file.fileName, file]));
-const entry = "assets/main.js";
+const entry = [...outputs.keys()].find(name => /^assets\/main-[\w-]+\.js$/.test(name));
+if (!entry) throw Error("Missing versioned main entry");
 const eager = new Set();
 function visit(path) {
   if (eager.has(path)) return;
@@ -95,17 +97,32 @@ function visit(path) {
 visit(entry);
 
 if (fragments.size) throw Error("Unbound panels: " + [...fragments.keys()].join(", "));
-// Shared chunks import ../main.js. Use exactly that module URL everywhere or
-// the browser would bootstrap the application a second time on tab change.
+// The entry and all imports back to it must resolve to one URL, including on upgrades.
 const url = path => "./" + path + (path.endsWith(".css") ? "?v=" + hash(css) : "");
 const preloads = [...eager].map(path => '<link rel="modulepreload" href="' + url(path) + '">').join("\n");
 const shell = compact(html)
   .replace('href="./styles.css"', 'href="' + url("assets/app.css") + '"')
   .replace('src="./js/main.js"', 'src="' + url(entry) + '"')
   .replace("</head>", preloads + "\n</head>");
+const revision = hash(shell);
+const worker = read("sw.js")
+  .replace(/const SHELL_CACHE = "[^"]+";/, 'const SHELL_CACHE = "gfr-shell-' + revision + '";')
+  .replace(/"\.\/assets\/main(?:-[\w-]+)?\.js"/, JSON.stringify(url(entry)))
+  .replace(/"\.\/assets\/app\.css[^"]*"/, JSON.stringify(url("assets/app.css")));
+if (!worker.includes(url(entry)) || !worker.includes(url("assets/app.css"))) throw Error("Service worker shell mismatch");
+// Old cached HTML still points to main.js. Reopen the same route once with a fresh document.
+const fallback = `const target = new URL(location.href);
+if (target.searchParams.get("gfr") !== "${revision}") {
+  target.searchParams.set("gfr", "${revision}");
+  location.replace(target.href);
+} else {
+  import("./${entry.split("/").at(-1)}");
+}
+`;
+write("assets/main.js",fallback);
 write("assets/app.css", css);
 write("index.html", shell);
-write("sw.js", read("sw.js"));
+write("sw.js", worker);
 for (const path of ["favicon.svg", "manifest.json", "briefs", "data"]) {
   cpSync("docs/" + path, "dist/" + path, {recursive:true});
 }
@@ -115,7 +132,10 @@ for (const path of ["favicon.svg", "manifest.json", "briefs", "data"]) {
 for (const root of ["dist", "docs"]) {
   const chunks = root + "/assets/chunks";
   if (root === "docs") {
-    for (const path of [...outputs.keys(), "assets/app.css", "index.html"]) cpSync("dist/" + path, "docs/" + path);
+    for (const path of [...outputs.keys(), "assets/app.css", "assets/main.js", "index.html", "sw.js"]) cpSync("dist/" + path, "docs/" + path);
+  }
+  for (const name of readdirSync(root + "/assets")) {
+    if (/^main-[\w-]{8}\.js$/.test(name) && "assets/" + name !== entry) unlinkSync(root + "/assets/" + name);
   }
   for (const name of readdirSync(chunks)) {
     if (/^[\w.-]+-[a-zA-Z0-9_-]{8}\.js$/.test(name) && !outputs.has("assets/chunks/" + name)) unlinkSync(chunks + "/" + name);

@@ -1388,7 +1388,7 @@ if ("serviceWorker" in navigator && window.location.protocol.startsWith("http"))
   navigator.serviceWorker.addEventListener("controllerchange", recoverLegacyShell);
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("./sw.js")
+      .register("./sw.js", {updateViaCache:"none"})
       .then((reg) => {
         if (desk?.legacyShell) reg.update().catch(() => {});
       })

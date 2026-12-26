@@ -840,7 +840,11 @@ test("Service Worker uses Network-First for HTML navigation and JS/CSS with offl
   };
 
   // Online: HTML navigation & JS modules must return fresh network response and update cache
+  const network = ctx.fetch;
+  const options = [];
+  ctx.fetch = (req, init) => { options.push(init); return network(req); };
   const navOnline = await dispatch(pageUrl, "navigate");
+  assert.equal(options[0].cache, "no-cache", "Navigation must revalidate even with a fresh HTTP cache entry");
   assert.equal(navOnline.body, `fresh:${pageUrl}`);
   const jsOnline = await dispatch(jsUrl, "cors");
   assert.equal(jsOnline.body, `fresh:${jsUrl}`);
@@ -1677,9 +1681,18 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const docs=path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../docs");
   const shell=fs.readFileSync(path.join(docs,"index.html"),"utf8");
   assert.equal((shell.match(/data-deferred>/g)||[]).length,5);
-  assert.ok(shell.includes('src="./assets/main.js"'));
-  assert.ok(shell.includes('rel="modulepreload" href="./assets/main.js"'));
-  assert.match(shell,/V20\.3\.0/);
+  const entry = shell.match(/<script type="module" src="\.\/assets\/(main-[\w-]{8}\.js)"/)?.[1];
+  assert.ok(entry && fs.existsSync(path.join(docs,"assets",entry)));
+  assert.ok(shell.includes('rel="modulepreload" href="./assets/'+entry+'"'));
+  assert.ok(!shell.includes('src="./assets/main.js"'));
+  const worker = fs.readFileSync(path.join(docs,"sw.js"),"utf8");
+  assert.ok(worker.includes("./assets/"+entry));
+  assert.ok(worker.includes(shell.match(/href="(\.\/assets\/app\.css\?v=[a-f0-9]+)"/)[1]));
+  const chunks=path.join(docs,"assets","chunks");
+  const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
+  assert.ok(sources.some(s=>s.includes("../"+entry)));
+  assert.ok(!sources.some(s=>s.includes("../main.js")));
+  assert.match(shell,/V20\.3\.1/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -2699,7 +2712,7 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
 
   // 6. Service Worker cache version bumped for clean rollout
   const swSrc = fs.readFileSync(path.join(rootDir, "docs", "sw.js"), "utf8");
-  assert.match(swSrc, /gfr-shell-v203-professional-3/);
+  assert.match(swSrc, /gfr-shell-[a-f0-9]{12}/);
   assert.match(swSrc, /gfr-data-v203-professional-3/);
 });
 
@@ -3221,15 +3234,15 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V20.3 Professional · V20\.3\.0/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.3\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v20\.3\.0/);
+  assert.match(htmlSrc, /<title>全球资金雷达 V20\.3\.1 Professional · 好公司研究库/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 20\.3\.1/);
+  assert.match(htmlSrc, /Global Flow Radar OS v20\.3\.1/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V20\.3\.0/);
+  assert.match(annualSrc, /Global Flow Radar V20\.3\.1/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"20\.3\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"20\.3\.1"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V20\.3\.0"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"V20\.3\.1 Professional"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards } from "../docs/js/markets.js";
