@@ -14,6 +14,7 @@ import { createDesk } from "./desk.js";
  */
 
 import { loadTrust, loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData, loadDecision, loadWealth, loadMacroData } from "./data.js";
+import { bindQuoteTables } from "./quoteTables.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { isValidNum, getCssVar, getShortName } from "./format.js";
@@ -775,31 +776,6 @@ function initControls() {
     const cols = ["date", "etf_spy_close", "etf_qqq_close", "etf_510300_close", "etf_512890_close", "idx_hsi_close", "etf_gld_close", "etf_tlt_close", "cn_10y_yield", "us_10y_yield", "cn_etf_net_flow_yi"];
     exportCsv(`cross-market-history-${new Date().toISOString().slice(0, 10)}.csv`, cols, recs.map((r) => cols.map((c) => r[c] ?? "")));
   });
-  document.getElementById("btn-etf-csv")?.addEventListener("click", () => {
-    const list = state.latest?.cn_etfs;
-    if (!list?.length) return;
-    exportCsv(
-      `cn-etf-flows-${list[0]?.flow_as_of || new Date().toISOString().slice(0, 10)}.csv`,
-      ["代码", "名称", "交易所", "分类", "跟踪指数", "最新价", "涨跌幅(%)", "成交额(亿)", "20日量比", "总份额(亿份)", "份额日期", "申赎日期", "连续有效交易日", "单日净申赎(亿)", "5日累计(亿)", "10日累计(亿)", "20日累计(亿)", "60日累计(亿)", "连流天数", "三因子分", "状态"],
-      list.map((e) => {
-        const rt = lookupRtQuote(e, state.rtQuotes);
-        return [e.code, e.name, e.exchange, e.category, e.index_tracked, rt?.price ?? e.price ?? "", rt?.changePct ?? e.change_pct ?? "", e.turnover_yi ?? "", e.volume_ratio ?? "", e.shares_yi ?? "", e.shares_as_of ?? "", e.flow_as_of ?? "", e.valid_sessions ?? "", e.net_flow_yi ?? "", e.flow_5d_yi ?? "", e.flow_10d_yi ?? "", e.flow_20d_yi ?? "", e.flow_60d_yi ?? "", e.flow_streak ?? "", e.three_factor_score ?? "", e.signal ?? ""];
-      })
-    );
-  });
-  document.getElementById("btn-global-csv")?.addEventListener("click", () => {
-    const list = state.latest?.global_markets;
-    if (!list?.length) return;
-    exportCsv(
-      `global-markets-${state.latest?.meta?.trade_date || new Date().toISOString().slice(0, 10)}.csv`,
-      ["代码", "名称", "区域", "跟踪基准", "最新价", "日涨跌(%)", "距52周高点(%)", "52周分位(%)", "20日量比", "区间状态", "交易日"],
-      list.map((g) => {
-        const rt = lookupRtQuote(g, state.rtQuotes);
-        return [g.id, g.name, g.region, g.tracked_index, rt?.price ?? g.price ?? "", rt?.changePct ?? g.change_pct ?? "", g.drawdown_52w_pct ?? "", g.percentile_52w ?? "", g.volume_ratio ?? "", g.state_label ?? "", g.as_of ?? ""];
-      })
-    );
-  });
-
   // Side panel tabs
   document.getElementById("side-tabs")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".side-tab");
@@ -873,20 +849,7 @@ function initControls() {
     redrawChartsOnly();
   });
 
-  for (const tab of ["etf", "global"]) {
-    document.getElementById(tab+"-search")?.addEventListener("input", e => {
-      state[tab].query = e.target.value;
-      redrawTables();
-    });
-    document.getElementById(tab+"-filters")?.addEventListener("click", e => {
-      const btn = e.target.closest(".chip");
-      if (!btn) return;
-      state[tab].filter = btn.dataset.filter;
-      e.currentTarget.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c === btn));
-      redrawTables();
-    });
-    bindTableSort(tab+"-table", state[tab].sort, redrawTables);
-  }
+  bindQuoteTables(state,redrawTables);
 
   document.getElementById("btn-refresh")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
@@ -927,21 +890,6 @@ function syncEtfView() {
     const active = b.dataset.view===state.etf.view;
     b.classList.toggle("active",active);
     b.setAttribute("aria-pressed",String(active));
-  });
-}
-
-function bindTableSort(tableId, sortObj, cb) {
-  document.getElementById(tableId)?.querySelectorAll("th.sortable").forEach((th) => {
-    th.tabIndex = 0;
-    th.onkeydown = e => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); th.click(); }
-    };
-    th.addEventListener("click", () => {
-      const k = th.dataset.sort;
-      if (sortObj.key === k) sortObj.dir = sortObj.dir === "desc" ? "asc" : "desc";
-      else { sortObj.key = k; sortObj.dir = "desc"; }
-      cb();
-    });
   });
 }
 
@@ -1217,11 +1165,21 @@ function redrawTables() {
   if (tab === "etf" && document.getElementById("panel-etf").dataset.section !== "sec-etf-table") return;
   const key = JSON.stringify([state[tab], state.watchlist]);
   const prev = tableInputs.get(tab);
-  if (prev?.key === key && prev.quotes === state.rtQuotes) return;
+  if (prev?.key === key && prev.quotes === state.rtQuotes && prev.latest === state.latest) return;
   const render = tab === "etf" ? renderEtfTable : renderGlobalTable;
+  const order=document.getElementById(tab+"-order");
+  if(order){
+    const {sort,winKey,winLabel}=state[tab];
+    const win=order.querySelector("[data-window]");
+    if(win && win.value!==winKey){win.value=winKey;win.textContent=winLabel;}
+    if(order.value!==sort.key)order.value=sort.key;
+    const dir=document.getElementById(tab+"-direction");
+    const text=sort.dir==="asc"?"升序 ↑":"降序 ↓";
+    if(dir.textContent!==text)dir.textContent=text;
+  }
   render(state.latest, { ...state[tab], rtQuotes: state.rtQuotes, prevPrices: state.prevPrices,
     watchlist: state.watchlist, onToggleWatch: toggleWatchlist });
-  tableInputs.set(tab, {key, quotes: state.rtQuotes});
+  tableInputs.set(tab, {key, quotes: state.rtQuotes, latest: state.latest});
 }
 
 function notifyViews(method) {

@@ -23,7 +23,7 @@ import {
 } from "../docs/js/charts.js";
 import * as chartUtils from "../docs/js/chartUtils.js";
 import * as simpleCharts from "../docs/js/simpleCharts.js";
-import { initCalculator } from "../docs/js/components.js";
+import { initCalculator, quoteSearchKey, filterQuotes, quoteStamp } from "../docs/js/components.js";
 import { initCalculator as initCalcDirect } from "../docs/js/calculator.js";
 import { rowsToCsv } from "../docs/js/exporter.js";
 import { shareCoverageHTML, closeDatesHTML, cacheNotice, disclosureNotice } from "../docs/js/quality.js";
@@ -3749,4 +3749,27 @@ test("A late old refresh cannot roll a newer snapshot backwards",async t=>{
   release(previous);
   assert.equal((await slow).latest.batch_id,"next");
   assert.equal(loader.loadCachedMarketData().latest.batch_id,"next");
+});
+
+test("Quote search accepts multiple tickers, full-width punctuation and market-specific codes",()=>{
+  const rows=[
+    {id:"SPY",name:"标普 500 ETF",starred:true},
+    {id:"2800",symbol:"2800.HK",qt:"hk02800"},
+    {id:"510500",name:"中证 500 ETF",exchange:"SSE",starred:true},
+    {id:"000001",symbol:"000001.SZ"}
+  ].map(x=>({...x,search:quoteSearchKey(x)}));
+  const ids=(query,watch)=>filterQuotes(rows,query,watch).map(x=>x.id);
+  assert.deepEqual(ids("spy，０２８００.HK SH510500"),["SPY","2800","510500"]);
+  assert.deepEqual(ids("hk2800、SPY",true),["SPY"]);
+  assert.deepEqual(ids("标普 500"),["SPY"]);
+  assert.deepEqual(ids("510500.SZ sh000001"),[]);
+  assert.deepEqual(ids("　",true),["SPY","510500"]);
+});
+
+test("Quote dates distinguish cached prices from intraday timestamps and missing time",()=>{
+  const row={as_of:"2026-06-01",data_source:"本地历史缓存(降级)"};
+  assert.equal(quoteStamp(row),"缓存 · 2026-06-01");
+  assert.equal(quoteStamp(row,{quoteTime:"2026-06-02 09:41:02",delayLabel:"延迟15分钟"}),"延迟15分钟 · 2026-06-02 09:41:02");
+  assert.equal(quoteStamp(row,{}),"盘中 · 时间待核对");
+  assert.equal(quoteStamp({}),"收盘 · 日期待核对");
 });

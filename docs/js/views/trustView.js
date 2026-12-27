@@ -44,7 +44,7 @@ export function mountTrust(host, doc) {
       <div><strong>ETF 数据进度</strong><small>交易日 ${esc(doc.target)}</small></div>
       ${metrics.map(([label,value])=>`<div><small>${label}</small><strong>${value}<em> / ${c.total}</em></strong><progress max="${c.total || 1}" value="${value}"></progress></div>`).join("")}
     </div>
-    ${pendingFunds.length?`<div class="trust-pending">待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，同一只基金的净值和申赎分别计数。<div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
+    ${pendingFunds.length?`<div class="trust-pending"><span>待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，净值和申赎分别计数。</span><div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
     <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条历史记录":"的历史记录已齐"}，已扣除等待披露的日期。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
     <div class="trust-tools">
       <div role="group" aria-label="查看范围">${tabs.map(([k,v])=>`<button type="button" data-view="${k}">${v}</button>`).join("")}</div>

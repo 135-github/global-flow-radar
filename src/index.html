@@ -1013,7 +1013,7 @@
               <p class="card-sub">比较 1 至 60 个交易日的累计净申赎，单位为亿元。</p>
             </div>
             <div class="toolbar">
-              <input class="search-input" id="etf-search" type="search" placeholder="搜索代码 / 名称 / 指数..." aria-label="搜索A股ETF" />
+              <input class="search-input" id="etf-search" type="search" placeholder="代码、名称，支持多个代码" aria-label="搜索A股ETF" />
               <div class="chip-group" id="etf-filters">
                 <button class="chip active" data-filter="all" type="button">全部</button>
                 <button class="chip" data-filter="broad" type="button">核心宽基</button>
@@ -1021,6 +1021,8 @@
                 <button class="chip" data-filter="cross" type="button">跨境 / 黄金 / 债</button>
                 <button class="chip" data-filter="volume" type="button">放量 (≥1.5x)</button>
                 <button class="chip" data-filter="inflow" type="button">净流入</button>
+                <button class="chip" data-filter="outflow" type="button">净流出</button>
+                <button class="chip" data-filter="estimate" type="button">净值待核对</button>
               </div>
               <div class="range-group" id="etf-window-switch" title="切换累计净申赎观察窗口">
                 <button class="range-btn active" data-win="flow_5d_yi" data-label="5日累计(亿)" type="button">5日</button>
@@ -1033,11 +1035,12 @@
                 <button class="range-btn" data-view="cards" type="button">卡片</button>
               </div>
               <button class="ctrl-btn btn-xs" id="btn-density-etf" type="button">紧凑视图</button>
-              <button class="ctrl-btn btn-xs" id="btn-etf-csv" type="button">导出CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-etf-csv" type="button">全量 CSV</button>
               <span class="src-dot" id="dot-etf-table"></span>
             </div>
           </div>
 
+          <div class="quote-actions" id="etf-actions"></div>
           <div class="table-scroll" id="etf-table-wrap">
             <table class="market-table" id="etf-table">
               <thead>
@@ -1149,10 +1152,10 @@
           <div class="card-head wrap-head">
             <div>
               <h3>全球资产报价</h3>
-              <p class="card-sub">选择标的查看历史走势。港股公开行情通常延迟约 15 分钟。</p>
+              <p class="card-sub">报价时间见标的下方。区间指标按各自收盘日计算，港股行情通常延迟约 15 分钟。</p>
             </div>
             <div class="toolbar">
-              <input class="search-input" id="global-search" type="search" placeholder="搜索代码 / 名称 / 区域..." aria-label="搜索全球标的" />
+              <input class="search-input" id="global-search" type="search" placeholder="名称或代码，例 SPY 02800" aria-label="搜索全球标的" />
               <div class="chip-group" id="global-filters">
                 <button class="chip active" data-filter="all" type="button">全部</button>
                 <button class="chip" data-filter="美股" type="button">美股</button>
@@ -1164,12 +1167,13 @@
                 <button class="chip" data-filter="商品" type="button">商品</button>
                 <button class="chip" data-filter="外汇" type="button">外汇 / 美债</button>
               </div>
-              <button class="ctrl-btn btn-xs" id="btn-global-csv" type="button">导出CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-global-csv" type="button">全量 CSV</button>
               <span class="src-dot" id="dot-global-table"></span>
             </div>
           </div>
 
-          <div class="table-scroll">
+          <div class="quote-actions" id="global-actions"></div>
+          <div class="table-scroll" id="global-table-wrap">
             <table class="market-table" id="global-table">
               <thead>
                 <tr>

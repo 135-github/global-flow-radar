@@ -1,5 +1,6 @@
 """Failure and out-of-order checks for the packaged application. Run alongside browser_smoke.py."""
 import argparse
+import csv
 from pathlib import Path
 from browser_smoke import SimpleHTTPRequestHandler, ThreadingHTTPServer, partial, sync_playwright, Thread
 
@@ -185,6 +186,27 @@ def check_quotes(browser, url):
         assert loc(".etf-flow-cell.current").first.inner_text().startswith("20日")
         loc('#etf-card-grid [data-share-sym]').first.click()
         assert page.evaluate("window.copied.endsWith('#/symbol/510300')")
+        go("global")
+        loc("#global-search").fill("SPY 02800.HK")
+        assert loc("#global-tbody [data-nav]").count() == 2
+        loc("#global-order").select_option("id")
+        loc("#global-direction").click()
+        visible = loc("#global-tbody [data-nav]").evaluate_all("rows => rows.map(r => r.dataset.nav)")
+        with page.expect_download() as download:
+            loc("#global-filtered").click()
+        with download.value.path().open(encoding="utf-8-sig", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert [row["代码"] for row in rows] == visible
+        assert all(row["报价时间与来源"] for row in rows)
+        loc("#global-mode").click()
+        assert "market-cards" in loc("#global-table-wrap").get_attribute("class")
+        loc("#global-search").fill("sh510300")
+        live = loc('#global-tbody [data-nav="510300"]').inner_text()
+        assert "09:41" in live and "区间指标截至" in live
+        loc("#global-search").fill("no-such-stock")
+        assert loc("#global-filtered").is_disabled()
+        loc("#global-reset").click()
+        assert loc("#global-filtered").is_enabled()
         go("overview?temp=US")
         loc("#btn-share-temp").click()
         assert loc("#btn-share-temp").inner_text() == "已复制"

@@ -70,16 +70,22 @@ export function createDesk(state,sync,quote) {
     const el=$("v5-rotation");
     if(el && state.latest?.dashboard) el.innerHTML=rotationHTML(state.latest,windowKey,sector,rank);
   }
+  let lastSnapshot, lastWatchRows, lastWatchSignature;
   function quotes() {
     if(!state.latest) return;
     const host=$("v5-watch");
     if(!host) return;
     const items=group().ids.map(id=>state.catalog.get(id)).filter(Boolean).map(x=>{
       const rt=quote(x,state.rtQuotes);
-      return {...x,px:rt?.price??x.price,chg:rt?.changePct??x.change_pct,delay:rt?.delayLabel||"收盘"};
+      const delay=rt?[rt.delayLabel||"盘中",rt.quoteTime?.slice(11,16)].filter(Boolean).join(" "):
+        (x.data_source?.includes("缓存")?"缓存 ":"")+(x.as_of?.slice(5)||"—");
+      return {...x,px:rt?.price??x.price,chg:rt?.changePct??x.change_pct,delay};
     });
-    if(sort==="up") items.sort((a,b)=>b.chg-a.chg);
-    if(sort==="down") items.sort((a,b)=>a.chg-b.chg);
+    if(sort!=="manual") items.sort((a,b)=>{
+      const aValid=Number.isFinite(a.chg), bValid=Number.isFinite(b.chg);
+      if(!aValid || !bValid) return Number(bValid)-Number(aValid);
+      return sort==="up"?b.chg-a.chg:a.chg-b.chg;
+    });
     const old=$("v5-watch-rows")?.scrollTop || 0;
     const focusRow=document.activeElement && host.contains(document.activeElement) && document.activeElement.dataset.preview;
     const focusLink=document.activeElement && host.contains(document.activeElement) && document.activeElement.getAttribute("href");
@@ -95,9 +101,14 @@ export function createDesk(state,sync,quote) {
     }
     host.querySelector("[data-sort-watch]").textContent=({manual:"涨跌幅 ⇅",up:"涨幅优先 ↓",down:"跌幅优先 ↑"})[sort];
     const rows=$("v5-watch-rows");
+    const signature=JSON.stringify([selectedMarket(),items.map(x=>[x.id,x.px,x.chg,x.delay])]);
+    if(rows===lastWatchRows && state.latest===lastSnapshot && lastWatchSignature===signature)return;
+    lastWatchRows=rows;
+    lastSnapshot=state.latest;
+    lastWatchSignature=signature;
     rows.innerHTML=items.map(x=>`<div class="v5-watch-row">
       <a href="#/symbol/${encodeURIComponent(x.id)}">
-      <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay==="收盘"?String(x.as_of||"—").slice(5):x.delay)}</small></span>
+      <span title="${h(label(x))}">${h(label(x))}<small>${h(x.id)} · ${h(x.delay)}</small></span>
       </a><button type="button" data-preview="${h(x.id)}" aria-pressed="${selectedMarket()===x.id}" title="在主图查看 ${h(label(x))}" aria-label="在主图查看 ${h(label(x))}">${renderSparklineSvg(x.sparkline,x.chg)}</button>
       <a href="#/symbol/${encodeURIComponent(x.id)}" aria-label="${h(label(x))} 详情"><span>${fmtNum(x.px,x.px<20?3:2)}<strong class="${valClass(x.chg)}">${fmtSigned(x.chg,2,"%")}</strong></span>
     </a></div>`).join("") || '<button type="button" class="v5-empty" data-edit>添加第一个关注标的 →</button>';

@@ -599,32 +599,73 @@ function fmtStreakOrStatus(e) {
   return `<span class="streak-pill streak-out">连出 ${Math.abs(n)}日</span>`;
 }
 
-// Build quote rows once for a snapshot and quote revision. Search and column
-// sorting move existing nodes instead of rebuilding sparklines and listeners.
+// Normalize exchange prefixes without losing the market (e.g. 000001.SZ vs .SS).
+function searchText(value) {
+  return String(value??"").normalize("NFKC").toLowerCase().replace(/[\s/.·_-]+/g,"");
+}
+
+export function quoteSearchKey(item) {
+  const {symbol,qt,name,region,index_tracked,tracked_index,category,exchange}=item;
+  const id=String(item.id??item.code??"");
+  const market=exchange==="SSE" || symbol?.endsWith(".SS") ? "sh" :
+    exchange==="SZSE" || symbol?.endsWith(".SZ") ? "sz" : symbol?.endsWith(".HK") ? "hk" : "";
+  const codes=market?[market+id,id+market]:[];
+  if(market==="hk")codes.push("hk"+id.padStart(5,"0"),id.padStart(5,"0")+"hk");
+  return [id,item.code,symbol,qt,name,region,index_tracked,tracked_index,category,exchange,...codes]
+    .filter(Boolean).map(searchText).join(" ");
+}
+
+export function filterQuotes(rows,query,onlyWatch=false) {
+  // Keep names such as 标普 500 together while accepting pasted lists of tickers.
+  const terms=(query||"").normalize("NFKC").split(/[,、;\n]+/)
+    .flatMap(term=>/[\u3400-\u9fff]/.test(term)?[term]:term.split(/\s+/))
+    .map(searchText).filter(Boolean);
+  return rows.filter(r=>(!onlyWatch||r.starred)&&(!terms.length||terms.some(q=>r.search.includes(q))));
+}
+
+export function quoteStamp(item,rt) {
+  if(rt)return [rt.delayLabel||"盘中",rt.quoteTime||"时间待核对"].join(" · ");
+  return (item.data_source?.includes("缓存")?"缓存":"收盘")+" · "+(item.as_of||"日期待核对");
+}
+
+// Retain unchanged nodes during polling. Never carry a row across snapshots or flow windows.
 const grids = new WeakMap();
+export function visibleQuotes(tab,view) {
+  const root=document.getElementById(tab==="etf"&&view==="cards"?"etf-card-grid":tab+"-tbody");
+  return grids.get(root)?.selected||[];
+}
+
 function quoteGrid(root, data, options, markup, empty) {
   const { filter, query, sort, rtQuotes, prevPrices, watchlist, onToggleWatch, winKey } = options;
   const etf = !!winKey;
   const cards = root.id === "etf-card-grid";
-  const revision = JSON.stringify([winKey, watchlist]);
+  const revision = JSON.stringify(watchlist);
   let grid = grids.get(root);
-  if (!grid || grid.data !== data || grid.quotes !== rtQuotes || grid.revision !== revision) {
-    const rows = data.map(item => {
+  if (!grid || grid.data !== data || grid.quotes !== rtQuotes || grid.revision !== revision || grid.winKey!==winKey) {
+    const prior = grid?.data===data && grid.winKey===winKey ? grid.rows : null;
+    const changed = [];
+    const rows = data.map((item,i) => {
       const rt = lookupRtQuote(item, rtQuotes);
       const price = rt?.price ?? item.price;
       const prev = prevPrices.get(item.id);
-      const keys = etf ? [item.code,item.name,item.index_tracked,item.category] :
-        [item.id,item.symbol,item.name,item.tracked_index,item.region];
-      return {...item, price, change_pct:rt?.changePct ?? item.change_pct,
-        search:keys.join(" ").toLowerCase(), starred:watchlist.includes(item.id),
-        flashCls:prev != null && price !== prev ? (price > prev ? "flash-up" : "flash-down") : "",
-        _delayLabel:rt ? [rt.delayLabel,rt.quoteTime].filter(Boolean).join(" · ") : "收盘快照"};
+      const change_pct=rt?.changePct??item.change_pct;
+      const starred=watchlist.includes(item.id);
+      const flashCls=prev != null && price !== prev ? (price > prev ? "flash-up" : "flash-down") : "";
+      const _delayLabel=quoteStamp(item,rt);
+      const old=prior?.[i];
+      if(old && old.price===price && old.change_pct===change_pct && old.starred===starred &&
+         old.flashCls===flashCls && old._delayLabel===_delayLabel)return old;
+      const row={...item,price,change_pct,starred,flashCls,_delayLabel,live:!!rt,search:old?.search||quoteSearchKey(item)};
+      changed.push(row);
+      return row;
     });
-    const template = document.createElement(cards ? "div" : "tbody");
-    template.innerHTML = rows.map(markup).join("");
-    const nodes = [...template.children];
-    rows.forEach((row,i) => { row.node = nodes[i]; });
-    grid = {data, revision, quotes:rtQuotes, rows};
+    if(changed.length){
+      const template=document.createElement(cards?"div":"tbody");
+      template.innerHTML=changed.map(markup).join("");
+      const nodes=[...template.children];
+      changed.forEach((row,i)=>{row.node=nodes[i];});
+    }
+    grid = {data,winKey,revision,quotes:rtQuotes,rows};
     grids.set(root,grid);
     root.onclick = event => {
       const action = event.target.closest("[data-star],[data-share-sym],[data-nav]");
@@ -632,25 +673,39 @@ function quoteGrid(root, data, options, markup, empty) {
       const {star,shareSym,nav} = action.dataset;
       if (star) onToggleWatch(star);
       else if (shareSym) shareRoute(action, "#/symbol/"+encodeURIComponent(shareSym));
-      else if (nav) location.hash = "#/symbol/"+encodeURIComponent(nav);
+      else if (nav && !event.target.closest("a")) location.hash = "#/symbol/"+encodeURIComponent(nav);
     };
   }
-  const q = (query || "").trim().toLowerCase();
   const order = [filter,sort.key,sort.dir].join("/");
   if (grid.order !== order) {
     grid.sorted = sortRows(grid.rows.filter(item=>matchesGroup(item,filter,etf)),sort);
     grid.order = order;
   }
-  const selected = q ? grid.sorted.filter(item => item.search.includes(q)) : grid.sorted;
+  const selected = filterQuotes(grid.sorted,query,options.onlyWatch);
+  grid.selected=selected;
+  const tab=etf?"etf":"global";
+  const count=document.getElementById(tab+"-count");
+  if(count) {
+    const label=selected.length+" / "+data.length+" 只";
+    if(count.textContent!==label)count.textContent=label;
+    document.getElementById(tab+"-filtered").disabled=!selected.length;
+    document.getElementById(tab+"-reset").hidden=!(query||options.onlyWatch||filter!=="all");
+  }
   if (!selected.length) {
     if (!root.querySelector(".empty-cell,.chart-empty")) root.innerHTML = empty;
     return;
   }
   const nodes = selected.map(row => row.node);
   if (root.children.length !== nodes.length || nodes.some((node,i)=>root.children[i]!==node)) {
-    const focused = root.contains(document.activeElement) && document.activeElement?.dataset.star;
-    root.replaceChildren(...nodes);
-    if (focused) [...root.querySelectorAll("[data-star]")].find(el=>el.dataset.star===focused)?.focus({preventScroll:true});
+    const focus = root.contains(document.activeElement) && document.activeElement;
+    if(root.children.length===nodes.length && nodes.every((node,i)=>root.children[i].dataset.nav===node.dataset.nav)){
+      nodes.forEach((node,i)=>{if(root.children[i]!==node)root.children[i].replaceWith(node);});
+    }else root.replaceChildren(...nodes);
+    if(focus && !root.contains(document.activeElement)){
+      const selector=focus.dataset.star?"[data-star]":"[data-share-sym]";
+      const id=focus.dataset.star||focus.dataset.shareSym;
+      if(id)[...root.querySelectorAll(selector)].find(el=>(el.dataset.star||el.dataset.shareSym)===id)?.focus({preventScroll:true});
+    }
   }
 }
 
@@ -662,6 +717,8 @@ function matchesGroup(item,filter,etf) {
   if (filter==="cross") return ["跨境港股","跨境美股","商品黄金","利率债"].includes(item.category);
   if (filter==="volume") return Number(item.volume_ratio)>=1.5;
   if (filter==="inflow") return Number(item.net_flow_yi)>0;
+  if (filter==="outflow") return Number(item.net_flow_yi)<0;
+  if (filter==="estimate") return Number.isFinite(item.net_flow_yi) && item.flow_as_of!==item.flow_audit?.valuation_date;
   return true;
 }
 
@@ -710,8 +767,9 @@ function etfRow(e,winKey) {
         <div style="display:flex;align-items:center;gap:6px">
           ${starButton(e)}
           <div>
-            <div class="cell-primary">${escHtml(e.name)}</div>
+            <a href="#/symbol/${encodeURIComponent(e.id)}" class="cell-primary">${escHtml(e.name)}</a>
             <div class="cell-code">${escHtml(e.code)} · ${escHtml(e.exchange)} · ${escHtml(e.index_tracked)}</div>
+            ${e.live||e.data_source?.includes("缓存")?'<div class="cell-code">'+escHtml(e._delayLabel)+'</div>':""}
           </div>
         </div>
       </td>
@@ -722,12 +780,18 @@ function etfRow(e,winKey) {
       <td class="num">${fmtNum(e.turnover_yi, 2)}</td>
       <td class="num" ${volStyle}>${isValidNum(e.volume_ratio) ? `${Number(e.volume_ratio).toFixed(2)}x` : "—"}</td>
       <td class="num" title="${e.shares_as_of ? `份额日期：${escHtml(e.shares_as_of)}` : "交易所份额暂缺"}">${fmtNum(e.shares_yi, 2)}${shareDateNote(e)}</td>
-      <td class="num ${valClass(e.net_flow_yi)}" title="${escHtml(e.net_flow_method || "需连续两日官方份额")}">${fmtSigned(e.net_flow_yi, 2)}</td>
+      <td class="num ${valClass(e.net_flow_yi)}" title="${escHtml(e.net_flow_method || "需连续两日官方份额")}">${fmtSigned(e.net_flow_yi, 2)}${flowNote(e)}</td>
       <td class="num ${valClass(winVal)}" title="历史不足窗口显示 —">${fmtSigned(winVal, 2)}</td>
       <td class="num">${fmtStreakOrStatus(e)}</td>
       <td class="num">${isValidNum(e.three_factor_score) ? e.three_factor_score : "—"}</td>
       <td>${badgeHtml(e.signal, e.signal_level, e.anomaly || "量能40%+净申赎40%+背离20%")}</td>
     </tr>`;
+}
+
+function flowNote(e) {
+  if(!matchesGroup(e,"estimate",true))return "";
+  const day=e.flow_audit?.valuation_date;
+  return `<small class="flow-date-note">${day?"按 "+escHtml(day.slice(5))+" 净值估算":"净值日期待核对"}</small>`;
 }
 
 function etfCard(e, winKey) {
@@ -750,6 +814,8 @@ function etfCard(e, winKey) {
         </div>
         ${renderSparklineSvg(e.sparkline, e.change_pct)}
       </div>
+      <div class="quote-date">${escHtml(e._delayLabel)}　·　申赎 ${escHtml(e.flow_as_of||"待披露")}</div>
+      ${flowNote(e)}
       <div class="etf-flow-strip" title="各窗口净申赎估算（亿元），历史不足显示 —">
         ${[1,5,10,20,60].map(n=>{
           const key = n===1 ? "net_flow_yi" : `flow_${n}d_yi`;
@@ -779,8 +845,9 @@ function globalRow(g) {
         <div style="display:flex;align-items:center;gap:6px">
           ${starButton(g)}
           <div>
-            <div class="cell-primary">${escHtml(g.name)}</div>
-            <div class="cell-code">${escHtml(g.id)} · ${escHtml(g.region)} · ${escHtml(g.as_of || "—")}</div>
+            <a href="#/symbol/${encodeURIComponent(g.id)}" class="cell-primary">${escHtml(g.name)}</a>
+            <div class="cell-code">${escHtml(g.id)} · ${escHtml(g.region)} · ${escHtml(g._delayLabel)}</div>
+            ${g.live?'<div class="cell-code">区间指标截至 '+escHtml(g.as_of||"日期待核对")+'</div>':""}
           </div>
         </div>
       </td>
@@ -788,9 +855,9 @@ function globalRow(g) {
       <td class="num ${valClass(g.change_pct)}">${fmtArrowChange(g.change_pct, 2, "%")}</td>
       <td>${renderSparklineSvg(g.sparkline, g.change_pct)}</td>
       <td><span class="muted">${escHtml(g.tracked_index)}</span></td>
-      <td class="num">${fmtSigned(g.drawdown_52w_pct, 2, "%")}</td>
-      <td class="num">${isValidNum(g.percentile_52w) ? `${Number(g.percentile_52w).toFixed(1)}%` : "—"}</td>
-      <td class="num" title="${g.volume_ratio == null ? "该类型标的无适用成交量比" : "相对近20日均量"}">${isValidNum(g.volume_ratio) ? `${Number(g.volume_ratio).toFixed(2)}x` : "—"}</td>
+      <td class="num" data-caption="距52周高点">${fmtSigned(g.drawdown_52w_pct, 2, "%")}</td>
+      <td class="num" data-caption="52周分位">${isValidNum(g.percentile_52w) ? `${Number(g.percentile_52w).toFixed(1)}%` : "—"}</td>
+      <td class="num" data-caption="20日量比" title="${g.volume_ratio == null ? "该类型标的无适用成交量比" : "相对近20日均量"}">${isValidNum(g.volume_ratio) ? `${Number(g.volume_ratio).toFixed(2)}x` : "—"}</td>
       <td>${badgeHtml(g.state_label, g.state_level, g.state_desc)}</td>
     </tr>`;
 }
