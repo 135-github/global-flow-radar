@@ -1,5 +1,6 @@
 """V22. Monthly macro analogues, CNY replay paths and reproducible research alerts."""
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from math import isfinite, sqrt
 from statistics import pstdev
 
@@ -91,6 +92,11 @@ def research_signals(latest, stock):
 
 def alert_rules(features, anchor, signals, tracking, ready):
     items = []
+    def display(value):
+        # Match the browser's Intl.NumberFormat (halfExpand) for exact decimal ties.
+        # The rule predicates below always compare the original feature values.
+        return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
     def add(key, label, thesis, watch, fail, actual, valid, warning, failed, as_of):
         state = "missing" if not valid else "failed" if failed else "watch" if warning else "clear"
         items.append(dict(key=key, label=label, thesis=thesis, watch=watch, fail=fail, actual=actual,
@@ -99,10 +105,10 @@ def alert_rules(features, anchor, signals, tracking, ready):
         real, inf, credit, equity = features[anchor]
         add("risk","信用与股票","信用偏好仍在支撑美股","信用比率三个月下跌至少 1%",
             "信用比率跌幅达到 2%，且美股同期跌幅达到 5%",
-            f"信用 {credit:+.2f}% · 美股 {equity:+.2f}%",ready,credit<=-1,credit<=-2 and equity<=-5,anchor)
+            f"信用 {display(credit):+.2f}% · 美股 {display(equity):+.2f}%",ready,credit<=-1,credit<=-2 and equity<=-5,anchor)
         add("rates","利率与通胀","长债面对的利率压力有限","实际利率达到 2% 或通胀预期三个月升 0.25 个百分点",
             "实际利率达到 2.5%，且通胀预期升 0.5 个百分点",
-            f"实际利率 {real:.2f}% · 通胀预期变化 {inf:+.2f} 个百分点",ready,
+            f"实际利率 {display(real):.2f}% · 通胀预期变化 {display(inf):+.2f} 个百分点",ready,
             real>=2 or inf>=.25,real>=2.5 and inf>=.5,anchor)
     else:
         for key,label in (("risk","信用与股票"),("rates","利率与通胀")):

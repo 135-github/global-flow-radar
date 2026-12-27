@@ -81,6 +81,13 @@ class DecisionTests(unittest.TestCase):
         r["pending"].append("pending")
         self.assertEqual(alerts()[4]["state"],"missing")
 
+    def test_alert_display_matches_browser_without_rounding_thresholds(self):
+        features = {"x": [1.995, .245, -2.835, -4.995]}
+        risk, rates = d.alert_rules(features, "x", d.research_signals(self.head, {}), self.book, True)[:2]
+        self.assertEqual(risk["actual"], "信用 -2.84% · 美股 -5.00%")
+        self.assertEqual(rates["actual"], "实际利率 2.00% · 通胀预期变化 +0.25 个百分点")
+        self.assertEqual((risk["state"], rates["state"]), ("watch", "clear"))
+
     def test_reject_mixed_or_corrupt_snapshots(self):
         doc=d.build(self.head,{}, {},{},dict(tracking=self.book),{})
         with self.assertRaises(ValueError):
