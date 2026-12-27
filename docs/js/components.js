@@ -1,6 +1,6 @@
 import { shareRoute, currentSection, renderDirectory } from "./navigation.js";
 import { workspaceHeading, workspaceClock, workspaceMeta } from "./workspace.js";
-import { auditView, cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
+import { cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
 /**
  * Global Flow Radar v4 — UI Component Renderers
  */
@@ -21,7 +21,7 @@ import {
   valClass,
 } from "./format.js";
 import { renderSparklineSvg } from "./chartUtils.js";
-import { AUTHORITATIVE_INSTITUTIONS, BOND_OFFICIAL_LINKS, getOfficialLinks } from "./links.js";
+import { AUTHORITATIVE_INSTITUTIONS, BOND_OFFICIAL_LINKS } from "./links.js";
 
 export { initCalculator } from "./calculator.js";
 
@@ -419,14 +419,18 @@ export function renderSidePanel({ activeTab, catalogMap, latest, rtQuotes, watch
       )
       .join("");
   } else if (activeTab === "alerts") {
+    const draft = body.querySelector("#alert-add-form");
+    const signature = JSON.stringify(alerts);
+    if (draft && draft.dataset.rules===signature) return;
     const formHtml = `
       <form id="alert-add-form" style="display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--border)">
         <div style="display:grid;grid-template-columns:1fr 68px 82px;gap:5px">
           <input class="num-input" id="al-sym" placeholder="代码如 SPY/510300" required />
           <select class="num-input" id="al-op"><option value=">=">&ge;</option><option value="<=">&le;</option></select>
-          <input class="num-input" id="al-val" type="number" step="0.01" placeholder="阈值" required />
+          <input class="num-input" id="al-val" type="number" step="any" min="0" placeholder="阈值" required />
         </div>
         <button class="ctrl-btn" type="submit">新增本地价格提醒</button>
+        <span class="muted" role="status"></span>
       </form>`;
     const listHtml = alerts.length
       ? alerts
@@ -444,12 +448,16 @@ export function renderSidePanel({ activeTab, catalogMap, latest, rtQuotes, watch
       : `<div class="muted" style="padding:10px 4px">暂无自定义本地提醒规则。支持在触发时调用浏览器桌面通知。</div>`;
     body.innerHTML = formHtml + listHtml;
 
-    body.querySelector("#alert-add-form")?.addEventListener("submit", (e) => {
+    const form = body.querySelector("#alert-add-form");
+    form.dataset.rules = signature;
+    form.addEventListener("submit", (e) => {
       e.preventDefault();
       const sym = body.querySelector("#al-sym").value.trim().toUpperCase();
       const op = body.querySelector("#al-op").value;
       const val = Number(body.querySelector("#al-val").value);
-      if (sym && Number.isFinite(val)) onAddAlert({ symbol: sym, op, value: val, triggered: false });
+      const result = onAddAlert({symbol:sym,op,value:val});
+      body.querySelector("#alert-add-form [role=status]").textContent = result?.error ||
+        (result?.persisted ? "已保存本地提醒。" : "未写入浏览器，仅本次打开有效。");
     });
     body.querySelectorAll("[data-del-alert]").forEach((btn) => {
       btn.addEventListener("click", () => onDeleteAlert(Number(btn.dataset.delAlert)));
@@ -615,12 +623,15 @@ export function quoteSearchKey(item) {
     .filter(Boolean).map(searchText).join(" ");
 }
 
-export function filterQuotes(rows,query,onlyWatch=false) {
+export function filterQuotes(rows,query,onlyWatch=false,universe=rows) {
   // Keep names such as 标普 500 together while accepting pasted lists of tickers.
   const terms=(query||"").normalize("NFKC").split(/[,、;\n]+/)
     .flatMap(term=>/[\u3400-\u9fff]/.test(term)?[term]:term.split(/\s+/))
     .map(searchText).filter(Boolean);
-  return rows.filter(r=>(!onlyWatch||r.starred)&&(!terms.length||terms.some(q=>r.search.includes(q))));
+  // Prefer a complete numeric ticker over longer codes containing it (2800 vs 512800).
+  const exact = new Set(terms.filter(q=>/^\d{4,6}$/.test(q) && universe.some(x=>x.id===q)));
+  return rows.filter(r=>(!onlyWatch||r.starred)&&(!terms.length||
+    terms.some(q=>exact.has(q) ? r.id===q : r.search.includes(q))));
 }
 
 export function quoteStamp(item,rt) {
@@ -681,7 +692,7 @@ function quoteGrid(root, data, options, markup, empty) {
     grid.sorted = sortRows(grid.rows.filter(item=>matchesGroup(item,filter,etf)),sort);
     grid.order = order;
   }
-  const selected = filterQuotes(grid.sorted,query,options.onlyWatch);
+  const selected = filterQuotes(grid.sorted,query,options.onlyWatch,grid.rows);
   grid.selected=selected;
   const tab=etf?"etf":"global";
   const count=document.getElementById(tab+"-count");
@@ -709,6 +720,10 @@ function quoteGrid(root, data, options, markup, empty) {
   }
 }
 
+export function needsValuationCheck(item) {
+  return Number.isFinite(item.net_flow_yi) && (!item.flow_as_of || item.flow_as_of!==item.flow_audit?.valuation_date);
+}
+
 function matchesGroup(item,filter,etf) {
   if (!filter || filter === "all") return true;
   if (!etf) return item.region===filter || (filter==="外汇" && item.region==="美债");
@@ -718,7 +733,7 @@ function matchesGroup(item,filter,etf) {
   if (filter==="volume") return Number(item.volume_ratio)>=1.5;
   if (filter==="inflow") return Number(item.net_flow_yi)>0;
   if (filter==="outflow") return Number(item.net_flow_yi)<0;
-  if (filter==="estimate") return Number.isFinite(item.net_flow_yi) && item.flow_as_of!==item.flow_audit?.valuation_date;
+  if (filter==="estimate") return needsValuationCheck(item);
   return true;
 }
 
@@ -789,7 +804,7 @@ function etfRow(e,winKey) {
 }
 
 function flowNote(e) {
-  if(!matchesGroup(e,"estimate",true))return "";
+  if(!needsValuationCheck(e))return "";
   const day=e.flow_audit?.valuation_date;
   return `<small class="flow-date-note">${day?"按 "+escHtml(day.slice(5))+" 净值估算":"净值日期待核对"}</small>`;
 }
@@ -799,7 +814,7 @@ function etfCard(e, winKey) {
     <article class="etf-card" data-nav="${escHtml(e.id)}">
       <div class="etf-card-top">
         <div>
-          <div class="cell-primary">${escHtml(e.name)}</div>
+          <a href="#/symbol/${encodeURIComponent(e.id)}" class="cell-primary">${escHtml(e.name)}</a>
           <div class="cell-code">${escHtml(e.code)} · ${escHtml(e.exchange)} · ${escHtml(e.category)}</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px">
@@ -972,74 +987,6 @@ export function renderEquityBondCards(latest, activePairId, onSelectPair) {
     foot.textContent = `当前选中：${active.title}（${active.formula}） · 截至 ${active.as_of || "—"} · 基于真实 ETF 收盘价 3 年区间分位`;
   }
   return active;
-}
-
-export function renderDetailHeader(item, rtQuote, isStarred) {
-  const px = rtQuote?.price ?? item.price;
-  const chg = rtQuote?.changePct ?? item.change_pct;
-  const dec = isValidNum(px) && Number(px) < 20 ? 3 : 2;
-
-  document.getElementById("detail-name").textContent = item.name;
-  document.getElementById("detail-sub").textContent = `${item.id} · ${item.exchange || item.region || item.market} · 跟踪基准：${item.index_tracked || item.tracked_index || "—"}`;
-  document.getElementById("detail-price").textContent = fmtNum(px, dec);
-  const chgEl = document.getElementById("detail-change");
-  chgEl.className = `detail-change ${valClass(chg)}`;
-  chgEl.textContent = fmtArrowChange(chg, 2, "%");
-
-  document.getElementById("detail-freshness").textContent = rtQuote
-    ? `${rtQuote.delayLabel} · 来源：${rtQuote.source} · ${rtQuote.quoteTime || new Date(rtQuote.ts).toLocaleTimeString("zh-CN", { hour12: false })}`
-    : `收盘快照 · 交易日 ${item.as_of || "—"}`;
-
-  const watchBtn = document.getElementById("btn-detail-watch");
-  if (watchBtn) {
-    watchBtn.textContent = isStarred ? "已加入自选" : "加入自选";
-    watchBtn.classList.toggle("active", isStarred);
-  }
-
-  const metrics = [
-    ["昨收", fmtNum(rtQuote?.prevClose ?? item.prev_close, dec)],
-    ["今开", fmtNum(rtQuote?.open ?? item.open, dec)],
-    ["最高 / 最低", `${fmtNum(rtQuote?.high ?? item.high, dec)} / ${fmtNum(rtQuote?.low ?? item.low, dec)}`],
-    ["振幅", fmtNum(item.amplitude_pct, 2, "%")],
-    ["52周区间", `${fmtNum(item.low_52w, dec)} ~ ${fmtNum(item.high_52w, dec)}`],
-    ["距52周高点", fmtSigned(item.drawdown_52w_pct, 2, "%")],
-    ["52周分位", isValidNum(item.percentile_52w) ? `${Number(item.percentile_52w).toFixed(1)}%` : "—"],
-    [item.volume_unit === "HKD" ? "20日成交额比(HKD)" : "20日量能比", isValidNum(item.volume_ratio) ? `${Number(item.volume_ratio).toFixed(2)}x` : "—"],
-  ];
-
-  metrics.push(["收盘行情来源", item.data_source || "未记录"], ["行情日期", item.as_of || "—"]);
-  if (item.expected_close && item.expected_close !== item.as_of) {
-    metrics.push(["待更新至", item.expected_close]);
-  }
-  if (item.volume_review) metrics.push(["量能核验", item.volume_review.reason + " · 原值 " + item.volume_review.raw]);
-  if (item.shares_as_of || item.flow_as_of) {
-    metrics.push(["份额日期 / 净值日期", `${item.shares_as_of || "—"} / ${item.nav_as_of || "—"}`]);
-    metrics.push(["申赎统计日", item.flow_as_of || "—"], ["连续有效记录", `${item.valid_sessions ?? "—"} 个交易日`]);
-    metrics.push(["申赎估值口径", item.net_flow_method || "缺连续份额或估值"]);
-    metrics.push(["单位净值 / 同日折溢价", isValidNum(item.nav) ? `${Number(item.nav).toFixed(4)} (${isValidNum(item.premium_pct) ? fmtSigned(item.premium_pct, 2, "%") : "—"})` : "—"]);
-    metrics.push(["官方总份额", isValidNum(item.shares_yi) ? `${fmtNum(item.shares_yi, 2)} 亿份` : "—"]);
-    metrics.push(["份额日变动", isValidNum(item.share_diff_yi) ? `${fmtSigned(item.share_diff_yi, 3)} 亿份` : "—"]);
-    metrics.push(["当日 / 5日净申赎", `${isValidNum(item.net_flow_yi) ? fmtSigned(item.net_flow_yi, 2) : "—"} / ${isValidNum(item.flow_5d_yi) ? fmtSigned(item.flow_5d_yi, 2) : "—"} 亿`]);
-    metrics.push(["20日累计 / 连流", `${isValidNum(item.flow_20d_yi) ? fmtSigned(item.flow_20d_yi, 2, " 亿") : "—"} · ${item.flow_streak > 0 ? `连入${item.flow_streak}日` : item.flow_streak < 0 ? `连出${Math.abs(item.flow_streak)}日` : "—"}`]);
-    metrics.push(["申赎日三因子评分", isValidNum(item.three_factor_score) ? `${item.three_factor_score} (${item.signal})` : item.signal || "—"]);
-  }
-
-  document.getElementById("detail-metrics-grid").innerHTML = metrics
-    .map(([l, v]) => `<div class="dm-cell"><div class="dm-lbl">${escHtml(l)}</div><div class="dm-val">${escHtml(v)}</div></div>`)
-    .join("");
-
-  const audit = document.getElementById("detail-audit");
-  if (audit && audit.dataset.key !== `${item.id}/${item.flow_as_of}/${item.as_of}/${item.net_flow_yi}/${item.price_check?.state}`) {
-    audit.innerHTML = item.flow_audit ? `<details class="audit-drawer"><summary>核对净申赎计算与行情来源</summary>${auditView(item)}</details>` : "";
-    audit.dataset.key = `${item.id}/${item.flow_as_of}/${item.as_of}/${item.net_flow_yi}/${item.price_check?.state}`;
-  }
-  const links = getOfficialLinks(item);
-  const authLinks = links.filter((l) => l.tier === "authority");
-  const refLinks = links.filter((l) => l.tier !== "authority");
-  const mkLink = (lk) => `<a class="ext-link-btn ${lk.tier === "authority" ? "ext-link-auth" : ""}" href="${escHtml(lk.url)}" target="_blank" rel="noopener noreferrer">${escHtml(lk.label)} &#8599;</a>`;
-  document.getElementById("detail-official-links").innerHTML =
-    (authLinks.length ? `<span class="muted">独立核验入口：</span>` + authLinks.map(mkLink).join("") : "") +
-    (refLinks.length ? `<span class="muted" style="margin-left:${authLinks.length ? "6px" : "0"}">行情参考：</span>` + refLinks.map(mkLink).join("") : "");
 }
 
 export function renderMethodSources(latest) {

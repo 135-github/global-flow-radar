@@ -90,6 +90,9 @@ def check(browser, url, offline=False):
         page.wait_for_function("document.querySelector('#detail-name').innerText.includes('%ZZ')")
         assert not loc("#detail-price").inner_text()
         assert loc("#btn-detail-csv").is_disabled()
+        assert loc("#detail-official-links a").count() == 0
+        assert not loc("#detail-audit").inner_text()
+        assert loc("#sec-detail-kline").is_hidden()
         go("tab/radar?sym=QQQ")
         if not offline:
             loc("#v12-retry").wait_for()
@@ -198,6 +201,15 @@ def check_quotes(browser, url):
             rows = list(csv.DictReader(stream))
         assert [row["代码"] for row in rows] == visible
         assert all(row["报价时间与来源"] for row in rows)
+        loc("#global-tbody a.cell-primary").first.click()
+        loc('#detail-stepper [data-step="1"]').wait_for()
+        assert loc("#detail-position").inner_text() == "1 / 2"
+        loc('#detail-stepper [data-step="1"]').click()
+        page.wait_for_function("id=>document.querySelector('#detail-sub').textContent.startsWith(id+' ·')", arg=visible[1])
+        assert loc("#detail-position").inner_text() == "2 / 2"
+        loc("#btn-detail-back").click()
+        loc("#panel-global.active").wait_for()
+        assert loc("#global-search").input_value() == "SPY 02800.HK"
         loc("#global-mode").click()
         assert "market-cards" in loc("#global-table-wrap").get_attribute("class")
         loc("#global-search").fill("sh510300")

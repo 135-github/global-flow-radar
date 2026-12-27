@@ -169,10 +169,6 @@ export function initExplorerView() {
   }
 
   function bindEvents() {
-    document.getElementById("btn-explorer-back")?.addEventListener("click", () => {
-      if (window.history.length > 1) window.history.back();
-      else window.location.hash = "#/tab/overview";
-    });
     document.querySelectorAll("[data-exp-gran]").forEach((btn) => {
       btn.addEventListener("click", () => {
         ui.gran = btn.dataset.expGran;

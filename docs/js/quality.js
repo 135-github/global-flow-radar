@@ -7,7 +7,7 @@ const windows = [1, 5, 10, 20, 60];
 const tag = e => e.price_check?.state || "unchecked";
 const blocked = e => ["invalid","conflict"].includes(tag(e));
 
-export function auditView(e) {
+export function auditView(e, linkToSymbol=true) {
   const a = e.flow_audit;
   if (!a) return "";
   const q = e.price_check || {};
@@ -27,7 +27,7 @@ export function auditView(e) {
     ${e.nav_as_of !== e.as_of ? "<div>净值与收盘不同日，折溢价暂停计算。</div>" : ""}
     ${a.interrupted && e.valid_sessions > 0 ? `<div>连续记录在 ${esc(a.interrupted)} 中断。${esc(a.stop_detail || "该日记录未通过检查")}。</div>` : ""}
     ${gaps.length ? `<details><summary>近 ${num(a.sample)} 个交易日缺 ${gaps.length} 日份额</summary>${gaps.map(esc).join("、")}</details>` : ""}
-    <a href="#/symbol/${encodeURIComponent(e.id)}">查看行情和机构核验入口 ›</a>
+    ${linkToSymbol ? `<a href="#/symbol/${encodeURIComponent(e.id)}">查看行情和机构核验入口 ›</a>` : ""}
   </div>`;
 }
 

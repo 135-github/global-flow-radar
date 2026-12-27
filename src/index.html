@@ -230,7 +230,14 @@
       <!-- ==================== SYMBOL DETAIL VIEW (#/symbol/:id) ==================== -->
       <section class="detail-view hidden" id="symbol-detail-view" aria-label="标的详情页">
         <div class="detail-topbar">
-          <button class="ctrl-btn" id="btn-detail-back" type="button">&larr; 返回列表</button>
+          <div class="detail-navigation">
+            <button class="ctrl-btn" id="btn-detail-back" type="button">&larr; 返回列表</button>
+            <div id="detail-stepper" hidden role="group" aria-label="按进入详情时的列表顺序查看">
+              <button type="button" data-step="-1">上一只</button>
+              <span id="detail-position" role="status"></span>
+              <button type="button" data-step="1">下一只</button>
+            </div>
+          </div>
           <div class="detail-title-group">
             <h2 id="detail-name">—</h2>
             <span class="cell-code" id="detail-sub">—</span>
@@ -238,23 +245,42 @@
           <div class="detail-actions">
             <a class="ctrl-btn" id="btn-detail-radar" href="#/tab/radar">观察位与胜率</a>
             <button class="ctrl-btn" id="btn-detail-watch" type="button">加入自选</button>
-            <button class="ctrl-btn" id="btn-detail-alert" type="button">设为价格提醒</button>
+            <button class="ctrl-btn" id="btn-detail-alert" type="button" aria-controls="detail-alert-form" aria-expanded="false">价格提醒</button>
             <button class="ctrl-btn" id="btn-detail-share" type="button">复制分享链接</button>
           </div>
         </div>
 
+        <form id="detail-alert-form" hidden>
+          <label>提醒条件
+            <select id="price-rule" class="num-input">
+              <option value=">=">达到或高于</option>
+              <option value="<=">达到或低于</option>
+            </select>
+          </label>
+          <label>目标价格
+            <input id="price-limit" class="num-input" type="number" inputmode="decimal" step="any" min="0" required>
+          </label>
+          <button type="submit" class="ctrl-btn">保存提醒</button>
+          <button type="button" class="ctrl-btn" id="price-cancel">取消</button>
+          <div class="muted" id="price-notice" role="status"></div>
+        </form>
         <div class="detail-hero anchor-sec" id="sec-detail-hero">
           <div class="detail-price-block">
             <div class="detail-price" id="detail-price">—</div>
             <div class="detail-change" id="detail-change">—</div>
             <div class="muted" id="detail-freshness">—</div>
           </div>
+          <div class="detail-metrics-grid" id="detail-session"></div>
           <div class="detail-metrics-grid" id="detail-metrics-grid"></div>
+          <div id="detail-flow-summary" hidden></div>
         </div>
 
-        <!-- Official External Links -->
-        <div id="detail-audit"></div>
-        <div class="official-links-bar" id="detail-official-links"></div>
+        <details id="detail-evidence">
+          <summary>查看行情来源与指标明细</summary>
+          <div class="detail-metrics-grid" id="detail-data-fields"></div>
+          <div id="detail-audit"></div>
+          <div class="official-links-bar" id="detail-official-links"></div>
+        </details>
 
         <!-- Interactive 5-Year Candlestick Chart with Zoom / Pan / Slider / Granularity -->
         <div class="panel-card anchor-sec" id="sec-detail-kline">

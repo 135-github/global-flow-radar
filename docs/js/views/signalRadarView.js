@@ -700,10 +700,12 @@ export function initSignalRadarView(deps = {}) {
       const sym = alertAllBtn.dataset.v12AlertAll;
       const row = lastScan.results.find((r) => r.id === sym);
       if (row?.ladder) {
-        [row.ladder.tier1, row.ladder.tier2, row.ladder.tier3].forEach((lv) => {
-          deps.onAddAlert?.({ symbol: sym, op: "<=", value: lv.price, triggered: false });
-        });
-        showToast(`已将 ${sym} 的一/二/三档观察位（${row.ladder.tier1.price} / ${row.ladder.tier2.price} / ${row.ladder.tier3.price}）全部加入本地提醒`);
+        const results = [row.ladder.tier1, row.ladder.tier2, row.ladder.tier3].map(lv =>
+          deps.onAddAlert?.({ symbol:sym, op:"<=", value:lv.price, triggered:false }));
+        const added = results.filter(r=>r?.rule);
+        const warnings = new Set(results.map(r=>r?.error).filter(Boolean));
+        if (added.some(r=>!r.persisted)) warnings.add("部分提醒仅本次打开有效。");
+        showToast(`${sym} 新增 ${added.length} 条本地提醒。${[...warnings].join("")}`);
       }
       return;
     }

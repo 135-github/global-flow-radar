@@ -1,4 +1,6 @@
 import { shareRoute, currentSection, displaySection, spaces, openSection } from "./navigation.js";
+import { createDetailNavigation } from "./detailNavigation.js";
+import { validatePriceAlert } from "./priceAlerts.js";
 import { initWorkspace } from "./workspace.js";
 import { mountMarkets, updateMarkets } from "./markets.js";
 import { createDesk } from "./desk.js";
@@ -32,13 +34,13 @@ import { hideTooltip } from "./chartUtils.js";
 import {
   lookupRtQuote,
   renderBondSection,
-  renderDetailHeader,
   renderHeaderStatus,
   updateMetaLine,
   renderEquityBondCards,
   renderEtfCoverage,
   renderEtfTable,
   renderGlobalTable,
+  visibleQuotes,
   renderMarketClockBar,
   renderMethodSources,
   renderOverviewBottomCards,
@@ -370,7 +372,7 @@ function loadList(key, fallback) {
 }
 
 function saveList(key, list) {
-  try { localStorage.setItem(key, JSON.stringify(list)); } catch (_) {}
+  try { localStorage.setItem(key, JSON.stringify(list)); return true; } catch (_) { return false; }
 }
 
 function buildCatalog(latest) {
@@ -457,6 +459,7 @@ function startMarketClocks() {
 }
 
 // ==================== ROUTING (#/tab/:name?params & #/symbol/:id) ====================
+const detailNavigation = createDetailNavigation();
 function handleRoute(event) {
   hideTooltip();
   const hash = window.location.hash || "#/tab/overview";
@@ -473,6 +476,7 @@ function handleRoute(event) {
   const explorerView = document.getElementById("explorer-view");
 
   if (expMatch) {
+    detailNavigation.enter(hash);
     const rawCode = decodeRoute(expMatch[1]);
     state.detailLoadSeq += 1;
     state.activeSymbol = null;
@@ -494,6 +498,9 @@ function handleRoute(event) {
 
   if (symMatch) {
     const symId = decodeRoute(symMatch[1]);
+    const list = state.activeTab === "global" || (state.activeTab === "etf" &&
+      document.getElementById("panel-etf")?.dataset.section === "sec-etf-table");
+    detailNavigation.enter(hash, symId, list ? visibleQuotes(state.activeTab,state.etf.view) : []);
     state.activeExplorer = null;
     state.activeSymbol = symId;
     routeSequence++;
@@ -533,7 +540,8 @@ function handleRoute(event) {
       document.querySelectorAll("#eqbond-mode-switch .range-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
     }
   }
-  const pView = (tabMatch?.[1] === "etf" && params.get("view")) || (!state.etf.view && (innerWidth<=600 ? "cards" : "list"));
+  const restore = detailNavigation.leave(hash);
+  const pView = (!restore && tabMatch?.[1] === "etf" && params.get("view")) || (!state.etf.view && (innerWidth<=600 ? "cards" : "list"));
   if (pView === "cards" || pView === "list") {
     state.etf.view = pView;
     syncEtfView();
@@ -546,13 +554,12 @@ function handleRoute(event) {
   explorerView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
   state.pendingRadarSym = tab === "radar" ? params.get("sym") : null;
-  switchTabUI(tab,params,event?.type==="hashchange" || params.has("section"));
+  switchTabUI(tab,params,event?.type==="hashchange" || params.has("section"),restore);
   if (tab === "etf" && params.has("flow")) desk?.setFlow(params.get("flow"),params.get("sector"));
 }
 
 function handleSubNavAction() {
-  if (window.history.length > 1) window.history.back();
-  else window.location.hash = "#/tab/overview";
+  detailNavigation.back();
 }
 
 function renderTabStaticContent(target, section) {
@@ -577,7 +584,7 @@ function renderTabStaticContent(target, section) {
 }
 
 let routeSequence = 0;
-function switchTabUI(tabName,params,scroll) {
+function switchTabUI(tabName,params,scroll,restore) {
   hideTooltip();
   const target = Object.hasOwn(spaces,tabName) && document.getElementById("panel-"+tabName) ? tabName : "overview";
   const section = currentSection(target,params);
@@ -595,7 +602,8 @@ function switchTabUI(tabName,params,scroll) {
   redrawChartsOnly(true);
   const settle = () => {
     if (seq!==routeSequence || !panel.classList.contains("active")) return;
-    displaySection(target,section,scroll);
+    displaySection(target,section,scroll && !restore);
+    restore?.();
   };
   const pending = within && !chapterViews[section.first] ? null : activateTabLazy(target,section,seq);
   if (pending) pending.then(settle);
@@ -637,10 +645,8 @@ function initNavigation() {
     });
   });
 
-  document.getElementById("btn-detail-back")?.addEventListener("click", () => {
-    if (window.history.length > 1) window.history.back();
-    else window.location.hash = `#/tab/${state.activeTab || "overview"}`;
-  });
+  for (const id of ["btn-detail-back","btn-explorer-back"])
+    document.getElementById(id)?.addEventListener("click",detailNavigation.back);
 
   // Ticker strip arrow buttons
   const strip = document.getElementById("ticker-strip");
@@ -658,7 +664,7 @@ function syncWatch(ids) {
   refreshSidePanel();
   redrawTables();
   const item = state.catalog.get(state.activeSymbol);
-  if (item) renderDetailHeader(item, lookupRtQuote(item, state.rtQuotes), ids.includes(item.id));
+  if (item) state.symbolDetailCtrl?.renderDetailHeader(item, lookupRtQuote(item, state.rtQuotes), ids.includes(item.id));
 }
 
 function toggleWatchlist(symId) {
@@ -666,12 +672,15 @@ function toggleWatchlist(symId) {
 }
 
 function addAlert(rule) {
-  state.alerts.push(rule);
-  saveList(KEYS.alerts, state.alerts);
+  const result = validatePriceAlert(rule,state.catalog,state.alerts);
+  if (result.error) return result;
+  state.alerts.push(result.rule);
+  result.persisted = saveList(KEYS.alerts, state.alerts);
   if ("Notification" in window && Notification.permission === "default") {
     Notification.requestPermission().catch(() => {});
   }
   refreshSidePanel();
+  return result;
 }
 
 function deleteAlert(idx) {
@@ -683,7 +692,7 @@ function deleteAlert(idx) {
 function evaluateAlerts() {
   let changed = false;
   for (const al of state.alerts) {
-    if (al.triggered) continue;
+    if (!al || al.triggered) continue;
     const item = state.catalog.get(al.symbol);
     if (!item) continue;
     const rt = lookupRtQuote(item, state.rtQuotes);
@@ -695,7 +704,8 @@ function evaluateAlerts() {
       changed = true;
       const msg = `${al.symbol} 当前数值 ${px} 已触发预设条件 (${al.op} ${al.value})`;
       if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("全球资金雷达 · 本地提醒", { body: msg });
+        try { new Notification("全球资金雷达 · 本地提醒", { body: msg }); }
+        catch { /* Some mobile browsers only permit service worker notifications. */ }
       }
     }
   }
@@ -951,7 +961,7 @@ function initRealtimePoller() {
         const item = state.catalog.get(state.activeSymbol);
         if (item) {
           const rt = lookupRtQuote(item, state.rtQuotes);
-          renderDetailHeader(item, rt, state.watchlist.includes(item.id));
+          state.symbolDetailCtrl?.renderDetailHeader(item, rt, state.watchlist.includes(item.id));
           if (state.detailDailyBars) state.symbolDetailCtrl?.renderPeriodReturns(state.detailDailyBars, item, rt);
           if ((state.detailGran.endsWith("m") || state.detailGran === "4H") && Date.now() - state.lastIntradaySyncAt >= 18000 && getMarketSessions(new Date()).some((s) => s.isTrading)) {
             state.symbolDetailCtrl?.loadIntraday(item, state.detailGran);
@@ -980,7 +990,7 @@ function initRealtimePoller() {
         refreshSidePanel();
         const item = state.catalog.get(state.activeSymbol);
         if (item) {
-          renderDetailHeader(item, null, state.watchlist.includes(item.id));
+          state.symbolDetailCtrl?.renderDetailHeader(item, null, state.watchlist.includes(item.id));
           if (state.detailDailyBars) state.symbolDetailCtrl?.renderPeriodReturns(state.detailDailyBars, item, null);
         }
       }

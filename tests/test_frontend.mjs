@@ -3773,3 +3773,40 @@ test("Quote dates distinguish cached prices from intraday timestamps and missing
   assert.equal(quoteStamp(row,{}),"盘中 · 时间待核对");
   assert.equal(quoteStamp({}),"收盘 · 日期待核对");
 });
+
+test("A complete Hong Kong ticker does not select an unrelated longer mainland ticker",()=>{
+  const rows = ["2800","512800","2828","SPY"].map(id=>({id,search:quoteSearchKey({id})}));
+  assert.deepEqual(filterQuotes(rows,"SPY 2800 2828").map(x=>x.id),["2800","2828","SPY"]);
+  assert.deepEqual(filterQuotes(rows.slice(1),"2800",false,rows),[]);
+  assert.deepEqual(filterQuotes(rows,"5128").map(x=>x.id),["512800"]);
+});
+
+test("A missing daily move uses the correct previous session and preserves a real zero",()=>{
+  const bars=[["2026-01-02",0,0,0,100],["2026-01-05",0,0,0,110]];
+  assert.equal(computePeriodReturns(bars)[0].pct,10);
+  assert.equal(computePeriodReturns(bars,121,null,"2026-01-06")[0].pct,10);
+  assert.equal(computePeriodReturns(bars,121,0,"2026-01-06")[0].pct,0);
+  assert.equal(computePeriodReturns(bars,121,null,"2026-01-09")[1].pct,21);
+});
+
+test("Detail prices never borrow OHLC from a previous day for an incomplete intraday quote",async()=>{
+  const {detailSession}=await import("../docs/js/views/detailHeader.js");
+  const item={as_of:"2026-01-02",open:11,prev_close:10,high:12,low:9,amplitude_pct:30};
+  assert.equal(detailSession(item,null).range,30);
+  assert.equal(detailSession(item,{quoteTime:"2026-01-02 13:00:00"}).open,11);
+  const live=detailSession(item,{quoteTime:"2026-01-05 09:42:00",prevClose:11});
+  assert.deepEqual(live,{prev:11,open:null,high:null,low:null,range:null});
+});
+
+test("Price alerts support three decimals and either direction without duplicate active rules",async()=>{
+  const {validatePriceAlert}=await import("../docs/js/priceAlerts.js");
+  const catalog=new Map([["SPY",{}]]);
+  const base={symbol:" spy ",op:"<=",value:1.125};
+  const {rule}=validatePriceAlert(base,catalog,[]);
+  assert.deepEqual(rule,{symbol:"SPY",op:"<=",value:1.125,triggered:false});
+  assert.ok(validatePriceAlert(base,catalog,[rule]).error);
+  assert.ok(validatePriceAlert(base,catalog,[{...rule,triggered:true}]).rule);
+  assert.ok(validatePriceAlert({...base,op:">="},catalog,[rule]).rule);
+  for(const patch of [{op:"="},{symbol:"XYZ"},{value:0},{value:NaN},{value:-1}])
+    assert.ok(validatePriceAlert({...base,...patch},catalog,[]).error);
+});

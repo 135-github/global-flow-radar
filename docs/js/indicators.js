@@ -453,14 +453,16 @@ export function resampleTo4H(bars) {
  * Compute multi-horizon return strip from daily OHLCV bars:
  * Today (1D), 7D (~5 trading days), 30D (~21d), 90D (~63d), 180D (~126d), 1Y (~252d).
  */
-export function computePeriodReturns(dailyBars, livePrice = null, liveChangePct = null) {
+export function computePeriodReturns(dailyBars, livePrice = null, liveChangePct = null, priceDay = "") {
   if (!Array.isArray(dailyBars) || dailyBars.length < 2) return [];
+  const barDay = String(dailyBars.at(-1)[0]).slice(0,10);
+  const day = /^\d{4}-\d\d-\d\d$/.test(priceDay) && priceDay > barDay && Number(livePrice) > 0 ? priceDay : barDay;
   const lastClose = Number.isFinite(Number(livePrice)) && Number(livePrice) > 0
     ? Number(livePrice)
     : Number(dailyBars[dailyBars.length - 1][4]);
 
   const byCalendarDays = (days) => {
-    const lastDt = new Date(`${String(dailyBars[dailyBars.length - 1][0]).slice(0, 10)}T00:00:00Z`);
+    const lastDt = new Date(`${day}T00:00:00Z`);
     const targetDt = new Date(lastDt);
     targetDt.setUTCDate(targetDt.getUTCDate() - days);
     const targetStr = targetDt.toISOString().slice(0, 10);
@@ -476,8 +478,8 @@ export function computePeriodReturns(dailyBars, livePrice = null, liveChangePct 
     return Number((((lastClose - ref) / ref) * 100).toFixed(2));
   };
 
-  const prevClose = Number(dailyBars[dailyBars.length - 2][4]);
-  const todayPct = Number.isFinite(Number(liveChangePct))
+  const prevClose = Number(dailyBars.at(day > barDay ? -1 : -2)[4]);
+  const todayPct = liveChangePct != null && liveChangePct !== "" && Number.isFinite(Number(liveChangePct))
     ? Number(liveChangePct)
     : prevClose > 0
     ? Number((((lastClose - prevClose) / prevClose) * 100).toFixed(2))

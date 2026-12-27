@@ -15,7 +15,51 @@ import { escHtml, fmtSigned, valClass } from "../format.js";
 import { DEFAULT_IND_PARAMS, computePeriodReturns, resampleTo4H } from "../indicators.js";
 import { fetchWorkerIntraday, getWorkerBaseUrl, getYahooSymbolForItem } from "../providers/worker.js";
 import { InteractiveTimeSeriesChart, renderEtfFlowChart } from "../charts.js";
-import { lookupRtQuote, renderDetailHeader } from "../components.js";
+import { lookupRtQuote, quoteStamp } from "../components.js";
+import { renderDetailHeader } from "./detailHeader.js";
+
+function initPriceForm(currentQuote, addAlert) {
+  const el = id => document.getElementById(id);
+  const form = el("detail-alert-form"), toggle = el("btn-detail-alert");
+  const input = el("price-limit"), direction = el("price-rule"), notice = el("price-notice");
+  const close = () => {
+    form.hidden = true;
+    toggle.setAttribute("aria-expanded","false");
+  };
+  function cancel() {
+    close();
+    toggle.focus({preventScroll:true});
+  }
+  const hint = () => {
+    const {symbol, price, stamp} = currentQuote();
+    notice.dataset.tone = "";
+    notice.textContent = [symbol,price??"暂无报价",stamp,"仅在本页打开并更新行情时检查，触发一次后停止。"].join(" · ");
+  };
+  toggle.onclick = () => {
+    if (!form.hidden) return close();
+    const {price} = currentQuote();
+    direction.value = ">=";
+    input.value = price ?? "";
+    hint();
+    form.hidden = false;
+    toggle.setAttribute("aria-expanded","true");
+    input.focus();
+    input.select();
+  };
+  form.oninput = hint;
+  form.onkeydown = e => { if(e.key==="Escape") cancel(); };
+  el("price-cancel").onclick = cancel;
+  form.onsubmit = e => {
+    e.preventDefault();
+    const {symbol} = currentQuote();
+    const result = addAlert({symbol,op:direction.value,value:input.valueAsNumber});
+    notice.dataset.tone = result.error ? "error" : "saved";
+    notice.textContent = result.error || (result.persisted ? "已保存本地提醒 " : "浏览器未能保存，仅本次打开有效 ") +
+      symbol + (direction.value===">=" ? " ≥ " : " ≤ ") + result.rule.value;
+    if (result.error) input.focus();
+  };
+  return close;
+}
 
 function toggleDetailRangeControls(isIntraday) {
   document.getElementById("detail-range-group")?.classList.toggle("hidden", isIntraday);
@@ -26,11 +70,15 @@ function toggleDetailRangeControls(isIntraday) {
 export function renderDetailPeriodReturns(dailyBars, item, rt) {
   const box = document.getElementById("detail-period-returns");
   if (!box) return;
-  const rows = computePeriodReturns(dailyBars, rt?.price ?? item?.price, rt?.changePct ?? item?.change_pct);
+  const rows = computePeriodReturns(dailyBars, rt?.price ?? item?.price,
+    rt ? rt.changePct : item?.change_pct, rt?.quoteTime?.slice(0,10) || item?.as_of);
   if (!rows.length) {
     box.innerHTML = "";
     return;
   }
+  const key = JSON.stringify(rows);
+  if (box.dataset.key === key && box.childElementCount) return;
+  box.dataset.key = key;
   box.innerHTML = rows
     .map(
       (r) => `<div class="period-cell">
@@ -70,6 +118,11 @@ export function initSymbolDetailView({
   toggleWatchlist,
   addAlert,
 } = {}) {
+  const closePriceForm = initPriceForm(() => {
+    const item = state.catalog.get(state.activeSymbol);
+    const rt = lookupRtQuote(item,state.rtQuotes);
+    return {symbol:state.activeSymbol,price:rt?.price??item?.price,stamp:quoteStamp(item||{},rt)};
+  },addAlert);
   function syncIndicatorButtons() {
     const bar = document.getElementById("detail-indicator-bar");
     if (!bar) return;
@@ -168,6 +221,7 @@ export function initSymbolDetailView({
   }
 
   async function open(symId, gran = "1D") {
+    closePriceForm();
     const seq = ++state.detailLoadSeq;
     setExportReady(false);
     state.dailyOverlays = null;
@@ -179,8 +233,16 @@ export function initSymbolDetailView({
     document.getElementById("detail-etf-flow-card")?.classList.add("hidden");
     document.getElementById("detail-dividends-strip")?.classList.add("hidden");
     const item = state.catalog.get(symId);
+    document.getElementById("symbol-detail-view")?.classList.toggle("unknown-symbol",!item);
     document.querySelector("#symbol-detail-view .detail-actions")?.classList.toggle("hidden", !item);
     if (!item) {
+      for (const id of ["detail-session","detail-audit","detail-data-fields","detail-official-links",
+        "detail-flow-summary","chart-detail-etf-flow","detail-dividends-strip"]) {
+        const el = document.getElementById(id);
+        el?.replaceChildren();
+        if (el) delete el.dataset.key;
+      }
+      document.getElementById("detail-evidence").open = false;
       const nameEl = document.getElementById("detail-name");
       if (nameEl) nameEl.textContent = `未找到标的：${symId}`;
       return;
@@ -194,11 +256,11 @@ export function initSymbolDetailView({
     const chartBox = document.getElementById("chart-detail-kline");
     const flowCard = document.getElementById("detail-etf-flow-card");
     const subEl = document.getElementById("detail-chart-sub");
-    chartBox.innerHTML = `<div class="chart-empty">正在按需加载 5 年历史 OHLCV 数据...</div>`;
+    chartBox.innerHTML = '<div class="chart-empty">正在加载历史价格和成交量…</div>';
     document.querySelectorAll("#detail-gran-group .range-btn").forEach(b => b.classList.toggle("active", b.dataset.gran === gran));
     document.querySelectorAll("#detail-range-group .range-btn").forEach(b => b.classList.toggle("active", b.dataset.range === "1Y"));
     toggleDetailRangeControls(false);
-    if (subEl) subEl.textContent = "5 年历史日线支持前端重采样为周线 / 月线，或切换 1分/5分/15分/60分 盘中分时 K 线";
+    if (subEl) subEl.textContent = "选择周期或起止日期，也可以拖动图表、双指缩放。";
 
     const histData = await loadSymbolHistory(item.id);
     if (seq !== state.detailLoadSeq || state.activeSymbol !== item.id) return;
@@ -206,13 +268,14 @@ export function initSymbolDetailView({
     state.detailVolUnit = histData?.volume_unit || item.volume_unit || null;
 
     if (!histData || !histData.bars?.length) {
-      chartBox.innerHTML = `<div class="chart-empty">本批次日线暂不可用。请联网刷新后重试。</div>`;
+      chartBox.innerHTML = '<div class="chart-empty">暂时没有可用的日线。<button type="button" class="ctrl-btn">重新加载</button></div>';
+      chartBox.querySelector("button").onclick = () => open(item.id, gran);
       return;
     }
 
     state.detailDailyBars = histData.bars;
     updateHistoryNote();
-    renderDetailPeriodReturns(histData.bars, item, rt);
+    renderDetailPeriodReturns(histData.bars, item, lookupRtQuote(item,state.rtQuotes));
     prepareChart(chartBox, item, gran);
     syncIndicatorButtons();
     document.getElementById("btn-detail-log")?.classList.toggle("active", Boolean(state.detailChart.logScale));
@@ -227,7 +290,7 @@ export function initSymbolDetailView({
     setExportReady(true);
     const engBadge = document.getElementById("detail-engine-badge");
     if (engBadge) {
-      engBadge.textContent = state.detailChart.hybridCanvasActive ? "60fps Canvas2D 混合内核" : "SVG 矢量内核";
+      engBadge.textContent = state.detailChart.hybridCanvasActive ? "交互图" : "矢量图";
     }
     import("../signalScanner.js")
       .then(({ evaluateInstrumentSetup }) => {
@@ -251,18 +314,6 @@ export function initSymbolDetailView({
 
     document.getElementById("btn-detail-share")?.addEventListener("click", e => shareRoute(e.currentTarget, location.hash));
 
-    document.getElementById("btn-detail-alert")?.addEventListener("click", () => {
-      if (!state.activeSymbol) return;
-      const item = state.catalog.get(state.activeSymbol);
-      const cur = item?.price ?? "";
-      const valStr = window.prompt(`为 ${state.activeSymbol} 设置本地提醒价格（当前 ${cur}）：`, String(cur));
-      const val = Number(valStr);
-      if (valStr && Number.isFinite(val)) {
-        const op = val >= Number(cur) ? ">=" : "<=";
-        addAlert({ symbol: state.activeSymbol, op, value: val, triggered: false });
-        window.alert(`已添加本地提醒：${state.activeSymbol} ${op} ${val}`);
-      }
-    });
 
     document.getElementById("detail-gran-group")?.addEventListener("click", (e) => {
       const btn = e.target.closest(".range-btn");
@@ -481,6 +532,7 @@ export function initSymbolDetailView({
   return {
     open,
     loadIntraday,
+    renderDetailHeader,
     renderPeriodReturns: renderDetailPeriodReturns,
   };
 }

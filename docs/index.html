@@ -28,7 +28,7 @@ window.__GFR_PREFETCH__ = {stamp, promises, controller, saved};
 const chapter = new URLSearchParams(location.hash.split("?")[1]).get("section");
 const route = ({"decision-center":"decision", "trust-center":"trust", "daily-stock":"daily_stock",
 "wealth-center":"wealth", "hypothesis-center":"hypothesis", "macro-intro":"macro"})[chapter];
-const routeModules = {"decision":["./assets/chunks/macroView-DOUJ1s9h.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Ck4A38QO.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-ag8_LDVP.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-CIYdxxwB.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"daily_stock":["./assets/chunks/dailyStockView-DQ76HJVU.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"wealth":["./assets/chunks/macroView-DOUJ1s9h.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Ck4A38QO.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-BdWCke1t.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-DOUJ1s9h.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Ck4A38QO.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-CAc0RpPo.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-DOUJ1s9h.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Ck4A38QO.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
+const routeModules = {"decision":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-Dx3RPMUw.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-DIeGlslS.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"daily_stock":["./assets/chunks/dailyStockView-BDz0HkcS.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"wealth":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-NET0pi6E.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-9YWMOEq-.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
 if (typeof route === "string") {
 const resource = route === "hypothesis" ? "wealth" : route;
 for (const path of routeModules[route] || []) {
@@ -57,8 +57,8 @@ window.__GFR_TREND__ = {stamp, request};
 <meta property="og:image" content="./favicon.svg" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./assets/app.css?v=18073f3e9fe9" />
-<link rel="modulepreload" href="./assets/main-B31J5tcl.js">
+<link rel="stylesheet" href="./assets/app.css?v=70e6c4eda06c" />
+<link rel="modulepreload" href="./assets/main-Bao_iGy5.js">
 </head>
 <body>
 <div class="terminal-shell">
@@ -205,7 +205,14 @@ window.__GFR_TREND__ = {stamp, request};
 </section>
 <section class="detail-view hidden" id="symbol-detail-view" aria-label="标的详情页">
 <div class="detail-topbar">
+<div class="detail-navigation">
 <button class="ctrl-btn" id="btn-detail-back" type="button">&larr; 返回列表</button>
+<div id="detail-stepper" hidden role="group" aria-label="按进入详情时的列表顺序查看">
+<button type="button" data-step="-1">上一只</button>
+<span id="detail-position" role="status"></span>
+<button type="button" data-step="1">下一只</button>
+</div>
+</div>
 <div class="detail-title-group">
 <h2 id="detail-name">—</h2>
 <span class="cell-code" id="detail-sub">—</span>
@@ -213,20 +220,40 @@ window.__GFR_TREND__ = {stamp, request};
 <div class="detail-actions">
 <a class="ctrl-btn" id="btn-detail-radar" href="#/tab/radar">观察位与胜率</a>
 <button class="ctrl-btn" id="btn-detail-watch" type="button">加入自选</button>
-<button class="ctrl-btn" id="btn-detail-alert" type="button">设为价格提醒</button>
+<button class="ctrl-btn" id="btn-detail-alert" type="button" aria-controls="detail-alert-form" aria-expanded="false">价格提醒</button>
 <button class="ctrl-btn" id="btn-detail-share" type="button">复制分享链接</button>
 </div>
 </div>
+<form id="detail-alert-form" hidden>
+<label>提醒条件
+<select id="price-rule" class="num-input">
+<option value=">=">达到或高于</option>
+<option value="<=">达到或低于</option>
+</select>
+</label>
+<label>目标价格
+<input id="price-limit" class="num-input" type="number" inputmode="decimal" step="any" min="0" required>
+</label>
+<button type="submit" class="ctrl-btn">保存提醒</button>
+<button type="button" class="ctrl-btn" id="price-cancel">取消</button>
+<div class="muted" id="price-notice" role="status"></div>
+</form>
 <div class="detail-hero anchor-sec" id="sec-detail-hero">
 <div class="detail-price-block">
 <div class="detail-price" id="detail-price">—</div>
 <div class="detail-change" id="detail-change">—</div>
 <div class="muted" id="detail-freshness">—</div>
 </div>
+<div class="detail-metrics-grid" id="detail-session"></div>
 <div class="detail-metrics-grid" id="detail-metrics-grid"></div>
+<div id="detail-flow-summary" hidden></div>
 </div>
+<details id="detail-evidence">
+<summary>查看行情来源与指标明细</summary>
+<div class="detail-metrics-grid" id="detail-data-fields"></div>
 <div id="detail-audit"></div>
 <div class="official-links-bar" id="detail-official-links"></div>
+</details>
 <div class="panel-card anchor-sec" id="sec-detail-kline">
 <div class="card-head wrap-head">
 <div>
@@ -807,6 +834,6 @@ window.__GFR_TREND__ = {stamp, request};
 </div>
 </div>
 <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
-<script type="module" src="./assets/main-B31J5tcl.js"></script>
+<script type="module" src="./assets/main-Bao_iGy5.js"></script>
 </body>
 </html>
