@@ -2,6 +2,7 @@ import { shareRoute, currentSection, displaySection, spaces, openSection } from 
 import { createDetailNavigation } from "./detailNavigation.js";
 import { validatePriceAlert } from "./priceAlerts.js";
 import { initWorkspace } from "./workspace.js";
+import { takeOpening } from "./opening.js";
 import { mountMarkets, updateMarkets } from "./markets.js";
 import { createDesk } from "./desk.js";
 /**
@@ -59,7 +60,6 @@ const KEYS = {
   subnav: "gfr_v4_subnav_collapsed",
   pollMs: "gfr_v4_poll_ms",
   klineInd: "gfr_v4_kline_indicators",
-  disclaimer: "gfr_v3_disclaimer_ok",
   watchlist: "gfr_v3_watchlist",
   alerts: "gfr_v3_alerts",
 };
@@ -343,8 +343,11 @@ function activateTabLazy(target,section,seq) {
       state.pendingRadarSym = null;
     });
   } else if (target === "method") {
-    loadAuditLog().then((doc) => renderSlaAuditMatrix(doc)).catch(() => {});
-    state.runWorkerHealthCheck?.();
+    if (section.first==="sec-worker-config") state.runWorkerHealthCheck?.();
+    if (section.first!=="trust-center") return;
+    loadAuditLog().then((doc) => {
+      if (seq === routeSequence) renderSlaAuditMatrix(doc);
+    }).catch(() => {});
     const host = document.getElementById("trust-center");
     const batch = state.latest.batch_id;
     const render = () => Promise.all([import("./views/trustView.js"), loadTrust()]).then(([view, doc]) => {
@@ -605,8 +608,20 @@ function switchTabUI(tabName,params,scroll,restore) {
     displaySection(target,section,scroll && !restore);
     restore?.();
   };
-  const pending = within && !chapterViews[section.first] ? null : activateTabLazy(target,section,seq);
-  if (pending) pending.then(settle);
+  const pending = within && !chapterViews[section.first] && target!=="method" ? null : activateTabLazy(target,section,seq);
+  const note=document.getElementById("chapter-progress");
+  if (note) note.hidden=true;
+  if (pending) {
+    const timer=setTimeout(()=>{
+      if (seq!==routeSequence || !note) return;
+      note.textContent="正在打开"+section.group+"…";
+      note.hidden=false;
+    },320);
+    pending.finally(()=>{
+      clearTimeout(timer);
+      if (seq===routeSequence && note) note.hidden=true;
+    }).then(settle);
+  }
   else if (scroll) settle();
 }
 
@@ -632,7 +647,11 @@ function initNavigation() {
   };
   window.addEventListener("scroll", hideTooltip, { passive: true });
   for (const button of [...tabs, ...mobile]) {
-    button.addEventListener("click", () => { location.hash = "#/tab/" + button.dataset.tab; });
+    button.addEventListener("click", () => {
+      const next = "#/tab/" + button.dataset.tab;
+      if (location.hash === next) window.scrollTo({top:0,behavior:"instant"});
+      else location.hash = next;
+    });
   }
   tabs.forEach((tab, idx) => {
     tab.addEventListener("keydown", event => {
@@ -901,25 +920,6 @@ function syncEtfView() {
     b.classList.toggle("active",active);
     b.setAttribute("aria-pressed",String(active));
   });
-}
-
-function initDisclaimerModal() {
-  const modal = document.getElementById("disclaimer-modal");
-  const shell = document.querySelector(".terminal-shell");
-  const open = () => {
-    if (!modal) return;
-    modal.classList.remove("hidden");
-    shell.inert = true;
-    modal.querySelector(".modal-box")?.focus({preventScroll:true});
-  };
-  const close = () => {
-    modal?.classList.add("hidden");
-    shell.inert = false;
-    try { localStorage.setItem(KEYS.disclaimer, "1"); } catch (_) {}
-  };
-  if (!pref(KEYS.disclaimer)) open();
-  document.getElementById("btn-accept-disclaimer")?.addEventListener("click", close);
-  document.getElementById("btn-show-disclaimer")?.addEventListener("click", open);
 }
 
 function fmtCountdown(sec) {
@@ -1295,7 +1295,7 @@ function initWorkerConfigPanel() {
     state.poller?.triggerNow(true);
   });
 
-  // Defer automatic Worker health probe until the user opens #/tab/method so boot stays free of cross-origin contention
+  // Only the quote settings page needs to contact the relay.
   state.runWorkerHealthCheck = () => {
     if (!testedOnce) runHealth(getWorkerBaseUrl());
   };
@@ -1355,14 +1355,14 @@ async function bootApp() {
   initNavigation();
   initCommandPalette({ getCatalog: () => state.catalog });
   initControls();
-  initDisclaimerModal();
   initWorkerConfigPanel();
 
   // Instant 0ms warm-start from locally validated snapshot when available, then revalidate silently in background
-  const warm = loadCachedMarketData();
+  const opening = takeOpening();
+  const warm = opening ? await opening : loadCachedMarketData();
   if (warm) {
     commitSnapshotToUI(warm);
-    refreshSnapshot({ background: true });
+    if (warm.isCachedWarmStart) refreshSnapshot({ background: true });
   } else {
     await refreshSnapshot();
   }

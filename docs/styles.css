@@ -2527,9 +2527,43 @@ html[data-density=comfortable] .data-table :is(th,td) {padding-block:11px}
 }
 
 /* Secondary workspaces and first-use flow */
-#directory {display:none}
+#directory {display:flex;align-items:center;justify-content:center;color:var(--accent);font-weight:600;min-height:34px}
 #directory.visible {display:flex;align-items:center;justify-content:center;white-space:nowrap;background:var(--panel-alt);color:var(--text-sec)}
-#directory::before {content:"↑";margin-right:5px}
+#directory::before {content:"";margin:0}
+html:has(#all-sections[open]){overflow:hidden}
+#all-sections{border:1px solid var(--border);margin:auto;width:min(700px,94vw);max-width:100%;border-radius:18px;background:var(--panel);color:var(--text);padding:0;box-shadow:0 20px 70px #061c3f35}
+#all-sections[open]{display:flex;flex-direction:column;height:min(740px,88dvh);max-height:90vh}
+#all-sections::backdrop{background:#071b3975}
+#all-sections button{border:0;cursor:pointer;background:transparent;color:var(--text);font:inherit;min-height:40px}
+#all-sections button:focus-visible{outline-offset:-3px}
+#all-sections .finder-top{padding:12px 18px 6px;border-bottom:1px solid var(--border)}
+.finder-top>div{display:flex;gap:4px;align-items:center}
+.finder-top h2{flex:1;margin:0;font-size:18px}
+#all-sections .finder-top button{font-size:14px;color:var(--accent);padding:0 6px}
+.finder-top input{color:var(--text);font:inherit;font-size:16px;background:var(--panel-alt);border:1px solid var(--border);padding:10px 12px;border-radius:9px;width:100%;margin:6px 0}
+.finder-top p{font-size:12px;color:var(--accent);margin:0}
+.finder-list{overflow:auto;overscroll-behavior:contain;padding:2px 18px max(24px,env(safe-area-inset-bottom));scrollbar-width:thin}
+.finder-list section>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.finder-list h3{color:var(--text-sec);font-size:13px;margin:17px 0 7px}
+.finder-row{display:flex;align-items:stretch;background:var(--panel-alt);border:1px solid var(--border);border-radius:9px}
+.finder-row:has([aria-current]),.finder-row:focus-within{border-color:var(--accent)}
+#all-sections .finder-row [data-open]{text-align:left;flex:1;padding:10px 0 10px 11px;font-size:14px;font-weight:550;line-height:1.4}
+#all-sections [data-pin]{flex:none;width:39px;font-size:20px;color:var(--text-sec);padding:0}
+#all-sections button:is([aria-pressed=true],[aria-current],:hover){color:var(--accent)}
+.finder-row small{display:block;font-size:11px;font-weight:400;color:var(--text-sec);margin-top:3px}
+@media(max-width:680px){
+  #all-sections[open]{border-radius:18px 18px 0 0;margin:auto 0 0;width:100%;max-height:96dvh}
+  #all-sections .finder-top,.finder-list{padding-inline:13px}
+  .finder-list section>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #directory:not(.visible){border:none;background:transparent;min-width:32px;padding:0 3px;font-size:13px}
+  .topbar-inner .topbar-controls{gap:3px}
+  .finder-list section{scroll-margin:10px}
+}
+@media(max-width:374px){
+  .topbar-inner .phone-logo strong{display:none}
+  .finder-list section>div{gap:5px}
+  #all-sections .finder-row [data-open]{font-size:13px;padding-left:7px}
+}
 #subnav-inner button,.tab-panel .chip,.range-btn {transition:color .15s,background-color .15s}
 #panel-macro .panel-header h2 {font-size:17px}
 #panel-macro .panel-header {margin-bottom:16px;align-items:center}
@@ -2747,6 +2781,15 @@ html[data-theme=dark] {--topic:#94c5ff;--ink:#0d182a}
 #section-shortcuts button[aria-pressed=true] {color:var(--topic);border-color:currentColor;font-weight:680}
 #section-shortcuts button:hover,.subnav-pill:hover {color:var(--topic)}
 #section-shortcuts button:focus-visible {outline-offset:-3px}
+#chapter-progress:not([hidden]){position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:88;padding:7px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--border);box-shadow:var(--shadow-card);color:var(--accent);font-size:13px;pointer-events:none;white-space:nowrap}
+html:not([data-view]) #quotes-focus:empty{min-height:110px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
+html:not([data-view]) #section-shortcuts[hidden]{display:block!important;height:36px}
+@media(max-width:680px){
+  html:not([data-view]) #quotes-focus:empty{min-height:clamp(190px,54vw,216px)}
+  #section-shortcuts:not([hidden]) button{min-height:38px}
+  .finder-list section>div>.finder-row:only-child{grid-column:1/-1}
+  #all-sections .finder-row [data-pin]{min-height:44px}
+}
 .subnav-inner {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));padding:16px 18px;gap:14px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);align-items:start}
 .index-group {display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .index-group strong {font-size:13px;padding:2px 7px 4px}

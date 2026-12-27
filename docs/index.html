@@ -26,10 +26,14 @@ Promise.all(promises).catch(() => controller.abort());
 window.__GFR_PREFETCH__ = {stamp, promises, controller, saved};
 // Only load the active chapter. Build injects the versioned dependency paths here.
 const chapter = new URLSearchParams(location.hash.split("?")[1]).get("section");
-const route = ({"decision-center":"decision", "trust-center":"trust", "daily-stock":"daily_stock",
+const tab = location.hash.match(/^#\/tab\/([a-z]+)(?:\?|$)/)?.[1];
+const sectionRoute = ({"decision-center":"decision", "trust-center":"trust", "daily-stock":"daily_stock",
 "wealth-center":"wealth", "hypothesis-center":"hypothesis", "macro-intro":"macro"})[chapter];
-const routeModules = {"decision":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-Dx3RPMUw.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-DIeGlslS.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"daily_stock":["./assets/chunks/dailyStockView-BDz0HkcS.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"wealth":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-NET0pi6E.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-9YWMOEq-.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-5yZb17CD.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-pnlvw2L2.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
-if (typeof route === "string") {
+const route = sectionRoute || (!chapter && ({macro:"macro",method:"trust"})[tab]) ||
+({radar:"radar",calc:"calc",sentinel:"sentinel",research:"research"})[tab] ||
+(location.hash.startsWith("#/symbol/") ? "detail" : location.hash.startsWith("#/explore/") ? "explore" : "");
+const routeModules = {"decision":["./assets/chunks/macroView-B1aOcQV0.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-CUEnvvrp.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-Ckt4Ytbv.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"daily_stock":["./assets/chunks/dailyStockView-b0fctD14.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js"],"detail":["./assets/chunks/symbolDetailView-BUBhh3oA.js","./assets/chunks/charts-vcGKB7bF.js","./assets/chunks/simpleCharts-BiCrEdGW.js"],"explore":["./assets/chunks/explorerView-D80TCGWw.js","./assets/chunks/macroView-B1aOcQV0.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js"],"calc":["./assets/chunks/wealthOsView-BJijuERe.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/portfolio-BsfXVxZy.js"],"sentinel":["./assets/chunks/sentinelCopilotView-DxbL2AMr.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/bookLenses-BhM2g0Xk.js"],"research":["./assets/chunks/strategyLabView-5U4MjS0E.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/regimeValidity-BDCtJBY2.js"],"radar":["./assets/chunks/signalRadarView-CDBKOYIg.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/signalScanner-CPIVS5yS.js","./assets/chunks/regimeValidity-BDCtJBY2.js"],"wealth":["./assets/chunks/macroView-B1aOcQV0.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-C_vneeRE.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-B1aOcQV0.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-Bjy47ENT.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-B1aOcQV0.js","./assets/chunks/studio-panel-styles-DVHm3VNK.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
+if (route && typeof route === "string") {
 const resource = route === "hypothesis" ? "wealth" : route;
 for (const path of routeModules[route] || []) {
 const link = document.createElement("link");
@@ -37,18 +41,14 @@ link.rel = "modulepreload";
 link.href = path;
 document.head.appendChild(link);
 }
-if (!saved) {
+if (!saved && ["decision","wealth","trust","daily_stock","macro"].includes(resource)) {
 const request = fetch("./data/"+resource+".json?t="+stamp, {cache:"no-store",signal:controller.signal})
 .then(r=>r.ok ? r.json() : null).catch(()=>null);
 window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 }
 }
-// The chart is independent of the summary requests. Its batch is checked in data.js.
-if (!location.hash || /^#\/tab\/overview(?:\?|$)/.test(location.hash)) {
-const request = fetch("./data/history/000001.json?t=" + stamp,
-{cache:"no-store", signal:controller.signal}).then(r => r.ok ? r.json() : null).catch(() => null);
-window.__GFR_TREND__ = {stamp, request};
-}
+// The six-month trend travels with the verified dashboard. Older snapshots
+// fall back to a normal history request when the chart is mounted.
 }
 </script>
 <meta property="og:type" content="website" />
@@ -57,8 +57,9 @@ window.__GFR_TREND__ = {stamp, request};
 <meta property="og:image" content="./favicon.svg" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./assets/app.css?v=70e6c4eda06c" />
-<link rel="modulepreload" href="./assets/main-Bao_iGy5.js">
+<link rel="stylesheet" href="./assets/app.css?v=453ef33624f0" />
+<script type="module" src="./assets/chunks/opening-a4xEWcXw.js" fetchpriority="high"></script>
+<link rel="modulepreload" href="./assets/main-CHLFAQ3b.js">
 </head>
 <body>
 <div class="terminal-shell">
@@ -95,7 +96,7 @@ window.__GFR_TREND__ = {stamp, request};
 <button class="cmd-trigger" id="btn-open-cmd" type="button" title="搜索行情或功能 (Ctrl+K)" aria-label="搜索行情或功能">
 <svg class="ui-icon ui-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M17.7 10.3a7.4 7.4 0 1 1-14.8 0a7.4 7.4 0 1 1 14.8 0M16 16l5 5"/></svg><span>搜索行情或功能</span><kbd>Ctrl K</kbd>
 </button>
-<button class="ctrl-btn" type="button" id="directory" title="返回本页目录" aria-controls="subnav-bar">目录</button>
+<button class="ctrl-btn" type="button" id="directory" title="打开全部板块与常用功能" aria-haspopup="dialog" aria-controls="all-sections">导航</button>
 <div class="topbar-controls">
 <button class="icon-btn clock-trigger" type="button" data-pop="market-pop" aria-expanded="false" aria-label="全球时钟与行情条" title="全球时钟与行情条"><svg class="ui-icon ui-time" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 6v6l4 2"/></svg><span id="now-bj"></span><svg class="ui-icon ui-down" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
 <button class="icon-btn" id="btn-refresh" type="button" title="立即刷新行情与快照"><svg class="ui-icon ui-refresh" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M20.5 10A8.8 8.8 0 0 0 5 6L3 9m0-6v6h6M3.5 14A8.8 8.8 0 0 0 19 18l2-3m0 6v-6h-6"/></svg><span class="sr-only" aria-live="polite">刷新</span></button>
@@ -152,6 +153,7 @@ window.__GFR_TREND__ = {stamp, request};
 </div>
 </div>
 <div id="section-shortcuts" role="group" aria-label="切换本页内容" hidden></div>
+<div id="chapter-progress" role="status" hidden></div>
 <nav class="subnav-bar collapsed" id="subnav-bar" aria-label="视图内快捷锚点导航">
 <div class="subnav-inner" id="subnav-inner"></div>
 </nav>
@@ -819,6 +821,7 @@ window.__GFR_TREND__ = {stamp, request};
 <div class="cmd-results" id="cmd-results"></div>
 </div>
 </div>
+<dialog id="all-sections" aria-labelledby="all-sections-title"></dialog>
 <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 <div class="modal-box" tabindex="-1">
 <div class="intro-title"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="welcome-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#welcome-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v22.0.0</span></div></div>
@@ -834,6 +837,6 @@ window.__GFR_TREND__ = {stamp, request};
 </div>
 </div>
 <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
-<script type="module" src="./assets/main-Bao_iGy5.js"></script>
+<script type="module" src="./assets/main-CHLFAQ3b.js"></script>
 </body>
 </html>

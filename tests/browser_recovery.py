@@ -42,10 +42,26 @@ def check(browser, url, offline=False):
     try:
         page.goto(url, wait_until="domcontentloaded")
         loc(".price-trace").first.wait_for()
+        loc(".benchmarks tbody tr").first.wait_for()
         assert loc(".benchmarks tbody tr").count() == 4
         assert not loc("#side-panel-body").inner_html().strip()
         if not offline:
-            assert page.evaluate("window.counts['000001.json']") == 1
+            # New batches include the six-month series. Old ones use one request.
+            assert page.evaluate("window.counts['000001.json'] || 0") in (0,1)
+            six_months = loc("#trend-canvas .price-trace").get_attribute("aria-label")
+            loc('#trend-period [data-months="36"]').click()
+            page.wait_for_function("""prev => {
+              const label=document.querySelector('#trend-canvas .price-trace')?.getAttribute('aria-label');
+              return label && label!==prev && window.counts['000001.json']===1;
+            }""", arg=six_months)
+            loc('#trend-period [data-months="6"]').click()
+            assert loc("#trend-canvas .price-trace").get_attribute("aria-label") == six_months
+        loc("#directory").click()
+        loc("#all-sections input").fill("压力测试")
+        loc("#all-sections [data-pin=decision-center]").click()
+        loc("#all-sections input").fill("")
+        assert loc("#all-sections section").first.locator("h3").inner_text() == "常用"
+        loc("#all-sections [data-close]").click()
         loc('#section-shortcuts [data-section="sec-ov-norm"]').click()
         loc("#sec-ov-norm").scroll_into_view_if_needed()
         assert loc("#side-panel-body").inner_html().strip()

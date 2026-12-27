@@ -1,9 +1,30 @@
 import { loadSymbolHistory } from "./data.js";
-import { lookupRtQuote } from "./components.js";
 import { escHtml as h, getShortName, fmtNum, fmtSigned, valClass } from "./format.js";
 
 const $ = id => document.getElementById(id);
 const finite = Number.isFinite;
+export function lookupRtQuote(item, rtQuotes) {
+  if (!item || !rtQuotes) return null;
+  const quote = rtQuotes[item.qt] || rtQuotes[item.symbol];
+  if (!quote || !finite(quote.price)) return null;
+  const day = quote.quoteTime?.match?.(/^\d{4}-\d\d-\d\d/)?.[0];
+  if (day && item.as_of && day < item.as_of) return null;
+  return quote;
+}
+
+export function openingSeries(latest) {
+  const trend = latest?.dashboard?.trend;
+  if (trend?.id !== "000001" || !Array.isArray(trend.rows) || trend.rows.length<2) return null;
+  const last = trend.rows.at(-1);
+  const item = latest.global_markets?.find(x=>x.id===trend.id);
+  if (!item || last?.[0]!==item.as_of || last?.[2]!==item.price) return null;
+  const valid = trend.rows.every((r,i,rows)=>Array.isArray(r) && r.length===4 &&
+    /^\d{4}-\d\d-\d\d$/.test(r[0]) && (!i || rows[i-1][0]<r[0]) &&
+    finite(r[2]) && r[2]>0 && (r[3]==null || finite(r[3]) && r[3]>=0));
+  if (!valid) return null;
+  return {symbol:trend.id,volume_unit:trend.unit,compact:true,
+    bars:trend.rows.map(([date,open,close,vol])=>[date,open,null,null,close,vol])};
+}
 const markets = [
   ["000001", "上证指数", "CN"], ["HSI", "恒生指数", "HK"],
   ["SPY", "标普 500 ETF", "US"], ["GLD", "黄金 ETF", "AU"]
@@ -71,6 +92,7 @@ export function volume(value, unit) {
 }
 
 let catalog, selected = "000001", months = 6, token = 0, series, observer, cursor = -1;
+let snapshot, opening;
 let inspectPoint, moveTo, drawnWidth, drawnHeight;
 function draw() {
   const host = $("trend-canvas");
@@ -160,6 +182,11 @@ async function choose(id) {
   $("quotes-focus").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.marketId===id)));
   const canvas=$("trend-canvas");
   series=inspectPoint=moveTo=null;
+  if (opening?.symbol===id && months<=6) {
+    series=opening;
+    draw();
+    return;
+  }
   canvas.innerHTML='<div class="skeleton"></div>';
   $("trend-data").textContent="正在读取日线…";
   const loaded=await loadSymbolHistory(id).catch(()=>null);
@@ -191,6 +218,12 @@ export function mountMarkets(latest, items, quotes) {
   catalog = items;
   const tiles=$("quotes-focus"), canvas=$("trend-canvas");
   if (!tiles || !canvas) return;
+  if (snapshot===latest && tiles.firstElementChild && series?.bars) {
+    updateMarkets(latest,quotes);
+    return;
+  }
+  snapshot=latest;
+  opening=openingSeries(latest);
   if (!catalog?.has(selected)) {
     selected=markets.find(([id])=>latest.global_markets.some(r=>r.id===id))?.[0] || "000001";
   }
@@ -204,7 +237,8 @@ export function mountMarkets(latest, items, quotes) {
       if (!e.target.dataset.months) return;
       months=Number(e.target.dataset.months);
       for(const button of e.currentTarget.children) button.setAttribute("aria-pressed",String(button===e.target));
-      draw();
+      if ((series?.compact && months>6) || (!series?.bars && opening?.symbol===selected && months<=6)) choose(selected);
+      else draw();
     };
     canvas.onpointermove=e=>moveTo?.(e.clientX-canvas.getBoundingClientRect().left);
     canvas.onpointerdown=canvas.onpointermove;

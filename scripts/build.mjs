@@ -81,7 +81,7 @@ const output = await bundle.write({
       }
       visit([...getModuleIds()].find(file => file.endsWith("main.js") && getModuleInfo(file).isEntry));
     }
-    if (startup.has(id)) return "dashboard";
+    if (startup.has(id)) return /[\\/](opening|data|format|markets)\.js$/.test(id) ? "opening" : "dashboard";
   },
 });
 await bundle.close();
@@ -99,9 +99,14 @@ visit(entry);
 if (fragments.size) throw Error("Unbound panels: " + [...fragments.keys()].join(", "));
 // The entry and all imports back to it must resolve to one URL, including on upgrades.
 const url = path => "./" + path + (path.endsWith(".css") ? "?v=" + hash(css) : "");
-const preloads = [...eager].map(path => '<link rel="modulepreload" href="' + url(path) + '">').join("\n");
+const opening = [...eager].find(path=>path.includes("/opening-"));
+if (!opening || outputs.get(opening).imports.length) throw Error("Opening must have no blocking dependencies");
+const preloads = '<script type="module" src="'+url(opening)+'" fetchpriority="high"></script>\n' +
+  [...eager].filter(path=>path!==opening).map(path => '<link rel="modulepreload" href="' + url(path) + '">').join("\n");
 // Load only the modules required for an explicit deep link, never on the overview.
 const chapters = {decision:["macroView","decisionView"],trust:["trustView"],daily_stock:["dailyStockView"],
+  detail:["symbolDetailView"],explore:["explorerView"],calc:["wealthOsView","portfolio"],
+  sentinel:["sentinelCopilotView"],research:["strategyLabView"],radar:["signalRadarView"],
   wealth:["macroView","wealthView"],hypothesis:["macroView","hypothesisView"],macro:["macroView"]};
 const routeModules = {};
 for (const [key,names] of Object.entries(chapters)) {
@@ -124,9 +129,11 @@ const shell = compact(html)
   .replace('src="./js/main.js"', 'src="' + url(entry) + '"')
   .replace("</head>", preloads + "\n</head>");
 const revision = hash(shell);
+const finder = output.output.find(x=>x.name==="sectionFinder").fileName;
 const worker = read("sw.js")
   .replace(/const SHELL_CACHE = "[^"]+";/, 'const SHELL_CACHE = "gfr-shell-' + revision + '";')
-  .replace(/"\.\/assets\/main(?:-[\w-]+)?\.js"/, JSON.stringify(url(entry)))
+  .replace(/"\.\/assets\/main(?:-[\w-]+)?\.js",(?:\s*"\.\/assets\/chunks\/(?:opening|sectionFinder)-[\w-]+\.js",)*/,
+    [entry,opening,finder].map(path=>JSON.stringify(url(path))+",").join("\n  "))
   .replace(/"\.\/assets\/app\.css[^"]*"/, JSON.stringify(url("assets/app.css")));
 if (!worker.includes(url(entry)) || !worker.includes(url("assets/app.css"))) throw Error("Service worker shell mismatch");
 // Old cached HTML still points to main.js. Reopen the same route once with a fresh document.

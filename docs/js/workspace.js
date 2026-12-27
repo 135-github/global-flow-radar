@@ -28,6 +28,8 @@ export function workspaceMeta(meta, live) {
 export function workspaceHeading(tab) {
   const title = $("page-name");
   if (!title) return;
+  const progress = $("chapter-progress");
+  if (progress) progress.hidden=true;
   title.textContent = $("tab-" + tab)?.title || (tab === "detail" ? "标的详情" : "行情探索");
   document.documentElement.dataset.view = tab;
   const more = $("more-tabs");
@@ -56,10 +58,26 @@ export function initWorkspace(refreshTicker) {
   };
   more.onclick = () => mobile(more.getAttribute("aria-expanded") !== "true");
   const directory = $("directory");
-  directory.onclick = () => {
+  const pageIndex = () => {
     if (sub.getAttribute("aria-expanded") !== "true") sub.click();
     window.scrollTo({top:0,behavior:"instant"});
     sub.focus({preventScroll:true});
+  };
+  directory.onclick = async () => {
+    if (!$("all-sections")?.showModal) return pageIndex();
+    const modal = $("all-sections");
+    const loading = document.createElement("button");
+    loading.className = "ctrl-btn";
+    loading.textContent = "正在打开导航，点此关闭";
+    loading.onclick = () => modal.close();
+    modal.replaceChildren(loading);
+    modal.showModal();
+    try {
+      const view = await import("./views/sectionFinder.js");
+      if (modal.open) view.showFinder(modal,pageIndex);
+    } catch {
+      if (modal.open) { modal.close(); pageIndex(); }
+    }
   };
   const stuck = new IntersectionObserver(([entry])=>{
     directory.classList.toggle("visible", !entry.isIntersecting);
@@ -100,5 +118,9 @@ export function initWorkspace(refreshTicker) {
     if (more.getAttribute("aria-expanded") === "true") more.focus();
     mobile(false);
   });
-  window.addEventListener("hashchange",close);
+  window.addEventListener("hashchange",()=>{
+    close();
+    if ($("all-sections")?.open) $("all-sections").close();
+    if (more.getAttribute("aria-expanded")==="true") mobile(false);
+  });
 }

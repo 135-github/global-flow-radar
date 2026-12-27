@@ -44,6 +44,19 @@ def rolling_pair(rows, anchor, n):
     return total(values[-n:]), total(values[-2*n:-n])
 
 
+def opening_trend(histories):
+    """Six calendar months for the initial chart. Keep the full history on demand."""
+    series = histories.get("000001") or {}
+    bars = series.get("bars") or []
+    if not bars:
+        return None
+    # Six consecutive calendar months can span up to 184 days.
+    start = (date.fromisoformat(bars[-1][0]) - timedelta(days=185)).isoformat()
+    rows = [[b[0], b[1], b[4], b[5] if len(b) > 5 else None]
+            for b in bars[-186:] if b[0] >= start]
+    return {"id": "000001", "rows": rows, "unit": series.get("volume_unit")}
+
+
 def build(latest, histories):
     universe = {e["id"]: e for e in latest["global_markets"] + latest["cn_etfs"]}
     changes = {sid: returns(histories[sid]["bars"]) for sid in universe}
@@ -74,4 +87,4 @@ def build(latest, histories):
             prior_start=dates[-2*n] if len(dates) >= 2*n else None,
             prior_end=dates[-n-1] if len(dates) > n else None)
     latest["dashboard"] = {"returns": changes, "groups": groups, "flows": funds,
-                           "anchor": anchor, "periods": periods}
+                           "anchor": anchor, "periods": periods, "trend": opening_trend(histories)}

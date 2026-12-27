@@ -1,4 +1,5 @@
 import { shareRoute, currentSection, renderDirectory } from "./navigation.js";
+import { lookupRtQuote } from "./markets.js";
 import { workspaceHeading, workspaceClock, workspaceMeta } from "./workspace.js";
 import { cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
 /**
@@ -212,15 +213,7 @@ export function renderMarketClockBar(sessions) {
     .join("");
 }
 
-export function lookupRtQuote(item, rtQuotes) {
-  if (!item || !rtQuotes) return null;
-  const quote = rtQuotes[item.qt] || rtQuotes[item.symbol];
-  if (!quote || !Number.isFinite(quote.price)) return null;
-  // A delayed response from a prior trading day cannot supersede a newer close.
-  const day = quote.quoteTime?.match?.(/^\d{4}-\d\d-\d\d/)?.[0];
-  if (day && item.as_of && day < item.as_of) return null;
-  return quote;
-}
+export { lookupRtQuote };
 
 export function renderTickerStrip(catalogMap, latest, rtQuotes) {
   const track = document.getElementById("ticker-track");

@@ -88,7 +88,7 @@ for (const [tab,[title,groups]] of Object.entries(spaces)) {
     }
   }
 }
-export function findTools(needle) {
+export function findTools(needle, limit=5) {
   if (!needle) return [];
   const found = [];
   for (const item of sections.values()) {
@@ -99,7 +99,21 @@ export function findTools(needle) {
     const rank = names.findIndex(name=>name.toLowerCase().includes(needle.toLowerCase()));
     if (rank >= 0) found.push({id,name:label,region:title+" / "+group,rank,_tool:true});
   }
-  return found.sort((a,b)=>a.rank-b.rank).slice(0,5);
+  return found.sort((a,b)=>a.rank-b.rank).slice(0,limit);
+}
+
+export function recentSections(id) {
+  const key="gfr_recent_sections";
+  let list=[];
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(key));
+    if (Array.isArray(saved)) list=saved.filter(k=>sections.has(k)).slice(0,5);
+    if (id && id!==list[0] && sections.has(id)) {
+      list=[id,...list.filter(k=>k!==id)].slice(0,5);
+      sessionStorage.setItem(key,JSON.stringify(list));
+    }
+  } catch {}
+  return list;
 }
 
 export function currentSection(tab,params) {
@@ -140,6 +154,7 @@ export function displaySection(tab,section,scroll=false) {
 }
 
 export function renderDirectory(tab,section,onAction) {
+  if (tab!=="detail" && tab!=="explorer") recentSections(section.first);
   const bar=document.getElementById("section-shortcuts");
   const menu=document.getElementById("subnav-inner");
   const groups=spaces[tab][1];

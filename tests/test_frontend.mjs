@@ -3245,7 +3245,7 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.match(smokePy, /"V22\.0\.0 Professional"\s+in\s+page\.title\(\)/);
 });
 
-import { volume, windowBars, marketCards } from "../docs/js/markets.js";
+import { volume, windowBars, marketCards, openingSeries } from "../docs/js/markets.js";
 
 test("Studio chart uses source units, including null and zero",()=>{
   assert.equal(volume(38626198600,"shares"), "386.26亿股");
@@ -3809,4 +3809,24 @@ test("Price alerts support three decimals and either direction without duplicate
   assert.ok(validatePriceAlert({...base,op:">="},catalog,[rule]).rule);
   for(const patch of [{op:"="},{symbol:"XYZ"},{value:0},{value:NaN},{value:-1}])
     assert.ok(validatePriceAlert({...base,...patch},catalog,[]).error);
+});
+
+test("The compact trend preserves units, zero volume and closing dates, rejecting a mismatched quote",()=>{
+  const id="000001", rows=[["2026-12-23",10,11,0],["2026-12-25",11,12,null]];
+  const latest={global_markets:[{id,as_of:"2026-12-25",price:12}],dashboard:{trend:{id,unit:"shares",rows}}};
+  const series=openingSeries(latest);
+  assert.equal(series.volume_unit,"shares");
+  assert.deepEqual(series.bars,[["2026-12-23",10,null,null,11,0],["2026-12-25",11,null,null,12,null]]);
+  for (const patch of [{id:"other"},{rows:[rows[1],rows[1]]},{rows:[rows[0],["2026-12-25",10,11,50]]},
+    {rows:[rows[0],["2026-12-26",11,12,50]]},{rows:[["bad"],rows[1]]}]) {
+    assert.equal(openingSeries({...latest,dashboard:{trend:{...latest.dashboard.trend,...patch}}}),null);
+  }
+  assert.equal(openingSeries({}),null);
+});
+
+test("Chapter shortcuts accept known sections, disregard duplicates and corrupted settings",async()=>{
+  const {favoriteSections}=await import("../docs/js/views/sectionFinder.js");
+  assert.deepEqual(favoriteSections('["decision-center","decision-center","no-such","sec-detail-hero","trust-center"]'),["decision-center","trust-center"]);
+  assert.deepEqual(favoriteSections("bad"),[]);
+  assert.deepEqual(favoriteSections("{}"),[]);
 });
