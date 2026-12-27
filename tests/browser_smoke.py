@@ -134,8 +134,21 @@ def check(browser, url, width, height):
         assert decision.locator("[data-weight]").count() == 5
         decision.locator("[data-field=budget]").fill("2")
         assert "已触发" in decision.locator("#dc-out").inner_text()
+        assert "超出" in decision.locator(".dc-budget").inner_text()
+        for key in ("rates", "inflation", "risk"):
+            option = decision.locator(f"[data-case={key}]")
+            shown = option.locator("b").inner_text()
+            option.click()
+            assert decision.locator("#dc-out strong b").first.inner_text() == shown
         decision.locator("button[data-tab=alerts]").click()
         assert decision.locator(".dc-alert").count() == 10
+        for asset in ("SPY", "GLD"):
+            decision.locator("[data-field=asset]").select_option(asset)
+            decision.locator("[data-act=watch]").click()
+        assert decision.locator("[data-rule]").count() == 2
+        decision.locator("[data-rule='1']").click()
+        decision.locator("[data-act=clear]").click()
+        assert "GLD" in decision.locator("[data-rule]").inner_text()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         chapter("wealth-center")
         wealth = page.locator("#wealth-center")

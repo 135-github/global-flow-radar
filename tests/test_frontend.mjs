@@ -3623,3 +3623,130 @@ test("Personal threshold only runs with current, complete observations",()=>{
   assert.equal(decisionModel.priceAlert(d,{...rule,months:6}).state,"missing");
   assert.equal(decisionModel.priceAlert({...d,ready:false},rule).state,"missing");
 });
+
+test("All scenario previews use the editable calculator and cash weight",()=>{
+  const w=decisionModel.presets.balanced;
+  const scenarios=decisionModel.scenarioResults(w,100000,9);
+  assert.deepEqual(scenarios.map(x=>Number(x.change.toFixed(2))),[-9.1,-7.8,-6.1]);
+  for(const {key,...r} of scenarios)
+    assert.deepEqual(r,decisionModel.evaluate(w,decisionModel.shocksFor(w,key),100000,9));
+  assert.equal(decisionModel.scenarioResults({SPY:40},100000,8)[0].cash,60);
+  assert.ok(decisionModel.scenarioResults({SPY:101},100000,8).every(x=>x.error));
+});
+
+test("Personal alerts accept older settings, keep separate horizons and prefer the most recent limit",()=>{
+  const old={asset:"SPY",months:3,limit:5};
+  const names={SPY:"SPY",GLD:"GLD"};
+  assert.deepEqual(decisionModel.savedLimits(old,names),[old]);
+  const next={...old,limit:7};
+  const one={...old,months:1},gold={...old,asset:"GLD"};
+  assert.deepEqual(decisionModel.savedLimits([next,old,one,gold,null,{}, {...old,asset:"__proto__"},
+    {...old,months:0},{...old,months:6,limit:-1},{...old,months:6,limit:"5"}],names),[next,one,gold]);
+});
+
+test("Loss allowances distinguish excess loss, equality, gains and invalid input",()=>{
+  const evaluate=(shock)=>decisionModel.evaluate({SPY:100},{SPY:shock},100000,10);
+  assert.equal(decisionModel.availableLoss(evaluate(-12),100000,10).remaining,-2000);
+  assert.equal(decisionModel.availableLoss(evaluate(-10),100000,10).used,100);
+  assert.equal(decisionModel.availableLoss(evaluate(15),100000,10).remaining,10000);
+  assert.equal(decisionModel.availableLoss(evaluate(NaN),100000,10),null);
+  assert.ok(evaluate(Number.MAX_VALUE).error);
+});
+
+test("Valuation disclosures identify only the funds estimated on a different date",()=>{
+  const f={id:"A",flow_as_of:"2026-12-25",net_flow_yi:0,flow_audit:{valuation_date:"2026-12-24"}};
+  const rows=[f,{...f,id:"B"},{...f,id:"C",flow_as_of:"2026-12-24"},
+    {...f,id:"D",net_flow_yi:null},{...f,id:"E",flow_audit:null},
+    {...f,id:"F",flow_audit:{valuation_date:"2026-12-25"}}];
+  assert.equal(decisionModel.estimateDates({meta:{market_dates:{CN:f.flow_as_of}},cn_etfs:rows}),
+    "A、B 采用 2026-12-24 净值。E 净值日期待核对");
+  assert.equal(decisionModel.estimateDates(null),"");
+});
+
+async function isolatedSnapshot(t) {
+  const storage=new Map(),requests=[];
+  const files={};
+  for (const name of ["latest","history","analytics","decision","trust","wealth","daily_stock","macro","institutions","positioning","sentinel"])
+    files[name]=JSON.parse(fs.readFileSync(new URL("../docs/data/"+name+".json",import.meta.url),"utf8"));
+  for(const [name,value] of Object.entries({
+    localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},window:{},
+    fetch:async url=>{
+      const key=String(url).split("/").pop().split(".")[0];
+      requests.push(key);
+      return {ok:true,json:async()=>files[key]};
+    }
+  })){
+    const old=Object.getOwnPropertyDescriptor(globalThis,name);
+    Object.defineProperty(globalThis,name,{value,writable:true,configurable:true});
+    t.after(()=>{if(old)Object.defineProperty(globalThis,name,old);else delete globalThis[name];});
+  }
+  let n=0;
+  const fresh=()=>import("../docs/js/data.js?cache-test="+encodeURIComponent(t.name)+"-"+n++);
+  const loader=await fresh();
+  await loader.loadMarketData();
+  requests.length=0;
+  return {loader,fresh,files,storage,requests};
+}
+
+test("Warm verification skips history only when the same sealed batch is valid",async t=>{
+  const {fresh,files,requests}=await isolatedSnapshot(t);
+  const check=async()=>{
+    const next=await fresh();
+    assert.ok(next.loadCachedMarketData());
+    window.__GFR_PREFETCH__={promises:[Promise.resolve(files.latest)],stamp:Date.now()};
+    return next.loadMarketData();
+  };
+  assert.equal((await check()).latest.batch_id,files.latest.batch_id);
+  assert.deepEqual(requests,[]);
+  for(const k of ["latest","history","analytics"])files[k]={...files[k],batch_id:"new"};
+  assert.equal((await check()).latest.batch_id,"new");
+  assert.deepEqual(requests,["history","analytics"]);
+});
+
+test("Reopening verified chapters works without network or mixed snapshots",async t=>{
+  const {loader,fresh,files,requests}=await isolatedSnapshot(t);
+  const keys=["loadDecision","loadTrust","loadWealth","loadDailyStock","loadMacroData","loadPositioningData","loadInstitutionsData","loadSentinelData"];
+  for(const k of keys)assert.equal((await loader[k]()).batch_id,files.latest.batch_id);
+  assert.equal(requests.length,keys.length);
+  const second=await fresh();
+  second.loadCachedMarketData();
+  for(const k of keys)assert.equal((await second[k]()).batch_id,files.latest.batch_id);
+  assert.equal(requests.length,keys.length);
+  for(const k of ["latest","history","analytics"])files[k]={...files[k],batch_id:"new"};
+  await second.loadMarketData();
+  assert.equal(await second.loadDecision(),null);
+  files.decision={...files.decision,batch_id:"new",generated_at:"wrong"};
+  assert.equal(await second.loadDecision(),null);
+  files.decision.generated_at=files.latest.meta.generated_at;
+  assert.equal((await second.loadDecision()).batch_id,"new");
+});
+
+test("A valid preloaded chapter is consumed once and a broken disk cache is ignored",async t=>{
+  const {loader,files,requests,fresh,storage}=await isolatedSnapshot(t);
+  window.__GFR_CHAPTER__={stamp:Date.now(),key:"decision",request:Promise.resolve(files.decision)};
+  assert.equal((await loader.loadDecision()).batch_id,files.latest.batch_id);
+  assert.equal(window.__GFR_CHAPTER__,undefined);
+  assert.equal(requests.length,0);
+  const key=[...storage.keys()].find(k=>k.endsWith(":decision"));
+  assert.ok(key);
+  storage.set(key,"{");
+  const second=await fresh();
+  second.loadCachedMarketData();
+  localStorage.setItem=()=>{throw Error("Quota exceeded")};
+  assert.equal((await second.loadDecision()).batch_id,files.latest.batch_id);
+  assert.deepEqual(requests,["decision"]);
+});
+
+test("A late old refresh cannot roll a newer snapshot backwards",async t=>{
+  const {loader,files}=await isolatedSnapshot(t);
+  let release;
+  window.__GFR_PREFETCH__={stamp:Date.now(),promises:[new Promise(resolve=>{release=resolve}),Promise.resolve(files.history),Promise.resolve(files.analytics)]};
+  const slow=loader.loadMarketData();
+  const previous=files.latest;
+  for(const k of ["latest","history","analytics"])files[k]={...files[k],batch_id:"next"};
+  files.latest.meta={...previous.meta,generated_at:"2099-12-25T12:34:00+08:00"};
+  assert.equal((await loader.loadMarketData()).latest.batch_id,"next");
+  release(previous);
+  assert.equal((await slow).latest.batch_id,"next");
+  assert.equal(loader.loadCachedMarketData().latest.batch_id,"next");
+});

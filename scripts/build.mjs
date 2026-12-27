@@ -100,7 +100,26 @@ if (fragments.size) throw Error("Unbound panels: " + [...fragments.keys()].join(
 // The entry and all imports back to it must resolve to one URL, including on upgrades.
 const url = path => "./" + path + (path.endsWith(".css") ? "?v=" + hash(css) : "");
 const preloads = [...eager].map(path => '<link rel="modulepreload" href="' + url(path) + '">').join("\n");
+// Load only the modules required for an explicit deep link, never on the overview.
+const chapters = {decision:["macroView","decisionView"],trust:["trustView"],daily_stock:["dailyStockView"],
+  wealth:["macroView","wealthView"],hypothesis:["macroView","hypothesisView"],macro:["macroView"]};
+const routeModules = {};
+for (const [key,names] of Object.entries(chapters)) {
+  const chunks = new Set();
+  function include(file) {
+    if (eager.has(file) || chunks.has(file)) return;
+    chunks.add(file);
+    outputs.get(file).imports.forEach(include);
+  }
+  for (const name of names) {
+    const chunk = output.output.find(x=>x.name===name);
+    if (!chunk) throw Error("Missing chapter " + name);
+    include(chunk.fileName);
+  }
+  routeModules[key]=[...chunks].map(url);
+}
 const shell = compact(html)
+  .replace("const routeModules = {};", "const routeModules = " + JSON.stringify(routeModules) + ";")
   .replace('href="./styles.css"', 'href="' + url("assets/app.css") + '"')
   .replace('src="./js/main.js"', 'src="' + url(entry) + '"')
   .replace("</head>", preloads + "\n</head>");

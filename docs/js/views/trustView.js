@@ -32,17 +32,20 @@ function repairs(doc, query) {
 export function mountTrust(host, doc) {
   const {coverage:c, actions:a, counts, gaps} = doc;
   const flag = counts.error + counts.cached;
+  const pendingFunds=[...new Set(doc.rows.filter(r=>r.state==="pending" && /^\d{6}\//.test(r.key))
+    .map(r=>r.key.split("/")[0]))];
   const metrics = [["份额",c.shares],["资金流",c.flow],["当日净值",c.nav]];
   const tabs = [["watch","需关注"],["all","全部数据"],["repair","补采记录"]];
   host.innerHTML = `<div class="trust-head">
       <div><h2>数据可信度中心</h2><small>本批采集于 ${stamp(doc.generated_at)} 北京时间</small></div>
-      <div class="trust-health" data-level="${flag ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "暂无异常"} · ${counts.pending} 项待披露</div>
+      <div class="trust-health" data-level="${flag || counts.pending ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "无异常报价"} · ${counts.pending} 项待披露</div>
     </div>
     <div class="trust-kpi">
       <div><strong>ETF 数据进度</strong><small>交易日 ${esc(doc.target)}</small></div>
       ${metrics.map(([label,value])=>`<div><small>${label}</small><strong>${value}<em> / ${c.total}</em></strong><progress max="${c.total || 1}" value="${value}"></progress></div>`).join("")}
     </div>
-    <p class="trust-explain">近 ${gaps.window} 个交易日仍缺 ${gaps.total} 条历史记录，已扣除等待披露的日期。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
+    ${pendingFunds.length?`<div class="trust-pending">待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，同一只基金的净值和申赎分别计数。<div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
+    <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条历史记录":"的历史记录已齐"}，已扣除等待披露的日期。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
     <div class="trust-tools">
       <div role="group" aria-label="查看范围">${tabs.map(([k,v])=>`<button type="button" data-view="${k}">${v}</button>`).join("")}</div>
       <input type="search" placeholder="搜索代码、指标或来源" aria-label="搜索可信度记录">
@@ -58,9 +61,11 @@ export function mountTrust(host, doc) {
   const list = host.querySelector(".trust-list");
   const search = host.querySelector("input");
   const buttons = host.querySelectorAll("button[data-view]");
+  const funds = host.querySelectorAll("[data-fund]");
   let mode = "watch";
   function draw() {
     const q = search.value.trim().toLowerCase();
+    for (const b of funds) b.setAttribute("aria-pressed",String(mode==="watch" && q===b.dataset.fund));
     for (const btn of buttons) btn.setAttribute("aria-pressed", String(mode === btn.dataset.view));
     list.scrollTop = 0;
     if (mode === "repair") {
@@ -73,6 +78,10 @@ export function mountTrust(host, doc) {
     list.innerHTML = rows.length ? "<ul>"+rows.map(item).join("")+"</ul>" : (q ? "本页没有匹配的记录" : "当前无需跟进。");
   }
   for (const btn of buttons) btn.onclick = () => { mode = btn.dataset.view; draw(); };
+  for (const b of funds) b.onclick = () => {
+    search.value = mode==="watch" && search.value===b.dataset.fund ? "" : b.dataset.fund;
+    mode="watch";draw();
+  };
   search.oninput = draw;
   draw();
   host.dataset.batch = doc.batch_id;

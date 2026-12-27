@@ -17,6 +17,38 @@ export function scenarioShock(code,key) {
   return shocks[code]??shocks[proxy||"510300"];
 }
 
+// One calculation path for both the comparison cards and the editable scenario.
+export function shocksFor(weights,key) {
+  return Object.fromEntries(Object.keys(weights).map(k=>[k,scenarioShock(k,key)]));
+}
+
+export function scenarioResults(weights,amount,budget) {
+  return Object.entries(stressCases).map(([key])=>({
+    key,...evaluate(weights,shocksFor(weights,key),amount,budget)
+  }));
+}
+
+export function estimateDates(latest) {
+  const day=latest?.meta?.market_dates?.CN;
+  const groups=new Map();
+  for (const f of latest?.cn_etfs||[]) {
+    if (!day || f.flow_as_of!==day || !Number.isFinite(f.net_flow_yi)) continue;
+    const date=f.flow_audit?.valuation_date;
+    if (date===day) continue;
+    const label=date ? "采用 "+date+" 净值" : "净值日期待核对";
+    if(!groups.has(label))groups.set(label,[]);
+    groups.get(label).push(f.id);
+  }
+  return Array.from(groups,([label,ids])=>ids.join("、")+" "+label).join("。");
+}
+
+export function availableLoss(result, amount, budget) {
+  if (result.error) return null;
+  const limit=amount*budget/100;
+  const loss=Math.max(0,-result.money);
+  return {loss,limit,remaining:limit-loss,used:loss/limit*100};
+}
+
 export function total(weights){
   return Object.values(weights).reduce((a,b)=>a+b,0);
 }
@@ -32,6 +64,7 @@ export function evaluate(weights,shocks,amount,budget) {
     const shock=shocks[code];
     if(!Number.isFinite(shock)||shock< -100)return {error:code+" 缺少有效涨跌幅，暂停计算。"};
     const impact=weight*shock/100;
+    if(!Number.isFinite(impact*amount))return {error:"金额或涨跌幅过大，请核对输入。"};
     rows.push({code,weight,shock,impact,money:amount*impact/100});
   }
   const change=rows.reduce((v,r)=>v+r.impact,0);
@@ -74,6 +107,19 @@ export function mapPositions(rows,prices){
   const main=Object.keys(weights).sort((a,b)=>weights[b]-weights[a])[0];
   weights[main]=Math.round((weights[main]+100-total(weights))*100)/100;
   return {amount:Math.round(amount*100)/100,weights};
+}
+
+// The first V22 release stored one object. Keep that rule when adding new ones.
+export function savedLimits(raw,names) {
+  const unique=new Map();
+  for (const r of Array.isArray(raw)?raw:[raw]) {
+    if (!r || typeof r.asset!=="string" || !Object.hasOwn(names,r.asset) ||
+        ![1,3,6].includes(r.months) || !Number.isFinite(r.limit) || r.limit<=0 || r.limit>100) continue;
+    const {asset,months,limit}=r;
+    const key=asset+":"+months;
+    if (!unique.has(key)) unique.set(key,{asset,months,limit});
+  }
+  return [...unique.values()];
 }
 
 export function priceAlert(doc,rule) {

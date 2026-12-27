@@ -8,7 +8,7 @@
  */
 
 // build.mjs stamps the shell cache and asset URLs from the deployed HTML.
-const SHELL_CACHE = "gfr-shell-7b8f92ab9b85";
+const SHELL_CACHE = "gfr-shell-13d274e1ab2f";
 const DATA_CACHE = "gfr-data-v203-professional-3";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 const SHELL_NET_TIMEOUT_MS = 2500;
@@ -16,8 +16,8 @@ const SHELL_NET_TIMEOUT_MS = 2500;
 const PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./assets/app.css?v=3a0e9cbc8902",
-  "./assets/main-D51UKYTb.js",
+  "./assets/app.css?v=ada789f517ab",
+  "./assets/main-BoIxT2zH.js",
   "./manifest.json",
   "./favicon.svg",
 ];
@@ -87,6 +87,9 @@ self.addEventListener("fetch", (event) => {
       caches.open(SHELL_CACHE).then(async (cache) => {
         const key = !isNav && url.searchParams.has("v") ? req : cleanKey;
         const cached = (await cache.match(key)) || (isNav ? await cache.match("./index.html") : null);
+        // Rollup gives each immutable module a unique filename. Reuse it on slow
+        // connections without waiting on a separate timeout for every import.
+        if (cached && /\/assets\/(?:chunks\/)?[\w-]+-[\w-]{8}\.js$/.test(url.pathname)) return cached;
         const networkPromise = fetch(req, {cache: isNav || !url.pathname.includes("/assets/") ? "no-cache" : "default"})
           .then((fresh) => {
             if (fresh && fresh.ok && fresh.type === "basic") {

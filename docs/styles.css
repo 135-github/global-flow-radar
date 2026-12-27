@@ -2745,8 +2745,8 @@ html[data-theme=dark] {--topic:#94c5ff;--ink:#0d182a}
 #sec-v15-strategy-lab .v15-split {margin-top:20px}
 #panel-method #source-board .source-list {align-items:stretch}
 @media(max-width:768px) {
-  #section-shortcuts:not([hidden]):has(>:nth-child(6)) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
-  #section-shortcuts:has(>:nth-child(6)) button {padding:7px 0;min-height:36px}
+  #section-shortcuts:not([hidden]):has(>:nth-child(6)) {display:flex;flex-wrap:nowrap;gap:18px;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+  #section-shortcuts:has(>:nth-child(6)) button {padding:7px 1px;min-height:42px;flex:none;scroll-snap-align:center}
   .fold-notes[open] {padding:0 10px 10px}
   .fold-notes summary {font-size:13px;padding:11px}
   #sec-v10-copilot .v10-output-box {padding:10px 2px}
@@ -3066,6 +3066,10 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
 .trust-tools input {border-color:var(--border-strong);cursor:text;width:236px;max-width:100%}
 .trust-list {margin:12px 0;max-height:360px;overflow:auto;scrollbar-width:thin}
 .trust-list ul {list-style:none;margin:0;padding:0}
+.trust-pending{display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:var(--panel-alt);padding:10px 14px;border-radius:10px;color:var(--text-sec);font-size:13px}
+.trust-pending div{display:flex;gap:6px;flex-wrap:wrap}
+.trust-pending button{background:var(--panel);border:1px solid var(--border);padding:6px 11px;color:var(--accent);font:inherit;cursor:pointer;border-radius:7px}
+.trust-pending button[aria-pressed=true]{background:var(--accent);color:var(--btn-primary-ink)}
 .trust-item {display:grid;grid-template-columns:minmax(140px,1fr) 1.4fr 148px 76px;gap:14px;align-items:center;padding:12px 4px;border-top:1px solid var(--border)}
 .trust-item b,.trust-item time {text-align:right;font-size:12px}
 .trust-item b {color:var(--accent)}
@@ -3318,6 +3322,9 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
 #decision-center>.dc-pills{display:grid;grid-template-columns:repeat(3,1fr);padding:5px;margin:14px 0;border:1px solid var(--border);background:var(--panel);border-radius:12px}
 #decision-center>.dc-pills button{font-size:14px;background:none;padding:11px}
 .dc-buttons{display:flex;gap:8px}
+.dc-personal{display:grid;gap:6px;margin:12px 0}
+#decision-center .dc-personal button{display:grid;text-align:left;gap:5px;font-size:13px}
+#decision-center .dc-personal small{font-weight:400}
 #decision-center>.dc-pills button[aria-pressed=true],#decision-center button:is([data-act=replay],[data-act=watch],[data-act=save]){background:var(--accent);color:var(--btn-primary-ink);border-color:var(--accent)}
 .dc-layout,.dc-stack,.dc-stats,.dc-weight,.dc-impact{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .dc-layout{grid-template-columns:minmax(0,1fr) minmax(270px,30%);align-items:start}
@@ -3368,14 +3375,47 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
 .dc-alert[open] summary:after{content:"−"}
 .dc-alert small{font-weight:400;margin-top:3px}
 .dc-footer{text-align:center}
+.dc-chart [data-path]{cursor:pointer}
+.dc-chart [data-path]:hover{opacity:1;color:var(--accent)}
+.dc-selection{font-variant-numeric:tabular-nums;font-size:14px}
+#decision-center .dc-selection button{font-size:13px}
+.dc-reference,.dc-budget{padding:12px 14px;border-radius:9px;background:var(--panel-alt);font-size:13px;line-height:1.6}
+.dc-reference{display:flex;flex-wrap:wrap;gap:5px 14px;justify-content:space-between;margin-bottom:8px}
+.dc-reference b{font-variant-numeric:tabular-nums}
+.dc-budget progress{display:block;appearance:none;overflow:hidden;margin-top:7px;border:0;border-radius:4px;height:6px;width:100%;background:var(--border);color:var(--accent)}
+.dc-budget progress::-webkit-progress-bar{background:var(--border)}
+.dc-budget progress::-webkit-progress-value{background:currentColor}
+.dc-budget progress::-moz-progress-bar{background:currentColor}
+.dc-budget[data-over=true]{color:var(--dc-negative)}
+.dc-budget[data-over=true] progress{color:var(--dc-negative)}
+#decision-center .dc-warning{font-size:12px;margin-top:6px;line-height:1.65}
+.dc-scenarios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#decision-center .dc-scenarios button{display:grid;gap:5px;text-align:left;padding:11px;font-weight:500;border-color:var(--border);font-size:13px}
+#decision-center .dc-scenarios b{font-variant-numeric:tabular-nums;font-size:18px}
+#decision-center .dc-scenarios button:is(:hover,[aria-pressed=true]){background:var(--accent-soft);border-color:var(--accent)}
+#decision-center .dc-scenarios button[aria-pressed=true] span{color:var(--accent);font-weight:650}
+#decision-center :is(button,summary,input,select,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#decision-center .dc-badge[data-state=watch]{color:light-dark(#865600,#ffce7b)}
 @media(max-width:1080px){
  .dc-layout,.dc-layout.dc-risk{grid-template-columns:minmax(0,1fr)}
  .dc-list{grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}
 }
 @media(max-width:680px){
- .dc-hero{padding:15px 16px;gap:9px}
- #decision-center .dc-hero button{padding:8px 12px;font-size:12px}
- #decision-center .dc-hero strong{font-size:16px}
+ .dc-hero{padding:14px 13px;gap:5px;border-radius:12px}
+ #decision-center .dc-hero h2{font-size:18px;margin:0 0 4px}
+ #decision-center .dc-hero small{display:none}
+ #decision-center .dc-hero p{font-size:11px}
+ #decision-center .dc-hero button{padding:9px 7px;font-size:11px}
+ #decision-center .dc-hero strong{font-size:13px}
+ #decision-center .dc-selection button{font-size:12px;padding:7px}
+ .dc-selection{font-size:12px;gap:8px}
+ .dc-reference,.dc-budget{padding:9px;font-size:12px}
+ .dc-scenarios{gap:5px}
+ #decision-center .dc-scenarios button{padding:9px 6px;font-size:12px}
+ #decision-center .dc-scenarios b{font-size:16px}
+ #decision-center .dc-scenarios small{font-size:11px}
+ #decision-center :is(input,select){font-size:16px;min-height:40px}
+ #decision-center .dc-weight input{font-size:14px}
  #decision-center>.dc-pills button{font-size:12px;padding:10px 1px}
  .dc-stack,.dc-layout{gap:10px}
  .dc-box{padding:13px}
@@ -3384,7 +3424,7 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
  .dc-stats>div+div{padding-left:6px}
  .dc-stats strong{font-size:15px}
  #decision-center .dc-stats small{font-size:11px}
- .dc-chart text{font-size:16px}
+ .dc-chart text{font-size:18px}
  .dc-weight{gap:5px;grid-template-columns:minmax(0,1fr) 22% 29% 25px}
  .dc-controls label{flex:1 0 43%}
  .dc-impact{grid-template-columns:80px auto 74px}

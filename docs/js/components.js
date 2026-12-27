@@ -86,7 +86,7 @@ export function renderHeaderStatus(state, errorMsg = null) {
   else if (state.isOfflineBundle) show("离线快照", `已保留截至 ${fmtAbsTime(meta.generated_at)} 的快照。${errorMsg || "联网更新未完成"}`);
   else if (overdue) show("快照延迟", `已超过 96 小时未更新，最后生成于 ${fmtAbsTime(meta.generated_at)}。请核对采集任务。`);
   else if (pending) show("份额待披露", pending);
-  else if (cache.summary) show("同日缓存", cache.summary);
+  else if (cache.summary) show("沿用缓存", cache.summary);
   else if (backupOnly) show("使用备用源", meta.status_summary);
   else if (meta.global_status === "ok") show("全部正常", "", "ok");
   else show(missing ? "数据暂缺" : partial ? "部分缺失" : "部分受限",

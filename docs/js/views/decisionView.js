@@ -1,10 +1,11 @@
 import {loadDecision} from "../data.js";
 import {escHtml} from "../format.js";
-import {presets,stressCases,scenarioShock,total,evaluate,returns,samples,summarize,benchmark,mapPositions,priceAlert} from "../decisionModel.js";
+import {presets,shocksFor,scenarioResults,availableLoss,estimateDates,scenarioShock,total,evaluate,returns,samples,summarize,benchmark,mapPositions,priceAlert,savedLimits} from "../decisionModel.js";
 import {shiftMonth} from "../hypothesisModel.js";
 
 const esc=x=>escHtml(String(x??"—"));
-const num=(n,d=2)=>Number.isFinite(n)?n.toLocaleString("zh-CN",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+const formats = [0,1,2,3].map(d=>new Intl.NumberFormat("zh-CN",{minimumFractionDigits:d,maximumFractionDigits:d}));
+const num=(n,d=2)=>Number.isFinite(n)?formats[d].format(n):"—";
 const signed=(n,unit="%")=>Number.isFinite(n)?(n>0?"+":"")+num(n)+unit:"—";
 const money=x=>Number.isFinite(x)?(x<0?"−":"")+"¥"+num(Math.abs(x),0):"—";
 const color=x=>x<0?"loss":x>0?"gain":"muted";
@@ -38,11 +39,11 @@ function historyPlot(d,rows,s) {
   if(!valid.length)return '<p>当前组合缺少可比价格，请调整权重。</p>';
   const hi=Math.max(1,...valid),lo=Math.min(-1,...valid);
   const y=v=>20+(hi-v)/(hi-lo)*180,x=i=>63+485*i/s.horizon;
-  const ticks=[hi,0,lo].map(v=>`<path d="M62 ${y(v)}H554" stroke="currentColor" opacity="${v===0?.45:.15}"/><text x="54" y="${y(v)+4}" text-anchor="end">${num(v,1)}%</text>`).join("");
+  const ticks=[hi,0,lo].map(v=>`<path d="M62 ${y(v)}H554" stroke="currentColor" opacity="${v===0?.45:.15}"/>${v===0||Math.abs(y(v)-y(0))>19?`<text x="54" y="${y(v)+4}" text-anchor="end">${num(v,1)}%</text>`:""}`).join("");
   const axis=paths[0].map((_,i)=>`<text x="${x(i)}" y="226" text-anchor="middle">${i?"+"+i+"月":"起点"}</text>`).join("");
   const lines=paths.map((points,k)=>{
     const coords=points.map((v,i)=>!Number.isFinite(v)?"":(i&&Number.isFinite(points[i-1])?"L":"M")+x(i)+" "+y(v)).join(" ");
-    return `<g class="${s.selected===k?"dc-current":""}"><path d="${coords}" stroke="currentColor" stroke-width="${s.selected===k?3.2:1.7}" fill="none"/>
+    return `<g class="${s.selected===k?"dc-current":""}" data-path="${k}"><path d="${coords}" stroke="transparent" stroke-width="15" fill="none"/><path d="${coords}" stroke="currentColor" stroke-width="${s.selected===k?3.2:1.7}" fill="none"/>
       ${points.map((v,i)=>Number.isFinite(v)?`<circle cx="${x(i)}" cy="${y(v)}" r="${s.selected===k?3.6:2.2}" fill="currentColor"><title>${rows[k].month} 起 · 第 ${i} 月 ${signed(v)}</title></circle>`:"").join("")}</g>`;
   });
   const top=lines.splice(s.selected,1);
@@ -56,16 +57,19 @@ function compare(d,s) {
   const reference=benchmark(d,s.horizon,s.weights,s.amount,s.budget);
   const vector=d.features[d.anchor],prior=d.features[r.month];
   const f=d.signals.flow,c=d.signals.companies;
+  const diff=summary.median-reference.median;
+  const delta=Number.isFinite(diff)?`<b class="dc-${color(diff)}">${signed(diff," 个百分点")}</b>`:"样本不足";
   return `<div class="dc-layout"><div class="dc-stack">
     <article class="dc-box">${headline("相似环境之后，组合怎么走？",pills("horizon",span,s.horizon))}
-      <p>${esc(s.label)} · ${esc(r.month)} 至 ${esc(r.end)} 为高亮样本，各段回放区间互不重叠。</p>
+      <p>${esc(s.label)} · 人民币计价 · 各段回放区间互不重叠</p>
       <div class="dc-stats">${stat("样本中位数",amount(summary.median),summary.n+" 组有效样本")}
-        ${stat("上涨次数",summary.n?summary.positive+" / "+summary.n:"—","按人民币计价")}
-        ${stat("最弱样本",amount(summary.weakest),"仅比较所选窗口期末")}</div>
-      ${historyPlot(d,rows,s)}
-      <p>同期长度的全部 ${reference.n} 个有效滚动区间，涨跌中位数 ${signed(reference.median)}。对照区间可重叠。</p>
-      <div class="dc-line"><span class="dc-key">${esc(r.month)} 起　${amount(r.result.change)}</span>
+        ${stat("上涨次数",summary.n?summary.positive+" / "+summary.n:"—","按期末价格比较")}
+        ${stat("最弱样本",amount(summary.weakest),"区间期末涨跌")}</div>
+      <div class="dc-line dc-selection"><span class="dc-key">${esc(r.month)} 至 ${esc(r.end)}　${amount(r.result.change)}</span>
         ${actions([["replay","在压力测试中回放 →"]])}</div>
+      ${historyPlot(d,rows,s)}
+      <div class="dc-reference"><span>全部 ${reference.n} 个滚动区间中位数 <b>${signed(reference.median)}</b></span><span>相似样本与其相差 ${delta}</span></div>
+      <small>滚动区间可重叠。点选曲线或月份可切换高亮样本。</small>
       ${r.result.error?`<p class="dc-loss">${esc(r.result.error)}</p>`:""}
     </article>
     <article class="dc-box">${headline("为什么这两个月相似？")}
@@ -81,19 +85,34 @@ function compare(d,s) {
       <details><summary>当前组合权重</summary><p>${Object.entries(s.weights).filter(([,v])=>v>0).map(([k,v])=>esc(k)+" "+num(v,1)+"%").join("　")}　现金 ${num(Math.max(0,100-total(s.weights)),1)}%</p></details>
     </article><article class="dc-box">${headline("资金、盈利和估值")}
       <p>ETF 估算净流入 · ${esc(f.date)}</p><strong>${f.n?signed(f.net," 亿元"):"—"}</strong><small>${f.n}/${f.total} 只可用，${f.estimated} 只使用非当日净值或日期待核对</small>
+      ${s.estimates?`<a class="dc-warning" href="#/tab/method?section=trust-center">${esc(s.estimates)} →</a>`:""}
       <p>年度利润增加 · ${esc(c.period)} 年</p><strong>${c.growth} / ${c.growth_n} 家</strong>
       <p>市盈率高于同行中位数</p><strong>${c.expensive} / ${c.pe_n} 家</strong><small>A 股研究库 · ${esc(c.day)}，仅比较正市盈率。此处数据不参与历史匹配。</small>
       <a href="#/tab/overview?section=daily-stock">查看好公司研究库 →</a></article></div></div>`;
+}
+
+function scenarioSummary(s) {
+  return scenarioResults(s.weights,s.amount,s.budget).map(r=>`
+    <button type="button" data-case="${r.key}" aria-pressed="${s.key===r.key}">
+      <span>${cases[r.key]}</span>${amount(r.change)}
+      <small>${r.error?"待核对":money(r.money)+(r.breached?" · 触发":"")}</small>
+    </button>`).join("");
 }
 
 function outcome(d,s) {
   const result=evaluate(s.weights,s.shocks,s.amount,s.budget);
   if(result.error)return `<p class="dc-loss" role="alert">${esc(result.error)}</p>`;
   const max=Math.max(.01,...result.rows.map(r=>Math.abs(r.impact)));
+  const risk=availableLoss(result,s.amount,s.budget);
+  const worst=result.rows[0];
   return `<div class="dc-stats">${stat("组合变动",amount(result.change),money(result.money))}
     ${stat("冲击后价值",money(s.amount+result.money),"现金占比 "+num(result.cash,1)+"%")}
     ${stat("损失上限",result.breached?'<b class="dc-loss">已触发</b>':"未触发",money(s.amount*s.budget/100))}</div>
-    <h4>哪项资产影响最大？</h4>
+    <div class="dc-budget" data-over="${result.breached}">
+      <div class="dc-line"><span>损失占上限 ${num(risk.used,1)}%</span><b>${risk.remaining<-.005?"超出":"剩余"} ${money(Math.abs(risk.remaining))}</b></div>
+      <progress aria-label="已使用的损失额度" max="100" value="${Math.min(100,risk.used)}"></progress>
+    </div>
+    <h4>${worst?.impact<0?"主要拖累 · "+esc(d.names[worst.code]||worst.code):"各资产对组合的影响"}</h4>
     ${result.rows.map(r=>`<div class="dc-impact"><div><b>${esc(r.code)}</b><small>${money(r.money)}</small></div><span><i class="dc-${color(r.impact)}" style="width:${Math.abs(r.impact)*100/max}%"></i></span><b class="dc-${color(r.impact)}">${signed(r.impact," pp")}</b></div>`).join("")}
     <p>每项贡献 = 权重 × 该资产人民币涨跌。pp 为组合涨跌的百分点。未分配部分按现金处理。</p>`;
 }
@@ -107,7 +126,7 @@ function stress(d,s) {
     <p>当前使用<span data-label>${esc(s.label)}</span>。持仓按市值换算为人民币权重，只有点击后才读取。组合和上限保存在当前浏览器。</p>
     <div role="status" class="dc-notice">${esc(s.message)}</div></article>
     <div class="dc-layout dc-risk"><article class="dc-box">${headline("调整资产冲击")}
-    ${pills("case",cases,s.key)}
+    <div class="dc-scenarios" role="group" aria-label="用相同的组合比较三种情景">${scenarioSummary(s)}</div>
     <p data-scenario>${esc(s.note)}</p>
     <div class="dc-weight"><small>资产</small><small>权重 %</small><small>人民币涨跌 %</small><span></span></div>
     ${chosen.map(k=>`<div class="dc-weight"><div>${esc(d.names[k])}<small>${esc(k)}</small></div>
@@ -124,8 +143,7 @@ function stress(d,s) {
 
 function alerts(d,s) {
   const labels=Object.fromEntries(d.alerts.map(r=>[r.key,r.label]));
-  const rule=s.rule;
-  const limit=rule?priceAlert(d,rule):null;
+  const rule=s.limits[0];
   return `<div class="dc-layout"><div class="dc-stack"><article class="dc-box">
     ${headline("投资逻辑失效预警")}<p>前四项采用公开的示例阈值。后六项沿用假设追踪的过半规则。展开可检查触发条件。</p>
     ${d.alerts.map((r,i)=>`<details class="dc-alert" ${i===0?"open":""}><summary>${status(r.state)}<span><b>${esc(r.label)} · ${esc(r.thesis)}</b><small>${esc(r.actual)} · ${esc(r.as_of||"尚无观察")}</small></span></summary>
@@ -134,9 +152,14 @@ function alerts(d,s) {
     <div class="dc-stack"><article class="dc-box">${headline("我的跌幅预警")}
     <p>按最近完整月末的人民币价格计算。达到阈值的 80% 提示关注，达到上限标为失效。</p>
     <div class="dc-limits">${select("asset","观察资产",names(d),rule?.asset||"SPY")}${select("months","回看周期",span,rule?.months||3)}${input("limit","跌幅上限（%）",rule?.limit||10,.1,100,.1)}</div>
-    <div class="dc-buttons">${actions([["watch","保存预警"],["clear","清除"]])}</div><div role="status" class="dc-notice">${esc(s.message)}</div>
-    ${limit?`<p>${status(limit.state)}　${esc(rule.asset)}　${amount(limit.change)}</p><small>${esc(limit.start)} 至 ${esc(d.anchor)} · 已保存上限 ${num(rule.limit,1)}%</small>`:"<p>目前没有个人预警。</p>"}
-    <p>本机只保留一条个人预警。打开页面或刷新快照后重新核对，不会发送外部消息。</p></article>
+    <div class="dc-buttons">${actions([["watch","保存预警"],["clear","移除所选"]])}</div><div role="status" class="dc-notice">${esc(s.message)}</div>
+    <p>相同资产、相同周期再次保存会更新上限。点下方记录可编辑。</p>
+    <div class="dc-personal">${s.limits.map((r,i)=>{
+      const v=priceAlert(d,r);
+      return `<button type="button" data-rule="${i}"><span class="dc-line"><b>${esc(r.asset)} · ${r.months} 个月</b>${amount(v.change)}${status(v.state)}</span>
+        <small>${v.start?esc(v.start)+" 至 "+esc(d.anchor):"等待完整数据"} · 上限 ${esc(r.limit)}%</small></button>`;
+    }).join("")||"<p>目前没有个人预警。</p>"}</div>
+    <small>只在本机保存。打开页面或刷新快照后重新核对，不会发送外部消息。</small></article>
     <article class="dc-box">${headline("公开预警变化")}
     ${d.history.length?d.history.slice(0,12).map(e=>`<p>${esc(e.day)} · ${esc(labels[e.key])}<br>${states[e.before]} → ${states[e.after]}</p>`).join(""):"<p>当前状态已记录，后续变化会在云端采集后列出。</p>"}</article></div></div>`;
 }
@@ -148,26 +171,24 @@ function read(key) {
 export function initDecisionView({getLatest,getCatalog,getRtQuotes}) {
   const host=document.getElementById("decision-center");
   const s={tab:"compare",horizon:3,selected:0,label:prefs.balanced,preset:"balanced",
-    weights:{...presets.balanced},amount:100000,budget:10,rule:null,message:"",key:"risk",shocks:{}};
+    weights:{...presets.balanced},amount:100000,budget:10,limits:[],message:"",key:"risk",shocks:{}};
   let doc,seq=0,first=true;
   function setCase(key) {
     s.key=key;s.note=cases[key]+" · 假设情景，可逐项修改";
-    s.shocks=Object.fromEntries(Object.keys(s.weights).map(k=>[k,scenarioShock(k,key)]));
+    s.shocks=shocksFor(s.weights,key);
   }
   function init() {
-    const saved=read(storeKey),rule=read(watchKey);
+    const saved=read(storeKey);
     if(saved && saved.weights && Object.keys(saved.weights).every(k=>Object.hasOwn(doc.names,k)) &&
        !evaluate(saved.weights,saved.shocks||{},saved.amount,saved.budget).error) {
       Object.assign(s,{weights:saved.weights,shocks:saved.shocks,amount:saved.amount,budget:saved.budget,
         label:"保存的组合",preset:"",key:"",note:"已保存的冲击假设"});
     } else setCase("risk");
-    if(rule && Object.hasOwn(doc.names,rule.asset) && [1,3,6].includes(rule.months) &&
-      Number.isFinite(rule.limit) && rule.limit>0 && rule.limit<=100)s.rule=rule;
   }
   function draw(){
     const count=state=>doc.alerts.filter(r=>r.state===state).length;
     host.innerHTML=`<div class="dc-hero"><div><small>GLOBAL FLOW RADAR　 /　 22.0</small><h2>全球资产决策研究平台</h2>
-      <p>宏观对照月　${esc(doc.anchor)}　·　数据更新 ${esc(doc.generated_at.slice(0,16).replace("T"," "))}</p></div>
+      <p>宏观对照月 ${esc(doc.anchor)}　·　更新 ${esc(doc.generated_at.slice(5,16).replace("T"," "))}</p></div>
       <button data-act="alerts"><strong>${count("watch")}</strong> 关注　<strong>${count("failed")}</strong> 失效　→</button></div>
       ${pills("tab",tabs,s.tab)}${!doc.ready?'<p class="dc-loss">最新月份资料不足，保留可核对的历史月份，相关预警暂停判断。</p>':""}
       ${s.tab==="compare"?compare(doc,s):s.tab==="stress"?stress(doc,s):alerts(doc,s)}
@@ -178,6 +199,7 @@ export function initDecisionView({getLatest,getCatalog,getRtQuotes}) {
     host.querySelector('[data-label]').textContent=s.label;
     host.querySelector('[data-sum]').textContent="合计 "+num(total(s.weights))+"%";
     host.querySelector('#dc-out').innerHTML=outcome(doc,s);
+    host.querySelector('.dc-scenarios').innerHTML=scenarioSummary(s);
     host.querySelector('.dc-notice').textContent="";
   }
   host.addEventListener("input",e=>{
@@ -200,6 +222,8 @@ export function initDecisionView({getLatest,getCatalog,getRtQuotes}) {
     host.querySelector(`[data-weight="${k}"]`)?.focus();
   });
   host.addEventListener("click",async e=>{
+    const path=e.target.closest("[data-path]");
+    if(path && doc && s.tab==="compare") {s.selected=Number(path.dataset.path);draw();return;}
     const b=e.target.closest("button");
     if(!b||!doc)return;
     const a=b.dataset,act=a.act;
@@ -241,13 +265,24 @@ export function initDecisionView({getLatest,getCatalog,getRtQuotes}) {
         localStorage.setItem(storeKey,JSON.stringify({weights,shocks,amount,budget}));note("已保存组合和冲击参数。");
       }catch{note("本机无法保存，请检查浏览器空间。");}
       return;
+    }else if(a.rule!==undefined){
+      const r=s.limits[Number(a.rule)];
+      for(const key of ["asset","months","limit"])host.querySelector(`[data-field="${key}"]`).value=r[key];
+      host.querySelector("[data-field=limit]").focus();
+      note("正在编辑 "+r.asset+" · "+r.months+" 个月");
+      return;
     }else if(act==="watch"||act==="clear"){
       const field=k=>host.querySelector(`[data-field="${k}"]`).value;
       const rule={asset:field("asset"),months:Number(field("months")),limit:Number(field("limit"))};
       if(act==="watch" && !(rule.limit>0&&rule.limit<=100)){note("请填写有效跌幅上限。");return;}
       try{
-        if(act==="watch")localStorage.setItem(watchKey,JSON.stringify(rule));else localStorage.removeItem(watchKey);
-        s.rule=act==="watch"?rule:null;s.message=s.rule?"已在本机保存。":"已清除本机预警。";
+        const existing=savedLimits(JSON.parse(localStorage.getItem(watchKey)),doc.names);
+        const rest=existing.filter(x=>x.asset!==rule.asset||x.months!==rule.months);
+        if(act==="clear" && rest.length===existing.length){note("当前资产和周期没有已保存的预警。");return;}
+        const next=act==="watch"?[rule,...rest]:rest;
+        if(next.length)localStorage.setItem(watchKey,JSON.stringify(next));else localStorage.removeItem(watchKey);
+        s.limits=next;
+        s.message=(act==="watch"?"已在本机保存":"已移除")+" "+rule.asset+" · "+rule.months+" 个月";
       }catch{note("无法更新本机预警。");return;}
     }else return;
     draw();
@@ -260,10 +295,15 @@ export function initDecisionView({getLatest,getCatalog,getRtQuotes}) {
       const data=await loadDecision();
       if(id!==seq)return;
       if(!data||data.batch_id!==getLatest()?.batch_id||data.generated_at!==getLatest()?.meta?.generated_at)throw Error();
-      doc=data;if(first){init();first=false;}draw();
+      doc=data;
+      s.estimates=estimateDates(getLatest());
+      s.limits=savedLimits(read(watchKey),doc.names);
+      if(!doc.matches[s.horizon]?.[s.selected])s.selected=0;
+      if(first){init();first=false;}
+      draw();
     }catch{
       if(id!==seq)return;
-      doc=null;host.innerHTML='<p role="status">同批次决策数据暂不可用。<button class="ctrl-btn">重新加载</button></p>';
+      doc=null;host.innerHTML='<div class="dc-box" data-retry-chapter role="status"><h3>正在等本批研究数据</h3><p>同批次决策数据暂不可用。为避免混用不同时间的行情，已暂停计算。恢复联网后会重试。</p><button class="ctrl-btn">重新加载</button>　<a href="#/tab/method?section=trust-center">检查数据来源</a></div>';
       host.querySelector("button").onclick=activate;
     }
   }

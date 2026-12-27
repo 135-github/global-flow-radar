@@ -10,6 +10,8 @@ const cache = new Map();
 const inflight = new Map();
 let current = null;
 const storageKey = "gfr_50_snapshot:" + (globalThis.location?.pathname || "default");
+const persistent = new Set(["decision", "trust", "wealth", "daily_stock", "macro", "positioning", "institutions", "sentinel"]);
+const stamped = new Set(["decision", "trust", "wealth"]);
 
 export function clearAnalyticsCache() {
   // Auxiliary caches are atomically invalidated when batch_id changes in accept().
@@ -68,14 +70,15 @@ export function validateBatch(pack) {
 
 function savedPack() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const saved = JSON.parse(globalThis.window?.__GFR_PREFETCH__?.saved ?? localStorage.getItem(storageKey));
     if (validateBatch(saved)) return saved;
   } catch (_) {}
   return null;
 }
 
 function accept(pack, error = null) {
-  const changed = current?.latest.batch_id !== pack.latest.batch_id;
+  const changed = current?.latest.batch_id !== pack.latest.batch_id ||
+    current?.latest.meta.generated_at !== pack.latest.meta.generated_at;
   if (changed) {
     cache.clear();
     inflight.clear();
@@ -124,7 +127,12 @@ export async function loadMarketData() {
     let responses;
     try {
       const prefetched = globalThis.window?.__GFR_PREFETCH__;
-      if (prefetched && Array.isArray(prefetched.promises) && prefetched.promises.length === 3 && Date.now() - prefetched.stamp < 15000) {
+      const fetchJSON = async (name) => {
+        const response = await fetch(`./data/${name}.json?t=${stamp}`, {cache:"no-store",signal:controller.signal});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      };
+      if (Array.isArray(prefetched?.promises) && [1,3].includes(prefetched.promises.length) && Date.now() - prefetched.stamp < 15000) {
         delete globalThis.window.__GFR_PREFETCH__;
         controller.signal.addEventListener("abort", () => prefetched.controller?.abort(), { once: true });
         responses = await Promise.race([
@@ -136,28 +144,36 @@ export async function loadMarketData() {
       } else {
         prefetched?.controller?.abort();
         if (prefetched) delete globalThis.window.__GFR_PREFETCH__;
-        responses = await Promise.all(
-          ["latest", "history", "analytics"].map(async (name) => {
-            const response = await fetch(`./data/${name}.json?t=${stamp}`, { cache: "no-store", signal: controller.signal });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            return response.json();
-          })
-        );
+        responses = await Promise.all(["latest","history","analytics"].map(fetchJSON));
       }
+      if (responses.length === 1) {
+        const latest = responses[0];
+        if (previous && previous.latest.batch_id === latest?.batch_id &&
+            previous.latest.meta.generated_at === latest?.meta?.generated_at) {
+          responses.push(previous.history, previous.analytics);
+        } else {
+          responses.push(...await Promise.all(["history","analytics"].map(fetchJSON)));
+        }
+      }
+    } catch (error) {
+      controller.abort();
+      throw error;
     } finally {
       clearTimeout(timer);
     }
     const [latest, history, analytics] = responses;
     const next = { latest, history, analytics };
     if (!validateBatch(next)) throw new Error("批次不一致或数据不完整");
-    if (previous && Date.parse(latest.meta.generated_at) < Date.parse(previous.latest.meta.generated_at)) {
+    const last = current || previous;
+    if (last && Date.parse(latest.meta.generated_at) < Date.parse(last.latest.meta.generated_at)) {
       throw new Error("新快照早于上一次记录");
     }
     return accept(next);
   } catch (err) {
     const reason = err?.message || "数据请求失败";
-    if (previous) return accept(previous, reason);
+    if (current || previous) return accept(current || previous, reason);
     const bundle = await loadOfflineBundleFallback();
+    if (current) return accept(current);
     if (validateBatch(bundle)) return accept(bundle, reason);
     return { latest: null, history: null, isOfflineBundle: false, error: reason };
   }
@@ -165,15 +181,39 @@ export async function loadMarketData() {
 
 function loadResource({ key, url, batchBound = true, validate, offlineKey, fallback = null }) {
   const startBatch = current?.latest?.batch_id || null;
-  const cacheKey = batchBound && startBatch ? `${startBatch}:${key}` : key;
+  const stamp = current?.latest?.meta?.generated_at;
+  const cacheKey = batchBound && startBatch ? `${startBatch}:${stamp}:${key}` : key;
+  const superseded = () => batchBound && startBatch && (current?.latest?.batch_id !== startBatch ||
+    current?.latest?.meta?.generated_at !== stamp);
   if (cache.has(cacheKey)) return Promise.resolve(cache.get(cacheKey));
   if (inflight.has(cacheKey)) return inflight.get(cacheKey);
 
   const checkValid = (data) => {
     if (!data) return false;
     if (batchBound && startBatch && data.batch_id !== startBatch) return false;
+    if (startBatch && stamped.has(key) && data.generated_at !== stamp) return false;
     return validate ? Boolean(validate(data)) : true;
   };
+
+  // One bounded copy per public chapter. Never reuse it across batches or deployments
+  // with a different base path. Account data and personal settings are separate.
+  const diskKey = startBatch && persistent.has(key) ? storageKey + ":" + key : null;
+  const remember = (data) => {
+    cache.set(cacheKey, data);
+    if (diskKey) {
+      try { localStorage.setItem(diskKey, JSON.stringify(data)); } catch (_) {}
+    }
+    return data;
+  };
+  if (diskKey) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(diskKey));
+      if (checkValid(saved)) {
+        cache.set(cacheKey, saved);
+        return Promise.resolve(saved);
+      }
+    } catch (_) {}
+  }
 
   const task = (async () => {
     const controller = new AbortController();
@@ -181,40 +221,33 @@ function loadResource({ key, url, batchBound = true, validate, offlineKey, fallb
     try {
       // Consume the speculative response once. A warm start can still be on the
       // previous batch, so never accept it without the standard resource guards.
-      if (key === "sym:000001" && globalThis.window?.__GFR_TREND__) {
-        const {stamp, request} = window.__GFR_TREND__;
-        delete window.__GFR_TREND__;
+      const prefetch = key === "sym:000001" ? "__GFR_TREND__" :
+        (globalThis.window?.__GFR_CHAPTER__?.key === key ? "__GFR_CHAPTER__" : null);
+      if (prefetch && globalThis.window?.[prefetch]) {
+        const {stamp, request} = window[prefetch];
+        delete window[prefetch];
         if (startBatch && Date.now() - stamp < 15000) {
           const data = await Promise.race([request, new Promise(resolve =>
             controller.signal.addEventListener("abort", () => resolve(null), {once:true}))]);
-          if (startBatch !== current?.latest?.batch_id) return fallback;
-          if (checkValid(data)) {
-            cache.set(cacheKey, data);
-            return data;
-          }
+          if (superseded()) return fallback;
+          if (checkValid(data)) return remember(data);
         }
       }
       const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store", signal: controller.signal });
       if (res.ok) {
         const data = await res.json();
-        if (batchBound && startBatch && current?.latest?.batch_id !== startBatch) return fallback;
-        if (checkValid(data)) {
-          cache.set(cacheKey, data);
-          return data;
-        }
+        if (superseded()) return fallback;
+        if (checkValid(data)) return remember(data);
       }
     } catch (_) {
       // A matching offline copy can still be useful.
     } finally {
       clearTimeout(timer);
     }
-    if (batchBound && startBatch && current?.latest?.batch_id !== startBatch) return fallback;
+    if (superseded()) return fallback;
     if (offlineKey) {
       const offline = globalThis.window?.__GLOBAL_FLOW_DATA__?.[offlineKey] || current?.[offlineKey] || null;
-      if (checkValid(offline)) {
-        cache.set(cacheKey, offline);
-        return offline;
-      }
+      if (checkValid(offline)) return remember(offline);
     }
     return fallback;
   })().finally(() => {
@@ -344,6 +377,8 @@ export function loadWealth() {
 export function loadDecision() {
   return loadResource({
     key:"decision",url:"./data/decision.json",offlineKey:"decision",
-    validate:d=>d.schema===1 && d.features && d.matches && d.prices && d.alerts?.length===10,
+    validate:d=>d.schema===1 && d.features && d.matches && [1,3,6].every(h=>Array.isArray(d.matches[h])) &&
+      d.prices && d.names && d.signals?.flow && d.signals?.companies && d.alerts?.length===10 &&
+      Array.isArray(d.history) && Array.isArray(d.metrics) && (!d.anchor || Array.isArray(d.features[d.anchor])),
   });
 }

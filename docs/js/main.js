@@ -13,7 +13,7 @@ import { createDesk } from "./desk.js";
  * - Ctrl/Cmd+K Global Command Search Palette & Local Stress Test Sandbox
  */
 
-import { loadTrust, loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData } from "./data.js";
+import { loadTrust, loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData, loadDecision, loadWealth, loadMacroData } from "./data.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { renderSlaAuditMatrix } from "./quality.js";
 import { isValidNum, getCssVar, getShortName } from "./format.js";
@@ -203,6 +203,11 @@ const loadView = {
 
 async function activateChapter(target, section, seq) {
   const keys = chapterViews[section.first];
+  // Share the loader's in-flight request with the controller during a tab change.
+  if (state.latest) {
+    const preload = {decision:loadDecision, wealth:loadWealth, hypothesis:loadWealth, macro:loadMacroData}[keys[0]];
+    preload?.().catch(()=>{});
+  }
   const entry = target==="macro" ? "macro" : "strategyLab";
   const mount = new Set([entry, ...keys]);
   const panel = document.getElementById("panel-"+target);
@@ -345,7 +350,7 @@ function activateTabLazy(target,section,seq) {
       view.mountTrust(host, doc);
     }).catch(() => {
       if (state.latest.batch_id !== batch) return;
-      host.innerHTML = '<h2>数据可信度中心</h2><p>同批次报告暂未载入，其他数据仍可查看。</p><button class="btn">重新加载</button>';
+      host.innerHTML = '<h2>数据可信度中心</h2><p data-retry-chapter>同批次报告暂未载入，其他数据仍可查看。</p><button class="btn">重新加载</button>';
       host.querySelector("button").onclick = render;
     });
     if (host && host.dataset.batch !== batch) return render();
@@ -1250,8 +1255,10 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   state.isOfflineBundle = res.isOfflineBundle;
   state.snapshotError = res.error;
   // Keep the enriched snapshot together with its catalog and loaded analytics.
-  if (preserveIfSameBatch && prevBatchId && nextBatchId === prevBatchId) {
+  if (preserveIfSameBatch && prevBatchId && nextBatchId === prevBatchId &&
+      res.latest.meta.generated_at === state.latest.meta.generated_at) {
     renderHeaderStatus(state, res.error);
+    if (!res.error && document.querySelector(".tab-panel.active [data-retry-chapter]")) handleRoute();
     return;
   }
   state.latest = res.latest;
@@ -1357,6 +1364,22 @@ function scheduleIdbColdRecovery() {
 }
 
 async function bootApp() {
+  // A legacy service worker can supply old markup with a newer entry script.
+  // Let the replacement worker take over before wiring any controls.
+  if (!document.getElementById("section-shortcuts") && location.protocol.startsWith("http")) {
+    desk = {legacyShell:true};
+    const note = document.createElement("p");
+    note.className = "chart-empty";
+    note.setAttribute("role","status");
+    note.textContent = "正在更新页面。网络恢复后可刷新重试。";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "刷新";
+    retry.onclick = () => location.reload();
+    note.appendChild(retry);
+    document.body.prepend(note);
+    return;
+  }
   desk = createDesk(state, syncWatch, lookupRtQuote);
   initPreferences();
   initWorkspace(refreshTicker);
@@ -1381,7 +1404,10 @@ async function bootApp() {
   scheduleIdbColdRecovery();
 
   window.addEventListener("online", () => {
-    if (state.isOfflineBundle && window.location.protocol !== "file:") refreshSnapshot();
+    if (window.location.protocol !== "file:" &&
+        (state.isOfflineBundle || !state.latest || document.querySelector(".tab-panel.active [data-retry-chapter]"))) {
+      refreshSnapshot({background:true});
+    }
   });
 }
 
