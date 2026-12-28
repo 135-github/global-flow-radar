@@ -14,6 +14,15 @@ def summary(doc, failed):
              f"本轮补回 {a.get('nav', 0) + a.get('shares', 0)} 条，历史缺口 {doc['gaps']['total']} 条。",
              f"需复核 {len(doc['alerts'])} 项，待披露 {doc['counts']['pending']} 项。"]
     notices = []
+    recent = doc.get("recent", {})
+    if recent:
+        lines.append("### 最近交易日净值核对")
+        for day in sorted(recent, reverse=True)[:3]:
+            entries = recent[day]
+            gaps = sorted(k for k, v in entries.items() if v.get("nav") is None)
+            mark = " · 待补 " + "、".join(gaps) if gaps else ""
+            link = "https://135-github.github.io/global-flow-radar/#/tab/method?section=trust-center&date=" + day
+            lines.append(f"- [{day}]({link}) · 净值 {len(entries)-len(gaps)}/{len(entries)}{mark}")
     for entry in changes:
         key = entry["key"].replace("\n", "").replace("\r", "").replace("%", "%25")
         clear = entry["change"] == "resolved"

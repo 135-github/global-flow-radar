@@ -1,10 +1,37 @@
 import { escHtml as esc } from "../format.js";
+import { exportCsv } from "../exporter.js";
 
 const labels = {verified:"已核验", single:"单源有效", pending:"等待披露", cached:"沿用缓存", error:"数据异常", closed:"休市豁免"};
 const actions = {retry:"重试", incomplete:"历史不全，核对备用源", failed:"请求失败", switch:"切换行情源", shares:"补回份额", nav:"补回净值", conflict:"数值冲突", unconfirmed:"缺少交叉核对依据"};
 const attention = ["error","cached","pending"];
 const stamp = value => esc((value || "").slice(0,16).replace("T"," "));
-const contains = (values, query) => values.join(" ").toLowerCase().includes(query);
+const contains = (values, query) => {
+  const line = values.join(" ").toLowerCase();
+  return /^\d{6}(?:[\s,，、]+\d{6})+$/.test(query)
+    ? query.split(/[\s,，、]+/).some(code => line.includes(code)) : line.includes(query);
+};
+
+export function sessionRows(doc, day, query="", missing=false) {
+  const q=query.trim().toLowerCase();
+  return Object.entries(doc.recent?.[day] || {}).filter(([code,r])=>
+    /^\d{6}$/.test(code) && (!missing || r.nav==null) && contains([code,doc.names?.[code]],q))
+    .map(([code,r])=>({code,name:doc.names?.[code]||code,...r,
+      origin:r.nav==null?"":r.source || "东方财富"}))
+    .sort((a,b)=>Number(a.nav!=null)-Number(b.nav!=null)||a.code.localeCompare(b.code));
+}
+
+function renderSessions(list,rows,day) {
+  const fmt=(v,n)=>Number.isFinite(v)?v.toFixed(n):"—";
+  const covered=rows.filter(r=>r.nav!=null).length;
+  list.innerHTML=`<div class="session-note">筛选中 ${rows.length} 只 · 当日净值 ${covered} 只<span>净申赎为估算值。缺失用 — 表示，历史收盘按本批日线展示。</span></div>`+
+    (rows.length?`<ul>${rows.map(r=>`<li class="session-row">
+      <a href="#/symbol/${r.code}">${esc(r.name)}<small>${r.code} · ${esc(day.slice(5))}</small></a>
+      <span><small>单位净值</small><strong class="${r.nav==null?"pending":""}">${r.nav==null?"待补":fmt(r.nav,4)}</strong><small>${esc(r.origin)}</small></span>
+      <span><small>收盘价</small>${fmt(r.close,3)}</span>
+      <span><small>份额 / 亿份</small>${fmt(r.shares,4)}</span>
+      <span><small>净申赎 / 亿</small>${fmt(r.flow,2)}</span>
+    </li>`).join("")}</ul>`:"当前条件下没有匹配的 ETF");
+}
 
 function item(row) {
   const expected = row.expected && row.expected !== row.as_of ? " · 目标 " + row.expected.slice(5) : "";
@@ -34,21 +61,33 @@ export function mountTrust(host, doc) {
   const flag = counts.error + counts.cached;
   const pendingFunds=[...new Set(doc.rows.filter(r=>r.state==="pending" && /^\d{6}\//.test(r.key))
     .map(r=>r.key.split("/")[0]))];
-  const metrics = [["份额",c.shares],["资金流",c.flow],["当日净值",c.nav]];
+  function metrics(day) {
+    const records=day && doc.recent?.[day];
+    const count=key=>records?Object.values(records).filter(r=>Number.isFinite(r[key])).length:c[key];
+    return `<div><strong>${records?"ETF 当日记录":"ETF 数据进度"}</strong><small>交易日 ${esc(day||doc.target)}</small></div>`+
+      [["份额","shares"],["净申赎","flow"],["当日净值","nav"]].map(([label,key])=>{
+        const value=count(key);
+        return `<div><small>${label}</small><strong>${value}<em> / ${c.total}</em></strong><progress aria-label="${label}" max="${c.total || 1}" value="${value}"></progress></div>`;
+      }).join("");
+  }
   const tabs = [["watch","需关注"],["all","全部数据"],["repair","补采记录"]];
+  const dates=Object.keys(doc.recent||{}).sort().reverse();
+  if(dates.length) tabs.splice(1,0,["daily","按日核对"]);
   host.innerHTML = `<div class="trust-head">
       <div><h2>数据可信度中心</h2><small>本批采集于 ${stamp(doc.generated_at)} 北京时间</small></div>
       <div class="trust-health" data-level="${flag || counts.pending ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "无异常报价"} · ${counts.pending} 项待披露</div>
     </div>
-    <div class="trust-kpi">
-      <div><strong>ETF 数据进度</strong><small>交易日 ${esc(doc.target)}</small></div>
-      ${metrics.map(([label,value])=>`<div><small>${label}</small><strong>${value}<em> / ${c.total}</em></strong><progress max="${c.total || 1}" value="${value}"></progress></div>`).join("")}
-    </div>
+    <div class="trust-kpi"></div>
     ${pendingFunds.length?`<div class="trust-pending"><span>待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，净值和申赎分别计数。</span><div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
-    <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条历史记录":"的历史记录已齐"}，已扣除等待披露的日期。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
+    <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条逾期记录":"未发现逾期缺口"}，不含待披露项。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
     <div class="trust-tools">
       <div role="group" aria-label="查看范围">${tabs.map(([k,v])=>`<button type="button" data-view="${k}">${v}</button>`).join("")}</div>
       <input type="search" placeholder="搜索代码、指标或来源" aria-label="搜索可信度记录">
+    </div>
+    <div class="session-tools" hidden>
+      <select aria-label="核对交易日">${dates.map(day=>`<option>${esc(day)}</option>`).join("")}</select>
+      <button type="button" aria-pressed="false" data-missing>只看缺净值</button>
+      <button type="button" data-export>导出 CSV</button>
     </div>
     <div class="trust-list" tabindex="0" aria-live="polite" aria-label="数据检查结果"></div>
     <details class="trust-guide"><summary>如何判断这 ${doc.rows.length} 项数据</summary>
@@ -62,18 +101,49 @@ export function mountTrust(host, doc) {
   const search = host.querySelector("input");
   const buttons = host.querySelectorAll("button[data-view]");
   const funds = host.querySelectorAll("[data-fund]");
-  let mode = "watch";
+  const tools=host.querySelector(".session-tools");
+  const select=tools.querySelector("select");
+  const missing=tools.querySelector("[data-missing]");
+  const save=tools.querySelector("[data-export]");
+  const pending=host.querySelector(".trust-pending");
+  const progress=host.querySelector(".trust-kpi");
+  const explain=host.querySelector(".trust-explain");
+  const health=host.querySelector(".trust-health");
+  const params=new URLSearchParams(location.hash.split("?")[1]);
+  const requested=params.get("date");
+  let mode = dates.includes(requested) ? "daily" : "watch";
+  if (mode==="daily") {
+    select.value=requested;
+    search.value=(params.get("fund")||"").slice(0,120);
+  }
+  let visible=[];
   function draw() {
     const q = search.value.trim().toLowerCase();
+    const daily=mode==="daily";
+    tools.hidden=!daily;
+    if(pending) pending.hidden=daily;
+    explain.hidden=health.hidden=daily;
+    const summaryDate=daily?select.value:"";
+    if(progress.dataset.date!==summaryDate) {
+      progress.dataset.date=summaryDate;
+      progress.innerHTML=metrics(summaryDate);
+    }
+    search.placeholder=daily?"基金名称或代码，多只用空格隔开":"搜索代码、指标或来源";
     for (const b of funds) b.setAttribute("aria-pressed",String(mode==="watch" && q===b.dataset.fund));
     for (const btn of buttons) btn.setAttribute("aria-pressed", String(mode === btn.dataset.view));
     list.scrollTop = 0;
+    if (daily) {
+      visible=sessionRows(doc,select.value,q,missing.getAttribute("aria-pressed")==="true");
+      save.disabled=!visible.length;
+      renderSessions(list,visible,select.value);
+      return;
+    }
     if (mode === "repair") {
       list.innerHTML = repairs(doc,q);
       return;
     }
     const rows = doc.rows.filter(r => (mode === "all" || attention.includes(r.state)) &&
-      contains([r.key,r.group,r.name,r.source,labels[r.state],r.note,r.as_of,r.expected],q));
+      contains([r.key,r.group,r.name,r.source,labels[r.state],r.note,r.as_of,r.expected,doc.names?.[r.key.split("/")[0]]],q));
     if (mode === "watch") rows.sort((x,y)=>attention.indexOf(x.state)-attention.indexOf(y.state));
     list.innerHTML = rows.length ? "<ul>"+rows.map(item).join("")+"</ul>" : (q ? "本页没有匹配的记录" : "当前无需跟进。");
   }
@@ -83,6 +153,14 @@ export function mountTrust(host, doc) {
     mode="watch";draw();
   };
   search.oninput = draw;
+  select.onchange=draw;
+  missing.onclick=()=>{
+    missing.setAttribute("aria-pressed",String(missing.getAttribute("aria-pressed")!=="true"));
+    draw();
+  };
+  save.onclick=()=>exportCsv("ETF-"+select.value+".csv",
+    ["交易日","代码","名称","当日净值","净值来源","收盘价","份额(亿份)","净申赎估算(亿元)","数据批次"],
+    visible.map(r=>[select.value,r.code,r.name,r.nav,r.origin,r.close,r.shares,r.flow,doc.batch_id]));
   draw();
   host.dataset.batch = doc.batch_id;
 }

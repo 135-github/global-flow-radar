@@ -9,28 +9,39 @@ from ohlcv_providers import _http_get_text
 from sessions import closed_through
 
 
-def published_nav_gaps(snapshot, target):
+def published_nav_gaps(snapshot, target, trust=None):
     """Probe only missing unit NAVs. Leave validation and writes to the collector."""
     tracked = {item["code"] for item in CORE_CN_ETFS}
-    gaps = sorted({row["code"] for row in snapshot["cn_etfs"] if row.get("code") in tracked
-                   and (row.get("nav_as_of") != target or not positive(row.get("nav")))})
+    gaps = {row["code"]: [target] for row in snapshot["cn_etfs"] if row.get("code") in tracked
+            and (row.get("nav_as_of") != target or not positive(row.get("nav")))}
+    # Delayed cross-border NAVs can arrive after the target moves to the next session.
+    # Do not use a trust report belonging to another collection.
+    if (trust and snapshot.get("batch_id") and trust.get("batch_id") == snapshot["batch_id"]
+            and trust.get("target") == target):
+        recent = trust.get("recent") or {}
+        for day in sorted((d for d in recent if d < target), reverse=True)[:2]:
+            for code, row in recent[day].items():
+                if code in tracked and row.get("nav") is None and positive(row.get("shares")):
+                    gaps.setdefault(code, []).append(day)
     if not gaps:
         return []
 
     def published(code):
         try:
-            return positive(em_history(code, target, target, _http_get_text).get(target))
+            days = gaps[code]
+            values = em_history(code, min(days), max(days), _http_get_text)
+            return [d for d in days if positive(values.get(d))]
         except Exception as exc:
             print(f"[nav] {code} {target} probe unavailable ({type(exc).__name__})")
-            return False
+            return []
 
     with ThreadPoolExecutor(max_workers=3) as pool:
-        ready = [code for code, found in zip(gaps, pool.map(published, gaps)) if found]
+        ready = {code: found for code, found in zip(gaps, pool.map(published, gaps)) if found}
     print(f"[nav] target={target} pending={gaps} available={ready}")
-    return ready
+    return sorted(ready)
 
 
-def plan(cron, snapshot, at):
+def plan(cron, snapshot, at, trust=None):
     if not cron:
         return True, "push or manual trigger"
     minute, hour, _, _, _ = cron.split()
@@ -46,9 +57,9 @@ def plan(cron, snapshot, at):
         if etf_catchup_needed(snapshot, at):
             return True, "ETF gaps remain"
         target = closed_through("CN", "510300", at)
-        if published_nav_gaps(snapshot, target):
-            return True, "new target-day ETF NAV available"
-        return False, "ETF shares and flows complete, no new target-day NAV detected"
+        if published_nav_gaps(snapshot, target, trust):
+            return True, "new ETF NAV available in recent sessions"
+        return False, "ETF shares and flows complete, no new recent NAV detected"
     # A delayed primary and its backup share a window. The first valid batch wins.
     start = {(9, 17): (9, 17), (9, 53): (9, 17),
              (16, 27): (16, 27), (17, 13): (16, 27)}.get(slot)
@@ -73,7 +84,8 @@ def plan(cron, snapshot, at):
 
 
 if __name__ == "__main__":
-    run, reason = plan(os.environ.get("CRON"), load_json(LATEST_PATH), now_bjt())
+    run, reason = plan(os.environ.get("CRON"), load_json(LATEST_PATH), now_bjt(),
+                       load_json(LATEST_PATH.with_name("trust.json")))
     print(f"[schedule] collect={run} reason={reason}")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"collect={str(run).lower()}", file=output)

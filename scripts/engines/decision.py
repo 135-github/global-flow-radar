@@ -73,7 +73,8 @@ def research_signals(latest, stock):
     funds = [r for r in latest.get("cn_etfs", []) if day and r.get("flow_as_of")==day and finite(r.get("net_flow_yi"))]
     flow = dict(date=day, total=len(latest.get("cn_etfs", [])), n=len(funds),
                 net=round(sum(r["net_flow_yi"] for r in funds),2) if funds else None,
-                estimated=sum((r.get("flow_audit") or {}).get("valuation_date") != day for r in funds))
+                estimated=sum((r.get("flow_audit") or {}).get("valuation_date") != day or
+                              (r.get("flow_audit") or {}).get("valuation_kind") == "close" for r in funds))
     lib = (stock or {}).get("library") or {}
     cards = lib.get("cards") or []
     year = max((i["year"] for r in cards for i in r.get("annual", []) if i.get("notice") and i["notice"] <= (day or "")),default=0)

@@ -355,15 +355,17 @@ function activateTabLazy(target,section,seq) {
     const host = document.getElementById("trust-center");
     const batch = state.latest.batch_id;
     const render = () => Promise.all([import("./views/trustView.js"), loadTrust()]).then(([view, doc]) => {
-      if (state.latest.batch_id !== batch) return;
+      if (seq !== routeSequence || state.latest.batch_id !== batch) return;
       if (!doc || doc.batch_id !== batch) throw new Error("trust unavailable");
       view.mountTrust(host, doc);
+      host.dataset.route=location.hash;
     }).catch(() => {
-      if (state.latest.batch_id !== batch) return;
+      if (seq !== routeSequence || state.latest.batch_id !== batch) return;
+      delete host.dataset.batch;
       host.innerHTML = '<h2>数据可信度中心</h2><p data-retry-chapter>同批次报告暂未载入，其他数据仍可查看。</p><button class="btn">重新加载</button>';
       host.querySelector("button").onclick = render;
     });
-    if (host && host.dataset.batch !== batch) return render();
+    if (host && (host.dataset.batch !== batch || host.dataset.route !== location.hash)) return render();
   }
 }
 

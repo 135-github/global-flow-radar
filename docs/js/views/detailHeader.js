@@ -1,6 +1,6 @@
 import { escHtml, fmtArrowChange, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
 import { needsValuationCheck, quoteStamp } from "../components.js";
-import { auditView } from "../quality.js";
+import { auditView, usedClose } from "../quality.js";
 import { getOfficialLinks } from "../links.js";
 
 export function detailSession(item, quote) {
@@ -72,7 +72,8 @@ export function renderDetailHeader(item, rtQuote, isStarred) {
   if (fund) {
     const day = item.flow_audit?.valuation_date;
     const pending = needsValuationCheck(item);
-    const note = pending ? (day ? "按 "+day+" 净值估算" : "净值日期待核对") :
+    const note = pending && usedClose(item) ? "按收盘价估算 · 当日净值待补" :
+      pending ? (day ? "按 "+day+" 净值估算" : "净值日期待核对") :
       isValidNum(item.net_flow_yi) ? "按当日净值估算" : "申赎待核对";
     summary.innerHTML = `<div class="flow-heading"><strong>${escHtml(item.flow_as_of||"")} 净申赎</strong>
       <span class="${pending||!isValidNum(item.net_flow_yi)?"is-cached":""}">${escHtml(note)}</span></div>

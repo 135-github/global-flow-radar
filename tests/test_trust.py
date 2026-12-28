@@ -148,3 +148,45 @@ class TestTrust(unittest.TestCase):
         doc = json.loads((ROOT / "docs/data/trust.json").read_text(encoding="utf8"))
         doc["changes"] = changes
         self.assertIn("::notice::", summary(doc, False)[1][0])
+
+    def test_missing_close_does_not_create_false_disclosure_alarms(self):
+        d, e, f = self.days
+        self.runlog.days = {"a": [d, e]}
+        row = dict(code="a", name="test", as_of=e, price=1, exchange="SSE",
+                   shares_yi=1, shares_as_of=e, nav_as_of=e, nav=1, flow_as_of=e, net_flow_yi=0)
+        src = dict(disclosure_state="pending", share_coverage=dict(pending=["a"]))
+        meta = dict(generated_at=f+"T17:00:00+08:00", sources={"cn_etf": src})
+        data = dict(batch_id="x", meta=meta, cn_etfs=[row], global_markets=[])
+        reported = {k: {"a": 1} for k in (d, e)}
+        doc = trust.build(data, {"sources":[]}, {}, reported, reported, self.runlog, {})
+        self.assertEqual([r["state"] for r in doc["rows"][:4]], ["error","pending","pending","pending"])
+        self.assertEqual(doc["coverage"]["flow"], 0)
+        self.assertEqual(doc["gaps"]["total"], 0)
+
+    def test_date_lookup_keeps_zero_distinct_from_missing_and_ignores_future(self):
+        d, e, f = self.days
+        hist = {"a": {"bars": [[day, 2, 2, 2, 2] for day in self.days],
+                      "etf_flows": [[d, 1, 0], [e, 1, None], [f, 1, 0]]}}
+        view = trust.recent_sessions([{"code":"a"}], e, hist, {d:{"a":1}, e:{"a":1}},
+                                     {d:{"a":1.96}, f:{"a":2}}, {d:{"a":"新浪基金"}})
+        self.assertEqual(list(view), [e,d])
+        self.assertEqual(view[d]["a"]["flow"], 0)
+        self.assertEqual(view[d]["a"]["source"], "新浪基金")
+        self.assertIsNone(view[e]["a"]["nav"])
+        self.assertIsNone(view[e]["a"]["flow"])
+        self.assertEqual(view[e]["a"]["close"], 2)
+        self.assertNotIn("source", view[e]["a"])
+
+    def test_flow_audit_distinguishes_close_from_same_day_nav(self):
+        from reliability import flow_audit
+        from ohlcv_providers import resolve_etf_valuation_price
+        _, prev, day = self.days
+        cache = {prev: {"x":1}, day: {"x":1}}
+        def audit(nav):
+            return flow_audit("x", [prev,day], day, cache, nav, {day:2},
+                              [(day,0)], resolve_etf_valuation_price, {})
+        self.assertEqual(audit({})["valuation_kind"], "close")
+        self.assertEqual(audit({day:2})["valuation_kind"], "nav")
+        self.assertEqual(audit({prev:1.99})["valuation_kind"], "close")
+        recent = audit({prev:1.6})
+        self.assertEqual((recent["valuation_kind"], recent["valuation_date"]), ("nav", prev))

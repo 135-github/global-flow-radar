@@ -7,6 +7,11 @@ const windows = [1, 5, 10, 20, 60];
 const tag = e => e.price_check?.state || "unchecked";
 const blocked = e => ["invalid","conflict"].includes(tag(e));
 
+export function usedClose(item) {
+  const a=item.flow_audit;
+  return a?.valuation_kind==="close" || (!a?.valuation_kind && !!a?.method?.includes("按收盘价"));
+}
+
 export function auditView(e, linkToSymbol=true) {
   const a = e.flow_audit;
   if (!a) return "";
@@ -20,7 +25,7 @@ export function auditView(e, linkToSymbol=true) {
     <strong>${calc}</strong>
     <div>${esc(a.previous || "前一交易日")}　${num(a.start)} 亿份 · ${esc(a.start_source)}</div>
     <div>${esc(e.flow_as_of)}　${num(a.end)} 亿份 · ${esc(a.end_source)}</div>
-    <div>估值　${esc(a.method || "未采用")} ${esc(a.valuation_date || "")} ${a.method?.includes("净值") ? "· 东方财富净值缓存" : ""} · 上次有效申赎 ${esc(a.last_valid || "暂无")}</div>
+    <div>估值　${esc(a.method || "未采用")} ${esc(a.valuation_date || "")} ${a.valuation_source && !usedClose(e) ? "· "+esc(a.valuation_source) : ""} · 上次有效申赎 ${esc(a.last_valid || "暂无")}</div>
     <div>行情　${esc(e.as_of)} · ${esc(e.data_source)} · ${labels[tag(e)] || "未核验"}</div>
     ${(a.reviewed_changes || []).map(r => `<div>大额变化已复核 · ${r.exchange === "SSE" ? "上交所" : "深交所"} · ${esc(r.previous)} 至 ${esc(r.date)} · ${num(r.start / 1e8)} → ${num(r.end / 1e8)} 亿份（${esc(r.checked_on)} 核验）</div>`).join("")}
     ${q.ref_day ? `<div>${esc(q.primary)} ${esc(q.day)} 收盘 ${num(q.price)} ／ ${esc(q.secondary)} ${esc(q.ref_day)} 收盘 ${num(q.ref_price)} · 偏差 ${fmtNum(q.diff_pct, 3, "%")}</div>` : ""}

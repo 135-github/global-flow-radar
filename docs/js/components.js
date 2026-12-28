@@ -1,7 +1,7 @@
 import { shareRoute, currentSection, renderDirectory } from "./navigation.js";
 import { lookupRtQuote } from "./markets.js";
 import { workspaceHeading, workspaceClock, workspaceMeta } from "./workspace.js";
-import { cacheNotice, disclosureNotice, renderQuality } from "./quality.js";
+import { cacheNotice, disclosureNotice, renderQuality, usedClose } from "./quality.js";
 /**
  * Global Flow Radar v4 — UI Component Renderers
  */
@@ -714,7 +714,7 @@ function quoteGrid(root, data, options, markup, empty) {
 }
 
 export function needsValuationCheck(item) {
-  return Number.isFinite(item.net_flow_yi) && (!item.flow_as_of || item.flow_as_of!==item.flow_audit?.valuation_date);
+  return Number.isFinite(item.net_flow_yi) && (usedClose(item) || !item.flow_as_of || item.flow_as_of!==item.flow_audit?.valuation_date);
 }
 
 function matchesGroup(item,filter,etf) {
@@ -798,6 +798,7 @@ function etfRow(e,winKey) {
 
 function flowNote(e) {
   if(!needsValuationCheck(e))return "";
+  if(usedClose(e))return '<small class="flow-date-note">按收盘价估算 · 当日净值待补</small>';
   const day=e.flow_audit?.valuation_date;
   return `<small class="flow-date-note">${day?"按 "+escHtml(day.slice(5))+" 净值估算":"净值日期待核对"}</small>`;
 }

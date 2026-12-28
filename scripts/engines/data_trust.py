@@ -26,7 +26,34 @@ def transitions(rows, previous):
     return active, changes
 
 
-def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
+def recent_sessions(funds, target, histories, shares, nav, origins):
+    """Keep reported session values together. Never substitute an adjacent NAV."""
+    codes = [r["code"] for r in funds]
+    series = {}
+    dates = {target}
+    for code in codes:
+        history = histories.get(code) or {}
+        closes = {b[0]: b[4] for b in history.get("bars", [])[-21:] if b[0] <= target}
+        flows = {b[0]: b[2] for b in history.get("etf_flows", [])[-21:] if b[0] <= target}
+        dates.update(closes)
+        dates.update(flows)
+        series[code] = closes, flows
+    def record(day, code):
+        closes, flows = series[code]
+        value = nav.get(day, {}).get(code)
+        units = shares.get(day, {}).get(code)
+        flow = flows.get(day)
+        row = dict(close=closes.get(day), shares=units if positive(units) else None,
+                   nav=value if positive(value) else None,
+                   flow=flow if positive(units) and type(flow) in (float, int) and isfinite(flow) else None)
+        if row["nav"] and origins.get(day, {}).get(code):
+            row["source"] = origins[day][code]
+        return row
+    return {day: {code: record(day, code) for code in codes}
+            for day in sorted(dates, reverse=True)[:20]}
+
+
+def build(latest, macro, stock, shares, nav, recovery, previous, research=None, histories=None):
     meta = latest["meta"]
     stamp = datetime.fromisoformat(meta.get("collection_started_at") or meta["generated_at"])
     day = closed_through("CN", "", stamp)
@@ -36,6 +63,7 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
     rows, holes = [], []
     coverage = Counter()
     conflicts = {e["key"] for e in recovery.events if e["kind"] == "conflict"}
+    sessions = sorted({d for dates in recovery.days.values() for d in dates if d < day} | {day})
 
     def add(key, group, name, state, as_of, source, note="", expected=None):
         rows.append(dict(key=key, group=group, name=name, state=state, as_of=as_of,
@@ -63,13 +91,15 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
                 rows[-1].update(state="error", note=f"缺 {len(absent_closes)} 日收盘行情，见补采记录")
         grace = 2 if fund.get("category", "").startswith("跨境") else 1
         pending = c in waiting and etf.get("disclosure_state") == "pending"
+        # A late quote must not move the share/NAV disclosure window back a day.
+        report_days = sorted(set(days) | {day})[-WINDOW:]
         for kind, data, label in (("shares", shares, "份额"), ("nav", nav, "净值")):
-            absent = missing(days, data, c)
+            absent = missing(report_days, data, c)
             is_nav = kind == "nav"
             current = fund.get(kind + "_as_of")
             value = fund.get("nav" if is_nav else "shares_yi")
             present = current == day and positive(value) and positive(data.get(day, {}).get(c))
-            allowed = days[-grace:] if is_nav else ([day] if pending else [])
+            allowed = sessions[-grace:] if is_nav else ([day] if pending else [])
             late = [d for d in absent if d not in allowed]
             if late:
                 holes.append(dict(code=c, field=kind, dates=late))
@@ -82,7 +112,7 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
             elif late:
                 state, note = "error", f"仍缺 {len(late)} 个交易日，见补采记录"
             elif state == "pending":
-                note = "目标日尚未披露，保留实际日期"
+                note = "目标日数据待补，保留实际日期"
             elif state == "error":
                 note = "目标日没有有效记录"
             src = (recovery.nav_origins.get(current, {}).get(c, "东方财富")
@@ -139,7 +169,9 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
     snapshot = dict(batch_id=latest["batch_id"], generated_at=meta["generated_at"],
                     alerts=len(alerts), filled=recovery.counts["shares"] + recovery.counts["nav"])
     history = [r for r in previous.get("history", []) if r["batch_id"] != snapshot["batch_id"]]
+    recent = recent_sessions(latest["cn_etfs"], day, histories or {}, shares, nav, recovery.nav_origins)
     return dict(schema=1, batch_id=latest["batch_id"], generated_at=meta["generated_at"], target=day,
+                recent=recent, names={f["code"]: f["name"] for f in latest["cn_etfs"]},
                 rows=rows, counts={k: counts[k] for k in STATES}, actions=dict(recovery.counts),
                 events=recovery.events, alerts=alerts, changes=changes, history=([snapshot] + history)[:30],
                 coverage=dict(total=len(latest["cn_etfs"]), **{k: coverage[k] for k in ("shares", "nav", "flow")}),
@@ -148,6 +180,20 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None):
 
 def validate(doc, latest):
     rows = doc["rows"]
+    if "recent" in doc:
+        recent = doc["recent"]
+        codes = {r["code"] for r in latest["cn_etfs"]}
+        if (not recent or len(recent) > 20 or max(recent) != doc["target"]
+                or set(doc["names"]) != codes or any(set(group) != codes for group in recent.values())):
+            raise ValueError("Inconsistent ETF session coverage")
+        for day, group in recent.items():
+            if datetime.strptime(day, "%Y-%m-%d").date().isoformat() != day:
+                raise ValueError("Invalid ETF session date")
+            for record in group.values():
+                flow = record["flow"]
+                if (any(record[k] is not None and not positive(record[k]) for k in ("nav", "close", "shares"))
+                        or (flow is not None and (not record["shares"] or type(flow) not in (int, float) or not isfinite(flow)))):
+                    raise ValueError("Invalid ETF session value")
     if (doc["schema"] != 1 or doc["batch_id"] != latest["batch_id"] or
             doc["generated_at"] != latest["meta"]["generated_at"] or
             len(rows) != len({row["key"] for row in rows}) or

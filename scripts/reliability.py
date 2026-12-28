@@ -100,6 +100,7 @@ def flow_audit(code, sessions, anchor, cache, nav, closes, series, resolve, sour
     interrupted = next((d for d in reversed(dates[1:]) if d not in available), None)
     return {"interrupted": interrupted, "previous": prev, "start": start, "end": end, "start_source": origin(prev),
             "end_source": origin(anchor), "valuation": valuation, "valuation_date": used_date,
+            "valuation_kind": ("nav" if used_date in nav and nav[used_date] == valuation else "close") if valuation else None,
             "method": method, "missing_dates": gaps, "reason": reason,
             "last_valid": max((d for d in available if d <= anchor), default=None),
             "sample": len(dates)}

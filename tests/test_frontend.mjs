@@ -3,10 +3,25 @@
  */
 
 import test from "node:test";
+import { sessionRows } from "../docs/js/views/trustView.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+test("trust sessions support multiple codes, exact dates and real zero flows", () => {
+  const doc={names:{"513500":"标普500","513100":"纳指"},recent:{"2026-12-25":{
+    "513500":{nav:2.35,flow:0,source:"新浪基金"},"513100":{nav:null,flow:0},"510300":{nav:4.2,flow:null}
+  }}};
+  const rows=sessionRows(doc,"2026-12-25","513500，513100");
+  assert.deepEqual(rows.map(r=>r.code),["513100","513500"]);
+  assert.equal(rows[0].origin,"");
+  assert.equal(rows[0].flow,0);
+  assert.equal(rows[1].origin,"新浪基金");
+  assert.equal(sessionRows(doc,"2026-12-25","标普")[0].code,"513500");
+  assert.equal(sessionRows(doc,"2026-12-25","",true).length,1);
+  assert.deepEqual(sessionRows(doc,"2026-12-24"),[]);
+});
 
 import { escHtml, getShortName, fmtNum, fmtSigned } from "../docs/js/format.js";
 import { AUTHORITATIVE_INSTITUTIONS, getOfficialLinks } from "../docs/js/links.js";
@@ -3661,6 +3676,9 @@ test("Valuation disclosures identify only the funds estimated on a different dat
   assert.equal(decisionModel.estimateDates({meta:{market_dates:{CN:f.flow_as_of}},cn_etfs:rows}),
     "A、B 采用 2026-12-24 净值。E 净值日期待核对");
   assert.equal(decisionModel.estimateDates(null),"");
+  const close={...f,flow_audit:{valuation_date:f.flow_as_of,method:"按收盘价估算（净值暂未披露）"}};
+  assert.equal(decisionModel.estimateDates({meta:{market_dates:{CN:f.flow_as_of}},cn_etfs:[close]}),"A 采用收盘价估算");
+  assert.ok(!auditView(close).includes("东方财富"));
 });
 
 async function isolatedSnapshot(t) {

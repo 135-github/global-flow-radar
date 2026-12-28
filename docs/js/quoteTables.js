@@ -1,4 +1,5 @@
 import { lookupRtQuote, quoteStamp, visibleQuotes } from "./components.js";
+import { usedClose } from "./quality.js";
 import { exportCsv } from "./exporter.js";
 
 function priceInfo(item,rt) {
@@ -12,7 +13,7 @@ export function bindQuoteTables(state,redrawTables) {
     if (!list?.length) return;
     exportCsv(
       `cn-etf-flows-${filtered?"filtered-":""}${list[0]?.flow_as_of || new Date().toISOString().slice(0, 10)}.csv`,
-      ["代码", "名称", "交易所", "分类", "跟踪指数", "最新价", "涨跌幅(%)", "成交额(亿)", "20日量比", "总份额(亿份)", "份额日期", "申赎日期", "连续有效交易日", "单日净申赎(亿)", "5日累计(亿)", "10日累计(亿)", "20日累计(亿)", "60日累计(亿)", "连流天数", "三因子分", "状态","报价时间与来源","申赎使用净值日期"],
+      ["代码", "名称", "交易所", "分类", "跟踪指数", "最新价", "涨跌幅(%)", "成交额(亿)", "20日量比", "总份额(亿份)", "份额日期", "申赎日期", "连续有效交易日", "单日净申赎(亿)", "5日累计(亿)", "10日累计(亿)", "20日累计(亿)", "60日累计(亿)", "连流天数", "三因子分", "状态","报价时间与来源","申赎使用净值日期","估算方法","估算使用价格","最新单位净值","净值日期"],
       list.map((e) => {
         const rt = lookupRtQuote(e, state.rtQuotes);
         return [
@@ -20,7 +21,8 @@ export function bindQuoteTables(state,redrawTables) {
           rt?.price ?? e.price, rt?.changePct ?? e.change_pct,
           e.turnover_yi, e.volume_ratio, e.shares_yi, e.shares_as_of, e.flow_as_of, e.valid_sessions,
           e.net_flow_yi, e.flow_5d_yi, e.flow_10d_yi, e.flow_20d_yi, e.flow_60d_yi,
-          e.flow_streak, e.three_factor_score, e.signal, priceInfo(e,rt), e.flow_audit?.valuation_date
+          e.flow_streak, e.three_factor_score, e.signal, priceInfo(e,rt), usedClose(e)?null:e.flow_audit?.valuation_date,
+          e.flow_audit?.method, e.flow_audit?.valuation, e.nav, e.nav_as_of
         ];
       })
     );

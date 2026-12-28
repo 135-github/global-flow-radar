@@ -1,3 +1,4 @@
+import {usedClose} from "./quality.js";
 import {shiftMonth} from "./hypothesisModel.js";
 
 export const presets={
@@ -34,8 +35,9 @@ export function estimateDates(latest) {
   for (const f of latest?.cn_etfs||[]) {
     if (!day || f.flow_as_of!==day || !Number.isFinite(f.net_flow_yi)) continue;
     const date=f.flow_audit?.valuation_date;
-    if (date===day) continue;
-    const label=date ? "采用 "+date+" 净值" : "净值日期待核对";
+    const close=usedClose(f);
+    if (!close && date===day) continue;
+    const label=close ? "采用收盘价估算" : date ? "采用 "+date+" 净值" : "净值日期待核对";
     if(!groups.has(label))groups.set(label,[]);
     groups.get(label).push(f.id);
   }

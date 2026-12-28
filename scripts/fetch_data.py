@@ -1050,11 +1050,11 @@ def fetch_cn_etfs_live(
         if first_d:
             oldest_needed_by_code[c] = first_d
     nav_fetched_codes = 0
+    nav_origins = (load_json(NAV_CACHE_PATH) or {}).get("origins", {})
     if not cache_only:
         nav_codes = sorted({m["code"] for m in CORE_CN_ETFS} | {q["id"] for q in QDII_CODES})
         nav_cache, nav_fetched_codes = fetch_eastmoney_etf_nav_history(
             nav_codes, nav_cache, oldest_needed_by_code=oldest_needed_by_code, recovery=recovery)
-        nav_origins = (load_json(NAV_CACHE_PATH) or {}).get("origins", {})
         if recovery:
             recovery.repair_nav(nav_cache, nav_origins)
             recovery.nav_origins = nav_origins
@@ -1131,6 +1131,9 @@ def fetch_cn_etfs_live(
         audits[code] = quality.flow_audit(code, sessions, anchor, shares_cache, c_nav_map, c_close_map,
                                           code_daily_flows, resolve_etf_valuation_price, origins)
         audits[code]["reviewed_changes"] = reviewed
+        if audits[code]["valuation_kind"] == "nav":
+            used = audits[code]["valuation_date"]
+            audits[code]["valuation_source"] = nav_origins.get(used, {}).get(code, "东方财富")
         stopped = audits[code]["interrupted"]
         if stopped:
             prev_d = prior.get(stopped)
@@ -1162,7 +1165,7 @@ def fetch_cn_etfs_live(
             if tail:
                 diff = raw
                 _, method = resolve_etf_valuation_price(anchor, c_nav_map, c_close_map)
-                nav_used_latest += int(bool(method and "净值" in method))
+                nav_used_latest += int(audits[code]["valuation_kind"] == "nav")
         per_code_latest[code] = {
             "shares_yi": shares_cache[d_last][code], "shares_as_of": d_last,
             "shares_stale": age is not None and age > MAX_SHARE_STALE_DAYS,
@@ -1948,7 +1951,7 @@ def _collect(strict: bool) -> int:
     print("[decision]", report["anchor"], len(report["features"]), "months", len(report["changes"]), "changes")
     trust_path = DATA_DIR / "trust.json"
     trust = data_trust.build(latest, macro_payload, stock, shares_cache, nav_cache, recovery,
-                             load_json(trust_path) or {}, research)
+                             load_json(trust_path) or {}, research, histories=merged_ohlcv)
     data_trust.validate(trust, latest)
     save_json(trust_path, trust)
     print("[trust]", trust["counts"], "repairs", trust["actions"], "remaining", trust["gaps"]["total"])

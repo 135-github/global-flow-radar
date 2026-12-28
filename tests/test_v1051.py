@@ -134,6 +134,26 @@ class ScheduleChecks(unittest.TestCase):
         get.side_effect = lookup
         self.assertTrue(plan(cron, self.pack, at)[0])
 
+    @patch("schedule_check.em_history")
+    def test_probe_recent_gap_after_target_rollover(self, get):
+        cron, at = "37 16 * * 1-5", time_at("00:50", "2026-12-22")
+        self.pack["batch_id"] = "latest"
+        date = "2026-12-18"
+        gap = {"513100": {"nav": None, "shares": 1}}
+        audit = dict(batch_id="old", target=DAY,
+                     recent={DAY: {}, date: gap, "2026-12-17": {}, "2026-12-16":gap})
+        self.assertFalse(plan(cron, self.pack, at, audit)[0])
+        get.assert_not_called()
+        audit["batch_id"] = "latest"
+        get.return_value={DAY:1.8}
+        self.assertFalse(plan(cron, self.pack, at, audit)[0])
+        self.assertEqual(get.call_args.args[:3], ("513100", date, date))
+        get.return_value={date:1.7}
+        self.assertTrue(plan(cron, self.pack, at, audit)[0])
+        gap["513100"]["nav"]=1.7
+        self.assertFalse(plan(cron, self.pack, at, audit)[0])
+        self.assertEqual(get.call_count,2)
+
     def test_release_surfaces_match(self):
         self.assertEqual(fd.RELEASE, "22.0.0")
         for path in ("docs/index.html","docs/styles.css","docs/sw.js","README.md","scripts/build_preview.py",
