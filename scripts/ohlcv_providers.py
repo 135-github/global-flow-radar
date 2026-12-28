@@ -262,6 +262,7 @@ def fetch_tencent_fqkline_daily(
     timeout: int = 12,
     now_dt: Optional[datetime] = None,
     http_get: Callable[..., str] = _http_get_text,
+    adjusted: bool = True,
 ) -> List[List[Any]]:
     """
     Fetch multi-year forward-adjusted daily OHLCV from Tencent web.ifzq.gtimg.cn.
@@ -282,7 +283,8 @@ def fetch_tencent_fqkline_daily(
     raw: List[List[Any]] = []
     enc = urllib.parse.quote(qt_kline_sym, safe=".")
     for beg, end in chunks:
-        url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={enc},day,{beg},{end},640,qfq"
+        mode = "qfq" if adjusted else ""
+        url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={enc},day,{beg},{end},640,{mode}"
         payload = None
         for attempt in range(2):
             try:
@@ -294,7 +296,8 @@ def fetch_tencent_fqkline_daily(
                 else:
                     raise
         node = ((payload or {}).get("data") or {}).get(qt_kline_sym) or {}
-        rows = node.get("qfqday") or node.get("day") or []
+        # Never silently accept a forward-adjusted series for a raw close.
+        rows = (node.get("qfqday") if adjusted else None) or node.get("day") or []
         for r in rows:
             if not isinstance(r, list) or len(r) < 5:
                 continue
@@ -340,6 +343,7 @@ def fetch_eastmoney_daily(
     timeout: int = 8,
     now_dt: Optional[datetime] = None,
     http_get: Callable[..., str] = _http_get_text,
+    adjusted: bool = True,
 ) -> List[List[Any]]:
     """Optional Eastmoney push2his daily kline fallback (`f51..f56` = date,O,C,H,L,V)."""
     if not secid:
@@ -348,7 +352,7 @@ def fetch_eastmoney_daily(
     beg = (cur - timedelta(days=years * 366 + 10)).strftime("%Y%m%d")
     url = (
         f"https://push2his.eastmoney.com/api/qt/stock/kline/get?secid={urllib.parse.quote(secid)}"
-        f"&klt=101&fqt=1&beg={beg}&end=20500101&ut=fa5fd1943c7b386f172d6893dbfba10b"
+        f"&klt=101&fqt={1 if adjusted else 0}&beg={beg}&end=20500101&ut=fa5fd1943c7b386f172d6893dbfba10b"
         f"&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
     )
     payload = json.loads(http_get(url, headers={"Referer": "https://quote.eastmoney.com/"}, timeout=timeout))
@@ -363,11 +367,11 @@ def fetch_eastmoney_daily(
     return _normalize_bars(raw, has_volume=has_volume)
 
 
-def fetch_sina_etf_closes(symbol, *, timeout=5, http_get=_http_get_text):
-    """Small unadjusted reference for the latest ETF close only. Never splice into history."""
+def fetch_sina_etf_closes(symbol, *, timeout=5, http_get=_http_get_text, count=10):
+    """Unadjusted references. Never splice these into chart history."""
     url = ("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
            "CN_MarketData.getKLineData?" + urllib.parse.urlencode(
-               {"symbol": symbol, "scale": 240, "ma": "no", "datalen": 10}))
+               {"symbol": symbol, "scale": 240, "ma": "no", "datalen": count}))
     rows = json.loads(http_get(url, headers={"Referer": "https://finance.sina.com.cn/"}, timeout=timeout))
     if not isinstance(rows, list):
         return []

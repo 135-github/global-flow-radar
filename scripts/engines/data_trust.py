@@ -1,5 +1,6 @@
 """Data-quality evidence from one sealed collection batch."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from math import isfinite
 
@@ -51,6 +52,66 @@ def recent_sessions(funds, target, histories, shares, nav, origins):
         return row
     return {day: {code: record(day, code) for code in codes}
             for day in sorted(dates, reverse=True)[:20]}
+
+
+def raw_sources(fund):
+    """Keep historical exchange closes separate from adjusted performance charts."""
+    from ohlcv_providers import fetch_tencent_fqkline_daily, fetch_sina_etf_closes, fetch_eastmoney_daily
+    qt = fund["qt"]
+    secid = ("1." if fund["exchange"] == "SSE" else "0.") + fund["code"]
+    return [
+        ("新浪", lambda: fetch_sina_etf_closes(qt, timeout=4, count=25)),
+        ("腾讯", lambda: fetch_tencent_fqkline_daily(qt, years=1, timeout=4, adjusted=False)),
+        ("东方财富", lambda: fetch_eastmoney_daily(secid, years=1, timeout=4, adjusted=False)),
+    ]
+
+
+def verify_session_closes(doc, funds, previous, sources=raw_sources):
+    """Require two matching unadjusted feeds. A disagreement is never outvoted."""
+    recent = doc["recent"]
+    old = previous.get("recent") or {}
+
+    def verify(fund):
+        code = fund["code"]
+        pending = {}
+        for day, group in recent.items():
+            row = group[code]
+            prior = old.get(day, {}).get(code, {})
+            if (positive(prior.get("raw")) and prior.get("raw_source")
+                    and prior.get("close") == row["close"] and day < doc["target"]):
+                row.update(raw=prior["raw"], raw_source=prior["raw_source"])
+            else:
+                pending[day] = {}
+        if not pending:
+            return
+        for provider, get in sources(fund):
+            if all(len(values) >= 2 for values in pending.values()):
+                break
+            try:
+                prices = {b[0]: b[4] for b in get() if len(b) >= 6 and positive(b[4]) and positive(b[5])}
+            except Exception as exc:
+                print(f"[raw-close] {code} {provider} {type(exc).__name__}")
+                continue
+            for day, values in pending.items():
+                if len(values) < 2 and day in prices:
+                    values[provider] = prices[day]
+        for day, values in pending.items():
+            row = recent[day][code]
+            if len(values) == 2:
+                left, right = values.values()
+                if abs(left-right) < 0.0005:
+                    row.update(raw=round(left, 3), raw_source="、".join(values))
+                else:
+                    row["raw_conflict"] = values
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(verify, funds))
+    for day in sorted(recent, reverse=True)[:3]:
+        series = recent[day]
+        differences = [code for code, r in series.items() if r.get("raw") and r.get("close")
+                       and abs(r["raw"] - r["close"]) >= 0.0005]
+        print(f"[raw-close] {day} verified={sum('raw' in r for r in series.values())}/{len(series)} "
+              f"chart_diff={differences} conflicts={[c for c,r in series.items() if 'raw_conflict' in r]}")
 
 
 def build(latest, macro, stock, shares, nav, recovery, previous, research=None, histories=None):
@@ -191,6 +252,9 @@ def validate(doc, latest):
                 raise ValueError("Invalid ETF session date")
             for record in group.values():
                 flow = record["flow"]
+                if ("raw" in record and (not positive(record["raw"]) or record.get("raw_conflict")
+                                        or not record.get("raw_source"))):
+                    raise ValueError("Invalid raw ETF close")
                 if (any(record[k] is not None and not positive(record[k]) for k in ("nav", "close", "shares"))
                         or (flow is not None and (not record["shares"] or type(flow) not in (int, float) or not isfinite(flow)))):
                     raise ValueError("Invalid ETF session value")

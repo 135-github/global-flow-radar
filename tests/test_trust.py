@@ -190,3 +190,30 @@ class TestTrust(unittest.TestCase):
         self.assertEqual(audit({prev:1.99})["valuation_kind"], "close")
         recent = audit({prev:1.6})
         self.assertEqual((recent["valuation_kind"], recent["valuation_date"]), ("nav", prev))
+
+    def test_raw_reference_preserves_chart_and_reuses_verified_older_days(self):
+        d,e,f = self.days
+        doc = {"target":f, "recent":{k:{"a":{"close":4.107}} for k in self.days}}
+        def raw(day,price,volume=100):
+            return [day,1,1,1,price,volume]
+        primary = Mock(return_value=[raw(d,4.158),raw(e,3),raw(f,4.107,0)])
+        second = Mock(return_value=[raw(d,4.158),raw(e,3.5),raw(f,4.107)])
+        third = Mock(return_value=[raw(e,3),raw(f,4.107)])
+        sources = lambda _: [("A",primary),("B",second),("C",third)]
+        trust.verify_session_closes(doc,[{"code":"a"}],{},sources)
+        early,conflict,last = [doc["recent"][k]["a"] for k in self.days]
+        self.assertEqual((early["raw"],early["close"]),(4.158,4.107))
+        self.assertNotIn("raw",conflict)
+        self.assertEqual(conflict["raw_conflict"], {"A":3,"B":3.5})
+        self.assertEqual(last["raw_source"],"B、C")
+        fresh={"target":f, "recent":{d:{"a":{"close":4.107}}}}
+        trust.verify_session_closes(fresh,[{"code":"a"}],doc,Mock(side_effect=AssertionError))
+        self.assertEqual(fresh["recent"][d]["a"],early)
+
+    def test_unadjusted_feed_never_substitutes_adjusted_quotes(self):
+        from ohlcv_providers import fetch_tencent_fqkline_daily, fetch_eastmoney_daily
+        get = Mock(return_value=json.dumps({"data":{"sz159919":{"qfqday":[["2026-12-25",1,2,2,1,150]]}}}))
+        self.assertEqual(fetch_tencent_fqkline_daily("sz159919", years=1, http_get=get, adjusted=False),[])
+        self.assertFalse(get.call_args.args[0].endswith(",qfq"))
+        fetch_eastmoney_daily("0.159919", http_get=get, adjusted=False)
+        self.assertIn("&fqt=0&",get.call_args.args[0])

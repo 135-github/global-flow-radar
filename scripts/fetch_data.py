@@ -1950,8 +1950,10 @@ def _collect(strict: bool) -> int:
     save_json(decision_path, report)
     print("[decision]", report["anchor"], len(report["features"]), "months", len(report["changes"]), "changes")
     trust_path = DATA_DIR / "trust.json"
+    previous_trust = load_json(trust_path) or {}
     trust = data_trust.build(latest, macro_payload, stock, shares_cache, nav_cache, recovery,
-                             load_json(trust_path) or {}, research, histories=merged_ohlcv)
+                             previous_trust, research, histories=merged_ohlcv)
+    data_trust.verify_session_closes(trust, cn_etfs, previous_trust)
     data_trust.validate(trust, latest)
     save_json(trust_path, trust)
     print("[trust]", trust["counts"], "repairs", trust["actions"], "remaining", trust["gaps"]["total"])

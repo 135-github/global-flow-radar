@@ -3228,6 +3228,7 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
 .session-row span{text-align:right;font-size:14px}
 .session-row .pending{color:var(--st-warn)}
 .session-row small{font-weight:400}
+.session-chart{grid-column:1/-1;padding:5px 9px;border-radius:6px;background:var(--panel-alt)}
 @media(max-width:720px){
  .trust-pending div{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:thin}
  .trust-pending button{flex:none;min-height:36px}
