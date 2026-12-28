@@ -141,6 +141,26 @@ def check(browser, url, offline=False):
         assert field.evaluate("el=>el.validity.valid")
         loc('[data-v12-preset="trend_pullback"]').click()
         assert loc("#v12-rule-vegas").evaluate("el=>el.validity.valid")
+        if not offline:
+            # A warm macro shell must show feedback while a new chapter is in flight.
+            go("tab/macro")
+            loc("#macro-intro").wait_for()
+            held = []
+            page.route("**/decisionView-*.js", lambda route: held.append(route))
+            go("tab/macro?section=decision-center")
+            loc("#decision-center .chapter-wait").wait_for()
+            page.wait_for_timeout(400)
+            assert held and loc("#chapter-progress").is_hidden()
+            go("tab/macro?section=wealth-center")
+            loc("#wealth-center").wait_for()
+            held.pop().continue_()
+            loc("#wealth-center[data-batch]").wait_for()
+            assert loc("#decision-center").is_hidden()
+            go("tab/macro?section=decision-center")
+            loc("#decision-center .dc-chart").wait_for()
+            assert not loc("#decision-center .chapter-wait").count()
+            go("tab/overview")
+            loc("#panel-overview.active").wait_for()
         print("recovery, deep links, empty search, allocation", "offline" if offline else "online", errors, flush=True)
         assert not errors, errors
     finally:

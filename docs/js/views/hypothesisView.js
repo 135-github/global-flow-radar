@@ -229,7 +229,7 @@ export function initHypothesisView({getLatest}) {
   async function activate() {
     const id=++seq;
     data=null;delete host.dataset.batch;
-    host.innerHTML='<p role="status">正在核对追踪记录…</p>';
+    host.innerHTML='<p class="chapter-wait" role="status">正在核对追踪记录…</p>';
     try {
       const d=await loadWealth();
       if(id!==seq)return;

@@ -1,4 +1,4 @@
-import"./studio-panel-styles-DVHm3VNK.js";import{y as nt,i as S,a as d,f as A,e as b,h as ot,G as rt,c as Z,k as it,l as lt}from"./opening-a4xEWcXw.js";import{a as ct,c as X,f as dt,b as pt,d as vt,e as ut}from"../main-CHLFAQ3b.js";import{c as M}from"./wealthContext-Coj5nozB.js";import"./wealthOs-Th9I156C.js";function j(s,F){if(!Array.isArray(s)||!s.length||F==="ALL")return s||[];const h=F==="1Y"?1:F==="3Y"?3:5,_=s[s.length-1]?.[0];if(!_)return s;const u=Date.parse(_)-h*365.25*864e5,L=s.filter($=>Date.parse($[0])>=u);return L.length>=4?L:s}function mt(s,F){if(!Array.isArray(F)||!F.length)return s.map(()=>null);const h=new Map,_=[];for(const u of F)u&&u[0]&&S(u[4])&&(h.set(u[0],Number(u[4])),_.push(u[0]));return _.sort(),s.map(u=>{if(h.has(u))return h.get(u);const L=Date.parse(u);let $=0,E=_.length-1,R=-1;for(;$<=E;){const C=$+E>>1;_[C]<=u?(R=C,$=C+1):E=C-1}return R<0?null:(L-Date.parse(_[R]))/864e5<=7?h.get(_[R]):null})}function K(s){const F=s?.kpis||[];if(!F.length)return'<div class="chart-empty" style="grid-column:1/-1">宏观流动性核心指标暂缺，等待下一次官方数据采集。</div>';const h=new Map((s.sources||[]).map(u=>[u.id,u])),_={jp_carry:"us_credit_ratio",cn_money_supply:"cn_lpr"};return F.map(u=>{const L=h.get(u.id),$=h.get(_[u.id]),E=L?.status==="missing",R=L?.status==="stale",B=E?"数据暂缺":R?L.note?.includes("保留")?"沿用上次":"数据滞后":["stale","missing"].includes($?.status)?"附加指标待更新":"";return`
+import"./studio-panel-styles-xgokPQKV.js";import{y as nt,i as S,a as d,f as A,e as b,h as ot,G as rt,c as Z,k as it,l as lt}from"./opening-a4xEWcXw.js";import{a as ct,c as X,f as dt,b as pt,d as vt,e as ut}from"../main--O04qTKi.js";import{c as M}from"./wealthContext-Coj5nozB.js";import"./wealthOs-Th9I156C.js";function j(s,F){if(!Array.isArray(s)||!s.length||F==="ALL")return s||[];const h=F==="1Y"?1:F==="3Y"?3:5,_=s[s.length-1]?.[0];if(!_)return s;const u=Date.parse(_)-h*365.25*864e5,L=s.filter($=>Date.parse($[0])>=u);return L.length>=4?L:s}function mt(s,F){if(!Array.isArray(F)||!F.length)return s.map(()=>null);const h=new Map,_=[];for(const u of F)u&&u[0]&&S(u[4])&&(h.set(u[0],Number(u[4])),_.push(u[0]));return _.sort(),s.map(u=>{if(h.has(u))return h.get(u);const L=Date.parse(u);let $=0,E=_.length-1,R=-1;for(;$<=E;){const C=$+E>>1;_[C]<=u?(R=C,$=C+1):E=C-1}return R<0?null:(L-Date.parse(_[R]))/864e5<=7?h.get(_[R]):null})}function K(s){const F=s?.kpis||[];if(!F.length)return'<div class="chart-empty" style="grid-column:1/-1">宏观流动性核心指标暂缺，等待下一次官方数据采集。</div>';const h=new Map((s.sources||[]).map(u=>[u.id,u])),_={jp_carry:"us_credit_ratio",cn_money_supply:"cn_lpr"};return F.map(u=>{const L=h.get(u.id),$=h.get(_[u.id]),E=L?.status==="missing",R=L?.status==="stale",B=E?"数据暂缺":R?L.note?.includes("保留")?"沿用上次":"数据滞后":["stale","missing"].includes($?.status)?"附加指标待更新":"";return`
       <article class="kpi-card macro-kpi-card">
         <div class="kpi-top">
           <span class="kpi-title">${b(u.title)}</span>
@@ -181,9 +181,15 @@ import"./studio-panel-styles-DVHm3VNK.js";import{y as nt,i as S,a as d,f as A,e 
 <div class="chart-foot" id="foot-macro-cn-reserves"></div>
 </div>
 </div>
-<div class="anchor-sec" id="decision-center" aria-label="全球资产决策研究平台"></div>
-<div class="anchor-sec" id="hypothesis-center" aria-label="宏观假设长期追踪"></div>
-<div class="anchor-sec" id="wealth-center" aria-label="全球宏观与财富迁移研究中心"></div>
+<div class="anchor-sec" id="decision-center" aria-label="全球资产决策研究平台">
+<p class="chapter-wait" role="status">正在打开资产决策…</p>
+</div>
+<div class="anchor-sec" id="hypothesis-center" aria-label="宏观假设长期追踪">
+<p class="chapter-wait" role="status">正在打开假设追踪…</p>
+</div>
+<div class="anchor-sec" id="wealth-center" aria-label="全球宏观与财富迁移研究中心">
+<p class="chapter-wait" role="status">正在打开财富迁移研究…</p>
+</div>
 <div class="panel-card anchor-sec" id="sec-v19-policy-compass">
 <div class="card-head wrap-head">
 <div>

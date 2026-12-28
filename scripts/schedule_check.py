@@ -1,9 +1,33 @@
 """Decide whether to collect, using the actual start time after GitHub's queue."""
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from fetch_data import LATEST_PATH, RELEASE, etf_catchup_needed, load_json, now_bjt
+from engines.recovery import em_history, positive
+from fetch_data import CORE_CN_ETFS, LATEST_PATH, RELEASE, etf_catchup_needed, load_json, now_bjt
+from ohlcv_providers import _http_get_text
 from sessions import closed_through
+
+
+def published_nav_gaps(snapshot, target):
+    """Probe only missing unit NAVs. Leave validation and writes to the collector."""
+    tracked = {item["code"] for item in CORE_CN_ETFS}
+    gaps = sorted({row["code"] for row in snapshot["cn_etfs"] if row.get("code") in tracked
+                   and (row.get("nav_as_of") != target or not positive(row.get("nav")))})
+    if not gaps:
+        return []
+
+    def published(code):
+        try:
+            return positive(em_history(code, target, target, _http_get_text).get(target))
+        except Exception as exc:
+            print(f"[nav] {code} {target} probe unavailable ({type(exc).__name__})")
+            return False
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        ready = [code for code, found in zip(gaps, pool.map(published, gaps)) if found]
+    print(f"[nav] target={target} pending={gaps} available={ready}")
+    return ready
 
 
 def plan(cron, snapshot, at):
@@ -19,8 +43,12 @@ def plan(cron, snapshot, at):
     if not snapshot or snapshot.get("meta", {}).get("release") != RELEASE:
         return True, "missing or older release"
     if slot in {(22, 43), (23, 47), (0, 37)}:
-        needed = etf_catchup_needed(snapshot, at)
-        return needed, "ETF gaps remain" if needed else "ETF shares and flows complete"
+        if etf_catchup_needed(snapshot, at):
+            return True, "ETF gaps remain"
+        target = closed_through("CN", "510300", at)
+        if published_nav_gaps(snapshot, target):
+            return True, "new target-day ETF NAV available"
+        return False, "ETF shares and flows complete, no new target-day NAV detected"
     # A delayed primary and its backup share a window. The first valid batch wins.
     start = {(9, 17): (9, 17), (9, 53): (9, 17),
              (16, 27): (16, 27), (17, 13): (16, 27)}.get(slot)

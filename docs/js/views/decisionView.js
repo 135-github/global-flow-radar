@@ -290,7 +290,7 @@ export function initDecisionView({getLatest,getCatalog,getRtQuotes}) {
   });
   async function activate(){
     const id=++seq;delete host.dataset.batch;
-    host.innerHTML='<p role="status">正在核对决策研究数据…</p>';
+    host.innerHTML='<p class="chapter-wait" role="status">正在核对决策研究数据…</p>';
     try{
       const data=await loadDecision();
       if(id!==seq)return;

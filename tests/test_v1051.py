@@ -76,7 +76,7 @@ class ShareChecks(unittest.TestCase):
 class ScheduleChecks(unittest.TestCase):
     def setUp(self):
         self.rows = [dict(code=e["code"], shares_as_of=DAY, flow_as_of=DAY,
-                          flow_shares_yi=5, net_flow_yi=0) for e in fd.CORE_CN_ETFS]
+                          flow_shares_yi=5, net_flow_yi=0, nav_as_of=DAY, nav=1.2) for e in fd.CORE_CN_ETFS]
         self.meta = dict(release=fd.RELEASE, collection_started_at=time_at("16:32").isoformat(),
                          market_dates={"CN":DAY, "HK":DAY, "US":"2026-12-18"},
                          sources={k: {"status":"ok"} for k in ("cn_etf","bonds","southbound","global")})
@@ -104,6 +104,35 @@ class ScheduleChecks(unittest.TestCase):
                 self.assertTrue(plan(cron, self.pack, at)[0])
             with patch.dict(self.rows[0], shares_as_of="2026-12-18"):
                 self.assertTrue(plan(cron, self.pack, at)[0])
+
+    @patch("schedule_check.em_history")
+    def test_nav_probe_is_exact_and_skips_complete_rows(self, get):
+        cron, at = "37 16 * * 1-5", time_at("00:45", "2026-12-22")
+        self.assertFalse(plan(cron, self.pack, at)[0])
+        get.assert_not_called()
+        row = next(x for x in self.rows if x["code"] == "513100")
+        row["nav_as_of"] = "2026-12-18"
+        get.return_value = {"2026-12-18": 1.2, DAY: 0}
+        self.assertFalse(plan(cron, self.pack, at)[0])
+        self.assertEqual(get.call_args.args[:3], ("513100", DAY, DAY))
+        get.return_value = {DAY: 1.2}
+        self.assertTrue(plan(cron, self.pack, at)[0])
+        self.assertEqual(row["nav_as_of"], "2026-12-18")
+
+    @patch("schedule_check.em_history")
+    def test_nav_outage_does_not_mask_another_fund_or_force_a_refresh(self, get):
+        cron, at = "43 14 * * 1-5", time_at("22:45")
+        for row in self.rows:
+            if row["code"] in ("513100", "513500"):
+                row["nav"] = None
+        get.side_effect = TimeoutError
+        self.assertFalse(plan(cron, self.pack, at)[0])
+        def lookup(code, *_):
+            if code == "513100":
+                raise TimeoutError
+            return {DAY: 2.0}
+        get.side_effect = lookup
+        self.assertTrue(plan(cron, self.pack, at)[0])
 
     def test_release_surfaces_match(self):
         self.assertEqual(fd.RELEASE, "22.0.0")

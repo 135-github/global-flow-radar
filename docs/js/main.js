@@ -215,10 +215,14 @@ async function activateChapter(target, section, seq) {
   const mount = new Set([entry, ...keys]);
   const panel = document.getElementById("panel-"+target);
   try {
-    const init = await Promise.all([...mount].map(key=>state[key+"Ctrl"] || loadView[key]()));
+    const init = await Promise.all([...mount].map(async key=>{
+      const controller = state[key+"Ctrl"] || await loadView[key]();
+      // The panel template can arrive before the selected research module.
+      if (key===entry && seq===routeSequence) displaySection(target,section);
+      return controller;
+    }));
     if (seq!==routeSequence) return;
     panel.querySelector("[data-retry-view]")?.remove();
-    displaySection(target,section);
     let i=0;
     for (const key of mount) {
       const create = init[i++];
@@ -465,6 +469,8 @@ function startMarketClocks() {
 const detailNavigation = createDetailNavigation();
 function handleRoute(event) {
   hideTooltip();
+  const progress=document.getElementById("chapter-progress");
+  if (progress) progress.hidden=true;
   const hash = window.location.hash || "#/tab/overview";
   const [pathPart, queryPart] = hash.split("?");
   const params = new URLSearchParams(queryPart || "");
@@ -610,10 +616,10 @@ function switchTabUI(tabName,params,scroll,restore) {
   };
   const pending = within && !chapterViews[section.first] && target!=="method" ? null : activateTabLazy(target,section,seq);
   const note=document.getElementById("chapter-progress");
-  if (note) note.hidden=true;
   if (pending) {
     const timer=setTimeout(()=>{
       if (seq!==routeSequence || !note) return;
+      if (panel.hasAttribute("data-deferred") || panel.querySelector(":scope > :not(.off-topic) > .chapter-wait")) return;
       note.textContent="正在打开"+section.group+"…";
       note.hidden=false;
     },320);

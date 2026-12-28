@@ -2781,7 +2781,7 @@ html[data-theme=dark] {--topic:#94c5ff;--ink:#0d182a}
 #section-shortcuts button[aria-pressed=true] {color:var(--topic);border-color:currentColor;font-weight:680}
 #section-shortcuts button:hover,.subnav-pill:hover {color:var(--topic)}
 #section-shortcuts button:focus-visible {outline-offset:-3px}
-#chapter-progress:not([hidden]){position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:88;padding:7px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--border);box-shadow:var(--shadow-card);color:var(--accent);font-size:13px;pointer-events:none;white-space:nowrap}
+#chapter-progress:not([hidden]){position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:88;padding:7px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--border);box-shadow:var(--shadow-card);color:var(--accent);font-size:13px;pointer-events:none;white-space:nowrap}
 html:not([data-view]) #quotes-focus:empty{min-height:110px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
 html:not([data-view]) #section-shortcuts[hidden]{display:block!important;height:36px}
 @media(max-width:680px){
@@ -3238,6 +3238,12 @@ html[data-theme=dark]:is([data-view=research],[data-view=radar]) {--topic:#ccaaf
 /* @endpanels */
 
 /* @panels */
+.chapter-wait{margin:0;padding:22px;background:var(--panel);border:1px solid var(--border);border-radius:14px;font-size:14px;color:var(--text-sec)}
+.chapter-wait:before{content:"";display:inline-block;vertical-align:middle;margin-right:10px;width:12px;height:12px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%}
+.chapter-wait:after{content:"";display:block;height:84px;margin-top:24px;background:linear-gradient(var(--border),var(--border)) 0 0/38% 12px,linear-gradient(var(--panel-alt),var(--panel-alt)) 0 32px/96% 10px,linear-gradient(var(--panel-alt),var(--panel-alt)) 0 58px/68% 10px;background-repeat:no-repeat}
+@media(prefers-reduced-motion:no-preference){.chapter-wait:before{animation:chapter-turn .9s linear infinite}}
+@keyframes chapter-turn{to{transform:rotate(360deg)}}
+[data-retry-view]~* .chapter-wait{display:none}
 #wealth-center{--wm-blue:var(--accent);--wm-sea:#11998d;--wm-gold:#ca8039;color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;line-height:1.55;min-width:0}
 #wealth-center *{box-sizing:border-box;min-width:0}
 #wealth-center :is(h2,h3,strong){color:var(--text);margin:0;line-height:1.4;letter-spacing:0}

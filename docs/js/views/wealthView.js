@@ -298,7 +298,7 @@ export function initWealthView({getLatest}) {
   async function activate(){
     if(doc && doc.batch_id===getLatest()?.batch_id)return;
     const id=++seq;
-    host.innerHTML='<p class="wm-card" role="status">正在核对研究数据…</p>';
+    host.innerHTML='<p class="chapter-wait" role="status">正在核对研究数据…</p>';
     try{
       const result=await loadWealth();
       if(id!==seq)return;
