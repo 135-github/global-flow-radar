@@ -2576,8 +2576,8 @@ test("V18.0 3-Seat Grounded IC Committee, Print-Ready Private Annual Report, Wor
 test("Executive 300% UI polish: zero neon hex leaks, non-wrapping clock bar, chart collision guards & Private Bank report", async () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
-  assert.match(css, /:root\s*\{[^}]*--accent:\s*#51D1CE/, "Dark theme uses a high-contrast teal accent");
-  assert.match(css, /html\[data-theme="light"\]\s*\{[^}]*--bg:\s*#EFF3F8/, "Light theme uses the cool neutral canvas");
+  assert.match(css, /:root\s*\{[^}]*--accent:\s*#91BCFF/, "Dark theme uses a high-contrast blue accent");
+  assert.match(css, /html\[data-theme="light"\]\s*\{[^}]*--bg:\s*#F3F6FA/, "Light theme uses the cool neutral canvas");
   assert.match(css, /\.clock-inner[\s\S]*flex-wrap:\s*nowrap/, "Market clock bar must stay single-line");
   assert.doesNotMatch(css, /#F0B90B|#F6465D|#0ECB81/i, "styles.css must not contain legacy neon hex colors");
 
@@ -3334,7 +3334,16 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.match(smokePy, /"ETF 资金流与长期投资研究"\s+in\s+page\.title\(\)/);
 });
 
-import { volume, windowBars, marketCards, openingSeries } from "../docs/js/markets.js";
+import { volume, windowBars, marketCards, openingSeries, priceScale } from "../docs/js/markets.js";
+test("trend scale keeps half steps distinct and flat markets centered", () => {
+  for (const [lo,hi,digits] of [[100,108,1],[1,1.08,3],[3000,3800,0],[1,1,4]]) {
+    const {floor,ceil,tick,axisDigits} = priceScale(lo,hi);
+    assert.ok(floor < lo && ceil > hi);
+    assert.equal(axisDigits,digits);
+    assert.ok(Math.abs(Number(tick.toFixed(digits))-tick)<1e-10);
+  }
+});
+
 
 test("Studio chart uses source units, including null and zero",()=>{
   assert.equal(volume(38626198600,"shares"), "386.26亿股");

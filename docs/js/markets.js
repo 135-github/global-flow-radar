@@ -91,6 +91,20 @@ export function volume(value, unit) {
   return fmtNum(value/scale,scale===1?0:2) + (scale===1e8?"亿":scale===1e4?"万":"") + (unit==="HKD"?"港元":unit==="shares"?"股":"");
 }
 
+// A half-step such as 2.5 or 0.025 needs one more digit than its magnitude.
+export function priceScale(min, max) {
+  const span = max - min || min * .01;
+  const low = min - span * .08, high = max + span * .08;
+  const raw = (high - low) / 4, exponent = Math.floor(Math.log10(raw));
+  const factor = 10 ** exponent;
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(v => v * factor >= raw) || 10;
+  const tick = step * factor;
+  const floor = Math.floor(low / tick) * tick;
+  const ceil = Math.max(floor + tick, Math.ceil(high / tick) * tick);
+  const axisDigits = Math.max(0, (Number.isInteger(step) ? 0 : 1) - exponent);
+  return { floor, ceil, tick, axisDigits };
+}
+
 let catalog, selected = "000001", months = 6, token = 0, series, observer, cursor = -1;
 let snapshot, opening;
 let inspectPoint, moveTo, drawnWidth, drawnHeight;
@@ -111,17 +125,15 @@ function draw() {
   const first=rows[0], last=rows.at(-1), net=100*(last[4]/first[4]-1);
   const prices=rows.map(r=>r[4]), units=series.volume_unit, amount=units==="HKD"?"成交额":"成交量";
   const n=rows.length, min=Math.min(...prices), max=Math.max(...prices);
-  const low=min-(max-min)*.08, high=max+(max-min)*.08;
-  const raw=(high-low || min*.01)/4, factor=10**Math.floor(Math.log10(raw));
-  const tick=([1,1.5,2,2.5,3,4,5,6,8,10].find(v=>v*factor>=raw)||10)*factor;
-  const floor=Math.floor(low/tick)*tick, ceil=Math.max(floor+tick,Math.ceil(high/tick)*tick);
+  const { floor, ceil, tick, axisDigits } = priceScale(min, max);
   const maxVol=Math.max(0,...rows.map(r=>finite(r[5])?r[5]:0));
   const digits = max<20 ? 3 : 2;
-  const axisDigits = Math.max(0, -Math.round(Math.log10(factor)) + (Math.abs(tick/factor-1.5)<1e-8 ? 1 : 0));
-  const tagWidth = 14+fmtNum(last[4],digits).length*7;
+  const tagWidth = 16+fmtNum(last[4],digits).length*7.4;
   const tag = w>=480;
-  const left=Math.max(42,fmtNum(ceil,axisDigits).length*7+13), right=w-(tag?tagWidth+10:12), top=12, bottom=height-29;
-  const end=maxVol ? bottom-Math.round(height*.20) : bottom;
+  const showRange = height>=205 && w>=245 && min!==max;
+  const left=Math.max(42,fmtNum(ceil,axisDigits).length*7+13), right=w-(tag?tagWidth+10:12);
+  const top=showRange ? 18 : 12, bottom=height-29;
+  const end=bottom-(maxVol ? Math.round(height*.20) : 0)-(showRange ? 6 : 0);
   const dx=(right-left)/(n-1), bw=Math.max(.7, Math.min(12,dx*.64));
   const points=prices.map((p,i)=>[+(left+dx*i).toFixed(2), +(end-(p-floor)*(end-top)/(ceil-floor)).toFixed(2)]);
   const dateAt=i=>rows[i][0].slice(months>=12?0:5, months>=12?7:10).replace("-","/");
@@ -130,25 +142,37 @@ function draw() {
     const y=top+j*tick*(end-top)/(ceil-floor);
     grid.push(`<path class="chart-gridline" d="M${left} ${y}H${right}"/><text x="${left-10}" y="${y+4}" text-anchor="end">${fmtNum(ceil-j*tick,axisDigits)}</text>`);
   }
-  const ticks=Math.min(n-1, Math.max(2, Math.min(Math.floor((right-left)/(months>=12?94:75)),7)));
+  const ticks=Math.min(n-1, Math.max(1, Math.min(Math.floor((right-left)/(months>=12?94:75)),7)));
   for(let j=0;j<=ticks;j++) {
     const i=Math.round(j*(n-1)/ticks);
     grid.push(`<text x="${points[i][0]}" y="${height-4}" text-anchor="${j===0?"start":j===ticks?"end":"middle"}">${dateAt(i)}</text>`);
   }
   const columns = maxVol ? rows.map((r,i)=>{
     if (!finite(r[5]) || r[5]<=0) return "";
-    const len=Math.max(1,(bottom-end-12)*r[5]/maxVol);
+    const len=Math.max(1,(bottom-end-(showRange?20:12))*r[5]/maxVol);
     return `<rect x="${points[i][0]-bw/2}" y="${bottom-len}" width="${bw}" height="${len}" rx=".8" fill="var(--${r[4]>=(r[1]??r[4])?"up":"down"})"/>`;
   }).join("") : "";
+  // Label closing extremes on the open side of the line. Keep both labels
+  // inside the plot, even if a period starts or ends at an extreme.
+  function extreme(value, high) {
+    if (tag && value === last[4]) return "";
+    const [px,py] = points[prices.indexOf(value)];
+    const label = fmtNum(value,digits);
+    const half = label.length*3.8;
+    const tx = Math.max(left+half,Math.min(right-half,px));
+    return `<g class="range-mark"><circle cx="${px}" cy="${py}" r="2.8" fill="var(--chart-blue)"/>
+      <text class="extreme" x="${tx}" y="${py+(high?-9:16)}" text-anchor="middle">${label}</text></g>`;
+  }
   const [x,y]=points.at(-1);
   const line=points.map((p,i)=>(i===0 || (Date.parse(rows[i][0])-Date.parse(rows[i-1][0]))>864e6 ? "M" : "L")+p.join(",")).join("");
   const fill=line.slice(1).split("M").map(seg=>`M${seg}V${end}H${seg.split(",")[0]}Z`).join("");
-  host.innerHTML=`<svg viewBox="0 0 ${w} ${height}" class="price-trace" role="img" aria-label="${h(series.symbol)}，${first[0]} 至 ${last[0]}，末日收盘 ${last[4]}">
-    <defs><linearGradient id="trend-wash" x2="0" y2="1"><stop stop-color="var(--chart-blue)" stop-opacity=".21"/><stop offset="1" stop-color="var(--chart-blue)" stop-opacity=".008"/></linearGradient></defs>
+  host.innerHTML=`<svg viewBox="0 0 ${w} ${height}" class="price-trace" role="img" aria-label="${h(series.symbol)}，${first[0]} 至 ${last[0]}，区间收盘最高 ${max}，最低 ${min}，末日收盘 ${last[4]}">
+    <defs><linearGradient id="trend-wash" x2="0" y2="1"><stop stop-color="var(--chart-blue)" stop-opacity=".18"/><stop offset="1" stop-color="var(--chart-blue)" stop-opacity=".012"/></linearGradient></defs>
     ${grid.join("")}<g opacity=".50">${columns}</g>
     <path d="${fill}" fill="url(#trend-wash)"/>
     <path d="${line}" stroke="var(--chart-blue)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
-    ${tag ? `<path d="M${left} ${y} H${right+9}" class="last-close-line"/><rect x="${right+8}" y="${y-10}" rx="4" width="${tagWidth}" height="20" fill="var(--chart-blue)"/><text class="last-close" x="${right+8+tagWidth/2}" y="${y+4}" text-anchor="middle">${fmtNum(last[4],digits)}</text>` : ""}
+    ${showRange ? extreme(max,true)+extreme(min,false) : ""}
+    ${tag ? `<path d="M${left} ${y} H${right+9}" class="last-close-line"/><rect x="${right+8}" y="${y-11}" rx="5" width="${tagWidth}" height="22" fill="var(--chart-blue)"/><text class="last-close" x="${right+8+tagWidth/2}" y="${y+4}" text-anchor="middle">${fmtNum(last[4],digits)}</text>` : ""}
     <circle cx="${x}" cy="${y}" r="7" fill="var(--chart-blue)" opacity=".14"/>
     <circle cx="${x}" cy="${y}" r="3.8" fill="var(--chart-blue)" stroke="var(--panel)" stroke-width="1.6"/>
     <g id="trace-guide" visibility="hidden"><path d="M0 ${top}V${bottom}" stroke="var(--text-dim)" stroke-dasharray="3 3"/><circle r="4.4" fill="var(--chart-blue)" stroke="var(--panel)" stroke-width="2"/></g>

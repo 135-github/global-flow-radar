@@ -39,6 +39,20 @@ def check(browser, url, width, height):
         # The chart, ticker and stylesheet must follow the same Studio entry points on Pages.
         page.locator('#trend-canvas .price-trace').wait_for(timeout=15000)
         assert page.locator('#quotes-focus .market-tile').count() == 4
+        assert page.locator("#trend-period button").first.bounding_box()["height"] >= (34 if width <= 768 else 30)
+        # The price convention may invert. Status and action colors must not.
+        palette = """() => {
+            const css = getComputedStyle(document.documentElement);
+            return ["--up","--down","--st-ok","--st-err","--accent"].map(k => css.getPropertyValue(k).trim());
+        }"""
+        original = page.evaluate(palette)
+        assert len(set(original[:2] + original[-1:])) == 3
+        page.locator('[data-pop="preferences"]').click()
+        page.locator("#btn-color-scheme").click()
+        assert page.evaluate(palette) == original[1::-1] + original[2:]
+        page.locator("#btn-color-scheme").click()
+        page.keyboard.press("Escape")
+        assert page.evaluate(palette) == original
         assert page.locator('style[data-studio="panels"]').count() == 0
         assert not page.locator("#sec-detail-kline, #sec-explorer-chart").count()
         page.locator("#directory").click()
@@ -138,6 +152,15 @@ def check(browser, url, width, height):
         assert page.locator(".coverage-list [data-fund]").count() == 17
         chapter("sec-etf-chart")
         assert page.locator("#flow-coverage details").count() == 6
+        # A fixed desktop viewBox made mobile axis labels smaller than 4px.
+        flow = page.locator("#chart-etf-flow svg, #chart-etf-flow .chart-empty").first
+        flow.wait_for()
+        if flow.locator("text").count():
+            assert flow.evaluate("""svg => {
+                const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+                return [...svg.querySelectorAll('text')].every(t =>
+                    parseFloat(getComputedStyle(t).fontSize) * scale >= 11);
+            }"""), "Unreadable flow chart labels"
         chapter("sec-etf-table")
         if width<=600:
             assert page.locator("#etf-card-grid [data-nav]").count()==17

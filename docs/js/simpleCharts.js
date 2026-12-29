@@ -7,8 +7,38 @@ import { observationSvg } from "./chartUtils.js";
 import { escHtml, fmtNum, fmtSigned, getCssVar, isValidNum } from "./format.js";
 import { attachSimpleHover, buildGapPath, computeNiceTicks, selectNaturalDateLabels } from "./chartUtils.js";
 
-export function renderYieldCurveChart(container, bonds) {
-  if (!container) return;
+// Keep the SVG in CSS-pixel coordinates. When a panel opens, rotates or
+// resizes, rebuild its axes and hover positions from the current data only.
+const resizeHandlers = new WeakMap();
+function responsiveChart(render) {
+  return (container, ...args) => {
+    if (!container) return;
+    resizeHandlers.get(container)?.disconnect();
+    let width = container.clientWidth;
+    render(container, ...args);
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+      if (resizeHandlers.get(container) !== observer || !container.clientWidth ||
+          width === container.clientWidth) return;
+      width = container.clientWidth;
+      render(container, ...args);
+    });
+    resizeHandlers.set(container, observer);
+    observer.observe(container);
+  };
+}
+
+function dateLabels(dates, width) {
+  const count = Math.max(2, Math.min(8, Math.floor(width / 64)));
+  const labels = selectNaturalDateLabels(dates, count);
+  // A narrow plot may have room for just the two endpoints of a year.
+  if (dates.length > 180) {
+    return labels.map(({ idx }) => ({ idx, text: dates[idx].slice(0, 7) }));
+  }
+  return labels;
+}
+
+function drawYieldCurveChart(container, bonds) {
   const cn = (bonds?.cn_curve || []).filter((x) => isValidNum(x.yield));
   const us = (bonds?.us_curve || []).filter((x) => isValidNum(x.yield));
   const order = ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "30Y"];
@@ -18,9 +48,9 @@ export function renderYieldCurveChart(container, bonds) {
     return;
   }
 
-  const W = 560;
+  const W = Math.max(270, container.clientWidth || 560);
   const H = 230;
-  const pad = { top: 24, right: 24, bottom: 30, left: 48 };
+  const pad = { top: 38, right: 18, bottom: 32, left: 58 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
 
@@ -31,53 +61,54 @@ export function renderYieldCurveChart(container, bonds) {
 
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const usColor = getCssVar("--s-2") || "#5D9CEC";
-  const cnColor = getCssVar("--s-3") || "#E05A6A";
+  const usColor = getCssVar("--s-1") || "#2264D9";
+  const cnColor = getCssVar("--s-2") || "#00857F";
 
   const yGrid = yInfo.ticks
     .map((v) => {
       const y = yOf(v);
       return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(2)}%</text>`;
+              <text x="${pad.left - 18}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="12">${v.toFixed(2)}%</text>`;
     })
     .join("");
 
-  const drawCurve = (arr, color) => {
+  const drawCurve = (arr, color, other) => {
+    const peers = Object.fromEntries(other.map(x => [x.tenor, Number(x.yield)]));
     const map = Object.fromEntries(arr.map((x) => [x.tenor, x]));
     const pts = [];
     let dots = "";
     present.forEach((t, idx) => {
       if (!map[t]) return;
       const x = xOf(idx);
-      const y = yOf(Number(map[t].yield));
+      const value = Number(map[t].yield), y = yOf(value);
+      const below = value < peers[t] || (value === peers[t] && color === cnColor);
       pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
       dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.6" fill="${color}"><title>${t}: ${Number(map[t].yield).toFixed(3)}%</title></circle>
-               <text x="${x.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="middle" fill="${color}" font-size="9.5" font-weight="600">${Number(map[t].yield).toFixed(2)}</text>`;
+               <text x="${x.toFixed(1)}" y="${(y + (below ? 15 : -9)).toFixed(1)}" text-anchor="middle" fill="${color}" font-size="${cw < 300 ? 10 : 12}" font-weight="600">${Number(map[t].yield).toFixed(2)}</text>`;
     });
     return pts.length ? `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.join(" ")}" />${dots}` : "";
   };
 
   const xLabels = present
-    .map((t, i) => `<text x="${xOf(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10.5">${t}</text>`)
+    .map((t, i) => `<text x="${xOf(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="12">${t}</text>`)
     .join("");
 
   container.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="中美主权国债收益率曲线">
-      <g transform="translate(${pad.left}, 12)">
+      <g transform="translate(${W < 420 ? 4 : pad.left}, 14)">
         <rect width="10" height="3" y="-4" fill="${usColor}" />
-        <text x="14" y="0" fill="${textColor}" font-size="10.5">美国国债${us.length ? "" : " (暂缺)"}</text>
-        <rect x="92" width="10" height="3" y="-4" fill="${cnColor}" />
-        <text x="106" y="0" fill="${textColor}" font-size="10.5">中国国债${cn.length ? "" : " (暂缺)"}</text>
+        <text x="14" y="0" fill="${textColor}" font-size="12">美国国债${us.length ? "" : " (暂缺)"}</text>
+        <rect x="110" width="10" height="3" y="-4" fill="${cnColor}" />
+        <text x="124" y="0" fill="${textColor}" font-size="12">中国国债${cn.length ? "" : " (暂缺)"}</text>
       </g>
       ${yGrid}
-      ${drawCurve(us, usColor)}
-      ${drawCurve(cn, cnColor)}
+      ${drawCurve(us, usColor, cn)}
+      ${drawCurve(cn, cnColor, us)}
       ${xLabels}
     </svg>`;
 }
 
-export function renderYieldHistoryChart(container, records, rangeKey = "3M", spreadMode = false) {
-  if (!container) return;
+function drawYieldHistoryChart(container, records, rangeKey = "3M", spreadMode = false) {
   const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 260 }[rangeKey] || 66;
   const rows = (records || []).slice(-nDays).filter((r) => isValidNum(r.us_10y_yield) || isValidNum(r.cn_10y_yield));
   if (rows.length < 2) {
@@ -85,17 +116,17 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
     return;
   }
 
-  const W = 580;
+  const W = Math.max(270, container.clientWidth || 580);
   const H = 235;
-  const pad = { top: 24, right: 20, bottom: 30, left: 52 };
+  const pad = { top: 32, right: 26, bottom: 30, left: 54 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
   const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
   const dates = rows.map((r) => r.date);
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const usColor = getCssVar("--s-2") || "#5D9CEC";
-  const cnColor = getCssVar("--s-3") || "#E05A6A";
+  const usColor = getCssVar("--s-1") || "#2264D9";
+  const cnColor = getCssVar("--s-2") || "#00857F";
   const accentColor = getCssVar("--s-1") || "#CFAF70";
 
   if (spreadMode) {
@@ -113,15 +144,15 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
     const yOf = (v) => pad.top + ch - ((v - yInfo.min) / Math.max(1, yInfo.max - yInfo.min)) * ch;
     const yGrid = yInfo.ticks
       .map((v) => `<line x1="${pad.left}" y1="${yOf(v).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(v).toFixed(1)}" stroke="${gridColor}" />
-                   <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(0)}bp</text>`)
+                   <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="12">${v.toFixed(0)}bp</text>`)
       .join("");
     const path = observationSvg(spreads.map((v, i) => v == null ? null : [xPos[i], yOf(v)]), dates, accentColor);
-    const xLbls = selectNaturalDateLabels(dates, 5)
-      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
+    const xLbls = dateLabels(dates, cw)
+      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="12">${text}</text>`)
       .join("");
 
     container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
-      <text x="${pad.left}" y="12" fill="${accentColor}" font-size="10.5" font-weight="600">US10Y − CN10Y 利差 (bp)</text>
+      <text x="${pad.left}" y="12" fill="${accentColor}" font-size="12" font-weight="600">US10Y − CN10Y 利差 (bp)</text>
       ${yGrid}${path}
       <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
     attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${rows[i].date}</div><div class="tt-row"><span style="color:${accentColor}">中美利差</span><span>${spreads[i] != null ? `${spreads[i]} bp` : "—"}</span></div><div class="tt-row"><span style="color:${usColor}">美债10Y</span><span>${fmtNum(rows[i].us_10y_yield, 3, "%")}</span></div><div class="tt-row"><span style="color:${cnColor}">中债10Y</span><span>${fmtNum(rows[i].cn_10y_yield, 3, "%")}</span></div>`);
@@ -136,19 +167,19 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
 
   const yGrid = yInfo.ticks
     .map((v) => `<line x1="${pad.left}" y1="${yOf(v).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(v).toFixed(1)}" stroke="${gridColor}" />
-                 <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(2)}%</text>`)
+                 <text x="${pad.left - 8}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="12">${v.toFixed(2)}%</text>`)
     .join("");
   const usPath = observationSvg(usVals.map((v, i) => v == null ? null : [xPos[i], yOf(v)]), dates, usColor);
   const cnPath = observationSvg(cnVals.map((v, i) => v == null ? null : [xPos[i], yOf(v)]), dates, cnColor);
-  const xLbls = selectNaturalDateLabels(dates, 5)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
+  const xLbls = dateLabels(dates, cw)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="12">${text}</text>`)
     .join("");
 
   container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="10" height="3" y="-4" fill="${usColor}" /><text x="14" y="0" fill="${textColor}" font-size="10.5">美债 10Y</text>
-      <rect x="82" width="10" height="3" y="-4" fill="${cnColor}" /><text x="96" y="0" fill="${textColor}" font-size="10.5">中债 10Y</text>
-      <text x="${cw}" y="0" text-anchor="end" fill="${textColor}" font-size="10">同 Y 轴 (%)</text>
+    <g transform="translate(${W < 420 ? 4 : pad.left}, 14)">
+      <rect width="10" height="3" y="-4" fill="${usColor}" /><text x="14" y="0" fill="${textColor}" font-size="12">美债 10Y</text>
+      <rect x="82" width="10" height="3" y="-4" fill="${cnColor}" /><text x="96" y="0" fill="${textColor}" font-size="12">中债 10Y</text>
+      <text x="${W < 420 ? W - 8 : cw}" y="0" text-anchor="end" fill="${textColor}" font-size="12">同 Y 轴 (%)</text>
     </g>
     ${yGrid}
     ${usPath}
@@ -165,8 +196,7 @@ export function renderYieldHistoryChart(container, records, rangeKey = "3M", spr
   });
 }
 
-export function renderEtfFlowChart(container, records, rangeKey = "3M") {
-  if (!container) return;
+function drawEtfFlowChart(container, records, rangeKey = "3M") {
   const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 260 }[rangeKey] || 66;
   const rows = (records || []).slice(-nDays);
   const valid = rows.filter((r) => isValidNum(r.cn_etf_net_flow_yi));
@@ -175,9 +205,9 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
     return;
   }
 
-  const W = 880;
+  const W = Math.max(270, container.clientWidth || 880);
   const H = 240;
-  const pad = { top: 24, right: 56, bottom: 30, left: 54 };
+  const pad = { top: W < 420 ? 52 : 32, right: 58, bottom: 30, left: 56 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
 
@@ -189,7 +219,7 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
 
   const stepX = cw / rows.length;
   const xPos = rows.map((_, i) => pad.left + i * stepX + stepX / 2);
-  const barW = Math.min(20, Math.max(3, stepX * 0.58));
+  const barW = Math.min(20, Math.max(.65, stepX * .68));
   const zeroY = pad.top + ch / 2;
   const yBar = (v) => zeroY - (v / maxBar) * (ch / 2);
   const yCum = (v) => pad.top + ch - ((v - cInfo.min) / Math.max(1, cInfo.max - cInfo.min)) * ch;
@@ -210,24 +240,24 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
     })
     .join("");
   const cumPath = buildGapPath(cums.map((v, i) => (v != null ? [xPos[i], yCum(v)] : null)));
-  const xLbls = selectNaturalDateLabels(rows.map((r) => r.date), 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${text}</text>`)
+  const xLbls = dateLabels(rows.map((r) => r.date), cw)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="12">${text}</text>`)
     .join("");
 
   container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="10" height="8" y="-7" fill="${upColor}" rx="1" /><text x="14" y="0" fill="${textColor}" font-size="10.5">单日净流入(亿)</text>
-      <rect x="115" width="10" height="8" y="-7" fill="${downColor}" rx="1" /><text x="129" y="0" fill="${textColor}" font-size="10.5">单日净流出(亿)</text>
-      <rect x="232" width="12" height="3" y="-4" fill="${accentColor}" /><text x="248" y="0" fill="${textColor}" font-size="10.5">有效日累计(右轴)</text>
+    <g transform="translate(${W < 420 ? 4 : pad.left}, 14)">
+      <rect width="10" height="8" y="-7" fill="${upColor}" rx="1" /><text x="14" y="0" fill="${textColor}" font-size="12">单日净流入(亿)</text>
+      <rect x="115" width="10" height="8" y="-7" fill="${downColor}" rx="1" /><text x="129" y="0" fill="${textColor}" font-size="12">单日净流出(亿)</text>
+      <g transform="translate(${W < 420 ? "0 19" : "232 0"})"><rect width="12" height="3" y="-4" fill="${accentColor}" /><text x="16" y="0" fill="${textColor}" font-size="12">有效日累计(右轴)</text></g>
     </g>
     <line x1="${pad.left}" y1="${pad.top}" x2="${W - pad.right}" y2="${pad.top}" stroke="${gridColor}" />
     <line x1="${pad.left}" y1="${zeroY}" x2="${W - pad.right}" y2="${zeroY}" stroke="${gridColor}" stroke-width="1.3" />
     <line x1="${pad.left}" y1="${pad.top + ch}" x2="${W - pad.right}" y2="${pad.top + ch}" stroke="${gridColor}" />
-    <text x="${pad.left - 8}" y="${pad.top + 4}" text-anchor="end" fill="${textColor}" font-size="10">+${maxBar.toFixed(0)}亿</text>
-    <text x="${pad.left - 8}" y="${zeroY + 4}" text-anchor="end" fill="${textColor}" font-size="10">0</text>
-    <text x="${pad.left - 8}" y="${pad.top + ch + 4}" text-anchor="end" fill="${textColor}" font-size="10">-${maxBar.toFixed(0)}亿</text>
-    <text x="${W - pad.right + 8}" y="${pad.top + 4}" text-anchor="start" fill="${accentColor}" font-size="10">${cInfo.max.toFixed(0)}亿</text>
-    <text x="${W - pad.right + 8}" y="${pad.top + ch + 4}" text-anchor="start" fill="${accentColor}" font-size="10">${cInfo.min.toFixed(0)}亿</text>
+    <text x="${pad.left - 8}" y="${pad.top + 4}" text-anchor="end" fill="${textColor}" font-size="12">+${maxBar.toFixed(0)}亿</text>
+    <text x="${pad.left - 8}" y="${zeroY + 4}" text-anchor="end" fill="${textColor}" font-size="12">0</text>
+    <text x="${pad.left - 8}" y="${pad.top + ch + 4}" text-anchor="end" fill="${textColor}" font-size="12">-${maxBar.toFixed(0)}亿</text>
+    <text x="${W - pad.right + 8}" y="${pad.top + 4}" text-anchor="start" fill="${accentColor}" font-size="12">${cInfo.max.toFixed(0)}亿</text>
+    <text x="${W - pad.right + 8}" y="${pad.top + ch + 4}" text-anchor="start" fill="${accentColor}" font-size="12">${cInfo.min.toFixed(0)}亿</text>
     ${bars}
     ${cumPath ? `<path d="${cumPath}" fill="none" stroke="${accentColor}" stroke-width="2" />` : ""}
     <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ch}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />${xLbls}</svg>`;
@@ -235,17 +265,16 @@ export function renderEtfFlowChart(container, records, rangeKey = "3M") {
   attachSimpleHover(container, xPos, (i) => `<div class="tt-date">${rows[i].date}</div><div class="tt-row"><span>单日净申赎</span><span>${rows[i].cn_etf_net_flow_yi != null ? fmtSigned(rows[i].cn_etf_net_flow_yi, 2, " 亿") : "数据暂缺"}</span></div><div class="tt-row"><span style="color:${accentColor}">区间累计</span><span>${cums[i] != null ? fmtSigned(cums[i], 2, " 亿") : "—"}</span></div>`);
 }
 
-export function renderTemperatureHistoryChart(container, tempObj) {
-  if (!container) return;
+function drawTemperatureHistoryChart(container, tempObj) {
   const rows = tempObj?.history || [];
   if (rows.length < 2) {
     container.innerHTML = `<div class="chart-empty">暂无足够历史温度序列</div>`;
     return;
   }
 
-  const W = 860;
+  const W = Math.max(270, container.clientWidth || 860);
   const H = 230;
-  const pad = { top: 24, right: 56, bottom: 28, left: 46 };
+  const pad = { top: W < 420 ? 52 : 32, right: 66, bottom: 28, left: 38 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
 
@@ -271,7 +300,7 @@ export function renderTemperatureHistoryChart(container, tempObj) {
       const y = yTemp(tv);
       const dash = tv === 20 || tv === 80 ? 'stroke-dasharray="4,3"' : "";
       return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" ${dash} />
-              <text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${tv}</text>`;
+              <text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="12">${tv}</text>`;
     })
     .join("");
 
@@ -280,7 +309,7 @@ export function renderTemperatureHistoryChart(container, tempObj) {
     .map((pv) => {
       const y = yPx(pv);
       if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
-      return `<text x="${W - pad.right + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="${pxColor}" font-size="10">${pv.toFixed(dec)}</text>`;
+      return `<text x="${W - pad.right + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="${pxColor}" font-size="12">${pv.toFixed(dec)}</text>`;
     })
     .join("");
 
@@ -288,8 +317,8 @@ export function renderTemperatureHistoryChart(container, tempObj) {
   const areaPath = `${tempPath} L ${xPos[xPos.length - 1].toFixed(1)} ${(pad.top + ch).toFixed(1)} L ${xPos[0].toFixed(1)} ${(pad.top + ch).toFixed(1)} Z`;
   const pxPath = buildGapPath(closes.map((v, i) => [xPos[i], yPx(v)]));
 
-  const xLbls = selectNaturalDateLabels(dates, 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+  const xLbls = dateLabels(dates, cw)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="12">${escHtml(text)}</text>`)
     .join("");
 
   container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="近1年5因子市场温度与标的走势对照">
@@ -299,9 +328,9 @@ export function renderTemperatureHistoryChart(container, tempObj) {
         <stop offset="100%" stop-color="${tempColor}" stop-opacity="0.01" />
       </linearGradient>
     </defs>
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="12" height="3" y="-4" fill="${tempColor}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">5因子温度分 (左轴 0–100)</text>
-      <rect x="162" width="12" height="3" y="-4" fill="${pxColor}" /><text x="178" y="0" fill="${textColor}" font-size="10.5">${escHtml(tempObj.id)} 收盘价 (右轴)</text>
+    <g transform="translate(${W < 420 ? 4 : pad.left}, 14)">
+      <rect width="12" height="3" y="-4" fill="${tempColor}" /><text x="16" y="0" fill="${textColor}" font-size="12">5因子温度分 (左轴 0–100)</text>
+      <g transform="translate(${W < 420 ? "0 19" : "174 0"})"><rect width="12" height="3" y="-4" fill="${pxColor}" /><text x="16" y="0" fill="${textColor}" font-size="12">${escHtml(tempObj.id)} 收盘价 (右轴)</text></g>
     </g>
     ${leftGrid}
     ${rightLabels}
@@ -321,8 +350,7 @@ export function renderTemperatureHistoryChart(container, tempObj) {
   });
 }
 
-export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode = "norm") {
-  if (!container) return;
+function drawEquityBondChart(container, ratioObj, rangeKey = "1Y", mode = "norm") {
   const full = ratioObj?.series_1y || [];
   const nDays = { "1M": 22, "3M": 66, "6M": 132, "1Y": 252 }[rangeKey] || 252;
   const rows = full.slice(-nDays);
@@ -331,9 +359,9 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
     return;
   }
 
-  const W = 860;
+  const W = Math.max(270, container.clientWidth || 860);
   const H = 245;
-  const pad = { top: 24, right: 24, bottom: 28, left: 54 };
+  const pad = { top: W < 420 ? 52 : 32, right: 28, bottom: 28, left: 60 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
 
@@ -341,7 +369,7 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
   const xPos = rows.map((_, i) => pad.left + (i / (rows.length - 1)) * cw);
   const gridColor = getCssVar("--grid") || "rgba(132,142,156,0.14)";
   const textColor = getCssVar("--text-sec") || "#848E9C";
-  const eqColor = getCssVar("--s-3") || "#E05A6A";
+  const eqColor = getCssVar("--s-1") || "#2264D9";
   const bdColor = getCssVar("--s-2") || "#5D9CEC";
   const ratioColor = getCssVar("--s-1") || "#CFAF70";
 
@@ -356,18 +384,18 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
         const y = yOf(v);
         if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
         return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-                <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(dec)}</text>`;
+                <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="12">${v.toFixed(dec)}</text>`;
       })
       .join("");
     const path = buildGapPath(vals.map((v, i) => [xPos[i], yOf(v)]));
-    const xLbls = selectNaturalDateLabels(dates, 7)
-      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+    const xLbls = dateLabels(dates, cw)
+      .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="12">${escHtml(text)}</text>`)
       .join("");
 
     container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="股债相对比值走势">
-      <g transform="translate(${pad.left}, 12)">
+      <g transform="translate(${W < 420 ? 4 : pad.left}, 14)">
         <rect width="12" height="3" y="-4" fill="${ratioColor}" />
-        <text x="16" y="0" fill="${textColor}" font-size="10.5">价格比值 ${escHtml(ratioObj.formula)}（当前 3 年分位 ${fmtNum(ratioObj.percentile_3y, 1, "%")}）</text>
+        <text x="16" y="0" fill="${textColor}" font-size="12">价格比值 ${escHtml(ratioObj.formula)}<tspan${W < 420 ? ' x="16" dy="19"' : ""}>（当前 3 年分位 ${fmtNum(ratioObj.percentile_3y, 1, "%")}）</tspan></text>
       </g>
       ${yGrid}
       <path d="${path}" fill="none" stroke="${ratioColor}" stroke-width="2.1" />
@@ -395,7 +423,7 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
       const y = yOf(v);
       if (y < pad.top - 2 || y > pad.top + ch + 2) return "";
       return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${v.toFixed(1)}</text>`;
+              <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="12">${v.toFixed(1)}</text>`;
     })
     .join("");
 
@@ -406,15 +434,15 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
 
   const eqPath = buildGapPath(eqNorm.map((v, i) => [xPos[i], yOf(v)]));
   const bdPath = buildGapPath(bdNorm.map((v, i) => [xPos[i], yOf(v)]));
-  const xLbls = selectNaturalDateLabels(dates, 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+  const xLbls = dateLabels(dates, cw)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="12">${escHtml(text)}</text>`)
     .join("");
 
   container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="股债归一化收益对照">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="12" height="3" y="-4" fill="${eqColor}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">权益 ${escHtml(ratioObj.eq_id)}</text>
-      <rect x="115" width="12" height="3" y="-4" fill="${bdColor}" /><text x="131" y="0" fill="${textColor}" font-size="10.5">国债 ${escHtml(ratioObj.bd_id)}</text>
-      <text x="${cw}" y="0" text-anchor="end" fill="${textColor}" font-size="10">视口首日=100</text>
+    <g transform="translate(${W < 420 ? 4 : pad.left}, 14)">
+      <rect width="12" height="3" y="-4" fill="${eqColor}" /><text x="16" y="0" fill="${textColor}" font-size="12">权益 ${escHtml(ratioObj.eq_id)}</text>
+      <rect x="115" width="12" height="3" y="-4" fill="${bdColor}" /><text x="131" y="0" fill="${textColor}" font-size="12">国债 ${escHtml(ratioObj.bd_id)}</text>
+      <text x="${W < 420 ? 16 : cw}" y="${W < 420 ? 19 : 0}" text-anchor="${W < 420 ? "start" : "end"}" fill="${textColor}" font-size="12">视口首日=100</text>
     </g>
     ${yGrid}
     ${baseLine}
@@ -433,3 +461,9 @@ export function renderEquityBondChart(container, ratioObj, rangeKey = "1Y", mode
             <div class="tt-row"><span>相对差 (股−债)</span><span>${fmtSigned(er - br, 2, "%")}</span></div>`;
   });
 }
+
+export const renderYieldCurveChart = responsiveChart(drawYieldCurveChart);
+export const renderYieldHistoryChart = responsiveChart(drawYieldHistoryChart);
+export const renderEtfFlowChart = responsiveChart(drawEtfFlowChart);
+export const renderTemperatureHistoryChart = responsiveChart(drawTemperatureHistoryChart);
+export const renderEquityBondChart = responsiveChart(drawEquityBondChart);
