@@ -116,12 +116,12 @@ export function renderDailyStock(host, doc, latest) {
     if (!validProfile(doc.issues[0])) throw Error("Incomplete issue");
     issues.unshift(doc.issues[0]);
   }
-  host.innerHTML = `<div class="ds-bar ds-row"><strong>好公司研究库 <span>／ 长期复利</span></strong>
+  host.innerHTML = `<div class="ds-bar ds-row">
     <div class="cr-nav" role="group" aria-label="好公司研究库">
       <button type="button" data-study="screen">长期严选</button>
-      <button type="button" data-study="plan">资产配比</button>
-      <button type="button" data-study="daily">每日一股</button>
       <button type="button" data-study="cards">公司档案</button>
+      <button type="button" data-study="plan">资产配比</button>
+      <button type="button" data-study="daily" title="每日一股与往期研究">每日一股</button>
       <button type="button" data-study="track">入选跟踪</button>
     </div></div>
     <div class="cr-daily"><div class="cr-issue">

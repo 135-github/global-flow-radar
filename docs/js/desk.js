@@ -1,6 +1,6 @@
 import { previewMarket, selectedMarket } from "./markets.js";
 import { escHtml as h, fmtSigned, fmtNum, valClass } from "./format.js";
-import { briefHTML, heatHTML, rotationHTML, flowPreview, flowSpans, label } from "./marketDesk.js";
+import { briefHTML, heatHTML, rotationHTML, flowPreview, flowSpans, label, marketPulse } from "./marketDesk.js";
 import { exportJson } from "./exporter.js";
 import { coverageHTML } from "./dailyChanges.js";
 import { renderSparklineSvg } from "./chartUtils.js";
@@ -253,11 +253,17 @@ export function createDesk(state,sync,quote) {
       if(!data?.dashboard) return;
       const rtPill=$("rt-status-pill");
       if(rtPill && state.isOfflineBundle && globalThis.location?.protocol === "file:") rtPill.textContent="收盘快照";
+      const pulse=$("market-pulse");
+      if (pulse) pulse.innerHTML=marketPulse(data);
+      quotes();
+    },
+    brief() {
+      const data=state.latest;
+      if(!data?.dashboard) return;
       const brief=$("v5-brief");
       if(brief) brief.innerHTML=briefHTML(data,state.history?.records);
       const preview=$("v5-flow-preview");
       if(preview) preview.innerHTML=flowPreview(data);
-      quotes();
     }
   };
 }

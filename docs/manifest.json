@@ -1,7 +1,7 @@
 {
   "name": "全球资金雷达 V22.0.0 Professional · Global Flow Radar",
   "short_name": "资金雷达",
-  "description": "全球宏观与财富迁移研究中心、好公司研究库、A股宽基ETF份额资金流、中美国债收益率曲线与全球跨市场行情监控终端",
+  "description": "看全球行情和 ETF 资金流，研究好公司的盈利与分红，管理长期资产配置。",
   "id": "./index.html",
   "start_url": "./index.html?gfr=22.0.0",
   "display": "standalone",

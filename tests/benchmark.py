@@ -14,7 +14,7 @@ INIT = """
 localStorage.setItem('gfr_v3_disclaimer_ok','1');
 localStorage.setItem('gfr_v4_poll_ms','0');
 const ready = new MutationObserver(() => {
-  if (!document.querySelector('#trend-canvas .price-trace') || !document.querySelector('#v5-brief')?.textContent) return;
+  if (!document.querySelector('#trend-canvas .price-trace') || !document.querySelector('#market-pulse')?.textContent) return;
   ready.disconnect();
   requestAnimationFrame(() => requestAnimationFrame(() => window.radarReady = performance.now()));
 });

@@ -1,4 +1,4 @@
-import"./studio-panel-styles-B9oTv2Ec.js";import{e as c,a as g,f as O}from"./opening-a4xEWcXw.js";const k=Number.isFinite,$=(e,t="",s=2)=>k(e)?g(e,s)+t:"—",ae=e=>$(e/1e8," 亿"),G=e=>[...e.missing.map(t=>"待核实"+t),...e.reasons],J={pass:"待尽调",reject:"暂缓",missing:"资料不足"},W=e=>`<button type="button" class="cr-open" data-company="${c(e.code)}">${c(e.name)} →</button>`,ne=`<details class="cp-method"><summary>筛选条件与数据口径</summary>
+import"./studio-panel-styles-BVHkOPSq.js";import{e as c,a as g,f as O}from"./opening-a4xEWcXw.js";const k=Number.isFinite,$=(e,t="",s=2)=>k(e)?g(e,s)+t:"—",ae=e=>$(e/1e8," 亿"),G=e=>[...e.missing.map(t=>"待核实"+t),...e.reasons],J={pass:"待尽调",reject:"暂缓",missing:"资料不足"},W=e=>`<button type="button" class="cr-open" data-company="${c(e.code)}">${c(e.name)} →</button>`,ne=`<details class="cp-method"><summary>筛选条件与数据口径</summary>
 <p>仅看预选的 A 股非金融企业。至少半数公司有同一期可比报表。剔除风险警示、退市标记、过期或缺失记录。要求当期归母、扣非、经营现金和净资产收益率为正，经营现金至少为合并净利润的 80%，负债率不高于 60%，扣非利润同比降幅不超过 15%。</p>
 <p>五年归母和扣非逐年为正，净资产收益率中位数至少 10%，当期不低于同行中位数。至少三年经营现金覆盖合并净利润。经营现金减购建长期资产支出，至少四年且最近一年为正，五年合计覆盖分配股利、利润及付息支出。</p>
 <p>过去五个完整自然年逐年有现金派息，按实际除息日统计。近十二个月税前股息率至少 3%，乘滚动市盈率估算的派息比例不高于 85%。近一年有送转或已标注特别派息时留待复核。滚动市盈率为正，不高于 20 倍及同行正市盈率中位数，同行比较至少需要五家其他公司。</p>
@@ -133,12 +133,12 @@ import"./studio-panel-styles-B9oTv2Ec.js";import{e as c,a as g,f as O}from"./ope
     </details>
     <footer class="ds-row"><div>${o} ${R("https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/Index?type=web&code="+s.toUpperCase(),"东方财富财务数据")} ${R("https://gu.qq.com/"+s,"腾讯行情")}</div>
       <span>收盘后更新，仅供研究。过往表现不代表未来。</span></footer>
-  </article>`}const se={watch:"今天没有新达标的公司。可在长期严选中查看持续跟踪的企业。",research_pending:"长期复核资料尚未齐全，暂停新增，等待补采。",insufficient:"本期可比财报不足或没有公司通过筛选。",price_pending:"还没拿到完整的收盘行情，等待下一次采集。",cooldown:"达标的公司最近 5 期都已介绍，本期暂缺。",unavailable:"本期公司数据暂时不可用。"};function _e(e,t,s){if(!t||t.batch_id!==s?.batch_id||!M(t.day)||t.day!==s.meta.market_dates.CN||!Array.isArray(t.issues))throw Error("Unmatched profile batch");const a=t.status==="ready";if(a&&t.issues[0]?.day!==t.day)throw Error("Unmatched profile day");const n=t.issues.filter(p=>B(p)&&p.day<t.day);if(a){if(!B(t.issues[0]))throw Error("Incomplete issue");n.unshift(t.issues[0])}e.innerHTML=`<div class="ds-bar ds-row"><strong>好公司研究库 <span>／ 长期复利</span></strong>
+  </article>`}const se={watch:"今天没有新达标的公司。可在长期严选中查看持续跟踪的企业。",research_pending:"长期复核资料尚未齐全，暂停新增，等待补采。",insufficient:"本期可比财报不足或没有公司通过筛选。",price_pending:"还没拿到完整的收盘行情，等待下一次采集。",cooldown:"达标的公司最近 5 期都已介绍，本期暂缺。",unavailable:"本期公司数据暂时不可用。"};function _e(e,t,s){if(!t||t.batch_id!==s?.batch_id||!M(t.day)||t.day!==s.meta.market_dates.CN||!Array.isArray(t.issues))throw Error("Unmatched profile batch");const a=t.status==="ready";if(a&&t.issues[0]?.day!==t.day)throw Error("Unmatched profile day");const n=t.issues.filter(p=>B(p)&&p.day<t.day);if(a){if(!B(t.issues[0]))throw Error("Incomplete issue");n.unshift(t.issues[0])}e.innerHTML=`<div class="ds-bar ds-row">
     <div class="cr-nav" role="group" aria-label="好公司研究库">
       <button type="button" data-study="screen">长期严选</button>
-      <button type="button" data-study="plan">资产配比</button>
-      <button type="button" data-study="daily">每日一股</button>
       <button type="button" data-study="cards">公司档案</button>
+      <button type="button" data-study="plan">资产配比</button>
+      <button type="button" data-study="daily" title="每日一股与往期研究">每日一股</button>
       <button type="button" data-study="track">入选跟踪</button>
     </div></div>
     <div class="cr-daily"><div class="cr-issue">

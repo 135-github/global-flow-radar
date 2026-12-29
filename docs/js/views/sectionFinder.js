@@ -53,9 +53,10 @@ export function showFinder(dialog, pageIndex) {
         '<p>没有找到匹配的功能。试试“资金流”或“持仓”。</p>';
       return;
     }
+    const shown=new Set([...pins,...recent]);
     list.innerHTML=block("常用",pins.map(id=>entry(id,true)))+
       block("最近看过",recent.filter(id=>!pins.includes(id)).map(id=>entry(id,true)))+
-      groups.map(([, [title,items]])=>block(title,items.map(([,id])=>entry(id)))).join("");
+      groups.map(([, [title,items]])=>block(title,items.filter(([,id])=>!shown.has(id)).map(([,id])=>entry(id)))).join("");
   }
   input.oninput=()=>{draw();list.scrollTop=0;status.textContent="";};
   dialog.onkeydown=e=>{

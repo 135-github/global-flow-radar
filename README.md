@@ -2,6 +2,19 @@
 
 [打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf?flow=1) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
 
+## 使用导航
+
+四个主要入口对应四件事。原有链接和本机自选、持仓、尽调记录继续有效。
+
+| 入口 | 适合查看 |
+| --- | --- |
+| [市场总览](https://135-github.github.io/global-flow-radar/#/tab/overview) | 全球市场收盘走势和自选。打开市场简报，可查看涨跌分布、关键指标、条件筛选结果和资金轮动 |
+| [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf) | 份额与净值披露进度、板块轮动和单只基金对比 |
+| [好公司研究库](https://135-github.github.io/global-flow-radar/#/tab/overview?section=daily-stock) | 长期严选、公司档案、资产配比、每日一股和入选跟踪 |
+| [我的资产](https://135-github.github.io/global-flow-radar/#/tab/calc) | 个人持仓、交易、配置与风险复查 |
+
+在电脑侧栏的「更多工具」或手机底部的「更多」中查找全球行情、条件筛选、宏观与政策、利率与股债、回测与风险、预警与研报、数据与设置。顶部「导航」支持全站搜索和收藏。
+
 ## V22.0.0 Professional
 
 ### 全球资产决策研究平台
@@ -75,7 +88,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 ## [好公司研究库 · 长期复利与配置](https://135-github.github.io/global-flow-radar/#/tab/overview?section=daily-stock)
 
-在「市场总览 → 好公司研究库」打开「每日一股」，对照同一报告期的样本中位数，看一家公司的盈利、经营现金流和负债，再看它的弱项和行业风险。收盘走势可切换 20 或 60 个交易日。旧版记录按当时规则保留。新一期只有出现新达标企业时才生成。
+在「好公司研究库」打开「每日一股」，对照同一报告期的样本中位数，看一家公司的盈利、经营现金流和负债，再看它的弱项和行业风险。收盘走势可切换 20 或 60 个交易日。旧版记录按当时规则保留。新一期只有出现新达标企业时才生成。
 
 在[公司档案](https://135-github.github.io/global-flow-radar/#/tab/overview?section=daily-stock&company=600519)搜索公司、代码或行业，可复制链接分享当前公司。档案使用最新收盘日的数据，从往期进入时仍会显示最新档案日期。
 

@@ -580,8 +580,9 @@ function renderTabStaticContent(target, section) {
   if (target === "overview") {
     if (key === "heat-area") return desk.heat();
     if (key === "sec-ov-norm") return renderOverviewBottomCards(state.latest);
-    if (key !== "quotes-focus") return;
-    mountMarkets(state.latest, state.catalog, state.rtQuotes);
+    if (key === "quotes-focus") return mountMarkets(state.latest, state.catalog, state.rtQuotes);
+    if (key !== "v5-brief") return;
+    desk.brief();
     renderOverviewKpis(state.latest);
     renderOverviewRadarStrip(state.latest);
   } else if (target === "etf") {
@@ -604,7 +605,7 @@ function switchTabUI(tabName,params,scroll,restore) {
   const within = state.renderedTabs.has(target) && panel.classList.contains("active") && panel.dataset.section && params.has("section");
   state.activeTab = target;
 
-  selectWorkspace(target);
+  selectWorkspace(target, section.first);
   renderSubNav(target, handleSubNavAction,section);
   displaySection(target,section);
   if (section.first === "sec-ov-norm") refreshSidePanel();
@@ -640,33 +641,46 @@ function initNavigation() {
   const mobile = Array.from(document.querySelectorAll(".mnav-btn[data-tab]"));
   const panels = Array.from(document.querySelectorAll(".tab-panel"));
   let active;
-  selectWorkspace = target => {
-    if (target === active) return;
-    active = target;
+  const tools = document.getElementById("rail-tools");
+  const selectedTab = button => button.dataset.chapter ? "company" : button.dataset.tab;
+  selectWorkspace = (target, chapter) => {
+    const current = chapter==="daily-stock" ? "company" : target;
+    if (current === active) return;
+    active = current;
+    const extra = tools?.contains(document.getElementById("tab-"+current));
+    if (tools && target) tools.open = extra;
+    document.getElementById("panel-overview").setAttribute("aria-labelledby",current==="company"?"tab-company":"tab-overview");
     for (const button of tabs) {
-      const selected = button.dataset.tab === target;
-      if (button.classList.contains("active") === selected) continue;
+      const selected = selectedTab(button) === current;
       button.classList.toggle("active", selected);
       button.setAttribute("aria-selected", String(selected));
-      button.tabIndex = selected ? 0 : -1;
+      const fallback = button.id==="tab-global" ? !extra : button.id==="tab-overview" && (!target || extra);
+      button.tabIndex = selected || fallback ? 0 : -1;
     }
-    for (const button of mobile) button.classList.toggle("active", button.dataset.tab === target);
+    for (const button of mobile) {
+      const selected=selectedTab(button)===current;
+      button.classList.toggle("active", selected);
+      if (selected) button.setAttribute("aria-current","page");
+      else button.removeAttribute("aria-current");
+    }
     for (const panel of panels) panel.classList.toggle("active", panel.id === "panel-" + target);
   };
   window.addEventListener("scroll", hideTooltip, { passive: true });
   for (const button of [...tabs, ...mobile]) {
     button.addEventListener("click", () => {
-      const next = "#/tab/" + button.dataset.tab;
+      const next = "#/tab/" + button.dataset.tab + (button.dataset.chapter ? "?section="+button.dataset.chapter : "");
+      if (tools && !tools.contains(button) && !document.getElementById("tab-"+button.dataset.tab)?.closest("#rail-tools")) tools.open=false;
       if (location.hash === next) window.scrollTo({top:0,behavior:"instant"});
       else location.hash = next;
     });
   }
-  tabs.forEach((tab, idx) => {
+  tabs.forEach(tab => {
     tab.addEventListener("keydown", event => {
       const step = { ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1 }[event.key];
       if (!step) return;
       event.preventDefault();
-      const target = tabs[(idx + step + tabs.length) % tabs.length];
+      const siblings = tabs.filter(t=>t.parentElement===tab.parentElement);
+      const target = siblings[(siblings.indexOf(tab) + step + siblings.length) % siblings.length];
       target.focus();
       target.click();
     });

@@ -700,7 +700,19 @@ test("Health center renders, filters and exposes the two observations", () => {
   } finally { globalThis.document = before; }
 });
 
-import { heatRows, heatHTML, rotationHTML, summarizeFlows, briefing, briefHTML, flowPreview, spans, flowSpans } from "../docs/js/marketDesk.js";
+import { heatRows, heatHTML, rotationHTML, summarizeFlows, briefing, briefHTML, flowPreview, spans, flowSpans, marketPulse } from "../docs/js/marketDesk.js";
+
+test("Compact market view counts only valid same-day ETF flows, including zero",()=>{
+  const latest={meta:{market_dates:{CN:"2026-12-29"}},dashboard:{returns:{}},global_markets:[],cn_etfs:[
+    {shares_as_of:"2026-12-29",shares_yi:1,flow_as_of:"2026-12-29",net_flow_yi:0},
+    {shares_as_of:"2026-12-28",shares_yi:1,flow_as_of:"2026-12-28",net_flow_yi:2}]};
+  assert.match(marketPulse(latest),/1\/2 已更新/);
+  latest.cn_etfs[1].flow_as_of="2026-12-29";
+  assert.match(marketPulse(latest),/1\/2 已更新/);
+  latest.cn_etfs[0].net_flow_yi=null;
+  assert.match(marketPulse(latest),/待更新/);
+  assert.match(marketPulse(latest),/section=v5-brief/);
+});
 import { parseGroups, moveId, mergeGroups, createDesk } from "../docs/js/desk.js";
 
 test("Heatmap periods, closing brief and watchlist scope",()=>{
@@ -769,6 +781,9 @@ test("Desk controller: switch period, star, group, reorder, remove and deep link
     globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
     const desk=createDesk(state, ids=>{state.watchlist=ids;},()=>null);
     desk.render();
+    assert.ok(!node("v5-brief").innerHTML);
+    assert.match(node("market-pulse").innerHTML,/市场涨跌/);
+    desk.brief();
     assert.match(node("v5-brief").innerHTML,/每日市场摘要/);
     assert.match(node("v5-watch-rows").innerHTML,/QQQ/);
     click("v5-heat",{span:"year"});
@@ -2715,7 +2730,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
   assert.match(html, /class="mnav-btn"[^>]*data-tab="radar"/);
   const phoneNav = html.match(/<nav class="mobile-nav"[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["overview","radar","etf","calc","macro","bonds","global","research","sentinel"]);
+  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["overview","etf","overview","calc","global","radar","macro","bonds","research","sentinel"]);
+  assert.match(phoneNav,/data-tab="overview" data-chapter="daily-stock"/);
   assert.match(phoneNav,/id="more-tabs"/);
   assert.match(phoneNav,/href="#\/tab\/method"/);
   assert.match(phoneNav,/v5-open-watch/);
@@ -3275,7 +3291,7 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 V22\.0\.0 Professional · 全球宏观与财富迁移研究中心/);
+  assert.match(htmlSrc, /<title>全球资金雷达 · ETF 资金流与长期投资研究/);
   assert.match(htmlSrc, /GLOBAL FLOW RADAR · 22\.0\.0/);
   assert.match(htmlSrc, /Global Flow Radar OS v22\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
@@ -3283,7 +3299,7 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
   assert.match(previewPy, /RELEASE\s*=\s*"22\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"V22\.0\.0 Professional"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"ETF 资金流与长期投资研究"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards, openingSeries } from "../docs/js/markets.js";
@@ -3425,6 +3441,17 @@ test("ETF coverage separates missing NAVs from zero flows and suppresses incompl
   d.cn_etfs[3].net_flow_yi=null;
   assert.doesNotMatch(coverageHTML(d),/\+2\.30 亿元/);
   assert.match(coverageHTML(d),/待补齐 1 只/);
+});
+
+test("ETF brief keeps long NAV gaps in the disclosure table and distinguishes missing flows from zero", () => {
+  const d=comparisonFixture();
+  for (const f of d.cn_etfs) { f.nav=null; f.net_flow_yi=null; }
+  const [brief,details]=coverageHTML(d).split("</summary>");
+  assert.match(brief,/申赎待核验，暂不统计流向/);
+  assert.doesNotMatch(brief,/流入 0 只|暂缺当日净值的 ETF/);
+  assert.ok(details.includes(d.cn_etfs.map(x=>x.code).join("、")));
+  for (const f of d.cn_etfs) f.shares_yi=null;
+  assert.match(coverageHTML(d),/等待份额披露，暂不统计流向/);
 });
 
 test("Share feedback survives dispatch and offline links point to the published dashboard", async () => {

@@ -4,11 +4,12 @@ import { escHtml as h } from "./format.js";
 
 export const spaces = {
   overview: ["市场总览", [
-    ["今日市场", "quotes-focus", "市场走势", "v5-watch", "我的自选", "v5-brief", "涨跌家数与每日变化", "overview-kpis", "关键指标", "v12-overview-strip", "筛选结果", "v5-flow-preview", "板块资金"],
+    ["行情", "quotes-focus", "市场走势", "v5-watch", "我的自选"],
+    ["市场简报", "v5-brief", "涨跌家数与每日变化", "overview-kpis", "关键指标", "v12-overview-strip", "筛选结果", "v5-flow-preview", "板块资金"],
     ["好公司研究库", "daily-stock", "好公司研究库 · 长期复利与配置"],
-    ["涨跌热力图", "heat-area", "全球资产热力图"],
+    ["热力图", "heat-area", "全球资产热力图"],
     ["市场温度", "sec-temp-gauge", "市场温度与历史分位", "overview-facts", "南向资金与利差"],
-    ["跨市场对比", "sec-ov-norm", "多市场走势对比", "sec-ov-bottom", "申赎排行与回撤"]
+    ["跨市对比", "sec-ov-norm", "多市场走势对比", "sec-ov-bottom", "申赎排行与回撤"]
   ]],
   global: ["全球行情", [["行情列表","global-board","全球资产报价与涨跌幅"]]],
   etf: ["ETF 资金流", [
@@ -66,6 +67,7 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
+  "quotes-focus":"今日市场 今日行情", "heat-area":"涨跌热力图", "sec-ov-norm":"跨市场对比",
   "decision-center":"全球资产决策研究平台 历史相似时期对照 组合压力测试 投资逻辑失效预警 风险敞口",
   "hypothesis-center":"宏观假设长期追踪 复盘日历 备份 恢复 判断 验证 失效 复盘 跟踪 研究记录 预测",
   "wealth-center":"美债 美国财政 债务模拟器 AI投资回报 购买力 通胀 跨境资金 全球财富迁移地图 战略资源 铜 电力 情景推演 历史验证",
@@ -157,12 +159,14 @@ export function renderDirectory(tab,section,onAction) {
   if (tab!=="detail" && tab!=="explorer") recentSections(section.first);
   const bar=document.getElementById("section-shortcuts");
   const menu=document.getElementById("subnav-inner");
-  const groups=spaces[tab][1];
+  const company=section.first==="daily-stock";
+  const context=company?"company":tab;
+  const groups=tab==="overview" ? spaces.overview[1].filter(([,id])=>(id==="daily-stock")===company) : spaces[tab][1];
   const buttons=groups.map(([name,id])=>`<button type="button" data-section="${id}" aria-pressed="${section.first===id}">${h(name)}</button>`).join("");
   bar.hidden=groups.length<2;
   const firstMount = !bar.dataset.tab;
-  if (bar.dataset.tab!==tab) {
-    bar.dataset.tab=tab;
+  if (bar.dataset.tab!==context) {
+    bar.dataset.tab=context;
     bar.innerHTML=groups.length>1 ? buttons : "";
   } else {
     for (const btn of bar.children) btn.setAttribute("aria-pressed",String(btn.dataset.section===section.first));
@@ -177,8 +181,8 @@ export function renderDirectory(tab,section,onAction) {
     bar.scrollLeft = 0;
     delete bar.dataset.scrolled;
   }
-  if (menu.dataset.tab === tab) return;
-  menu.dataset.tab = tab;
+  if (menu.dataset.tab === context) return;
+  menu.dataset.tab = context;
   const back=tab==="detail"||tab==="explorer";
   menu.innerHTML=(back?'<button class="subnav-pill" data-back type="button">← 返回</button>':"")+
     groups.map(([name,...pairs])=>`<div class="index-group">${groups.length>1?`<strong>${h(name)}</strong>`:""}${pairs.map((id,i)=>i%2?"":`<button class="subnav-pill" type="button" data-section="${id}">${h(pairs[i+1])}</button>`).join("")}</div>`).join("");

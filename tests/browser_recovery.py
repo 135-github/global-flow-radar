@@ -42,8 +42,11 @@ def check(browser, url, offline=False):
     try:
         page.goto(url, wait_until="domcontentloaded")
         loc(".price-trace").first.wait_for()
+        loc('#market-pulse a').first.click()
         loc(".benchmarks tbody tr").first.wait_for()
         assert loc(".benchmarks tbody tr").count() == 4
+        loc('#section-shortcuts [data-section="quotes-focus"]').click()
+        loc(".price-trace").first.wait_for()
         assert not loc("#side-panel-body").inner_html().strip()
         if not offline:
             # New batches include the six-month series. Old ones use one request.

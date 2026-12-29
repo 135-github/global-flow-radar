@@ -122,7 +122,7 @@ export function renderHeaderStatus(state, errorMsg = null) {
 }
 
 export function renderSubNav(tab,onAction,section=currentSection(tab,new URLSearchParams())) {
-  workspaceHeading(tab);
+  workspaceHeading(section.first==="daily-stock" ? "company" : tab);
   renderDirectory(tab,section,onAction);
 }
 

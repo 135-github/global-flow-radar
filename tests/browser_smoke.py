@@ -28,8 +28,11 @@ def check(browser, url, width, height):
                if route.request.url.startswith(url) else route.abort())
     try:
         page.goto(url, wait_until="domcontentloaded")
-        page.locator("#v5-brief .benchmarks").wait_for(timeout=15000)
-        assert "V22.0.0 Professional" in page.title() and "好公司研究库" in page.title(), "Old dashboard still served"
+        page.locator("#market-pulse a").first.wait_for(timeout=15000)
+        assert not page.locator("#v5-brief .benchmarks").count()
+        assert "ETF 资金流与长期投资研究" in page.title(), "Old dashboard still served"
+        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "22.0.0"
+        assert "好公司研究库" in page.locator("#tab-company").inner_text()
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
@@ -47,7 +50,8 @@ def check(browser, url, width, height):
         assert page.locator('#trend-period [aria-pressed="true"]').get_attribute("data-months") == "12"
         assert page.locator("#v5-heat [data-fav]").count() == 0
         assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('daily_stock.json'))")
-        chapter("daily-stock")
+        daily = "#tab-company" if width > 768 else '.mnav-btn[data-chapter="daily-stock"]'
+        page.locator(daily).click()
         page.locator("#daily-stock .ds-bar").wait_for(timeout=16000)
         page.locator('#daily-stock [data-study="plan"]').first.click()
         page.locator("#daily-stock .cp-shock").first.wait_for()
@@ -77,6 +81,8 @@ def check(browser, url, width, height):
         assert library.locator(".cr-log table").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         library.locator('[data-study="daily"]').click()
+        page.locator("#tab-overview" if width > 768 else '.mnav-btn[data-tab="overview"]:not([data-chapter])').click()
+        page.locator("#market-pulse").wait_for()
         chapter("heat-area")
         period = page.locator('#v5-heat [data-span="20"]')
         period.click(timeout=5000)
@@ -89,7 +95,7 @@ def check(browser, url, width, height):
         chapter("heat-area")
         assert page.locator('#v5-heat [data-span="20"][aria-pressed="true"]').count() == 1
         assert page.locator("#v5-heat [data-fav]").first.get_attribute("aria-pressed") != before
-        chapter("quotes-focus")
+        chapter("v5-brief")
         assert page.locator("#v5-brief").inner_text().strip(), "Empty brief"
         assert page.locator(".daily-moves summary").count() == 3
         for row in page.locator(".daily-moves details").all():
@@ -111,9 +117,12 @@ def check(browser, url, width, height):
         page.locator("#panel-overview.active").wait_for()
         # Verify V12.0 Rule-Based Setup, Price-Level & 5Y Evidence Radar
         if width > 768:
+            page.locator("#rail-tools > summary").click()
             page.locator("#tab-radar").click(timeout=5000)
         else:
-            assert page.locator(".mobile-nav .mnav-btn").count() == 10, "Mobile nav must expose all 10 tabs including Radar"
+            assert page.locator(".mobile-nav .mnav-btn:visible").count() == 4
+            page.locator("#more-tabs").click()
+            assert page.locator(".mobile-nav .mnav-btn:visible").count() == 11
             page.locator('.mnav-btn[data-tab="radar"]').click(timeout=5000)
         page.locator("#v12-radar-tbody tr").first.wait_for(timeout=8000)
         page.locator("#v12-spotlight .v12-ladder-svg").wait_for(timeout=8000)
@@ -298,6 +307,8 @@ def check(browser, url, width, height):
         # Verify V10.0 Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot
         if width <= 768:
             page.locator("#more-tabs").click(timeout=5000)
+        if width > 768 and not page.locator("#rail-tools").evaluate("el=>el.open"):
+            page.locator("#rail-tools > summary").click()
         sent_btn = page.locator("#tab-sentinel") if width > 768 else page.locator('.mnav-btn[data-tab="sentinel"]')
         sent_btn.click(timeout=5000)
         page.locator("#v10-sentinel-tbody tr").first.wait_for(timeout=8000)

@@ -1,5 +1,5 @@
 import { escHtml as h, fmtSigned, fmtNum, valClass, getShortName } from "./format.js";
-import { changesHTML } from "./dailyChanges.js";
+import { changesHTML, disclosureRows } from "./dailyChanges.js";
 
 export const spans = [["1","1日"],["5","5日"],["20","20日"],["60","60日"],["ytd","年初至今"],["year","近1年"]];
 export const flowSpans = [["1","1日"],["5","5日"],["10","10日"],["20","20日"],["60","60日"]];
@@ -60,6 +60,15 @@ export function benchmarkGrid(latest) {
   if (!rows) return "";
   return `<div class="benchmarks"><div class="v5-super">区间表现<span>按收盘价</span></div><table aria-label="跨市场区间涨跌幅"><thead><tr><th scope="col">基准 · 收盘</th>
     ${periods.map(p => `<th scope="col">${p} 日</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+export function marketPulse(latest) {
+  const {up,flat,down,total}=distribution(latest.global_markets.map(x=>performance(x,"1",latest.dashboard)));
+  const {target:day,flows,total:funds}=disclosureRows(latest);
+  const badge=day && funds ? (flows===funds ? "已齐" : flows ? flows+"/"+funds+" 已更新" : "待更新") : "待核实";
+  return `<a href="#/tab/overview?section=v5-brief" title="按各标的最近收盘统计，查看市场简报">
+    <span>市场涨跌</span>${total?`<b class="val-up">涨 ${up}</b><b>平 ${flat}</b><b class="val-down">跌 ${down}</b>`:"待核实"}</a>
+    <a href="#/tab/etf" title="查看 ETF 份额与净申赎明细"><span>ETF 资金</span><b>${day?h(shortDay(day))+" ":""}${badge}</b></a>`;
 }
 
 export function briefHTML(latest, records = []) {
