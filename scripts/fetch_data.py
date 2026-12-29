@@ -1825,6 +1825,8 @@ def _collect(strict: bool) -> int:
     symbols.extend(m["qt"] for m in GLOBAL_TICKERS if m["market"] == "CN"
                    and m["id"].startswith(("51", "15")) and m["qt"] not in symbols)
     pairs = etf_close_pairs(symbols, closed_through("CN", "", collected_at))
+    for symbol in symbols:
+        recovery.probes["新浪与腾讯 · 收盘快照", symbol[2:]] = "ok" if symbol[2:] in pairs else "failed"
     cn_etfs, cn_meta, etf_daily_flow, etf_ohlcv = fetch_cn_etfs_live(
         shares_cache, nav_cache, collected_at=collected_at, previous_flow=previous_flow,
         recovery=recovery, close_pairs=pairs)

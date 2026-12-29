@@ -18,7 +18,8 @@ def at(day, clock):
 
 class WindowChecks(unittest.TestCase):
     def setUp(self):
-        self.meta = dict(release=schedule.RELEASE, collection_started_at=at(28, "09:20").isoformat())
+        self.meta = dict(release=schedule.RELEASE, collection_started_at=at(28, "09:20").isoformat(),
+                         market_dates=dict(CN="2026-12-25", HK="2026-12-24", US="2026-12-24"))
         self.snapshot = dict(meta=self.meta, batch_id="same", cn_etfs=[])
 
     def test_delayed_check_uses_actual_window_and_avoids_repeats(self):
@@ -26,6 +27,7 @@ class WindowChecks(unittest.TestCase):
         self.assertFalse(schedule.plan(cron, self.snapshot, at(28, "12:43"))[0])
         self.assertTrue(schedule.plan(cron, self.snapshot, at(28, "17:45"))[0])
         self.meta["collection_started_at"] = at(28, "16:31").isoformat()
+        self.meta["market_dates"] = dict(CN="2026-12-28", HK="2026-12-28", US="2026-12-24")
         with patch.object(schedule, "etf_catchup_needed", return_value=False):
             self.assertFalse(schedule.plan(cron, self.snapshot, at(28, "17:45"))[0])
             self.assertTrue(schedule.plan(cron, self.snapshot, at(28, "21:40"))[0])
@@ -36,6 +38,27 @@ class WindowChecks(unittest.TestCase):
         self.assertEqual(schedule.planned_start("37 16 * * 1-5", at(28,"00:45")), at(26,"00:37"))
         self.assertEqual(schedule.planned_start("37 13 * * 1-5", at(29,"07:30")), at(28,"21:37"))
         self.assertFalse(schedule.plan("11 19 * * 1-5", self.snapshot, at(27,"12:00"))[0])
+
+    def test_external_clock_deduplicates_and_checks_real_trading_day(self):
+        self.assertTrue(schedule.cloud_plan(self.snapshot, at(28,"16:40"))[0])
+        self.meta["collection_started_at"] = at(28,"16:31").isoformat()
+        self.assertFalse(schedule.cloud_plan(self.snapshot, at(28,"16:50"))[0])
+        self.assertTrue(schedule.cloud_plan(self.snapshot, at(28,"17:15"))[0])
+        self.meta["market_dates"] = dict(CN="2026-12-28", HK="2026-12-28", US="2026-12-24")
+        with patch.object(schedule, "etf_catchup_needed", return_value=False):
+            self.assertFalse(schedule.cloud_plan(self.snapshot, at(28,"17:15"))[0])
+        self.assertTrue(schedule.cloud_plan(self.snapshot, at(28,"17:15"))[0])
+        self.assertFalse(schedule.cloud_plan(None, at(27,"12:00"))[0])
+
+    def test_external_report_keeps_the_window_separate_from_start_time(self):
+        with TemporaryDirectory() as d:
+            env = Path(d)/"env"
+            with patch.dict(os.environ, GITHUB_ENV=str(env), GITHUB_STEP_SUMMARY=""):
+                schedule.report_plan(None,at(29,"00:08"),False,"covered",True)
+            info=json.loads(env.read_text(encoding="utf8").split("=",1)[1])
+            self.assertEqual(info['trigger'],'external')
+            self.assertEqual(info['window'],at(28,"21:37").isoformat())
+            self.assertNotIn("delay",info)
 
     def test_delay_and_skip_visible_without_a_new_batch(self):
         with TemporaryDirectory() as d:

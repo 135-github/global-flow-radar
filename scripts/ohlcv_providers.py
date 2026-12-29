@@ -566,10 +566,14 @@ def fetch_daily_bars_with_fallback(
     retained = {b[0] for b in cached[-120 if require_traded_close else -2:]}
     candidate = None
     for label, is_fb, fn in attempts:
+        if recovery:
+            recovery.probes[label, symbol_id] = "failed"
         try:
             rows = recovery.request(symbol_id, label, fn) if recovery else fn()
             bars = settled(rows or [], label)
             if bars and len(bars) >= min_bars:
+                if recovery:
+                    recovery.probes[label, symbol_id] = "incomplete"
                 last = bars[-1][0]
                 offered = {b[0] for b in bars}
                 if floor and last >= floor and (len(bars) < len(cached) * .90 or not retained <= offered):
@@ -585,13 +589,17 @@ def fetch_daily_bars_with_fallback(
                         candidate = (sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False)
                     continue
                 if last < floor or (closed_through and last < closed_through):
+                    if recovery:
+                        recovery.probes[label, symbol_id] = "late"
                     print(f"[date] {symbol_id} {label} last={last} prior={floor} expected={closed_through}",
                           file=sys.stderr)
                     if last >= floor and (candidate is None or last > candidate[0][-1][0]):
                         candidate = (sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False)
                     continue
-                if recovery and is_fb:
-                    recovery.note("switch", symbol_id, label)
+                if recovery:
+                    recovery.probes[label, symbol_id] = "ok"
+                    if is_fb:
+                        recovery.note("switch", symbol_id, label)
                 return sanitize_cn_etf_splits_and_spikes(bars, symbol_id), label, is_fb, False
         except Exception as exc:
             print(f"[warn] {symbol_id} ({label}) failed: {exc}", file=sys.stderr)

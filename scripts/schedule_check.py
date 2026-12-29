@@ -4,7 +4,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from engines.recovery import em_history, positive, sina_nav
+from engines.recovery import em_history, positive, sina_nav, nav_comparison
 from fetch_data import CORE_CN_ETFS, LATEST_PATH, RELEASE, etf_catchup_needed, load_json, now_bjt
 from ohlcv_providers import _http_get_text
 from sessions import closed_through
@@ -23,6 +23,40 @@ def planned_start(cron, at):
 def latest_window(at):
     return max(planned_start(cron + " * * 1-5", at)
                for cron in ("17 1", "27 8", "37 13", "23 22"))
+
+
+def cloud_plan(snapshot, at, trust=None):
+    """An external signal is a wakeup, never an instruction to publish blindly."""
+    window = latest_window(at)
+    if at-window > timedelta(hours=12):
+        return False, "no active collection window"
+    meta = (snapshot or {}).get("meta", {})
+    if not snapshot or meta.get("release") != RELEASE:
+        return True, "missing or older release"
+    try:
+        last = datetime.fromisoformat(meta.get("collection_started_at") or meta["generated_at"])
+    except (ValueError, TypeError, KeyError):
+        return True, "missing collection time"
+    if not last.tzinfo or not window <= last <= at:
+        return True, f"uncovered window {window.isoformat()}"
+    if at-last < timedelta(minutes=25):
+        return False, "recent batch within 25 minutes"
+    dates = meta.get("market_dates") or {}
+    if any(dates.get(m) != closed_through(m, sid, at)
+           for m,sid in (("CN","510300"),("HK","2828"),("US","SPY"))):
+        return True, "a market has closed since the last batch"
+    if window.hour not in (16, 21):
+        return False, "latest window already covered"
+    return check_etfs(snapshot, at, trust)
+
+
+def check_etfs(snapshot, at, trust):
+    if etf_catchup_needed(snapshot, at):
+        return True, "ETF gaps remain"
+    target = closed_through("CN", "510300", at)
+    if published_nav_gaps(snapshot, target, trust):
+        return True, "new ETF NAV available in recent sessions"
+    return False, "ETF shares and flows complete, no new recent NAV detected"
 
 
 def published_nav_gaps(snapshot, target, trust=None):
@@ -59,7 +93,7 @@ def published_nav_gaps(snapshot, target, trust=None):
             try:
                 other = sina_nav(code, min(min(anchors), min(days)), target, _http_get_text)
                 common = anchors.keys() & other.keys()
-                if common and all(abs(anchors[d] - other[d]) <= 0.000101 for d in common):
+                if nav_comparison([(anchors[d],other[d]) for d in common]) == "matched":
                     return [d for d in days if positive(other.get(d))]
             except Exception as exc:
                 print(f"[nav] {code} secondary probe unavailable ({type(exc).__name__})")
@@ -82,23 +116,9 @@ def plan(cron, snapshot, at, trust=None):
         return True, "missing or older release"
     backstop = slot in {(12, 41), (19, 11), (3, 11)}
     if backstop:
-        window = latest_window(at)
-        if at - window > timedelta(hours=12):
-            return False, "no active collection window"
-        meta = snapshot["meta"]
-        stamp = meta.get("collection_started_at") or meta.get("generated_at")
-        last = datetime.fromisoformat(stamp) if stamp else None
-        if not last or not last.tzinfo or not window <= last <= at:
-            return True, f"uncovered window {window.isoformat()}"
-        if window.hour not in (16, 21):
-            return False, "latest window already covered"
-    if backstop or slot in {(22, 43), (23, 47), (0, 37)}:
-        if etf_catchup_needed(snapshot, at):
-            return True, "ETF gaps remain"
-        target = closed_through("CN", "510300", at)
-        if published_nav_gaps(snapshot, target, trust):
-            return True, "new ETF NAV available in recent sessions"
-        return False, "ETF shares and flows complete, no new recent NAV detected"
+        return cloud_plan(snapshot, at, trust)
+    if slot in {(22, 43), (23, 47), (0, 37)}:
+        return check_etfs(snapshot, at, trust)
     # A delayed primary and its backup share a window. The first valid batch wins.
     start = {(9, 17): (9, 17), (9, 53): (9, 17),
              (16, 27): (16, 27), (17, 13): (16, 27)}.get(slot)
@@ -122,9 +142,12 @@ def plan(cron, snapshot, at, trust=None):
     return True, "scheduled collection"
 
 
-def report_plan(cron, at, run, reason):
+def report_plan(cron, at, run, reason, external=False):
     timing = {"trigger": os.environ.get("GITHUB_EVENT_NAME", "local"), "checked": at.isoformat()}
     summary = ["## 采集检查 · 北京时间", "", f"实际检查 {at:%Y-%m-%d %H:%M}"]
+    if external:
+        timing.update(trigger="external", window=latest_window(at).isoformat())
+        summary.append(f"独立云端检查 · 最近计划窗口 {latest_window(at):%m-%d %H:%M}")
     if cron:
         due = planned_start(cron, at)
         delay = int((at - due).total_seconds() // 60)
@@ -142,8 +165,13 @@ def report_plan(cron, at, run, reason):
 
 if __name__ == "__main__":
     cron, at = os.environ.get("CRON"), now_bjt()
-    run, reason = plan(cron, load_json(LATEST_PATH), at, load_json(LATEST_PATH.with_name("trust.json")))
-    report_plan(cron, at, run, reason)
+    external = (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                and os.environ.get("RADAR_CLOCK") == "external")
+    args = (load_json(LATEST_PATH), at, load_json(LATEST_PATH.with_name("trust.json")))
+    run, reason = cloud_plan(*args) if external else plan(cron, *args)
+    report_plan(cron, at, run, reason, external)
+    if external:
+        print(f"[cloud-clock] checked={at.isoformat()} window={latest_window(at).isoformat()}")
     print(f"[schedule] collect={run} reason={reason}")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"collect={str(run).lower()}", file=output)

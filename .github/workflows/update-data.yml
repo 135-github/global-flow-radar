@@ -44,6 +44,13 @@ on:
       - "config/sentinel_rules.json"
       - ".github/workflows/update-data.yml"
   workflow_dispatch:
+    inputs:
+      clock:
+        description: "Execution mode"
+        required: false
+        type: choice
+        default: manual
+        options: [manual, external]
 
 concurrency:
   group: radar-market-data-${{ github.ref }}
@@ -74,6 +81,7 @@ jobs:
         id: plan
         env:
           CRON: ${{ github.event.schedule }}
+          RADAR_CLOCK: ${{ inputs.clock }}
         run: python scripts/schedule_check.py
 
       - uses: actions/setup-node@v6
@@ -96,7 +104,7 @@ jobs:
       - name: Fetch verified v22.0.0 market, macro liquidity, CFTC COT, official shares & yield data
         if: steps.plan.outputs.collect == 'true'
         env:
-          REFRESH_RESEARCH: ${{ github.event_name != 'schedule' }}
+          REFRESH_RESEARCH: ${{ github.event_name != 'schedule' && inputs.clock != 'external' }}
         run: python scripts/fetch_data.py --strict
 
       - name: Optional Active Sentinel Webhook Notification

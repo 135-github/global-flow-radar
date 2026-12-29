@@ -5,6 +5,7 @@ from datetime import datetime
 from math import isfinite
 
 from engines.recovery import WINDOW, missing, positive
+from engines.source_health import build_health, validate_health
 from sessions import DATES, closed_through
 
 STATES = ("verified", "single", "pending", "cached", "error", "closed")
@@ -275,16 +276,19 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None, 
     if meta.get("run_timing"):
         snapshot["timing"] = meta["run_timing"]
     history = [r for r in previous.get("history", []) if r["batch_id"] != snapshot["batch_id"]]
+    health = build_health(rows, recovery, history)
+    snapshot["scores"] = {r["name"]:r["score"] for r in health}
     recent = recent_sessions(latest["cn_etfs"], day, histories or {}, shares, nav, recovery.nav_origins)
     return dict(schema=1, batch_id=latest["batch_id"], generated_at=meta["generated_at"], target=day,
                 recent=recent, names={f["code"]: f["name"] for f in latest["cn_etfs"]},
-                rows=rows, counts={k: counts[k] for k in STATES}, actions=dict(recovery.counts),
+                rows=rows, health=health, counts={k: counts[k] for k in STATES}, actions=dict(recovery.counts),
                 events=recovery.events, alerts=alerts, changes=changes, history=([snapshot] + history)[:30],
                 coverage=dict(total=len(latest["cn_etfs"]), **{k: coverage[k] for k in ("shares", "nav", "flow")}),
                 gaps=dict(window=WINDOW, total=sum(len(x["dates"]) for x in holes), items=holes))
 
 
 def validate(doc, latest):
+    validate_health(doc)
     rows = doc["rows"]
     if "recent" in doc:
         recent = doc["recent"]

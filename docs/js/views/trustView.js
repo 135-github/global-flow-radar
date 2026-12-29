@@ -2,7 +2,7 @@ import { escHtml as esc } from "../format.js";
 import { exportCsv } from "../exporter.js";
 
 const labels = {verified:"已核验", single:"单源有效", pending:"等待披露", cached:"沿用缓存", error:"数据异常", closed:"休市豁免"};
-const actions = {retry:"重试", incomplete:"历史不全，核对备用源", failed:"请求失败", switch:"切换行情源", shares:"补回份额", nav:"补回净值", conflict:"数值冲突", unconfirmed:"缺少交叉核对依据"};
+const actions = {retry:"重试", incomplete:"历史不全，核对备用源", failed:"请求失败", switch:"切换行情源", shares:"补回份额", nav:"补回净值", conflict:"数值冲突", precision:"备用净值精度较低，保留原值", unconfirmed:"缺少交叉核对依据"};
 const attention = ["error","cached","pending"];
 const stamp = value => esc((value || "").slice(0,16).replace("T"," "));
 const contains = (values, query) => {
@@ -14,6 +14,7 @@ const contains = (values, query) => {
 
 export function timingLabel(timing) {
   const {trigger, delay} = timing || {};
+  if (trigger === "external") return "独立云端调度";
   if (trigger === "push") return "代码更新后采集";
   if (trigger === "workflow_dispatch") return "手动采集";
   if (trigger !== "schedule" || !Number.isInteger(delay) || delay < 0) return "";
@@ -33,6 +34,33 @@ function timingPanel(doc) {
       <b>${timingLabel(t)}</b>
       <span>${t.planned?"计划 "+stamp(t.planned).slice(5)+" · ":""}检查 ${stamp(t.checked).slice(5)}</span>
       <span>生成 ${stamp(generated_at).slice(5)}</span></li>`).join("")}</ol>
+  </details>`;
+}
+
+const reasons={late:"日期滞后",incomplete:"历史不全或精度不足",failed:"未取到可用记录",conflict:"记录冲突"};
+
+export function sourcePanel(health, open=false) {
+  if (!health?.length) return "";
+  const usable=health.filter(r=>r.score!==null);
+  const watch=usable.filter(r=>r.score<100).length;
+  const status=watch ? watch+" 个渠道有缺口" : usable.length ? "已评分渠道均可用" : "等待披露";
+  return `<details class="source-health"${open?" open":""}>
+    <summary>数据源健康 <span>${status}</span></summary>
+    <p>分数是本批可用记录的百分比。每个渠道对同一标的只计一次，待披露不扣分。备用源可接替有缺口的渠道。均值取最近 7 批中有分数的批次。</p>
+    <div class="health-grid">${health.map(r=>{
+      const {name,counts:c,score,mean,samples,issues}=r;
+      const n=Object.values(c).reduce((a,b)=>a+b,0)-c.pending;
+      const details=Object.entries(reasons).map(([key,label])=>{
+        const ids=Object.keys(issues).filter(k=>issues[k]===key);
+        return ids.length?`<div>${label} · ${esc(ids.join("、"))}</div>`:"";
+      }).join("");
+      return `<div class="source-stat" data-state="${score===null?"wait":score<100?"gap":"ok"}">
+        <div><b>${esc(name)}</b><strong>${score===null?"待披露":score+" 分"}</strong></div>
+        ${score===null?"":`<progress max="100" value="${score}" aria-label="${esc(name)}可用率"></progress>`}
+        <small>${n?"可用 "+c.ok+" / "+n:""}${c.pending?"　待披露 "+c.pending:""}${samples>1?"　"+samples+" 批均值 "+mean:""}</small>
+        ${details?`<details><summary>查看缺口</summary>${details}</details>`:""}
+      </div>`;
+    }).join("")}</div>
   </details>`;
 }
 
@@ -99,6 +127,7 @@ export function mountTrust(host, doc) {
       }).join("");
   }
   const tabs = [["watch","需关注"],["all","全部数据"],["repair","补采记录"]];
+  const params=new URLSearchParams(location.hash.split("?")[1]);
   const dates=Object.keys(doc.recent||{}).sort().reverse();
   if(dates.length) tabs.splice(1,0,["daily","按日核对"]);
   host.innerHTML = `<div class="trust-head">
@@ -106,6 +135,7 @@ export function mountTrust(host, doc) {
       <div class="trust-health" data-level="${flag || counts.pending ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "无异常报价"} · ${counts.pending} 项待披露</div>
     </div>
     ${timingPanel(doc)}
+    ${sourcePanel(doc.health,params.get("health")==="1")}
     <div class="trust-kpi"></div>
     ${pendingFunds.length?`<div class="trust-pending"><span>待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，净值和申赎分别计数。</span><div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
     <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条逾期记录":"未发现逾期缺口"}，不含待披露项。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
@@ -139,7 +169,7 @@ export function mountTrust(host, doc) {
   const explain=host.querySelector(".trust-explain");
   const health=host.querySelector(".trust-health");
   const timeline=host.querySelector(".trust-timing");
-  const params=new URLSearchParams(location.hash.split("?")[1]);
+  const sources=host.querySelector(".source-health");
   const requested=params.get("date");
   let mode = dates.includes(requested) ? "daily" : "watch";
   if (mode==="daily") {
@@ -154,6 +184,7 @@ export function mountTrust(host, doc) {
     if(pending) pending.hidden=daily;
     explain.hidden=health.hidden=daily;
     if(timeline) timeline.hidden=daily;
+    if(sources) sources.hidden=daily;
     const summaryDate=daily?select.value:"";
     if(progress.dataset.date!==summaryDate) {
       progress.dataset.date=summaryDate;

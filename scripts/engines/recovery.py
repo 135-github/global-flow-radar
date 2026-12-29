@@ -13,6 +13,18 @@ def positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
+def nav_comparison(pairs):
+    """Classify lower-resolution evidence without relaxing the fill threshold."""
+    if not pairs:
+        return "unconfirmed"
+    if all(abs(a-b) <= .000101 for a,b in pairs):
+        return "matched"
+    if (len(pairs) >= 5 and all(round(b,3) == b and abs(a-b) <= .000500001 for a,b in pairs)
+            and sum(round(a,3) != a for a,_ in pairs) >= 3):
+        return "precision"
+    return "conflict"
+
+
 def windows(prices):
     return {c: sorted(set(days))[-WINDOW:] for c, days in prices.items()}
 
@@ -57,6 +69,7 @@ class Recovery:
     def __init__(self, sleep=time.sleep, clock=time.monotonic):
         self.sleep, self.clock = sleep, clock
         self.events = []
+        self.probes = {}
         self.counts = Counter()
         self.days = {}
         self.nav_origins = {}
@@ -147,15 +160,16 @@ class Recovery:
             try:
                 series = self.request(code, "新浪基金", lambda: fetch(code, days[0], days[-1]))
             except Exception:
+                self.probes["新浪基金 · 净值复核", code] = "failed"
                 continue
             # Compare overlapping sessions before accepting a second provider.
             common = [d for d in days if d in series and positive(cache.get(d, {}).get(code))]
-            if not common:
-                self.note("unconfirmed", code, "新浪基金")
+            comparison = nav_comparison([(cache[d][code], series[d]) for d in common])
+            if comparison != "matched":
+                self.note(comparison, code, "新浪基金")
+                self.probes["新浪基金 · 净值复核", code] = "conflict" if comparison == "conflict" else "incomplete"
                 continue
-            if any(abs(cache[d][code] - series[d]) > 0.000101 for d in common):
-                self.note("conflict", code, "新浪基金")
-                continue
+            self.probes["新浪基金 · 净值复核", code] = "ok" if any(positive(series.get(d)) for d in gaps) else "pending"
             count = 0
             for d in gaps:
                 if positive(series.get(d)) and code not in cache.get(d, {}):

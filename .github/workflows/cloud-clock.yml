@@ -1,0 +1,19 @@
+name: Cloud clock relay
+on:
+  push:
+    branches: [radar-clock]
+    paths: [".github/radar-clock.txt"]
+
+# A fixed dispatch. Never execute the signal file or accept a ref/command from it.
+permissions:
+  actions: write
+jobs:
+  dispatch:
+    if: github.repository == '135-github/global-flow-radar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check the current market window on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update-data.yml --repo 135-github/global-flow-radar --ref main -f clock=external

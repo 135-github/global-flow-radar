@@ -14,6 +14,17 @@ def summary(doc, failed):
              f"本轮补回 {a.get('nav', 0) + a.get('shares', 0)} 条，历史缺口 {doc['gaps']['total']} 条。",
              f"需复核 {len(doc['alerts'])} 项，待披露 {doc['counts']['pending']} 项。"]
     notices = []
+    if doc.get("health"):
+        lines += ["### 数据源健康（本批可用率）",
+                  "待披露项目不计入分母，重试按标的合并。"]
+        for row in doc["health"]:
+            c = row["counts"]
+            n = sum(c.values()) - c["pending"]
+            result = f"{row['score']}% · {c['ok']}/{n}" if n else "等待披露"
+            lines.append(f"- {row['name']} · {result}")
+            if n >= 3 and row["score"] < 60:
+                notices.append(f"::warning::数据源可用率偏低 · {row['name']} · {result}")
+        lines.append(f"本批有 {len(doc['alerts'])} 项最终记录需要复核，备用源已接替的请求单独计分。")
     recent = doc.get("recent", {})
     if recent:
         lines.append("### 最近交易日净值核对")

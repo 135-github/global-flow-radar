@@ -3,7 +3,7 @@
  */
 
 import test from "node:test";
-import { sessionRows, timingLabel } from "../docs/js/views/trustView.js";
+import { sessionRows, timingLabel, sourcePanel } from "../docs/js/views/trustView.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -25,6 +25,7 @@ test("trust sessions support multiple codes, exact dates and real zero flows", (
 });
 
 test("cloud timing separates trigger type, real delay and missing evidence", () => {
+  assert.equal(timingLabel({trigger:"external"}),"独立云端调度");
   assert.equal(timingLabel({trigger:"schedule", delay:593}),"定时检查晚了 9 小时 53 分钟");
   assert.equal(timingLabel({trigger:"schedule", delay:60}),"定时检查晚了 1 小时");
   assert.equal(timingLabel({trigger:"schedule", delay:0}),"定时检查准时启动");
@@ -32,6 +33,20 @@ test("cloud timing separates trigger type, real delay and missing evidence", () 
   assert.equal(timingLabel({trigger:"push"}),"代码更新后采集");
   assert.equal(timingLabel({trigger:"workflow_dispatch"}),"手动采集");
   assert.equal(timingLabel(undefined),"");
+});
+
+test("source scores separate pending, failures and partial history without injecting provider markup",()=>{
+  assert.equal(sourcePanel(undefined),"");
+  const markup=sourcePanel([
+    {name:"<feed>",score:0,counts:{ok:0,failed:1,pending:0},samples:2,mean:50,issues:{"<code>":"failed"}},
+    {name:"净值",score:null,counts:{pending:2,ok:0},samples:0,issues:{}}
+  ],true);
+  assert.match(markup,/source-health" open/);
+  assert.match(markup,/1 个渠道有缺口/);
+  assert.match(markup,/0 分/);
+  assert.match(markup,/待披露 2/);
+  assert.match(markup,/2 批均值 50/);
+  assert.doesNotMatch(markup,/<feed>|<code>|null 分/);
 });
 
 import { escHtml, getShortName, fmtNum, fmtSigned } from "../docs/js/format.js";
