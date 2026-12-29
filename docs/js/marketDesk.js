@@ -155,12 +155,11 @@ export function rotationHTML(latest,span,sector,rank) {
   const bar=(v,prev)=> number(v) ? `<i class="${v>0?"positive":"negative"} ${prev?"prior":""}" style="width:${Math.abs(v)/limit*50}%;${v>=0?"left":"right"}:50%"></i>`:"";
   const list=groups.filter(g=>!sector||g.name===sector).flatMap(g=>g.members);
   const ranked=list.filter(x=>number(x.cur)&&(rank!=="delta"||number(x.delta))).sort((a,b)=>rank==="delta"?b.delta-a.delta:rank==="out"?a.cur-b.cur:b.cur-a.cur);
-  const heading=span==="1" ? `本期 ${data.anchor}　/　前期 ${dates.prior_end||"—"}` :
-    `本期 ${dates.start||"—"} 至 ${data.anchor}　/　前期 ${dates.prior_start||"—"} 至 ${dates.prior_end||"—"}`;
+  const interval=(start,end)=>span==="1" ? end||"—" : `${start||"—"} 至 ${end||"—"}`;
   const omitted=list.filter(x=>!ranked.includes(x));
   const cmp=g=>!number(g.delta)?"缺可比值":g.prev<0&&g.cur>0?"转为净流入":g.prev>0&&g.cur<0?"转为净流出":g.delta>0?"净额增加":g.delta<0?"净额减少":"净额持平";
-  return `<div class="v5-title"><h2>资金流向与板块轮动</h2>${choices(flowSpans,span,"flow")}</div>
-    <div class="v5-sub">${h(heading)}　·　单位为亿元</div>
+  return `<div class="v5-title"><h2 aria-label="资金流向与板块轮动">板块轮动 <small>亿元</small></h2>${choices(flowSpans,span,"flow")}</div>
+    <div class="v5-sub flow-period"><span>本期 ${h(interval(dates.start,data.anchor))}</span><span>前期 ${h(interval(dates.prior_start,dates.prior_end))}</span></div>
     <div class="v5-rot-grid"><div>
       <div class="v5-rot-head"><strong>资产分类</strong><span class="v5-sub">实色为本期，浅色为前期</span></div>
       <div class="v5-rot-row v5-label"><span>分类 / 覆盖</span><span>流出 ←　0　→ 流入</span><span>本期</span><span>前期</span><span>净额变化</span></div>

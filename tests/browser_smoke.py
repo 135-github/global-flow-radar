@@ -70,6 +70,12 @@ def check(browser, url, width, height):
         daily = "#tab-company" if width > 768 else '.mnav-btn[data-chapter="daily-stock"]'
         page.locator(daily).click()
         page.locator("#daily-stock .ds-bar").wait_for(timeout=16000)
+        if page.locator(".cp-idea").count():
+            idea = page.locator(".cp-idea").first
+            assert idea.locator(".cp-risk").is_visible()
+            assert idea.locator(".cp-readings dd").count() == 4
+            idea.locator(".cp-method summary").click()
+            assert idea.locator(".cp-method[open] p").first.is_visible()
         assert page.locator('style[data-studio="dailyStockView"]').count() == 1
         assert not page.locator('style[data-studio="panels"]').count()
         page.locator("#directory").click()
@@ -125,6 +131,9 @@ def check(browser, url, width, height):
             assert row.locator(".move-proof a").first.is_visible()
             row.locator("summary").click()
         page.evaluate("location.hash='#/tab/etf?flow=1'")
+        page.locator(".fund-counts").wait_for()
+        assert page.locator(".fund-counts b").count() == 3
+        assert page.locator(".v5-rot-row[data-sector]").count() == 6
         page.locator(".coverage-list summary").click()
         assert page.locator(".coverage-list [data-fund]").count() == 17
         chapter("sec-etf-chart")
@@ -273,6 +282,24 @@ def check(browser, url, width, height):
         # Verify V14.0 Payday Execution Router + V16.0 Macro Shock War Room + V9.0 Private Wealth OS
         calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
         calc_btn.click(timeout=5000)
+        page.locator("#pf-kpis.pf-empty").wait_for(timeout=10000)
+        assert not page.locator("#pf-manage").is_visible()
+        page.locator("#pf-inp-name").fill("模拟持仓")
+        page.locator("#pf-inp-shares").fill("100")
+        page.locator("#pf-inp-cost").fill("10")
+        page.locator("#pf-inp-manual").fill("11")
+        page.locator("#pf-add-form button[type=submit]").click()
+        assert "1,100.00" in page.locator("#pf-kpis").inner_text()
+        assert page.locator("#pf-add-form").is_hidden()
+        if width <= 760:
+            assert page.locator(".pf-inline-px").is_hidden()
+            assert page.locator("#pf-holdings").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            page.locator(".pf-more").click()
+        page.locator(".pf-inline-px").fill("12")
+        page.locator(".pf-inline-px").press("Tab")
+        assert "1,200.00" in page.locator("#pf-kpis").inner_text()
+        page.locator("[data-del-pf]").click()
+        assert page.locator("#pf-add-form").is_visible()
         chapter("sec-calc-main")
         page.locator("#v14-payday-tbody tr").first.wait_for(timeout=8000)
         assert page.locator("#v14-payday-tbody tr").count() == 6, "V14 Payday sleeve rows missing"

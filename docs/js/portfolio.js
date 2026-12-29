@@ -4,7 +4,7 @@
  * Automatically binds live/snapshot quotes & FX rates (USD/CNY, HKD/CNY) for mixed-market holdings.
  */
 
-import { badgeHtml, escHtml, fmtArrowChange, fmtNum, fmtSigned, isValidNum, valClass } from "./format.js";
+import { escHtml, fmtArrowChange, fmtNum, fmtSigned, isValidNum, valClass } from "./format.js";
 import { lookupRtQuote } from "./components.js";
 import { exportCsv, exportJson } from "./exporter.js";
 
@@ -72,8 +72,8 @@ export function computePortfolioSnapshot(positions, catalogMap, rtQuotes) {
     if (!hasFx) missingFxCurrencies.add(currency);
 
     const isLive = Boolean(rt && isValidNum(rt.price));
-    const currentPrice = item
-      ? (isValidNum(rt?.price) ? Number(rt.price) : isValidNum(item.price) ? Number(item.price) : null)
+    const currentPrice = pos.symbolId
+      ? (isValidNum(rt?.price) ? Number(rt.price) : isValidNum(item?.price) ? Number(item.price) : null)
       : (isValidNum(pos.manualPrice) ? Number(pos.manualPrice) : avgCost);
 
     const prevClose = item
@@ -96,7 +96,8 @@ export function computePortfolioSnapshot(positions, catalogMap, rtQuotes) {
       const cat = CAT_LABEL_MAP[pos.category] ? pos.category : "other";
       categoryTotalsCny[cat] += mvCny;
     }
-    if (costCny != null) totalCostCny += costCny;
+    // Compare cost and value for the same priced positions only.
+    if (costCny != null && mvCny != null) totalCostCny += costCny;
     if (dayPnlCny != null) {
       totalDayPnlCny += dayPnlCny;
       hasAnyDayPnl = true;
@@ -111,7 +112,7 @@ export function computePortfolioSnapshot(positions, catalogMap, rtQuotes) {
       avgCost,
       currentPrice,
       isLive,
-      delayLabel: rt?.delayLabel || (item ? "收盘快照" : "手动估值"),
+      delayLabel: !pos.symbolId ? "手动估值" : currentPrice==null ? "报价暂缺" : rt?.delayLabel || "收盘快照",
       mvNative,
       costNative,
       pnlNative,
@@ -125,7 +126,7 @@ export function computePortfolioSnapshot(positions, catalogMap, rtQuotes) {
   });
 
   for (const r of rows) {
-    r.weightPct = totalValueCny > 0 && r.mvCny != null ? (r.mvCny / totalValueCny) * 100 : 0;
+    r.weightPct = totalValueCny > 0 && r.mvCny != null ? (r.mvCny / totalValueCny) * 100 : null;
   }
 
   const totalPnlCny = totalValueCny - totalCostCny;
@@ -133,6 +134,8 @@ export function computePortfolioSnapshot(positions, catalogMap, rtQuotes) {
 
   return {
     rows,
+    priced: rows.filter(r=>r.mvCny!=null).length,
+    daily: rows.filter(r=>r.dayPnlCny!=null).length,
     fx,
     missingFxCurrencies: Array.from(missingFxCurrencies),
     categoryTotalsCny,
@@ -156,7 +159,8 @@ export function loadPositions() {
 function savePositions(list) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch (_) {}
+    return true;
+  } catch (_) { return false; }
 }
 
 export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculator }) {
@@ -179,6 +183,40 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
   let positions = loadPositions();
   let lastSnap = null;
   let catalogPopulated = false;
+  const expanded = new Set();
+  tbodyEl.addEventListener("click",event=>{
+    const button=event.target.closest("[data-pf-more]");
+    if (!button) return;
+    const key=button.dataset.pfMore;
+    if (expanded.has(key)) expanded.delete(key);
+    else expanded.add(key);
+    const show=expanded.has(key);
+    button.closest("tr").classList.toggle("pf-expanded",show);
+    button.setAttribute("aria-expanded",String(show));
+    button.textContent=show ? "收起" : "明细";
+  });
+  const toggle = document.getElementById("pf-toggle");
+  const manage = document.getElementById("pf-manage");
+  const notice = document.getElementById("pf-notice");
+  const sync = document.getElementById("btn-pf-sync-calc");
+  const table = document.getElementById("pf-holdings");
+  const setForm = show => {
+    formEl.hidden = !show;
+    toggle.setAttribute("aria-expanded",String(show));
+    toggle.textContent = show ? "收起表单" : "＋ 新增持仓";
+  };
+  toggle.onclick = () => setForm(formEl.hidden);
+  const commit = next => {
+    if (!savePositions(next)) {
+      notice.hidden = false;
+      notice.textContent = "本机保存失败，原持仓未变。请检查浏览器存储空间。";
+      return false;
+    }
+    notice.hidden = true;
+    positions = next;
+    return true;
+  };
+  setForm(!positions.length);
 
   const populateSymbolOptions = () => {
     const catalog = getCatalog?.();
@@ -196,8 +234,7 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
     const sid = symSelect.value;
     const it = sid ? getCatalog?.()?.get(sid) : null;
     if (it) {
-      if (nameInp && !nameInp.value.trim()) nameInp.value = it.name;
-      else if (nameInp) nameInp.value = it.name;
+      if (nameInp) nameInp.value = it.name;
       if (catSel) catSel.value = inferCategoryForItem(it);
       if (curSel) curSel.value = inferCurrencyForItem(it);
       if (costInp && !costInp.value && isValidNum(it.price)) costInp.placeholder = `现价 ${it.price}`;
@@ -213,16 +250,26 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
     const snap = computePortfolioSnapshot(positions, getCatalog?.(), getRtQuotes?.());
     lastSnap = snap;
 
+    const size=snap.rows.length;
+    const partial=snap.priced<size;
+    const scope=partial ? "已估值" : "持仓";
+    sync.hidden=manage.hidden=table.hidden=toggle.hidden=!size;
+    if (!size) { setForm(true); manage.open=false; }
+    document.getElementById("pf-title").textContent=size ? "持仓与盈亏" : "添加第一笔持仓";
+    sync.disabled=partial || snap.totalValueCny<=0;
     if (kpiEl) {
-      kpiEl.innerHTML = `
-        <div class="sim-kpi"><div class="sim-kpi-lbl">持仓总市值 (折合 CNY)</div><div class="sim-kpi-val">¥${fmtNum(snap.totalValueCny, 2)}</div></div>
-        <div class="sim-kpi"><div class="sim-kpi-lbl">累计持仓成本 (折合 CNY)</div><div class="sim-kpi-val">¥${fmtNum(snap.totalCostCny, 2)}</div></div>
-        <div class="sim-kpi"><div class="sim-kpi-lbl">累计浮动盈亏</div><div class="sim-kpi-val ${valClass(snap.totalPnlCny)}">${fmtSigned(snap.totalPnlCny, 2)} <span class="muted">(${snap.totalPnlPct != null ? fmtSigned(snap.totalPnlPct, 2, "%") : "—"})</span></div></div>
-        <div class="sim-kpi"><div class="sim-kpi-lbl">估算当日盈亏 (绑定行情)</div><div class="sim-kpi-val ${valClass(snap.totalDayPnlCny)}">${snap.totalDayPnlCny != null ? fmtSigned(snap.totalDayPnlCny, 2) : "—"}</div></div>`;
+      kpiEl.classList.toggle("pf-empty",!size);
+      kpiEl.innerHTML = !size ? `<p>选择标的自动跟踪行情，或手动填写场外基金净值。已有 JSON 备份可直接导入。</p>` : `
+        <div class="sim-kpi"><div class="sim-kpi-lbl">${scope}市值 · 元</div><div class="sim-kpi-val">${snap.priced?fmtNum(snap.totalValueCny,2):"—"}</div></div>
+        <div class="sim-kpi"><div class="sim-kpi-lbl">浮动盈亏</div><div class="sim-kpi-val ${valClass(snap.totalPnlCny)}">${snap.priced?fmtSigned(snap.totalPnlCny,2):"—"} <small>${snap.totalPnlPct==null?"":fmtSigned(snap.totalPnlPct,2,"%")}</small></div></div>
+        <div class="sim-kpi"><div class="sim-kpi-lbl">${scope}成本 · 元</div><div class="sim-kpi-val">${snap.priced?fmtNum(snap.totalCostCny,2):"—"}</div></div>
+        <div class="sim-kpi"><div class="sim-kpi-lbl">当日估算 · ${snap.daily}/${size} 笔</div><div class="sim-kpi-val ${valClass(snap.totalDayPnlCny)}">${snap.totalDayPnlCny!=null?fmtSigned(snap.totalDayPnlCny,2):"—"}</div></div>`;
     }
-
-    if (!snap.rows.length) {
-      tbodyEl.innerHTML = `<tr><td colspan="10" class="empty-cell">还没有持仓。选择标的或手动填写名称，再输入份额和成本。</td></tr>`;
+    const status = document.getElementById("pf-scope");
+    status.hidden=!partial;
+    status.textContent=partial ? `仅计入 ${snap.priced}/${size} 笔。缺少价格或汇率的持仓未参与市值、成本、盈亏及占比计算。` : "";
+    if (!size) {
+      tbodyEl.replaceChildren();
     } else {
       tbodyEl.innerHTML = snap.rows
         .map((r) => {
@@ -233,16 +280,17 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
           const priceCell = r.symbolId
             ? fmtNum(r.currentPrice, dec)
             : `<input class="num-input pf-inline-px" type="number" step="0.001" min="0" data-uid="${escHtml(r.uid)}" value="${r.currentPrice ?? ""}" aria-label="手动净值" />`;
-          return `<tr style="cursor:default">
-            <td class="sticky-col">${nameCell}</td>
+          const show=expanded.has(r.uid);
+          return `<tr class="${show?"pf-expanded":""}" style="cursor:default">
+            <td class="sticky-col"><button type="button" class="ctrl-btn pf-more" data-pf-more="${escHtml(r.uid)}" aria-expanded="${show}">${show?"收起":"明细"}</button>${nameCell}</td>
             <td><span class="muted">${escHtml(r.categoryLabel)}</span></td>
             <td class="num">${fmtNum(r.shares, 2)}</td>
             <td class="num">${fmtNum(r.avgCost, dec)}</td>
             <td class="num">${priceCell}</td>
-            <td class="num"><strong>¥${fmtNum(r.mvCny, 2)}</strong></td>
+            <td class="num"><strong>${r.mvCny==null?"—":"¥"+fmtNum(r.mvCny, 2)}</strong></td>
             <td class="num ${valClass(r.pnlCny)}">${r.pnlCny != null ? fmtSigned(r.pnlCny, 2) : "—"}</td>
             <td class="num ${valClass(r.pnlPct)}">${r.pnlPct != null ? fmtArrowChange(r.pnlPct, 2, "%") : "—"}</td>
-            <td class="num">${r.weightPct.toFixed(1)}%</td>
+            <td class="num">${r.weightPct==null?"—":fmtNum(r.weightPct,1)+"%"}</td>
             <td class="num"><button class="ctrl-btn btn-xs btn-danger" data-del-pf="${escHtml(r.uid)}" type="button">删除</button></td>
           </tr>`;
         })
@@ -250,16 +298,19 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
 
       tbodyEl.querySelectorAll("[data-del-pf]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          positions = positions.filter((p) => p.uid !== btn.dataset.delPf);
-          savePositions(positions);
+          if (!commit(positions.filter((p) => p.uid !== btn.dataset.delPf))) return;
+          expanded.delete(btn.dataset.delPf);
           render();
         });
       });
       tbodyEl.querySelectorAll(".pf-inline-px").forEach((inp) => {
         inp.addEventListener("change", () => {
-          const val = Math.max(0, Number(inp.value) || 0);
-          positions = positions.map((p) => (p.uid === inp.dataset.uid ? { ...p, manualPrice: val } : p));
-          savePositions(positions);
+          const old = positions.find(p=>p.uid===inp.dataset.uid);
+          if (!inp.value || !inp.validity.valid || !commit(positions.map(p =>
+            p.uid===inp.dataset.uid ? {...p,manualPrice:Number(inp.value)} : p))) {
+            inp.value = old?.manualPrice ?? old?.avgCost ?? "";
+            return;
+          }
           render();
         });
       });
@@ -272,8 +323,7 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
       ]
         .filter(Boolean)
         .join(" · ");
-      const warn = snap.missingFxCurrencies.length ? ` · 注意：缺少 ${snap.missingFxCurrencies.join("/")} 汇率，对应外币未计入合计` : "";
-      footEl.innerHTML = `汇率折算参考：${escHtml(fxNote)}${escHtml(warn)} · ${badgeHtml("纯本地存储 · 不上传服务器", "neutral")} · 仅供记账与盈亏统计，不构成投资建议。`;
+      footEl.textContent = (size ? "按人民币折算 · "+fxNote+"。当日估算只含有可比前收盘价的持仓。" : "")+"持仓仅保存在此浏览器。";
     }
   };
 
@@ -288,11 +338,11 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
     const manualPrice = symbolId ? null : (isValidNum(manualInp?.value) ? Math.max(0, Number(manualInp.value)) : avgCost);
     if (!name || shares <= 0) return;
 
-    positions = [
+    if (!commit([
       ...positions,
       { uid: `pf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, symbolId, name, category, currency, shares, avgCost, manualPrice },
-    ];
-    savePositions(positions);
+    ])) return;
+    setForm(false);
     if (sharesInp) sharesInp.value = "";
     if (costInp) costInp.value = "";
     if (manualInp) manualInp.value = "";
@@ -301,7 +351,7 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
   });
 
   document.getElementById("btn-pf-sync-calc")?.addEventListener("click", () => {
-    if (!lastSnap || lastSnap.totalValueCny <= 0) return;
+    if (!lastSnap || lastSnap.priced!==lastSnap.rows.length || lastSnap.totalValueCny <= 0) return;
     onSyncToCalculator?.(lastSnap.categoryTotalsCny);
 
   });
@@ -322,7 +372,7 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
         r.mvCny != null ? r.mvCny.toFixed(2) : "",
         r.pnlCny != null ? r.pnlCny.toFixed(2) : "",
         r.pnlPct != null ? r.pnlPct.toFixed(2) : "",
-        r.weightPct.toFixed(2),
+        r.weightPct?.toFixed(2) ?? "",
       ])
     );
   });
@@ -339,8 +389,10 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
       const parsed = JSON.parse(await file.text());
       const arr = Array.isArray(parsed) ? parsed : parsed?.positions;
       if (Array.isArray(arr)) {
-        positions = arr.filter((x) => x && (x.name || x.symbolId) && Number(x.shares) > 0).map((x, i) => ({
-          uid: x.uid || `pf-imp-${Date.now()}-${i}`,
+        const next = arr.filter(x=>x && (x.name || x.symbolId) && isValidNum(x.shares) && Number(x.shares)>0 &&
+          isValidNum(x.avgCost) && Number(x.avgCost)>=0 &&
+          (x.manualPrice==null || (isValidNum(x.manualPrice) && Number(x.manualPrice)>=0))).map((x, i) => ({
+          uid: String(x.uid || `pf-imp-${Date.now()}-${i}`),
           symbolId: String(x.symbolId || ""),
           name: String(x.name || x.symbolId || ""),
           category: String(x.category || "other"),
@@ -349,23 +401,29 @@ export function initPortfolioTracker({ getCatalog, getRtQuotes, onSyncToCalculat
           avgCost: Math.max(0, Number(x.avgCost) || 0),
           manualPrice: x.manualPrice != null ? Math.max(0, Number(x.manualPrice) || 0) : null,
         }));
-        savePositions(positions);
+        if (!next.length || next.length!==arr.length || new Set(next.map(x=>x.uid)).size!==next.length) throw Error("Invalid positions");
+        if (positions.length && !window.confirm(`将用 ${next.length} 笔备份覆盖现有 ${positions.length} 笔持仓，确认导入？`)) return;
+        if (!commit(next)) return;
+        expanded.clear();
+        setForm(false);
         render();
-      }
+      } else throw Error("Invalid backup");
     } catch (_) {
       window.alert("JSON 备份文件解析失败，请确认格式正确。");
-    }
-    importInp.value = "";
+    } finally { importInp.value = ""; }
   });
 
   document.getElementById("btn-pf-clear")?.addEventListener("click", () => {
     if (!positions.length) return;
     if (!window.confirm("确认清空本地浏览器中保存的全部持仓记录？")) return;
-    positions = [];
-    savePositions([]);
+    if (!commit([])) return;
+    expanded.clear();
     render();
   });
 
   render();
-  return { refresh: render };
+  return { refresh() {
+    // A quote tick must not replace a manual price while the user is typing.
+    if (!tbodyEl.contains(document.activeElement) || !document.activeElement.matches(".pf-inline-px")) render();
+  } };
 }

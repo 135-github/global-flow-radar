@@ -1696,24 +1696,27 @@
       <section class="tab-panel" id="panel-calc" role="tabpanel" aria-labelledby="tab-calc">
         <!-- H2: Local Portfolio PnL Tracker -->
         <div class="panel-card anchor-sec" id="sec-portfolio">
-          <div class="card-head wrap-head">
-            <div>
-              <h3>持仓与盈亏</h3>
-              <p class="card-sub">资产按汇率折算成人民币。场外基金可以手动填写净值。</p>
-            </div>
+          <div class="pf-heading">
+            <h3 id="pf-title">持仓与盈亏</h3>
+            <button class="ctrl-btn btn-xs" id="btn-pf-sync-calc" type="button" disabled>带入资产配置</button>
+          </div>
+          <p id="pf-notice" role="status" hidden></p>
+          <div class="pf-kpi-grid" id="pf-kpis"></div>
+          <p id="pf-scope" role="status" hidden></p>
+          <div class="pf-heading" id="pf-actions">
+            <button class="ctrl-btn active" id="pf-toggle" type="button" aria-expanded="false" aria-controls="pf-add-form">新增持仓</button>
+            <button class="ctrl-btn" id="btn-pf-import-json" type="button">导入备份</button>
+            <input type="file" id="pf-import-file" accept="application/json,.json" class="hidden" />
+          </div>
+          <details id="pf-manage">
+            <summary>导出与管理</summary>
             <div class="toolbar">
-              <button class="ctrl-btn btn-xs" id="btn-pf-sync-calc" type="button">带入资产配置</button>
-              <button class="ctrl-btn btn-xs" id="btn-pf-csv" type="button">导出CSV</button>
-              <button class="ctrl-btn btn-xs" id="btn-pf-export-json" type="button">备份JSON</button>
-              <button class="ctrl-btn btn-xs" id="btn-pf-import-json" type="button">导入JSON</button>
-              <input type="file" id="pf-import-file" accept="application/json,.json" class="hidden" />
+              <button class="ctrl-btn btn-xs" id="btn-pf-csv" type="button">导出 CSV</button>
+              <button class="ctrl-btn btn-xs" id="btn-pf-export-json" type="button">备份 JSON</button>
               <button class="ctrl-btn btn-xs btn-danger" id="btn-pf-clear" type="button">清空持仓</button>
             </div>
-          </div>
-
-          <div class="pf-kpi-grid" id="pf-kpis"></div>
-
-          <form class="pf-add-form" id="pf-add-form">
+          </details>
+          <form class="pf-add-form" id="pf-add-form" hidden>
             <label class="ind-param-field"><span>绑定标的</span><select class="ctrl-select" id="pf-inp-symbol"><option value="">自定义 / 场外手动估值</option></select></label>
             <label class="ind-param-field"><span>名称</span><input class="num-input" id="pf-inp-name" type="text" placeholder="如 沪深300ETF 或纯债基金" required /></label>
             <label class="ind-param-field"><span>资产分类</span>
@@ -1733,13 +1736,13 @@
                 <option value="HKD">HKD</option>
               </select>
             </label>
-            <label class="ind-param-field"><span>持有份额</span><input class="num-input" id="pf-inp-shares" type="number" min="0" step="0.01" placeholder="份额" required /></label>
+            <label class="ind-param-field"><span>持有份额</span><input class="num-input" id="pf-inp-shares" type="number" min="0.01" step="0.01" placeholder="份额" required /></label>
             <label class="ind-param-field"><span>持仓成本价</span><input class="num-input" id="pf-inp-cost" type="number" min="0" step="0.001" placeholder="单价/净值" required /></label>
             <label class="ind-param-field" id="pf-manual-wrap"><span>当前净值 (手动)</span><input class="num-input" id="pf-inp-manual" type="number" min="0" step="0.001" placeholder="留空取成本价" /></label>
             <button class="ctrl-btn active" type="submit" style="align-self:end">添加持仓</button>
           </form>
 
-          <div class="table-scroll">
+          <div class="table-scroll" id="pf-holdings">
             <table class="market-table">
               <thead>
                 <tr>

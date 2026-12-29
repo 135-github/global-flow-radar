@@ -21,27 +21,29 @@ export function screeningHTML(doc) {
   const group=key=>rows.filter(c=>result(c.code)===key);
   const missing=group("missing").length;
   const name=code=>byCode.get(code)?.name || code;
-  const chosen=s.qualified.map(k=>byCode.get(k)).filter(Boolean);
-  const headline=!s.complete ? "等待完整数据" : chosen.length ? chosen.map(c=>c.name).join("、") : "本期没有公司达标";
+  const chosen=s.complete ? s.qualified.map(k=>byCode.get(k)).filter(Boolean) : [];
+  const headline=!s.complete ? "等待完整数据" : chosen.length ? chosen.length+" 家待尽调" : "本期没有公司达标";
   const desc=doc.status==="price_pending" ? "价格尚未通过独立核对，暂停发布本期详解。" :
     !s.complete ? "财报、估值或同行数据未齐，暂停新增。已有档案仍可查阅。" :
-    s.new.length ? "新达标 "+s.new.map(name).join("、")+"。先核实现金来源和估值，再考虑承担个股风险。" :
-    "今天没有新增。继续跟踪已有研究，条件未满足时可以保留现金。";
+    s.new.length ? "本期新增 "+s.new.map(name).join("、") : "今日无新增";
   const changed=s.dropped.length ? `<p class="cp-alert">退出观察 · ${s.dropped.map(code=>esc(name(code))+"（"+esc(s.items[code].reasons[0])+"）").join("、")}</p>` : "";
-  const count=s.complete ? chosen.length : "—";
-  return `<article class="cr-report cp-scan"><header class="cr-head"><div>
-    <div class="ds-label">长期复利研究　/　${esc(doc.day)}　·　${s.complete?"通过后仍需核实":"暂停筛选"}</div>
-    <h2>${esc(headline)}</h2><p>${esc(desc)}</p></div>
-    <button type="button" class="cp-cta" data-study="plan">比较资产配比 →</button></header>
-    <div class="cp-counts">${[["样本公司",doc.pool],["财报初筛",doc.eligible],["进入尽调",count],["资料不足",s.complete?missing:"—"]].map(([t,n])=>`<div><small>${t}</small><strong>${n}</strong></div>`).join("")}</div>
+  return `<article class="cr-report cp-scan"><header class="cr-head">
+    <div><h2>${esc(headline)}</h2><small>${esc(doc.day)} · ${esc(desc)}</small></div>
+    <button type="button" class="cr-open" data-study="plan">比较配比 →</button></header>
+    <div class="cp-counts">${[["样本公司",doc.pool],["待尽调",s.complete?chosen.length:"—"],["暂缓研究",s.complete?group("reject").length:"—"],["资料不足",s.complete?missing:"—"]].map(([t,n])=>`<div><small>${t}</small><strong>${n??"—"}</strong></div>`).join("")}</div>
     ${changed}
     ${chosen.map(c=>{const r=s.items[c.code]; return `<section class="cr-pane cp-idea">
-      <div class="ds-row"><strong>${esc(c.code)} · ${esc(c.industry)}</strong>${open(c)}</div>
-      <p>五年逐年盈利和派息。扣除长期资产投入后，最新年报还剩 ${amount(r.free)}元，五年现金对分配和付息支出的覆盖为 ${fmt(r.coverage," 倍")}。</p>
-      <div class="cp-pair"><div><b>价格与分红</b><p>收盘 ${fmt(r.price," 元")}，滚动市盈率 ${fmt(r.pe," 倍")}，近十二个月税前股息率 ${fmt(r.yield_pct,"%")}。</p></div>
-      <div><b>如果派息减少三成</b><p>按同一价格，股息率降至 ${fmt(r.yield_pct*.7,"%")}。${r.yield_pct*.7<3?"跌破筛选线。":"仍需核实现金覆盖。"}</p></div></div>
-      <p><b>重点核实　</b>${esc(c.risk)}</p></section>`}).join("")}
+      <div class="ds-row"><div><h3>${esc(c.name)}</h3><small>${esc(c.code)} · ${esc(c.industry)}</small></div>
+        <button type="button" class="cr-open" data-company="${esc(c.code)}" aria-label="查看${esc(c.name)}公司档案">公司档案 →</button></div>
+      <dl class="cp-readings">${[["收盘价",fmt(r.price," 元")],["滚动市盈率",fmt(r.pe," 倍")],["税前股息率",fmt(r.yield_pct,"%")],["现金覆盖",fmt(r.coverage," 倍")]].map(([title,value])=>`<div><dt>${title}</dt><dd>${value}</dd></div>`).join("")}</dl>
+      <p><b>入选依据</b> 连续五年盈利并派息，最近一年扣除长期资产投入后还剩 ${amount(r.free)}元。</p>
+      <p class="cp-risk"><b>重点核实</b> ${esc(c.risk)}</p>
+      <details class="cp-method"><summary>分红压力测试与现金覆盖</summary>
+        <p>近十二个月税前股息率为 ${fmt(r.yield_pct,"%")}。${finite(r.yield_pct)?`若派息减少三成、股价不变，股息率降至 ${fmt(r.yield_pct*.7,"%")}，${r.yield_pct*.7<3?"跌破筛选线。":"仍需核实现金覆盖。"}`:"缺少派息数据，暂不推算。"}</p>
+        <p>过去五年，经营现金净额扣除长期资产投入后的余额，合计为同期分配和付息支出的 ${fmt(r.coverage," 倍")}。通过筛选后仍需核对原始公告。</p>
+      </details></section>`}).join("")}
     <div class="cr-pane cp-checks"><details><summary>逐家查看筛选结果 · ${rows.length} 家</summary>
+    <p>财报初筛通过 ${doc.eligible??"—"} 家，再核对五年现金流、估值与分红记录。</p>
     ${["pass","reject","missing"].map(k=>group(k).map(c=>`<div class="cp-log">${open(c)}<small>${s.complete?labels[k]:"暂停"} · ${esc(c.code)}</small>
     <span>${esc(reason(s.items[c.code]).join("、") || (s.complete?"量化条件已满足，待查原始公告":"等待完整批次"))}</span></div>`).join("")).join("")}</details>${method}</div>
     </article>`;

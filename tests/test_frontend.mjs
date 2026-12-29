@@ -568,6 +568,29 @@ test("Phase 4 H2/H5: macro calendar schedules and mixed-currency portfolio PnL s
   assert.ok(snap.rows[0].isLive === true);
 });
 
+test("Portfolio costs follow the valued set when a quote, instrument or exchange rate is missing",()=>{
+  const positions=[
+    {symbolId:"510300",category:"cn_eq",shares:100,avgCost:3},
+    {symbolId:"stale",shares:10,avgCost:80},
+    {symbolId:"absent",shares:5,avgCost:100},
+    {currency:"USD",shares:5,avgCost:200,manualPrice:190},
+    {currency:"CNY",shares:1,avgCost:10,manualPrice:0}
+  ];
+  const catalog=new Map([["510300",{id:"510300",exchange:"SSE",price:4,prev_close:3.9}],["stale",{id:"stale",market:"CN",price:null}]]);
+  const snapshot=computePortfolioSnapshot(positions,catalog,{});
+  assert.equal(snapshot.priced,2);
+  assert.equal(snapshot.daily,1);
+  assert.equal(snapshot.totalValueCny,400);
+  assert.equal(snapshot.totalCostCny,310);
+  assert.equal(snapshot.totalPnlCny,90);
+  assert.equal(snapshot.rows[1].weightPct,null);
+  assert.equal(snapshot.rows[2].currentPrice,null);
+  assert.equal(snapshot.rows[2].delayLabel,"报价暂缺");
+  assert.equal(snapshot.rows[4].weightPct,0);
+  assert.deepEqual(snapshot.missingFxCurrencies,["USD"]);
+  assert.equal(computePortfolioSnapshot(positions.slice(1,4),catalog,{}).priced,0);
+});
+
 test("Continuous gap bridging, untruncated Chinese short names & authoritative links for stocks/ETFs", () => {
   const pts = [[0, 10], null, null, [30, 40]];
   assert.equal(chartUtils.buildGapPath(pts, 0), "M 0.0 10.0 M 30.0 40.0");
@@ -3461,6 +3484,32 @@ test("ETF brief keeps long NAV gaps in the disclosure table and distinguishes mi
   assert.ok(details.includes(d.cn_etfs.map(x=>x.code).join("、")));
   for (const f of d.cn_etfs) f.shares_yi=null;
   assert.match(coverageHTML(d),/等待份额披露，暂不统计流向/);
+});
+
+test("One ETF disclosure summary keeps all rows and shows a genuine zero only on completion",()=>{
+  const data=comparisonFixture();
+  const html=coverageHTML(data);
+  assert.equal((html.match(/<summary>/g)||[]).length,1);
+  const summary=html.split("</summary>")[0];
+  assert.match(summary,/0\.00 亿元/);
+  assert.match(summary,/可计算申赎 <b>8\/8/);
+  assert.equal((html.match(/data-fund=/g)||[]).length,8);
+  data.cn_etfs[3].shares_yi=null;
+  assert.doesNotMatch(coverageHTML(data),/0\.00 亿元/);
+});
+
+test("Company screen shows risk before the optional stress test and suppresses stale picks",()=>{
+  const card={name:"示例公司",code:"000999",industry:"测试",risk:"客户集中"};
+  const sample={day:"2026-12-29",pool:1,eligible:1,library:{cards:[card]},
+    screen:{day:"2026-12-29",complete:true,qualified:[card.code],new:[],dropped:[],items:{
+      "000999":{state:"pass",missing:[],reasons:[],free:1e8,coverage:2,pe:10,price:12,yield_pct:4}}}};
+  const html=screeningHTML(sample);
+  assert.match(html,/1 家待尽调/);
+  assert.match(html,/客户集中[\s\S]*<details[^>]*>[\s\S]*2\.80%/);
+  sample.screen.complete=false;
+  const paused=screeningHTML(sample);
+  assert.match(paused,/暂停新增/);
+  assert.doesNotMatch(paused,/cp-idea|2\.80%/);
 });
 
 test("Share feedback survives dispatch and offline links point to the published dashboard", async () => {
