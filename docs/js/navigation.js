@@ -5,7 +5,7 @@ import { escHtml as h } from "./format.js";
 export const spaces = {
   overview: ["市场总览", [
     ["今日市场", "quotes-focus", "市场走势", "v5-watch", "我的自选", "v5-brief", "涨跌家数与每日变化", "overview-kpis", "关键指标", "v12-overview-strip", "筛选结果", "v5-flow-preview", "板块资金"],
-    ["好公司研究库", "daily-stock", "好公司研究库 · 每日一股"],
+    ["好公司研究库", "daily-stock", "好公司研究库 · 长期复利与配置"],
     ["涨跌热力图", "heat-area", "全球资产热力图"],
     ["市场温度", "sec-temp-gauge", "市场温度与历史分位", "overview-facts", "南向资金与利差"],
     ["跨市场对比", "sec-ov-norm", "多市场走势对比", "sec-ov-bottom", "申赎排行与回撤"]
@@ -70,7 +70,7 @@ const hints = {
   "hypothesis-center":"宏观假设长期追踪 复盘日历 备份 恢复 判断 验证 失效 复盘 跟踪 研究记录 预测",
   "wealth-center":"美债 美国财政 债务模拟器 AI投资回报 购买力 通胀 跨境资金 全球财富迁移地图 战略资源 铜 电力 情景推演 历史验证",
   "trust-center":"按日核对 异常 重试 数据源 历史缺口 补采 份额 历史净值 缓存 报价冲突",
-  "daily-stock":"A股 股票推荐 好公司 财报 盈利 现金流 负债 风险 估值 行业竞争力 股息率 分红 公司档案 入选跟踪",
+  "daily-stock":"每日一股 A股 股票推荐 好公司 财报 盈利 现金流 负债 风险 估值 行业竞争力 股息率 分红 公司档案 入选跟踪 长期复利 严选 配比 资产配置 被动基金 尽调",
   "sec-v17-statement-import":"账单导入 交割单 CSV",
   "sec-v10-copilot":"投研 副驾驶 投委会",
   "sec-v12-presets":"条件雷达 筛选器",

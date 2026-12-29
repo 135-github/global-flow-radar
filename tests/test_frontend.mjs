@@ -3468,6 +3468,32 @@ test("Macro cards distinguish a saved quote from a fresh reading or a missing se
 });
 
 import { priceChart, profileHTML, renderDailyStock } from "../docs/js/views/dailyStockView.js";
+import { project, mixes, screeningHTML, planHTML } from "../docs/js/views/compoundResearch.js";
+
+test("Real returns, end-month contributions and withdrawals do not add dividends twice",()=>{
+  const args={start:100,monthly:0,years:1,rate:10,inflation:10,take:0};
+  const w=mixes.total[1];
+  const base=project(args,w);
+  assert.ok(Math.abs(base.net-110)<1e-8 && Math.abs(base.real-100)<1e-8);
+  const draw=project({...args,take:5},w);
+  assert.ok(Math.abs(draw.paid-5.5)<1e-8 && Math.abs(draw.kept-draw.paid-draw.net)<1e-8);
+  const flat=project({...args,rate:0,monthly:10},w);
+  assert.equal(flat.net,220);
+  assert.equal(flat.invested,220);
+  assert.equal(project(args,[100,0,0,0,0,0]).stress[0].pct,-30);
+  assert.ok(project(args,mixes.balanced[1]).stress[0].pct>base.stress[0].pct);
+  assert.equal(project(args,[20,0,0,0,10,0]),null);
+  for(const years of [Infinity,0,2.5,51]) assert.equal(project({...args,years},w),null);
+});
+test("Long-term screen labels unavailable evidence and never presents a stale fund premium",()=>{
+  const page=planHTML({meta:{market_dates:{CN:"2026-12-29"}},cn_etfs:[
+    {code:"513500",as_of:"2026-12-29",nav_as_of:"2026-12-25",premium_pct:99.72}]});
+  assert.doesNotMatch(page,/99.72|undefined|NaN/);
+  assert.match(page,/折溢价待核实/);
+  assert.match(screeningHTML({}),/暂缺/);
+  const screen={day:"2026-12-29",items:{},new:[],dropped:[],qualified:[],complete:false};
+  assert.match(screeningHTML({day:screen.day,screen}),/暂停新增/);
+});
 
 const stockSample = {
   code:"000001", name:"示例<公司>", industry:"行业", risk:"留意现金回款", pool:36, coverage:34, eligible:21,

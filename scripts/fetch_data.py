@@ -1800,6 +1800,11 @@ def update_daily_stock(latest, calendar_bars=()):
     except Exception as exc:
         print("[research] unavailable:", type(exc).__name__)
         doc["tracking"] = previous.get("tracking", [])
+        if doc["status"] != "ready":
+            doc["status"] = "research_pending"
+    screen = doc.get("screen") or {}
+    print("[compound] full=", screen.get("complete"), "qualified=", screen.get("qualified"),
+          "new=", screen.get("new"), "dropped=", screen.get("dropped"))
     save_json(path, doc)
     symbol = doc["issues"][0]["code"] if doc["status"] == "ready" else "-"
     print(f"[daily-stock] {day} {doc['status']} {symbol} comparable={doc.get('coverage')} eligible={doc.get('eligible')}")

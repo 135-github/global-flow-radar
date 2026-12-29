@@ -8,7 +8,7 @@
  */
 
 // build.mjs stamps the shell cache and asset URLs from the deployed HTML.
-const SHELL_CACHE = "gfr-shell-2ec164c9c377";
+const SHELL_CACHE = "gfr-shell-5626d0f73ce8";
 const DATA_CACHE = "gfr-data-v203-professional-3";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 const SHELL_NET_TIMEOUT_MS = 2500;
@@ -17,9 +17,9 @@ const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./assets/app.css?v=029e5725c28c",
-  "./assets/main-BSOFckd2.js",
+  "./assets/main-UF38TebM.js",
   "./assets/chunks/opening-a4xEWcXw.js",
-  "./assets/chunks/sectionFinder-BOYWUexi.js",
+  "./assets/chunks/sectionFinder-DmWsWWxM.js",
   "./manifest.json",
   "./favicon.svg",
 ];

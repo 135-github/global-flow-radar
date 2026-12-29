@@ -13,7 +13,7 @@ def summary(doc, failed):
              f"ETF 共 {c['total']} 只，份额 {c['shares']}，资金流 {c['flow']}，当日净值 {c['nav']}。",
              f"本轮补回 {a.get('nav', 0) + a.get('shares', 0)} 条，历史缺口 {doc['gaps']['total']} 条。",
              f"需复核 {len(doc['alerts'])} 项，待披露 {doc['counts']['pending']} 项。"]
-    notices = []
+    notices, source_warnings = [], []
     if doc.get("health"):
         lines += ["### 数据源健康（本批可用率）",
                   "待披露项目不计入分母，重试按标的合并。"]
@@ -23,7 +23,7 @@ def summary(doc, failed):
             result = f"{row['score']}% · {c['ok']}/{n}" if n else "等待披露"
             lines.append(f"- {row['name']} · {result}")
             if n >= 3 and row["score"] < 60:
-                notices.append(f"::warning::数据源可用率偏低 · {row['name']} · {result}")
+                source_warnings.append(f"::warning::数据源可用率偏低 · {row['name']} · {result}")
         lines.append(f"本批有 {len(doc['alerts'])} 项最终记录需要复核，备用源已接替的请求单独计分。")
     recent = doc.get("recent", {})
     if recent:
@@ -40,7 +40,8 @@ def summary(doc, failed):
         label = "已恢复" if clear else ("沿用缓存" if entry["state"] == "cached" else "需复核")
         lines.append(f"- {label} · `{key}`")
         notices.append(f"::{'notice' if clear else 'warning'}::{key} {label}")
-    return "\n\n".join(lines), notices
+    # Published record changes take priority over individual feed diagnostics.
+    return "\n\n".join(lines), notices + source_warnings
 
 
 def review_summary(doc, batch):

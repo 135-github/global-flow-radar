@@ -49,6 +49,10 @@ def check(browser, url, width, height):
         assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('daily_stock.json'))")
         chapter("daily-stock")
         page.locator("#daily-stock .ds-bar").wait_for(timeout=16000)
+        page.locator('#daily-stock [data-study="plan"]').first.click()
+        page.locator("#daily-stock .cp-shock").first.wait_for()
+        assert page.locator("#daily-stock .cp-shock").count() == 3
+        page.locator('#daily-stock [data-study="daily"]').click()
         if page.locator("#daily-stock .ds-sheet").count():
             page.locator('#daily-stock button[data-span="20"]').click()
             assert "近 20 日" in page.locator("#daily-stock .ds-price").inner_text()

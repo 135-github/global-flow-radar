@@ -1,4 +1,4 @@
-"""One dated A-share company profile per completed session. No intraday signals."""
+"""Dated financial cross-section and at most one newly qualified research profile."""
 import json
 import math
 import sys
@@ -17,7 +17,6 @@ FIELDS = {
     "cash": "NETCASH_OPERATE_PK", "cash_ratio": "NCO_NETPROFIT", "debt": "ZCFZL",
 }
 WEIGHTS = {"roe": 25, "growth": 15, "cash_ratio": 30, "debt": 30}
-COOLDOWN = 5
 
 
 def number(value):
@@ -126,7 +125,7 @@ def parse_prices(rows, day):
     return [[d, daily[d]] for d in sorted(daily)[-61:]]
 
 
-def edition(day, batch, previous=None, *, get_reports=filings, get_prices=closing_prices):
+def edition(day, batch, previous=None, *, get_reports=filings):
     prev = previous or {}
     date.fromisoformat(day)
     if day < (prev.get("day") or ""):
@@ -153,13 +152,20 @@ def edition(day, batch, previous=None, *, get_reports=filings, get_prices=closin
         doc["financials_as_of"] = day
     doc["reports"] = rows
     doc.update(coverage=len(group), eligible=len(picks))
-    if not picks:
-        return doc
-    recent = {i["code"] for i in archive[:COOLDOWN]}
-    candidates = [p for p in picks if p["code"] not in recent]
-    if not candidates:
-        return dict(doc, status="cooldown")
-    chosen = candidates[0]
+    return doc
+
+
+def publish(doc, get_prices=closing_prices):
+    """Only publish after the annual, cash-flow, dividend and valuation checks."""
+    if doc["status"] == "ready":
+        return
+    screening = doc["screen"]
+    if not screening["new"]:
+        doc["status"] = "watch" if screening["complete"] else "research_pending"
+        return
+    day = doc["day"]
+    group, picks = rank(doc["reports"])
+    chosen = next(p for p in picks if p["code"] == screening["new"][0])
     try:
         prices = get_prices(chosen["code"], day)
         if (len(prices) < 21 or prices[-1][0] != day or
@@ -168,7 +174,12 @@ def edition(day, batch, previous=None, *, get_reports=filings, get_prices=closin
             raise ValueError("bad close")
     except Exception as exc:
         print("[daily-stock] close:", type(exc).__name__, file=sys.stderr)
-        return dict(doc, status="price_pending")
+        doc["status"] = "price_pending"
+        return
+    record = screening["items"][chosen["code"]]
+    if abs(prices[-1][1] - record["price"]) > .005001:
+        doc["status"] = "price_pending"
+        return
     stock = POOL[chosen["code"]]
     typical = {k: median(r[k] for r in group) for k in WEIGHTS}
     profile = dict(chosen, **stock, day=day, prices=prices, medians=typical,
@@ -177,4 +188,5 @@ def edition(day, batch, previous=None, *, get_reports=filings, get_prices=closin
     note = CONFIG.get("notes", {}).get(chosen["code"] + ":" + chosen["period"])
     if note:
         profile["note"] = note
-    return dict(doc, status="ready", issues=[profile, *archive[:19]])
+    profile.update(rule=screening["rule"], evidence=record)
+    doc.update(status="ready", issues=[profile, *doc["issues"][:19]])

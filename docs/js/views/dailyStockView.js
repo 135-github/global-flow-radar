@@ -89,7 +89,8 @@ export function profileHTML(p, hasLibrary=false) {
     <details><summary>怎么选的？　${p.pool} 家样本中，${p.coverage} 家可比，${p.eligible} 家达标</summary>
       <p>只看预选的 A 股非金融企业。取最新已披露财报中可比公司最多的同一报告期，至少覆盖一半样本。剔除带风险警示或退市标记、数据缺失或财报过旧的公司。通常采用期末距筛选日不超过 155 天的财报，三季报可放宽至 215 天，覆盖年报披露期。</p>
       <p>归母净利润、扣非净利润、经营现金流净额和加权净资产收益率都要为正。经营现金流净额至少是合并净利润的 0.8 倍，资产负债率不超过 65%。</p>
-      <p>在同一期样本中按相对排名计分。经营现金流与净利润之比占 30%（超过 2 倍按 2 倍算），低负债占 30%，加权净资产收益率占 25%，扣非净利润同比增速占 15%。跳过最近 5 期已介绍的公司，取剩余最高分。跨行业比较会受商业模式影响。</p>
+      <p>在同一期样本中按相对排名计分。经营现金流与净利润之比占 30%（超过 2 倍按 2 倍算），低负债占 30%，加权净资产收益率占 25%，扣非净利润同比增速占 15%。跨行业比较会受商业模式影响。</p>
+      <p>${p.rule?"以上为初筛。还需通过五年现金、分红、同行与估值复核，同一财报期最多新增一次。":"早期规则跳过最近 5 期已介绍的公司，取剩余最高分。这条记录没有追溯应用新条件。"}</p>
     </details>
     <footer class="ds-row"><div>${source} ${link("https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/Index?type=web&code="+symbol.toUpperCase(),"东方财富财务数据")} ${link("https://gu.qq.com/"+symbol,"腾讯行情")}</div>
       <span>收盘后更新，仅供研究。过往表现不代表未来。</span></footer>
@@ -97,6 +98,8 @@ export function profileHTML(p, hasLibrary=false) {
 }
 
 const messages = {
+  watch:"今天没有新达标的公司。可在长期严选中查看持续跟踪的企业。",
+  research_pending:"长期复核资料尚未齐全，暂停新增，等待补采。",
   insufficient:"本期可比财报不足或没有公司通过筛选。",
   price_pending:"还没拿到完整的收盘行情，等待下一次采集。",
   cooldown:"达标的公司最近 5 期都已介绍，本期暂缺。",
@@ -113,8 +116,10 @@ export function renderDailyStock(host, doc, latest) {
     if (!validProfile(doc.issues[0])) throw Error("Incomplete issue");
     issues.unshift(doc.issues[0]);
   }
-  host.innerHTML = `<div class="ds-bar ds-row"><strong>好公司研究库 <span>／ A 股</span></strong>
+  host.innerHTML = `<div class="ds-bar ds-row"><strong>好公司研究库 <span>／ 长期复利</span></strong>
     <div class="cr-nav" role="group" aria-label="好公司研究库">
+      <button type="button" data-study="screen">长期严选</button>
+      <button type="button" data-study="plan">资产配比</button>
       <button type="button" data-study="daily">每日一股</button>
       <button type="button" data-study="cards">公司档案</button>
       <button type="button" data-study="track">入选跟踪</button>
@@ -127,7 +132,7 @@ export function renderDailyStock(host, doc, latest) {
   const body = host.querySelector(".ds-body");
   const show = index => {
     const p = issues[index];
-    body.innerHTML = p ? profileHTML(p, doc.library?.cards?.some(c=>c.code===p.code)) : "";
+    body.innerHTML = p ? '<p class="cp-tag">'+(p.rule?"长期严选 · 首次达标研究":"早期规则档案 · 未按新条件入选")+'</p>'+profileHTML(p, doc.library?.cards?.some(c=>c.code===p.code)) : "";
     for (const btn of body.querySelectorAll("[data-span]")) {
       btn.onclick = () => {
         for (const b of body.querySelectorAll("[data-span]")) b.setAttribute("aria-pressed", String(b === btn));
@@ -138,5 +143,5 @@ export function renderDailyStock(host, doc, latest) {
   const select = host.querySelector("select");
   if (select) select.onchange = () => show(select.value || (ready ? 0 : -1));
   if (ready) show(0);
-  mountLibrary(host, doc);
+  mountLibrary(host, doc, latest);
 }

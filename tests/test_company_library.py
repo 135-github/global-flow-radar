@@ -78,9 +78,9 @@ class LibraryTests(unittest.TestCase):
         old=dict(day=DAY,period=None,errors=[],cards=[dict(annual=[])])
         doc=dict(day=DAY,status="insufficient",issues=[])
         fetch=Mock(return_value=dict(errors=["peers"]))
-        lib.enrich(doc,dict(library=old),[],source=fetch)
+        lib.load_library(doc,dict(library=old),source=fetch)
         fetch.assert_not_called()
-        lib.enrich(doc,dict(library=old),[],source=fetch,refresh=True)
+        lib.load_library(doc,dict(library=old),source=fetch,refresh=True)
         self.assertEqual(doc["library"],old)
         fetch.assert_called_once()
 

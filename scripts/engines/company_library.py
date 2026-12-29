@@ -16,6 +16,8 @@ ANNUAL = {"profit": "PARENTNETPROFIT", "core": "KCFJCXSYJLR", "roe": "ROEJQ",
           "cash": "NETCASH_OPERATE_PK", "ratio": "NCO_NETPROFIT"}
 QUALITY = {"roe": "WEIGHTAVG_ROE", "margin": "XSMLL", "growth": "YSTZ"}
 VALUATION = {"close": "CLOSE_PRICE", "pe": "PE_TTM", "pb": "PB_MRQ"}
+SPENDING = {"operating": "NETCASH_OPERATE", "capex": "CONSTRUCT_LONG_ASSET",
+            "distributions": "ASSIGN_DIVIDEND_PORFIT"}
 
 
 def stamp(row, key):
@@ -75,6 +77,9 @@ def read_sources(day, period, fetch=fetch_rows):
         queries[y] = ("RPT_F10_FINANCE_MAINFINADATA",
                       "SECURITY_CODE,REPORT_DATE,NOTICE_DATE,UPDATE_DATE," + ",".join(ANNUAL.values()),
                       f"(SECUCODE in {symbols})(REPORT_DATE='{y}-12-31')", 50, "REPORT_DATE")
+        queries[f"cash{y}"] = ("RPT_F10_FINANCE_GCASHFLOW",
+                               "SECURITY_CODE,REPORT_DATE,NOTICE_DATE,UPDATE_DATE," + ",".join(SPENDING.values()),
+                               f"(SECUCODE in {symbols})(REPORT_DATE='{y}-12-31')", 50, "REPORT_DATE")
 
     failed = []
 
@@ -102,6 +107,23 @@ def read_sources(day, period, fetch=fetch_rows):
     return raw
 
 
+def attach_spending(code, day, annual, raw):
+    for item in annual:
+        year = item["year"]
+        for r in raw.get(f"cash{year}", []):
+            if (r["SECURITY_CODE"] != code or stamp(r, "REPORT_DATE") != f"{year}-12-31"
+                    or not disclosed(r, day) or stamp(r, "NOTICE_DATE") < f"{year}-12-31"):
+                continue
+            data = values(r, SPENDING)
+            # Cross-check the two operating cash figures before combining statements.
+            if (number(item.get("cash")) and all(number(v) for v in data.values())
+                    and abs(data["operating"] - item["cash"]) <= max(1, abs(item["cash"]) * 1e-6)
+                    and min(data["capex"], data["distributions"]) >= 0):
+                item.update(capex=data["capex"], distributions=data["distributions"],
+                            cash_notice=stamp(r, "NOTICE_DATE"))
+    return annual
+
+
 def annuals(code, day, raw):
     """Anchor to the newest published annual report, retaining internal gaps."""
     year = int(day[:4])
@@ -112,7 +134,7 @@ def annuals(code, day, raw):
                     and disclosed(r, day) and stamp(r, "NOTICE_DATE") >= f"{y}-12-31"):
                 rows[y] = dict(year=y, notice=stamp(r, "NOTICE_DATE"), **values(r, ANNUAL))
     end = year-1 if year-1 in rows or day[5:] >= "05-01" else year-2
-    return [rows.get(y, {"year": y}) for y in range(end-4, end+1)]
+    return attach_spending(code, day, [rows.get(y, {"year": y}) for y in range(end-4, end+1)], raw)
 
 
 def dividends(code, day, rows, close):
@@ -133,7 +155,7 @@ def dividends(code, day, rows, close):
             events[ex] = dict(day=ex, cash=0, split=True)
     for event in CONFIG.get("special_dividends", {}).get(code, []):
         if event["day"] <= day:
-            events.setdefault(event["day"], event)
+            events.setdefault(event["day"], dict(event))["url"] = event["url"]
     year = int(day[:4])
     start = f"{year-1}{day[4:]}"
     recent = [r for d, r in events.items() if start < d <= day]
@@ -192,6 +214,7 @@ def tracking(day, issues, previous, sessions, prices=closing_prices):
     for p in issues:
         if p["day"] <= day:
             book.setdefault(p["day"], dict(day=p["day"], code=p["code"], name=p["name"],
+                                           rule=p.get("rule", "legacy"), period=p.get("period"),
                                            close=p["prices"][-1][1], windows={}))
     days = sorted({d for d in sessions if d <= day})
     positions = {d: i for i, d in enumerate(days)}
@@ -228,7 +251,7 @@ def tracking(day, issues, previous, sessions, prices=closing_prices):
     return [book[d] for d in sorted(book, reverse=True)[:250]]
 
 
-def enrich(doc, previous, sessions, *, source=read_sources, prices=closing_prices, refresh=False):
+def load_library(doc, previous, *, source=read_sources, refresh=False):
     day = doc["day"]
     periods = Counter(r["period"] for r in doc.get("reports", []))
     period = max(periods, key=lambda p: (periods[p], p), default=None)
@@ -248,6 +271,17 @@ def enrich(doc, previous, sessions, *, source=read_sources, prices=closing_price
         except Exception as exc:
             print("[research] library:", type(exc).__name__, file=sys.stderr)
             doc["library"] = old if old.get("day") == day else {}
+
+
+def enrich(doc, previous, sessions, *, source=read_sources, prices=closing_prices, refresh=False):
+    from engines.compound import screen
+    from engines.daily_stock import publish
+    day = doc["day"]
+    prior = previous.get("screen")
+    retry = (not prior and previous.get("library", {}).get("period")) or (prior and not prior.get("complete"))
+    load_library(doc, previous, source=source, refresh=refresh or retry)
+    screen(doc, previous)
+    publish(doc, prices)
     doc["tracking"] = tracking(day, doc.get("issues", []), previous.get("tracking", []), sessions, prices)
     lib = doc.get("library", {})
     cards = lib.get("cards", [])

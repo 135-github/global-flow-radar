@@ -167,6 +167,9 @@ def check_data_guard() -> None:
     validate(json.loads((DOCS / "data" / "trust.json").read_text(encoding="utf8")), d)
     profile = json.loads((DOCS / "data" / "daily_stock.json").read_text(encoding="utf8"))
     assert profile["batch_id"] == d["batch_id"] and profile["day"] == d["meta"]["market_dates"]["CN"]
+    if profile.get("screen"):
+        from engines.compound import validate as validate_screen
+        validate_screen(profile)
     if profile["status"] == "ready":
         first = profile["issues"][0]
         assert first["day"] == first["prices"][-1][0] == profile["day"]

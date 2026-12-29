@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from engines import daily_stock as ds
+from engines import daily_stock as ds, compound
 
 DAY = "2026-12-25"
 CODES = sorted(ds.POOL)
@@ -24,8 +24,24 @@ def sample(day):
             for i,code in enumerate(CODES)]
 
 
+def card(code):
+    annual = [dict(year=y, notice=f"{y+1}-03-31", cash_notice=f"{y+1}-03-31",
+                   profit=80, core=78, cash=99, capex=24, distributions=50, ratio=1.2, roe=14)
+              for y in range(2021,2026)]
+    events = [dict(day=f"{y}-06-10", cash=4) for y in range(2021,2027)]
+    return dict(code=code, annual=annual, close=100, pe=14,
+                quality=dict(roe=dict(value=12, median=8, n=6)),
+                multiples=dict(pe=dict(n=6, median=18)),
+                dividends=dict(comparable=True, events=events, ttm=4))
+
+
 def edition(day=DAY, prev=None, reports=sample, prices=bars):
-    return ds.edition(day, "batch", prev, get_reports=reports, get_prices=prices)
+    doc = ds.edition(day, "batch", prev, get_reports=reports)
+    doc["library"] = dict(day=day, period="2026-09-30", cards=[card(c) for c in CODES])
+    compound.screen(doc, prev or {})
+    ds.publish(doc, prices)
+    compound.validate(doc)
+    return doc
 
 
 class DailyStockTests(unittest.TestCase):
@@ -63,7 +79,7 @@ class DailyStockTests(unittest.TestCase):
         self.assertEqual({r["period"] for r in group}, {"2026-09-30"})
         self.assertEqual(len(valid),n)
         self.assertFalse(ds.rank(rows[:n-1])[1])
-        self.assertEqual(edition(reports=lambda day: [])["status"], "insufficient")
+        self.assertEqual(edition(reports=lambda day: [])["status"], "research_pending")
 
     def test_cash_cap_ties_and_risk(self):
         rows = ds.reports(DAY,sample(DAY))
@@ -81,14 +97,14 @@ class DailyStockTests(unittest.TestCase):
         self.assertEqual(first["issues"][0]["code"], CODES[-1])
         self.assertEqual(first["issues"][0]["medians"]["roe"], (len(CODES)+1)/2)
         unused = Mock(side_effect=AssertionError)
-        doc = ds.edition(DAY, "next", first, get_reports=unused, get_prices=unused)
+        doc = ds.edition(DAY, "next", first, get_reports=unused)
         unused.assert_not_called()
         self.assertEqual(doc, dict(first,batch_id="next"))
         for n in range(1,24):
             doc = edition((date.fromisoformat(DAY)+timedelta(days=n)).isoformat(),doc)
-            self.assertEqual(doc["status"],"ready")
-            self.assertEqual(doc["issues"][0]["code"],CODES[-1-(n%6)])
-        self.assertEqual(len(doc["issues"]),20)
+            self.assertEqual(doc["status"],"watch")
+            self.assertEqual(doc["screen"]["new"],[])
+        self.assertEqual(doc["issues"],first["issues"])
         with self.assertRaises(ValueError):
             edition(DAY,doc)
 
@@ -97,22 +113,57 @@ class DailyStockTests(unittest.TestCase):
         later = "2026-12-28"
         for transform in (lambda arr: arr[:-1], lambda arr: arr[-15:], lambda arr: arr+arr[-1:],
                           lambda arr: arr[:-1]+[[later,0]]):
-            pending = edition(later,first,prices=lambda c,d:transform(bars(c,d)))
+            prior = dict(first, screen=dict(first["screen"],seen=[CODES[-1]]))
+            pending = edition(later,prior,prices=lambda c,d:transform(bars(c,d)))
             self.assertEqual(pending["status"],"price_pending")
             self.assertEqual(pending["issues"],first["issues"])
         self.assertEqual(edition(later,pending)["status"],"ready")
         missing = Mock(side_effect=TimeoutError)
         cached = edition(later,first,missing)
         self.assertEqual(cached["issues"][0]["financials_as_of"], DAY)
-        self.assertEqual(edition("2027-01-05",cached,missing)["status"],"insufficient")
+        self.assertEqual(edition("2027-01-05",cached,missing)["status"],"research_pending")
 
     def test_no_forced_repeat(self):
         rows = sample(DAY)
         for r in rows[:-1]:
             r["KCFJCXSYJLR"] = -1
         result = edition("2026-12-28",edition(),lambda _:rows)
-        self.assertEqual(result["status"],"cooldown")
+        self.assertEqual(result["status"],"watch")
         self.assertEqual(len(result["issues"]),1)
+
+    def test_cash_dividend_value_and_missing_checks_are_binding(self):
+        doc = edition()
+        def assess(c):
+            return compound.evaluate(c, doc["issues"][0], True, DAY, "2026-09-30")["state"]
+        self.assertEqual(assess(card(CODES[-1])), "pass")
+        for key, value in [("core",0),("capex",140),("distributions",300),("cash_notice","2027-01-02")]:
+            c = card(CODES[-1])
+            c["annual"][-1][key] = value
+            self.assertNotEqual(assess(c), "pass")
+        for change in ({"pe":21}, {"close":160}, {"dividends":None},
+                       {"quality":{}}, {"dividends":dict(ttm=4,comparable=True,events=[])}):
+            self.assertNotEqual(assess(dict(card(CODES[-1]), **change)), "pass")
+
+    def test_newly_qualified_and_dropped_but_no_recycling(self):
+        def filtered(index):
+            rows=sample(DAY)
+            rows[index]["ZCFZL"] = 63
+            return lambda _:rows
+        first=edition(reports=filtered(-1))
+        second=edition("2026-12-28",first,reports=filtered(-2))
+        self.assertEqual(second["screen"]["new"],[CODES[-1]])
+        self.assertEqual(second["screen"]["dropped"],[CODES[-2]])
+        self.assertEqual(edition("2026-12-29",second)["status"],"watch")
+
+    def test_price_conflict_blocks_publish_and_missing_batch_preserves_seen(self):
+        prices=Mock(return_value=bars(None,DAY)[:-1]+[[DAY,102]])
+        first=edition(prices=prices)
+        self.assertEqual(first["status"],"price_pending")
+        retry=edition(DAY,first)
+        self.assertEqual(retry["status"],"ready")
+        doc=edition("2026-12-28",retry,lambda day:[])
+        self.assertFalse(doc["screen"]["complete"])
+        self.assertEqual(edition("2026-12-29",doc)["status"],"watch")
 
     def test_provider_filters_untraded_or_future_closes(self):
         response = {"data":{"sh600519":{"qfqday":[["2026-12-24",0,110,0,0,0],

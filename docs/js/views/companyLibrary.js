@@ -1,4 +1,5 @@
 import { escHtml as esc, fmtNum, fmtSigned } from "../format.js";
+import { screeningHTML, diligenceHTML, bindReview, planHTML, bindPlan } from "./compoundResearch.js";
 
 const finite = Number.isFinite;
 const num = (n, digits=2, unit="") => finite(n) ? fmtNum(n, digits, unit) : "—";
@@ -96,7 +97,7 @@ function payouts(c, day) {
     <small>股息率为近 12 个月每股派息除以收盘价。只计已实施记录，历史金额按当时股份口径。</small></section>`;
 }
 
-export function companyHTML(c, lib) {
+export function companyHTML(c, lib, screen) {
   const stats = earnings(c.annual);
   const code=encodeURIComponent(c.code);
   const stock=(c.code.startsWith("6")?"SH":"SZ")+code;
@@ -107,6 +108,7 @@ export function companyHTML(c, lib) {
     ${kpi("近五年盈利",stats.full?stats.profitable+" / 5 年":"资料不全",good)}
     ${kpi("近 12 月股息率",pct(c.dividends?.yield_pct),"税前现金分红")}
     ${kpi("销售毛利率",pct(c.quality.margin?.value),period(lib.period))}</dl>
+    ${diligenceHTML(c,screen)}
     <p class="cr-context">与「${esc(c.board || c.industry)}」其他 A 股公司比较。蓝点代表本公司，绿色线段是同行中间 50% 的范围。各项剔除缺失值。</p>
     <div class="cr-pair">${valuation(c)}${competition(c,lib.period)}</div>
     ${financials(c,stats)}${payouts(c,lib.day)}
@@ -126,14 +128,14 @@ export function historyHTML(rows, day) {
     return `<td data-horizon="${h} 日后"><b>${finite(d.stock)?signed(d.stock):"待补行情"}</b>
       <small>基准 ${signed(d.benchmark)}</small><small>${finite(diff)?"差值 "+fmtSigned(diff,2," 个百分点"):"对比暂缺"}</small><small>${esc(d.day)}</small></td>`;
   };
-  const settled=rows.filter(r=>finite(r.windows?.[20]?.stock) && finite(r.windows?.[20]?.benchmark));
+  const settled=rows.filter(r=>r.rule==="income-quality-v1" && finite(r.windows?.[20]?.stock) && finite(r.windows?.[20]?.benchmark));
   const win=settled.filter(r=>r.windows[20].stock>r.windows[20].benchmark).length;
   return `<section class="cr-report cr-log"><div class="cr-pane">
     <h3>入选后的表现 <small>截至 ${esc(day)}</small></h3>
-    <p>共收录 ${rows.length} 期。${settled.length?`已有 ${settled.length} 期可比较 20 日表现，其中 ${win} 期跑赢沪深 300 ETF。`:"目前还没有满 20 个交易日且行情完整的记录。"}</p>
+    <p>共收录 ${rows.length} 期。长期严选单独统计，${settled.length?`已有 ${settled.length} 期可比较 20 日表现，其中 ${win} 期跑赢沪深 300 ETF。`:"目前还没有满 20 个交易日且行情完整的记录。"}</p>
     <small>依次展示个股涨跌幅、沪深 300 ETF（510300）涨跌幅和两者的差值。点击公司名查看最新研究档案。</small>
     <div class="cr-scroll" tabindex="0"><table aria-label="历史入选公司与基准比较">${header(["入选日 / 公司",...steps.map(h=>h+" 日后")])}
-      <tbody>${rows.map(r=>`<tr><th scope="row"><small>${esc(r.day)}</small><button type="button" data-company="${esc(r.code)}">${esc(r.name)}</button><small>${esc(r.code)} · ${num(r.close)} 元</small></th>
+      <tbody>${rows.map(r=>`<tr><th scope="row"><small>${esc(r.day)} · ${r.rule==="income-quality-v1"?"长期严选":"早期规则"}</small><button type="button" data-company="${esc(r.code)}">${esc(r.name)}</button><small>${esc(r.code)} · ${num(r.close)} 元</small></th>
         ${steps.map(h=>windowCell(r.windows?.[h],h)).join("")}</tr>`).join("")}</tbody></table></div>
     <p>从入选日收盘算起，按 A 股交易日取对应日期的前复权收盘价，两端使用同一份行情。差值等于个股涨跌幅减去基准涨跌幅。停牌或缺行情不顺延。</p>
     <small>保留最近 250 期真实入选记录。收盘后才发布，入选日收盘价仅作观察起点。未计算交易费用，结果不代表可实现的收益。行情来自腾讯证券。</small>
@@ -145,7 +147,7 @@ export function matching(cards, needle) {
   return cards.filter(c=>[c.name,c.industry,c.board,c.code].some(v=>v?.toLowerCase().includes(key)));
 }
 
-export function mountLibrary(host, doc) {
+export function mountLibrary(host, doc, latest) {
   const lib = doc.library;
   const cards = (lib?.day === doc.day && Array.isArray(lib.cards)) ? lib.cards : [];
   const daily = host.querySelector(".cr-daily");
@@ -158,7 +160,7 @@ export function mountLibrary(host, doc) {
     params.delete("company");
     params.delete("study");
     if (mode==="cards" && current) params.set("company",current.code);
-    if (mode==="track") params.set("study","track");
+    if (mode!=="screen" && mode!=="cards") params.set("study",mode);
     try { history.replaceState(null,"",location.hash.split("?")[0]+"?"+params); } catch {}
   };
   function directory() {
@@ -181,7 +183,8 @@ export function mountLibrary(host, doc) {
       list.innerHTML = results.map(c=>`<button type="button" data-id="${esc(c.code)}" aria-pressed="${current===c}"><b>${esc(c.name)}</b><small>${esc(c.industry)}　${esc(c.code)}</small></button>`).join("");
       select.innerHTML = results.map(c=>`<option value="${esc(c.code)}"${current===c?" selected":""}>${esc(c.name)} · ${esc(c.code)} · ${esc(c.industry)}</option>`).join("");
       select.hidden = !results.length;
-      detail.innerHTML = results.length ? companyHTML(current,lib) : '<p role="status">没有匹配的公司，试试其他名称或行业。</p>';
+      detail.innerHTML = results.length ? companyHTML(current,lib,doc.screen) : '<p role="status">没有匹配的公司，试试其他名称或行业。</p>';
+      bindReview(detail);
       if (results.length) record("cards");
       if (scroll && results.length) {
         const button = list.querySelector('[aria-pressed=true]');
@@ -201,7 +204,12 @@ export function mountLibrary(host, doc) {
     daily.hidden = mode !== "daily";
     pane.hidden = mode === "daily";
     for (const btn of host.querySelectorAll("[data-study]")) btn.setAttribute("aria-pressed",String(btn.dataset.study===mode));
-    if (mode==="cards") directory();
+    if (mode==="screen") pane.innerHTML=screeningHTML(doc);
+    else if (mode==="plan") {
+      pane.innerHTML=planHTML(latest);
+      bindPlan(pane);
+    }
+    else if (mode==="cards") directory();
     else if (mode==="track") pane.innerHTML = historyHTML(doc.tracking || [],doc.day);
     else pane.replaceChildren();
     record(mode);
@@ -217,5 +225,6 @@ export function mountLibrary(host, doc) {
       }
     }
   };
-  open(params.has("company") ? "cards" : params.get("study")==="track" ? "track" : "daily");
+  const requested=params.get("study");
+  open(params.has("company") ? "cards" : ["track","plan","daily","cards"].includes(requested) ? requested : "screen");
 }
