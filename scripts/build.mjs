@@ -13,10 +13,11 @@ const hash = content => createHash("sha256").update(content).digest("hex").slice
 // Keep each deferred panel in the same request as its controller. Raw docs and offline
 // builds still use the complete index, with no second template to maintain.
 const compact = html => html.replace(/<!--[\s\S]*?-->/g, "").replace(/\n[ \t]+/g, "\n").replace(/\n{2,}/g, "\n").trim();
-const views = {radar:"signalRadar", macro:"macro", research:"strategyLab", calc:"wealthOs", sentinel:"sentinelCopilot"};
+const views = {"panel-radar":"signalRadar", "panel-macro":"macro", "panel-research":"strategyLab",
+  "panel-calc":"wealthOs", "panel-sentinel":"sentinelCopilot", "symbol-detail-view":"symbolDetail", "explorer-view":"explorer"};
 const fragments = new Map();
 const html = readFileSync("src/index.html", "utf8").replace(/\r\n/g, "\n").replace(/<link rel="modulepreload"[^>]*>/g, "")
-  .replace(/(<section class="tab-panel" id="panel-(\w+)"[^>]*>)([\s\S]*?)\n      <\/section>/g,
+  .replace(/(<section class="(?:tab-panel|detail-view hidden)" id="([\w-]+)"[^>]*>)([\s\S]*?)\n      <\/section>/g,
     (original, tag, tab, body) => {
       if (!views[tab]) return original;
       const fragment = compact(body);
@@ -25,14 +26,23 @@ const html = readFileSync("src/index.html", "utf8").replace(/\r\n/g, "\n").repla
       return tag.slice(0,-1) + ' data-deferred><p role="status" class="chart-empty">正在加载…</p></section>';
     });
 if (fragments.size !== Object.keys(views).length) throw Error("Unexpected panel count");
-// Keep one CSS source for both targets. Only the five deferred controllers
-// import the shared style module. It runs once, before they mount their HTML.
-const panelStyles = [];
-const cssSource = read("styles.css").replace(/\/\* @panels \*\/([\s\S]*?)\/\* @endpanels \*\//g,
-  (_, block) => { panelStyles.push(block); return ""; });
-if (!panelStyles.length || /@(?:end)?panels/.test(cssSource)) throw Error("Unpaired panel CSS");
+// Named blocks travel in their view's JS. Unnamed blocks are shared by
+// the five tool panels. The offline preview uses the same CSS intact.
+const panelStyles = new Map();
+const cssSource = read("styles.css").replace(/\/\* @panels(?: (\w+))? \*\/([\s\S]*?)\/\* @endpanels \*\//g,
+  (_, name="panels", block) => {
+    if (block.includes("@panels")) throw Error("Nested panel styles: "+name);
+    panelStyles.set(name,(panelStyles.get(name)||"") + block + "\n");
+    return "";
+  });
+if (!panelStyles.has("panels") || /@(?:end)?panels/.test(cssSource)) throw Error("Unpaired panel CSS");
 const minCss = async text => (await transform(text, {...options, loader:"css"})).code;
-const [css, deferredCss] = await Promise.all([minCss(cssSource), minCss(panelStyles.join("\n"))]);
+const css = await minCss(cssSource);
+const styles = new Map(await Promise.all([...panelStyles].map(async ([name,source])=>[name,
+  `{const style = document.createElement("style");
+    style.dataset.studio = ${JSON.stringify(name)};
+    style.textContent = ${JSON.stringify(await minCss(source))};
+    document.head.prepend(style);}`])));
 const styleModule = "studio-panel-styles";
 const bundle = await rollup({
   input: { "assets/main": "docs/js/main.js", "assets/workers/quant.worker": "docs/js/workers/quant.worker.js" },
@@ -42,19 +52,21 @@ const bundle = await rollup({
     resolveId(id) { if (id === styleModule) return id; },
     load(id) {
       if (id !== styleModule) return;
-      return `const style = document.createElement("style");
-        style.dataset.studio = "panels";
-        style.textContent = ${JSON.stringify(deferredCss)};
-        document.head.prepend(style);`;
+      return styles.get("panels");
     },
     transform(code, id) {
       const key = id.split(/[\\/]/).at(-1);
-      if (key === "dailyStockView.js" || key === "trustView.js") return "import " + JSON.stringify(styleModule) + ";\n" + code;
+      const name = key.replace(/\.js$/, "");
+      const rules = styles.get(name);
+      if (rules) styles.delete(name);
       const view = fragments.get(key);
-      if (!view) return;
+      if (!view && !rules) return;
+      const shared = view?.tab.startsWith("panel-") ? "import "+JSON.stringify(styleModule)+";\n" : "";
+      const source = shared + (rules || "") + "\n" + code;
+      if (!view) return source;
       fragments.delete(key);
-      return "import " + JSON.stringify(styleModule) + ";\n" + code + `\n{
-        const host = document.querySelector("#panel-${view.tab}[data-deferred]");
+      return source + `\n{
+        const host = document.querySelector("#${view.tab}[data-deferred]");
         if (host) {
           host.innerHTML = ${JSON.stringify(view.fragment)};
           host.removeAttribute("data-deferred");
@@ -97,6 +109,8 @@ function visit(path) {
 visit(entry);
 
 if (fragments.size) throw Error("Unbound panels: " + [...fragments.keys()].join(", "));
+styles.delete("panels");
+if (styles.size) throw Error("Unbound styles: " + [...styles.keys()].join(", "));
 // The entry and all imports back to it must resolve to one URL, including on upgrades.
 const url = path => "./" + path + (path.endsWith(".css") ? "?v=" + hash(css) : "");
 const opening = [...eager].find(path=>path.includes("/opening-"));

@@ -32,7 +32,7 @@ const sectionRoute = ({"decision-center":"decision", "trust-center":"trust", "da
 const route = sectionRoute || (!chapter && ({macro:"macro",method:"trust"})[tab]) ||
 ({radar:"radar",calc:"calc",sentinel:"sentinel",research:"research"})[tab] ||
 (location.hash.startsWith("#/symbol/") ? "detail" : location.hash.startsWith("#/explore/") ? "explore" : "");
-const routeModules = {"decision":["./assets/chunks/macroView-CDMrKeG4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-Cf-VAVBw.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-DlWUeU-l.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js"],"daily_stock":["./assets/chunks/dailyStockView-D8IpcO-4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js"],"detail":["./assets/chunks/symbolDetailView-DQm2An1O.js","./assets/chunks/charts-CsJTuBRv.js","./assets/chunks/simpleCharts-DqlGbANL.js"],"explore":["./assets/chunks/explorerView-CIncSaQu.js","./assets/chunks/macroView-CDMrKeG4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js"],"calc":["./assets/chunks/wealthOsView-DDSupfaH.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/portfolio-DGLKOZHF.js"],"sentinel":["./assets/chunks/sentinelCopilotView-DzpInFz4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/bookLenses-BhM2g0Xk.js"],"research":["./assets/chunks/strategyLabView-ipc_upEP.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/regimeValidity-BDCtJBY2.js"],"radar":["./assets/chunks/signalRadarView-BmEt__9T.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/signalScanner-CK3qAug7.js","./assets/chunks/regimeValidity-BDCtJBY2.js"],"wealth":["./assets/chunks/macroView-CDMrKeG4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-BQ2WJiyt.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-CDMrKeG4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-D7qdKyMO.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-CDMrKeG4.js","./assets/chunks/studio-panel-styles-BVHkOPSq.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
+const routeModules = {"decision":["./assets/chunks/macroView-D6X1dcaY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-BsBr9p7g.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-C6sLh5cl.js"],"daily_stock":["./assets/chunks/dailyStockView-D_4ZrdMa.js"],"detail":["./assets/chunks/symbolDetailView-CoIOpLQx.js","./assets/chunks/charts-Bd-_1rxk.js","./assets/chunks/simpleCharts-ClIa-VNA.js"],"explore":["./assets/chunks/explorerView-Ch8n7ACH.js","./assets/chunks/macroView-D6X1dcaY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js"],"calc":["./assets/chunks/wealthOsView-CC7o18Tf.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/portfolio-t4uOIQlJ.js"],"sentinel":["./assets/chunks/sentinelCopilotView-MHWYvf_u.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/bookLenses-BhM2g0Xk.js"],"research":["./assets/chunks/strategyLabView-C3_0OAtd.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/regimeValidity-BDCtJBY2.js"],"radar":["./assets/chunks/signalRadarView-oIAKVX8I.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-Dh4mk_LU.js","./assets/chunks/regimeValidity-BDCtJBY2.js"],"wealth":["./assets/chunks/macroView-D6X1dcaY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-BoAy1MYa.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-D6X1dcaY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-BicPrSjw.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-D6X1dcaY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-Coj5nozB.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
 if (route && typeof route === "string") {
 const resource = route === "hypothesis" ? "wealth" : route;
 for (const path of routeModules[route] || []) {
@@ -57,9 +57,9 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <meta property="og:image" content="./favicon.svg" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./assets/app.css?v=31f7af6af641" />
+<link rel="stylesheet" href="./assets/app.css?v=460d673191e9" />
 <script type="module" src="./assets/chunks/opening-a4xEWcXw.js" fetchpriority="high"></script>
-<link rel="modulepreload" href="./assets/main-CSValzOm.js">
+<link rel="modulepreload" href="./assets/main-JTYrnrdd.js">
 </head>
 <body>
 <div class="terminal-shell">
@@ -162,215 +162,8 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </nav>
 </div>
 <main class="main-wrap">
-<section class="detail-view hidden" id="explorer-view" aria-label="任意标的即时探索">
-<div class="detail-topbar">
-<button class="ctrl-btn" id="btn-explorer-back" type="button">&larr; 返回</button>
-<div class="detail-title-group">
-<h2 id="explorer-name">—</h2>
-<span class="cell-code" id="explorer-sub">—</span>
-</div>
-<div class="detail-actions">
-<div class="range-group" role="group" aria-label="探索图表周期">
-<button class="range-btn active" data-exp-gran="60m" data-exp-range="6mo" type="button">60分/6月</button>
-<button class="range-btn" data-exp-gran="15m" data-exp-range="1mo" type="button">15分/1月</button>
-<button class="range-btn" data-exp-gran="5m" data-exp-range="5d" type="button">5分/5日</button>
-<button class="range-btn" data-exp-gran="1m" data-exp-range="1d" type="button">1分/当日</button>
-</div>
-</div>
-</div>
-<div class="detail-hero anchor-sec" id="sec-explorer-hero">
-<div class="detail-price-block">
-<div class="detail-price" id="explorer-price">—</div>
-<div class="detail-change" id="explorer-change">—</div>
-<div class="muted" id="explorer-freshness">—</div>
-</div>
-<div class="detail-metrics-grid" id="explorer-metrics"></div>
-</div>
-<div class="official-links-bar" id="explorer-official-links"></div>
-<div class="panel-card anchor-sec" id="sec-explorer-chart">
-<div class="card-head wrap-head">
-<div>
-<h3>即时行情与 EMA20 走势</h3>
-<p class="card-sub">输入 A 股、港股或美股代码，查看价格和 20 日均线。</p>
-</div>
-</div>
-<div class="chart-stage" id="chart-explorer"></div>
-<div class="chart-foot" id="foot-explorer"></div>
-</div>
-<div class="panel-card anchor-sec" id="sec-explorer-config">
-<div class="card-head wrap-head">
-<div>
-<h3>纳入永久跟踪清单</h3>
-<p class="card-sub">将下面的配置加到 <code>config/custom_symbols.json</code>，下一轮采集就会带上它。</p>
-</div>
-<button class="ctrl-btn btn-xs" id="btn-explorer-copy" type="button">复制配置片段</button>
-</div>
-<pre class="explorer-snippet" id="explorer-config-snippet"></pre>
-</div>
-</section>
-<section class="detail-view hidden" id="symbol-detail-view" aria-label="标的详情页">
-<div class="detail-topbar">
-<div class="detail-navigation">
-<button class="ctrl-btn" id="btn-detail-back" type="button">&larr; 返回列表</button>
-<div id="detail-stepper" hidden role="group" aria-label="按进入详情时的列表顺序查看">
-<button type="button" data-step="-1">上一只</button>
-<span id="detail-position" role="status"></span>
-<button type="button" data-step="1">下一只</button>
-</div>
-</div>
-<div class="detail-title-group">
-<h2 id="detail-name">—</h2>
-<span class="cell-code" id="detail-sub">—</span>
-</div>
-<div class="detail-actions">
-<a class="ctrl-btn" id="btn-detail-radar" href="#/tab/radar">观察位与胜率</a>
-<button class="ctrl-btn" id="btn-detail-watch" type="button">加入自选</button>
-<button class="ctrl-btn" id="btn-detail-alert" type="button" aria-controls="detail-alert-form" aria-expanded="false">价格提醒</button>
-<button class="ctrl-btn" id="btn-detail-share" type="button">复制分享链接</button>
-</div>
-</div>
-<form id="detail-alert-form" hidden>
-<label>提醒条件
-<select id="price-rule" class="num-input">
-<option value=">=">达到或高于</option>
-<option value="<=">达到或低于</option>
-</select>
-</label>
-<label>目标价格
-<input id="price-limit" class="num-input" type="number" inputmode="decimal" step="any" min="0" required>
-</label>
-<button type="submit" class="ctrl-btn">保存提醒</button>
-<button type="button" class="ctrl-btn" id="price-cancel">取消</button>
-<div class="muted" id="price-notice" role="status"></div>
-</form>
-<div class="detail-hero anchor-sec" id="sec-detail-hero">
-<div class="detail-price-block">
-<div class="detail-price" id="detail-price">—</div>
-<div class="detail-change" id="detail-change">—</div>
-<div class="muted" id="detail-freshness">—</div>
-</div>
-<div class="detail-metrics-grid" id="detail-session"></div>
-<div class="detail-metrics-grid" id="detail-metrics-grid"></div>
-<div id="detail-flow-summary" hidden></div>
-</div>
-<details id="detail-evidence">
-<summary>查看行情来源与指标明细</summary>
-<div class="detail-metrics-grid" id="detail-data-fields"></div>
-<div id="detail-audit"></div>
-<div class="official-links-bar" id="detail-official-links"></div>
-</details>
-<div class="panel-card anchor-sec" id="sec-detail-kline">
-<div class="card-head wrap-head">
-<div>
-<h3>K 线与成交量 <span class="badge badge-ok" id="detail-engine-badge">日线图</span> <span class="info-icon" title="支持鼠标滚轮缩放、按住拖动平移、双击重置、键盘左右键移动光标、底部导航条自由选区">ⓘ</span></h3>
-<p class="card-sub" id="detail-chart-sub">用同一段日线切换到周线或月线。</p>
-</div>
-<div class="chart-toolbar">
-<div class="range-group" id="detail-gran-group" title="1分/5分/15分/1时/4时通过 Cloudflare Workers 实时拉取；日/周/月基于5年历史日线重采样">
-<button class="range-btn" data-gran="1m" type="button">1分</button>
-<button class="range-btn" data-gran="5m" type="button">5分</button>
-<button class="range-btn" data-gran="15m" type="button">15分</button>
-<button class="range-btn" data-gran="60m" type="button">1时</button>
-<button class="range-btn" data-gran="4H" type="button">4时</button>
-<button class="range-btn active" data-gran="1D" type="button">日线</button>
-<button class="range-btn" data-gran="1W" type="button">周线</button>
-<button class="range-btn" data-gran="1M" type="button">月线</button>
-</div>
-<div class="range-group" id="detail-range-group">
-<button class="range-btn" data-range="1M" type="button">1M</button>
-<button class="range-btn" data-range="3M" type="button">3M</button>
-<button class="range-btn" data-range="6M" type="button">6M</button>
-<button class="range-btn" data-range="YTD" type="button">YTD</button>
-<button class="range-btn active" data-range="1Y" type="button">1Y</button>
-<button class="range-btn" data-range="3Y" type="button">3Y</button>
-<button class="range-btn" data-range="5Y" type="button">5Y</button>
-<button class="range-btn" data-range="10Y" type="button">10Y</button>
-<button class="range-btn" data-range="15Y" type="button">15Y</button>
-<button class="range-btn" data-range="ALL" type="button">全部</button>
-</div>
-<div class="date-inputs" id="detail-date-inputs">
-<input type="date" id="detail-date-start" aria-label="开始日期" />
-<span class="muted">~</span>
-<input type="date" id="detail-date-end" aria-label="结束日期" />
-</div>
-<button class="ctrl-btn btn-xs hidden" id="btn-detail-intraday-refresh" type="button">刷新分时</button>
-<button class="ctrl-btn btn-xs" id="btn-detail-log" type="button">对数坐标</button>
-<button class="ctrl-btn btn-xs" id="btn-detail-png" type="button" title="导出当前 K 线图为高清 PNG">导出PNG</button>
-<button class="ctrl-btn btn-xs" id="btn-detail-csv" type="button" title="导出当前周期 OHLCV 数据为 CSV">导出CSV</button>
-</div>
-</div>
-<div class="draw-toolbar" id="detail-draw-bar" aria-label="K线画线工具栏">
-<span class="ind-group-lbl">画线</span>
-<button class="ind-btn active" data-tool="none" type="button" title="指针模式（拖动平移）">指针</button>
-<button class="ind-btn" data-tool="hline" type="button" title="水平参考线（在主图点击 1 次）">水平线</button>
-<button class="ind-btn" data-tool="trend" type="button" title="趋势线（在主图依次点击起点和终点）">趋势线</button>
-<button class="ind-btn" data-tool="fib" type="button" title="斐波那契回撤（在主图依次点击起点和终点）">斐波那契</button>
-<span class="ind-sep" aria-hidden="true"></span>
-<button class="ctrl-btn btn-xs" id="btn-draw-undo" type="button">撤销</button>
-<button class="ctrl-btn btn-xs" id="btn-draw-clear" type="button">清空画线<span id="draw-count-badge"></span></button>
-<span class="muted draw-hint" id="draw-hint-text">按日期与价格锚定保存在本地，按 ESC 退出绘制</span>
-</div>
-<div class="chart-stage" id="chart-detail-kline"></div>
-<div class="ind-toolbar" id="detail-indicator-bar" aria-label="技术指标切换栏">
-<div class="ind-group">
-<span class="ind-group-lbl">主图</span>
-<button class="ind-btn active" data-overlay="MA" type="button" title="均线 MA">MA</button>
-<button class="ind-btn" data-overlay="EMA" type="button" title="指数均线 EMA">EMA</button>
-<button class="ind-btn" data-overlay="VEGAS" type="button" title="维加斯通道：EMA(12)过滤线 + EMA(144/169)主隧道 + EMA(576/676)长周期隧道">维加斯通道</button>
-<button class="ind-btn" data-overlay="BOLL" type="button" title="布林带 BOLL">BOLL</button>
-<button class="ind-btn" data-overlay="SUPER" type="button" title="超级趋势 Supertrend (ATR跟踪线)">SUPER</button>
-<button class="ind-btn" data-overlay="SAR" type="button" title="抛物线转向 Parabolic SAR(0.02, 0.20)">SAR</button>
-<button class="ind-btn" data-overlay="VWAP" type="button" title="成交量加权均价 VWAP">VWAP</button>
-<button class="ind-btn" data-overlay="AVL" type="button" title="日内/滚动典型均价线 AVL">AVL</button>
-</div>
-<div class="ind-sep" aria-hidden="true"></div>
-<div class="ind-group">
-<span class="ind-group-lbl">实景</span>
-<button class="ind-btn" data-overlay="VRVP" type="button" title="可视区间价位成交量密集区 (VRVP) 与筹码峰值 POC">筹码VRVP</button>
-<button class="ind-btn" data-overlay="POS" type="button" title="叠加本机 FIFO 账本该标的买卖点与加权持仓成本线">个人成本</button>
-<button class="ind-btn" data-overlay="LADDER" type="button" title="叠加 V12.0 条件雷达三档支撑与过热警戒参考位">观察价位</button>
-<button class="ind-btn" data-overlay="EVENTS" type="button" title="标注 2015-2026 美联储/中国央行关键宏观大事记">宏观大事记</button>
-</div>
-<div class="ind-sep" aria-hidden="true"></div>
-<div class="ind-group">
-<span class="ind-group-lbl">副图</span>
-<button class="ind-btn active" data-sub-vol="1" type="button" title="成交量柱 + MA(5/10)均量线">VOL</button>
-<button class="ind-btn" data-osc="MACD" type="button" title="MACD 指标">MACD</button>
-<button class="ind-btn" data-osc="RSI" type="button" title="相对强弱指标 RSI">RSI</button>
-<button class="ind-btn" data-osc="KDJ" type="button" title="随机指标 KDJ(9,3,3)">KDJ</button>
-<button class="ind-btn" data-osc="ATR" type="button" title="平均真实波幅 ATR">ATR</button>
-<button class="ind-btn" data-osc="OBV" type="button" title="能量潮指标 OBV + MA(10)">OBV</button>
-</div>
-<button class="ctrl-btn btn-xs" id="btn-toggle-ind-params" type="button" style="margin-left:auto" title="自定义 MA/EMA/BOLL/SUPER/MACD/RSI/ATR 周期参数">参数设置</button>
-</div>
-<div class="ind-params-panel hidden" id="ind-params-panel" aria-label="技术指标参数设置">
-<label class="ind-param-field"><span>MA 周期 (逗号分隔)</span><input class="num-input" id="inp-ind-ma" type="text" value="7,25,99" /></label>
-<label class="ind-param-field"><span>EMA 周期 (逗号分隔)</span><input class="num-input" id="inp-ind-ema" type="text" value="12,26,50" /></label>
-<label class="ind-param-field"><span>BOLL (周期,倍数)</span><input class="num-input" id="inp-ind-boll" type="text" value="20,2" /></label>
-<label class="ind-param-field"><span>SUPER (周期,倍数)</span><input class="num-input" id="inp-ind-super" type="text" value="10,3" /></label>
-<label class="ind-param-field"><span>MACD (快,慢,信号)</span><input class="num-input" id="inp-ind-macd" type="text" value="12,26,9" /></label>
-<label class="ind-param-field"><span>RSI 周期 (逗号分隔)</span><input class="num-input" id="inp-ind-rsi" type="text" value="6,12,24" /></label>
-<label class="ind-param-field"><span>ATR 周期</span><input class="num-input" id="inp-ind-atr" type="number" min="2" max="200" value="14" /></label>
-<div class="ind-param-actions">
-<span class="muted" style="margin-right:auto">设置保存在本地浏览器</span>
-<button class="ctrl-btn btn-xs" id="btn-ind-params-reset" type="button">恢复默认</button>
-<button class="ctrl-btn btn-xs active" id="btn-ind-params-apply" type="button">应用参数</button>
-</div>
-</div>
-<div class="period-strip" id="detail-period-returns"></div>
-<div class="v13-div-strip hidden" id="detail-dividends-strip"></div>
-<div class="chart-foot" id="foot-detail-kline"></div>
-</div>
-<div class="panel-card hidden" id="detail-etf-flow-card">
-<div class="card-head">
-<div>
-<h3>单只 ETF 近期净申赎估算</h3>
-<p class="card-sub">用相邻交易日的份额变化估算。</p>
-</div>
-</div>
-<div class="chart-stage" id="chart-detail-etf-flow"></div>
-</div>
-</section>
+<section class="detail-view hidden" id="explorer-view" aria-label="任意标的即时探索" data-deferred><p role="status" class="chart-empty">正在加载…</p></section>
+<section class="detail-view hidden" id="symbol-detail-view" aria-label="标的详情页" data-deferred><p role="status" class="chart-empty">正在加载…</p></section>
 <section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
 <div id="quotes-focus" class="anchor-sec" role="group" aria-label="核心市场行情，选择以切换日线走势"></div>
 <div id="market-pulse" aria-label="收盘与资金摘要"></div>
@@ -842,6 +635,6 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </div>
 </div>
 <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
-<script type="module" src="./assets/main-CSValzOm.js"></script>
+<script type="module" src="./assets/main-JTYrnrdd.js"></script>
 </body>
 </html>

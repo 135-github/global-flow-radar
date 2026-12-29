@@ -19,9 +19,9 @@ export function initCommandPalette({ getCatalog } = {}) {
   let openerEl = null;
   const shell = document.querySelector(".terminal-shell");
 
-  const navigateTo = ({id,_explore:isExplore,_tool}) => {
+  const navigateTo = ({id,_explore:isExplore,_tool,study}) => {
     close();
-    if (_tool) return openSection(id);
+    if (_tool) return openSection(id,study);
     const prefix = isExplore ? "#/explore/" : "#/symbol/";
     window.location.hash = `${prefix}${encodeURIComponent(id)}`;
   };
@@ -37,7 +37,7 @@ export function initCommandPalette({ getCatalog } = {}) {
 
   const renderMatches = (q) => {
     const catalog = getCatalog?.() || new Map();
-    const needle = (q || "").trim().toLowerCase();
+    const needle = (q || "").normalize("NFKC").trim().toLowerCase();
     const all = Array.from(catalog.values());
     const exact = catalog.get(needle.toUpperCase());
     currentMatches = all
@@ -53,7 +53,7 @@ export function initCommandPalette({ getCatalog } = {}) {
     const tools = findTools(needle);
     if (/[\u4e00-\u9fff]/.test(needle)) currentMatches.unshift(...tools);
     else currentMatches.push(...tools);
-    const adhoc = needle ? parseAdhocSymbol(q) : null;
+    const adhoc = needle ? parseAdhocSymbol(needle) : null;
     const exactInCatalog = adhoc && catalog.has(adhoc.id);
     if (adhoc && !exactInCatalog) {
       currentMatches.push({
@@ -128,7 +128,8 @@ export function initCommandPalette({ getCatalog } = {}) {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (document.getElementById("v5-manager")?.open || (shell?.inert && modal.classList.contains("hidden"))) return;
+    if (document.getElementById("v5-manager")?.open || document.getElementById("all-sections")?.open ||
+        (shell?.inert && modal.classList.contains("hidden"))) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (modal.classList.contains("hidden")) open();

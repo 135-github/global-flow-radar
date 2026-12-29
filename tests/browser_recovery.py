@@ -249,6 +249,11 @@ def check_quotes(browser, url):
         loc("#btn-detail-back").click()
         loc("#panel-global.active").wait_for()
         assert loc("#global-search").input_value() == "SPY 02800.HK"
+        page.evaluate("location.hash='#/explore/NVDA'")
+        loc("#btn-explorer-back").wait_for()
+        loc("#btn-explorer-back").click()
+        loc("#panel-global.active").wait_for()
+        assert loc("#global-search").input_value() == "SPY 02800.HK"
         loc("#global-mode").click()
         assert "market-cards" in loc("#global-table-wrap").get_attribute("class")
         loc("#global-search").fill("sh510300")

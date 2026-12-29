@@ -1736,7 +1736,8 @@ test("V20 compares interest rate spreads on common observation dates before roun
 test("V20 Pages uses a single production entry shared by lazy views", () => {
   const docs=path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../docs");
   const shell=fs.readFileSync(path.join(docs,"index.html"),"utf8");
-  assert.equal((shell.match(/data-deferred>/g)||[]).length,5);
+  assert.equal((shell.match(/data-deferred>/g)||[]).length,7);
+  assert.doesNotMatch(shell,/id="(?:sec-detail-kline|sec-explorer-chart)"/);
   const entry = shell.match(/<script type="module" src="\.\/assets\/(main-[\w-]{8}\.js)"/)?.[1];
   assert.ok(entry && fs.existsSync(path.join(docs,"assets",entry)));
   assert.ok(shell.includes('rel="modulepreload" href="./assets/'+entry+'"'));
@@ -1747,6 +1748,14 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   const chunks=path.join(docs,"assets","chunks");
   const sources=fs.readdirSync(chunks).map(f=>fs.readFileSync(path.join(chunks,f),"utf8"));
   assert.ok(sources.some(s=>s.includes("../"+entry)));
+  const chunk = name=>fs.readFileSync(path.join(chunks,fs.readdirSync(chunks).find(f=>f.startsWith(name+"-"))),"utf8");
+  for (const [view,marker] of [["dailyStockView",".cp-scan"],["trustView",".trust-head"],["decisionView","#decision-center"],["sectionFinder",".finder-scopes"]]) {
+    assert.ok(chunk(view).includes(marker),view+" includes its own styles");
+    assert.ok(!chunk("studio-panel-styles").includes(marker));
+  }
+  assert.ok(chunk("symbolDetailView").includes("sec-detail-kline"));
+  assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
+  assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
   assert.match(shell,/V22\.0\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
@@ -3926,4 +3935,29 @@ test("Chapter shortcuts accept known sections, disregard duplicates and corrupte
   assert.deepEqual(favoriteSections('["decision-center","decision-center","no-such","sec-detail-hero","trust-center"]'),["decision-center","trust-center"]);
   assert.deepEqual(favoriteSections("bad"),[]);
   assert.deepEqual(favoriteSections("{}"),[]);
+  assert.deepEqual(favoriteSections('["study-cards","study-plan","study-bad","study-track","study-daily"]'),["study-cards","study-plan","study-track","study-daily"]);
+});
+
+test("Tool search normalizes multi-word queries and opens the right company study",async()=>{
+  const {findTools,openSection}=await import("../docs/js/navigation.js");
+  const before=globalThis.location;
+  try {
+    globalThis.location={hash:""};
+    for(const [query,mode] of [["每日一股","daily"],["公司档案","cards"],["入选表现","track"],["资产配比","plan"]]){
+      const [hit]=findTools(query);
+      assert.equal(hit.id,"daily-stock");
+      assert.equal(hit.study,mode);
+      openSection(hit.id,hit.study);
+      assert.equal(globalThis.location.hash,"#/tab/overview?section=daily-stock&study="+mode);
+    }
+    openSection("daily-stock","constructor");
+    assert.equal(globalThis.location.hash,"#/tab/overview?section=daily-stock");
+    assert.equal(findTools("  ＥＴＦ   净值 ")[0].id,"etf-coverage");
+    assert.equal(findTools("  ")[0],undefined);
+    assert.equal(findTools("好公司研究库")[0].region,"好公司研究库");
+    assert.equal(findTools("资产配置")[0].id,"sec-calc-main");
+  } finally {
+    if(before===undefined) delete globalThis.location;
+    else globalThis.location=before;
+  }
 });

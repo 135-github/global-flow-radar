@@ -40,6 +40,23 @@ def check(browser, url, width, height):
         page.locator('#trend-canvas .price-trace').wait_for(timeout=15000)
         assert page.locator('#quotes-focus .market-tile').count() == 4
         assert page.locator('style[data-studio="panels"]').count() == 0
+        assert not page.locator("#sec-detail-kline, #sec-explorer-chart").count()
+        page.locator("#directory").click()
+        finder = page.locator("#all-sections")
+        finder.locator("[data-scope]").first.wait_for()
+        entries = finder.locator("[data-open]").evaluate_all("buttons=>buttons.map(b=>b.dataset.open)")
+        assert len(entries) == len(set(entries)) == 42
+        finder.locator('[data-scope="好公司"]').click()
+        assert finder.locator("[data-open]").count() == 5
+        finder.locator("[data-pin=study-track]").click()
+        finder.locator('[data-scope=""]').click()
+        assert finder.locator("section").first.locator("[data-open=study-track]").is_visible()
+        page.keyboard.press("Control+k")
+        assert finder.locator("input").evaluate("e=>document.activeElement===e")
+        assert not page.locator("#cmd-input").is_visible()
+        finder.locator("input").fill("ＥＴＦ 净值")
+        assert finder.locator("[data-open]").first.get_attribute("data-open") == "etf-coverage"
+        finder.locator("[data-close]").click()
         assert page.locator('.ticker-item').count() == 0
         page.locator('.clock-trigger').click()
         assert page.locator('.ticker-item').count() > 0
@@ -53,6 +70,11 @@ def check(browser, url, width, height):
         daily = "#tab-company" if width > 768 else '.mnav-btn[data-chapter="daily-stock"]'
         page.locator(daily).click()
         page.locator("#daily-stock .ds-bar").wait_for(timeout=16000)
+        assert page.locator('style[data-studio="dailyStockView"]').count() == 1
+        assert not page.locator('style[data-studio="panels"]').count()
+        page.locator("#directory").click()
+        finder.locator("section").first.locator("[data-open=study-track]").click()
+        page.locator('#daily-stock [data-study="track"][aria-pressed="true"]').wait_for()
         page.locator('#daily-stock [data-study="plan"]').first.click()
         page.locator("#daily-stock .cp-shock").first.wait_for()
         assert page.locator("#daily-stock .cp-shock").count() == 3

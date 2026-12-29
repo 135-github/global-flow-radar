@@ -150,7 +150,8 @@ function ensureLazyModule(key, loaderFn) {
         .then(loaderFn)
         .catch((err) => {
           state.lazyPromises.delete(key);
-          const pending = document.querySelector(`#panel-${key}[data-deferred] [role="status"]`);
+          const host = key==="detail" ? "symbol-detail-view" : key==="explorer" ? "explorer-view" : "panel-"+key;
+          const pending = document.querySelector(`#${host}[data-deferred] [role="status"]`);
           if (pending) {
             const retry = document.createElement("button");
             retry.className = "ctrl-btn";
@@ -501,7 +502,9 @@ function handleRoute(event) {
       const { initExplorerView } = await import("./views/explorerView.js");
       state.explorerCtrl = initExplorerView();
     }).then(() => {
-      if (state.activeExplorer === rawCode) state.explorerCtrl?.open(rawCode);
+      if (state.activeExplorer !== rawCode) return;
+      detailNavigation.bind();
+      state.explorerCtrl?.open(rawCode);
     });
     window.scrollTo({ top: 0, behavior: "instant" });
     return;
@@ -518,19 +521,20 @@ function handleRoute(event) {
     selectWorkspace(null);
     renderSubNav("detail", handleSubNavAction);
     explorerView?.classList.add("hidden");
-    detailView?.classList.remove("hidden");
-    if (state.symbolDetailCtrl) state.symbolDetailCtrl.open(symId);
+    const openDetail = () => {
+      if (state.activeSymbol !== symId) return;
+      detailView.classList.remove("hidden");
+      detailNavigation.bind(symId);
+      if (state.symbolDetailCtrl) state.symbolDetailCtrl.open(symId);
+      else if (!detailView.hasAttribute("data-deferred")) document.getElementById("detail-name").textContent = "图表模块加载失败，请刷新重试";
+    };
+    if (state.symbolDetailCtrl) openDetail();
     else {
-      detailView?.classList.add("hidden");
+      detailView?.classList.toggle("hidden",!detailView.hasAttribute("data-deferred"));
       ensureLazyModule("detail", async () => {
         const { initSymbolDetailView } = await import("./views/symbolDetailView.js");
         state.symbolDetailCtrl = initSymbolDetailView({ state, saveKlinePrefs, toggleWatchlist, addAlert });
-      }).then(() => {
-        if (state.activeSymbol !== symId) return;
-        detailView?.classList.remove("hidden");
-        if (state.symbolDetailCtrl) state.symbolDetailCtrl.open(symId);
-        else document.getElementById("detail-name").textContent = "图表模块加载失败，请刷新重试";
-      });
+      }).then(openDetail);
     }
     window.scrollTo({ top: 0, behavior: "instant" });
     return;
@@ -685,9 +689,6 @@ function initNavigation() {
       target.click();
     });
   });
-
-  for (const id of ["btn-detail-back","btn-explorer-back"])
-    document.getElementById(id)?.addEventListener("click",detailNavigation.back);
 
   // Ticker strip arrow buttons
   const strip = document.getElementById("ticker-strip");

@@ -5,7 +5,6 @@ export function createDetailNavigation() {
   const isList = hash => /^#\/tab\//.test(hash);
 
   function enter(hash, symbol, rows = []) {
-    const stepper = el("detail-stepper");
     if (hash !== previous && hash !== stepping) {
       origin = null;
       if (isList(previous)) {
@@ -22,8 +21,18 @@ export function createDetailNavigation() {
     previous = hash;
     stepping = "";
     if (origin) origin.symbol = symbol;
-    const back = el("btn-detail-back");
-    if (back) back.textContent = origin ? "← 返回列表" : "← 全球行情";
+  }
+
+  // Capture the filtered list before it hides. Bind controls only after the
+  // corresponding view has mounted, including on the first deferred visit.
+  function bind(symbol) {
+    const button = el(symbol ? "btn-detail-back" : "btn-explorer-back");
+    if (button) {
+      button.textContent = origin ? "← 返回列表" : "← 全球行情";
+      button.onclick = back;
+    }
+    if (!symbol) return;
+    const stepper = el("detail-stepper");
     if (!stepper) return;
     const ids = origin?.ids || [];
     const index = ids.indexOf(symbol);
@@ -70,5 +79,5 @@ export function createDetailNavigation() {
       node.querySelector('a[href^="#/symbol/"]')?.focus({preventScroll:true});
     };
   }
-  return { enter, back, leave };
+  return { enter, bind, back, leave };
 }

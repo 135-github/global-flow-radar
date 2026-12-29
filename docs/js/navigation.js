@@ -13,7 +13,7 @@ export const spaces = {
   ]],
   global: ["全球行情", [["行情列表","global-board","全球资产报价与涨跌幅"]]],
   etf: ["ETF 资金流", [
-    ["板块轮动","etf-coverage","ETF 份额与申赎核对","v5-rotation","资金流向与板块轮动"],
+    ["板块轮动","etf-coverage","ETF 份额、净值与申赎","v5-rotation","资金流向与板块轮动"],
     ["宽基走势","sec-etf-chart","宽基净申赎与累计资金"],
     ["逐只对比","sec-etf-table","单只 ETF 多周期资金流"]
   ]],
@@ -67,6 +67,8 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
+  "etf-coverage":"ETF净值 份额 披露 申赎 资金流向 缺口 板块轮动",
+  "sec-etf-table":"ETF明细 单只基金 申赎 净值对比 基金对比",
   "quotes-focus":"今日市场 今日行情", "heat-area":"涨跌热力图", "sec-ov-norm":"跨市场对比",
   "decision-center":"全球资产决策研究平台 历史相似时期对照 组合压力测试 投资逻辑失效预警 风险敞口",
   "hypothesis-center":"宏观假设长期追踪 复盘日历 备份 恢复 判断 验证 失效 复盘 跟踪 研究记录 预测",
@@ -90,16 +92,30 @@ for (const [tab,[title,groups]] of Object.entries(spaces)) {
     }
   }
 }
+export const studies = {
+  cards:["公司档案","个股档案","财报","公司估值","尽调"],
+  plan:["资产配比","配置方案","被动基金"],
+  daily:["每日一股","每日一只","往期研究"],
+  track:["入选跟踪","历史入选","入选表现"]
+};
 export function findTools(needle, limit=5) {
-  if (!needle) return [];
+  const query=needle?.normalize("NFKC").trim().toLowerCase();
+  if (!query) return [];
+  const words=query.split(/\s+/);
   const found = [];
   for (const item of sections.values()) {
     const {id,label,title,group,tab,first} = item;
     if (tab === "detail" || tab === "explorer") continue;
-    const names = [label,hints[id] || ""];
-    if (id===first) names.push(group,title);
-    const rank = names.findIndex(name=>name.toLowerCase().includes(needle.toLowerCase()));
-    if (rank >= 0) found.push({id,name:label,region:title+" / "+group,rank,_tool:true});
+    const company=id==="daily-stock";
+    const study=company && Object.keys(studies).find(key=>studies[key].some(alias=>query.includes(alias)));
+    const heading=company ? group : title;
+    const names=[label,...(id===first || words.length>1 ? [group,heading] : [])].map(x=>x.toLowerCase());
+    const terms=[...names,hints[id]||"",...(study ? studies[study] : [])].join(" ").toLowerCase();
+    if (!words.every(word=>terms.includes(word))) continue;
+    const rank=study || names[0]===query || (id===first && names.includes(query)) ? 0 :
+      names[0].includes(query) ? 1 : id===first && names[1].includes(query) ? 2 : id===first ? 3 : 4;
+    const region=heading===group || (id===first && !study) ? heading : heading+" / "+group;
+    found.push({id,name:study ? studies[study][0] : label,region,rank,_tool:true,...(study ? {study} : {})});
   }
   return found.sort((a,b)=>a.rank-b.rank).slice(0,limit);
 }
@@ -125,11 +141,12 @@ export function currentSection(tab,params) {
   const item = sections.get(key);
   return item?.tab===tab ? item : sections.get(spaces[tab][1][0][1]);
 }
-export function openSection(id) {
+export function openSection(id,study) {
   const dest = sections.get(id);
   if (!dest) return;
   if (dest.tab==="detail" || dest.tab==="explorer") return scrollToItem(id);
-  const next = "#/tab/"+dest.tab+"?section="+id;
+  const mode=id==="daily-stock" && Object.hasOwn(studies,study) ? "&study="+study : "";
+  const next = "#/tab/"+dest.tab+"?section="+id+mode;
   if (location.hash===next) scrollToItem(id);
   else location.hash=next;
 }
