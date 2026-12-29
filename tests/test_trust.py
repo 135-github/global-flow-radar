@@ -210,6 +210,28 @@ class TestTrust(unittest.TestCase):
         trust.verify_session_closes(fresh,[{"code":"a"}],doc,Mock(side_effect=AssertionError))
         self.assertEqual(fresh["recent"][d]["a"],early)
 
+    def test_partial_refresh_retains_only_prior_dual_proof_without_conflict(self):
+        day = self.days[-1]
+        prior = {"close":4.107, "raw":4.158, "raw_source":"新浪、腾讯", "raw_checked_at":"2026-12-25T18:00:00+08:00"}
+        old = {"recent":{day:{"a":prior}}}
+        def check(*prices, close=4.107):
+            row = {"close":close}
+            doc = {"target":day,"recent":{day:{"a":row}}}
+            sources = [(str(i),lambda v=v:[[day,1,1,1,v,500]]) for i,v in enumerate(prices)]
+            trust.verify_session_closes(doc,[{"code":"a"}],old,lambda _:sources)
+            return row
+        for row in (check(),check(4.158)):
+            self.assertTrue(row["raw_retained"])
+            self.assertEqual(row["raw_checked_at"],prior["raw_checked_at"])
+            self.assertEqual(row["raw"],4.158)
+        self.assertNotIn("raw",check(4.158,close=4.11))
+        for row in (check(4.12),check(4.158,4.12)):
+            self.assertIn("raw_conflict",row)
+            self.assertNotIn("raw",row)
+        self.assertNotIn("raw_retained",check(4.158,4.158))
+        prior["raw_source"]="腾讯、腾讯"
+        self.assertNotIn("raw",check())
+
     def test_unadjusted_feed_never_substitutes_adjusted_quotes(self):
         from ohlcv_providers import fetch_tencent_fqkline_daily, fetch_eastmoney_daily
         get = Mock(return_value=json.dumps({"data":{"sz159919":{"qfqday":[["2026-12-25",1,2,2,1,150]]}}}))

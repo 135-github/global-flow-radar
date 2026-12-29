@@ -48,7 +48,8 @@ export function sessionRows(doc, day, query="", missing=false) {
 function renderSessions(list,rows,day) {
   const fmt=(v,n)=>Number.isFinite(v)?v.toFixed(n):"—";
   const covered=rows.filter(r=>r.nav!=null).length;
-  const review=r=>r.raw_conflict ? "两源不一致" : r.raw_source || "待双源核对";
+  const review=r=>r.raw_conflict ? "报价不一致" : r.raw_retained ?
+    "沿用 "+r.raw_checked_at.slice(5,16).replace("T"," ")+" 核对结果" : r.raw_source || "待双源核对";
   list.innerHTML=`<div class="session-note">筛选中 ${rows.length} 只 · 当日净值 ${covered} 只<span>收盘价取两家核对一致的不复权价格。走势可能经过复权，净申赎为估算值。</span></div>`+
     (rows.length?`<ul>${rows.map(r=>`<li class="session-row">
       <a href="#/symbol/${r.code}">${esc(r.name)}<small>${r.code} · ${esc(day.slice(5))}</small></a>
@@ -191,7 +192,7 @@ export function mountTrust(host, doc) {
   save.onclick=()=>exportCsv("ETF-"+select.value+".csv",
     ["交易日","代码","名称","当日净值","净值来源","收盘价","份额(亿份)","净申赎估算(亿元)","数据批次","不复权收盘价来源","走势图用价","收盘核对批次时间"],
     visible.map(r=>[select.value,r.code,r.name,r.nav,r.origin,r.raw,r.shares,r.flow,doc.batch_id,
-      r.raw_conflict?"两源不一致":r.raw_source,r.close,r.raw_checked_at]));
+      r.raw_conflict?"报价不一致":(r.raw_retained?"沿用 ":"")+(r.raw_source||""),r.close,r.raw_checked_at]));
   draw();
   host.dataset.batch = doc.batch_id;
 }

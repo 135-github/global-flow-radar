@@ -59,6 +59,14 @@ def raw_sources(fund):
     from ohlcv_providers import fetch_tencent_fqkline_daily, fetch_sina_etf_closes, fetch_eastmoney_daily
     qt = fund["qt"]
     secid = ("1." if fund["exchange"] == "SSE" else "0.") + fund["code"]
+
+    def sina():
+        try:
+            return fetch_sina_etf_closes(qt, timeout=5, count=25)
+        except Exception as exc:
+            print(f"[raw-close] {qt} 新浪 {type(exc).__name__}, retrying recent sessions")
+            return fetch_sina_etf_closes(qt, timeout=8, count=10)
+
     def tencent():
         try:
             rows = fetch_tencent_fqkline_daily(qt, recent=40, timeout=4, adjusted=False)
@@ -69,7 +77,7 @@ def raw_sources(fund):
         return fetch_tencent_fqkline_daily(qt, years=1, timeout=4, adjusted=False)
 
     return [
-        ("新浪", lambda: fetch_sina_etf_closes(qt, timeout=4, count=25)),
+        ("新浪", sina),
         ("腾讯", tencent),
         ("东方财富", lambda: fetch_eastmoney_daily(secid, years=1, timeout=4, adjusted=False)),
     ]
@@ -80,19 +88,32 @@ def verify_session_closes(doc, funds, previous, sources=raw_sources):
     recent = doc["recent"]
     old = previous.get("recent") or {}
 
+    def retain(row, prior, values=None):
+        # A missed refresh must neither erase a settled quote nor certify a new one.
+        providers = {v.strip() for v in (prior.get("raw_source") or "").split("、") if v.strip()}
+        if (not positive(prior.get("raw")) or prior.get("raw_conflict") or len(providers) < 2
+                or not positive(row["close"]) or prior.get("close") != row["close"]):
+            return False
+        checked = prior.get("raw_checked_at") or previous.get("generated_at")
+        if values is not None:
+            if not checked:
+                return False
+            if any(abs(v - prior["raw"]) >= 0.0005 for v in values.values()):
+                row["raw_conflict"] = {"上次核对": prior["raw"], **values}
+                return False
+            row["raw_retained"] = True
+        row.update(raw=prior["raw"], raw_source=prior["raw_source"])
+        if checked:
+            row["raw_checked_at"] = checked
+        return True
+
     def verify(fund):
         code = fund["code"]
         pending = {}
         for day, group in recent.items():
             row = group[code]
             prior = old.get(day, {}).get(code, {})
-            if (positive(prior.get("raw")) and prior.get("raw_source")
-                    and prior.get("close") == row["close"] and day < doc["target"]):
-                row.update(raw=prior["raw"], raw_source=prior["raw_source"])
-                checked_at = prior.get("raw_checked_at") or previous.get("generated_at")
-                if checked_at:
-                    row["raw_checked_at"] = checked_at
-            else:
+            if day >= doc["target"] or not retain(row, prior):
                 pending[day] = {}
         if not pending:
             return
@@ -117,6 +138,8 @@ def verify_session_closes(doc, funds, previous, sources=raw_sources):
                         row["raw_checked_at"] = doc["generated_at"]
                 else:
                     row["raw_conflict"] = values
+            elif retain(row, old.get(day, {}).get(code, {}), values):
+                print(f"[raw-close] {code} {day} kept verification from {row['raw_checked_at']}")
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(verify, funds))
@@ -268,6 +291,8 @@ def validate(doc, latest):
                 raise ValueError("Invalid ETF session date")
             for record in group.values():
                 flow = record["flow"]
+                if record.get("raw_retained") and not (record.get("raw_checked_at") and record.get("raw")):
+                    raise ValueError("Missing prior ETF close evidence")
                 if ("raw" in record and (not positive(record["raw"]) or record.get("raw_conflict")
                                         or not record.get("raw_source"))):
                     raise ValueError("Invalid raw ETF close")
