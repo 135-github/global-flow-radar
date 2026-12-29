@@ -67,6 +67,47 @@ class WindowChecks(unittest.TestCase):
 
 
 class RecentQuotes(unittest.TestCase):
+    def test_post_close_pair_requires_matching_market_day_price_and_volume(self):
+        q, s = [""]*35, [""]*33
+        q[2:7] = ["159919","4.112","4.096","4.100","2278814"]
+        q[30],q[33],q[34] = "20261229152600","4.126","4.095"
+        s[1:6] = ["4.100","4.096","4.112","4.126","4.095"]
+        s[8],s[30],s[31],s[32] = "227881424","2026-12-29","15:26:00","00"
+        def probe():
+            get = Mock(side_effect=['v_sz159919="'+'~'.join(q)+'";','var hq_str_sz159919="'+','.join(s)+'";'])
+            return op.etf_close_pairs(["sz159919"],"2026-12-29",get)
+        pair = probe()["159919"]
+        self.assertEqual(pair[1],["2026-12-29",4.1,4.126,4.095,4.112,227881424])
+        self.assertEqual(pair[2][5],227881400)
+        for fields,i,v in [(s,31,"14:59:59"),(q,30,"20261228150000"),(q,3,"4.110"),
+                           (q,2,"159915"),(s,8,"0"),(q,6,"227881424"),(q,4,"4.1"),(s,32,"01")]:
+            old=fields[i]
+            fields[i]=v
+            self.assertFalse(probe())
+            fields[i]=old
+
+    def test_continuity_and_tick_precision(self):
+        pair=(4.096, ["2026-12-29",4.1,4.126,4.095,4.112,100], ["2026-12-29",4.1,4.126,4.095,4.112,100])
+        def bars(day,price):
+            return [self.old[-1],[day,4.1,4.13,4.09,price,100]]
+        for day,price in [("2026-12-28",4.096),("2026-12-29",4.11)]:
+            self.assertEqual(op.with_settled_close(bars(day,price),pair)[-1],pair[1])
+        for day,price in [("2026-12-25",4.096),("2026-12-28",4.085),("2026-12-29",4.113)]:
+            self.assertIsNone(op.with_settled_close(bars(day,price),pair))
+        raw = [{"day":"2026-12-28","close":124.759,"volume":100}]
+        self.assertEqual(op.fetch_sina_etf_closes("sh511090",http_get=Mock(return_value=json.dumps(raw)))[0][4],124.759)
+
+    def test_recent_index_turnover_needs_matching_close_and_scale(self):
+        import fetch_data as fd
+        bars = self.old
+        meta = {"id":"000001","qt":"sh000001","vol_mult":100}
+        old = {"unit":"shares","rows":{r[0]:[r[4],100] for r in bars[:-1]}}
+        for price,vol,expected in [(10,500,500),(11,500,None),(10,500000,None)]:
+            tail = [bars[-1][:4]+[price,vol]]
+            with patch.object(fd,"fetch_tencent_fqkline_daily",side_effect=[tail,[]]):
+                got,_=fd.verified_index_bars(meta,bars,"Yahoo",old)
+                self.assertEqual(got[-1][5],expected)
+
     def setUp(self):
         end = date(2026,12,24)
         self.old = [[(end - timedelta(days=i)).isoformat(),10,11,9,10,100] for i in range(370,-1,-1)

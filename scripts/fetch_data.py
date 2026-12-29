@@ -80,6 +80,8 @@ from ohlcv_providers import (  # noqa: E402,F401
     fetch_eastmoney_daily,
     fetch_eastmoney_etf_nav_history,
     fetch_sina_etf_closes,
+    etf_close_pairs,
+    with_settled_close,
     traded_etf_bars,
     fetch_szse_direct_etf_shares,
     fetch_sse_etf_day,
@@ -652,6 +654,14 @@ def verified_index_bars(meta, bars, source, cached):
         return bars, "腾讯"
     if index_volumes(bars, aligned):
         return aligned, "腾讯同日核验"
+    if sid in ("000001", "399001") and saved:
+        try:
+            tail = fetch_tencent_fqkline_daily(meta["qt"], recent=40, vol_mult=meta["vol_mult"], timeout=5)
+            verified = index_volumes(bars, aligned + tail)
+            if verified:
+                return verified, "腾讯"
+        except Exception as exc:
+            print(f"[warn] {sid} recent index volume unavailable: {type(exc).__name__}")
     try:
         reference = fetch_tencent_fqkline_daily(meta["qt"], years=5, vol_mult=meta["vol_mult"])
         verified = index_volumes(bars, reference)
@@ -951,7 +961,7 @@ def crosscheck_etf_close(meta, primary, source, through):
 def fetch_cn_etfs_live(
     shares_cache: Dict[str, Dict[str, float]],
     nav_cache: Optional[Dict[str, Dict[str, float]]] = None,
-    *, cache_only=False, collected_at=None, previous_flow=None, recovery=None,
+    *, cache_only=False, collected_at=None, previous_flow=None, recovery=None, close_pairs=None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, float], Dict[str, Dict[str, Any]]]:
     fetched_at = now_bjt_iso()
     nav_cache = nav_cache if nav_cache is not None else {}
@@ -991,7 +1001,18 @@ def fetch_cn_etfs_live(
         if cache_only:
             check = cached.get("price_check") or {"state": "unchecked"}
         else:
-            check = crosscheck_etf_close(meta, ohlcv_rows[-1], src_label, through)
+            pair = (close_pairs or {}).get(code)
+            settled = with_settled_close(ohlcv_rows, pair) if pair and pair[1][0] == through else None
+            if settled:
+                ohlcv_rows, src_label, used_fb, is_cached = settled, "新浪收盘快照", True, False
+                check = quality.compare_close(settled[-1], src_label, [pair[2]], "腾讯收盘快照")
+            elif pair and ohlcv_rows[-1][0] == pair[1][0] == through and not is_cached:
+                # A disagreeing daily candle must not be silently confirmed by a third feed.
+                ref, label = (pair[1], "新浪收盘快照") if quality.quote_provider(src_label) != "新浪" else (pair[2], "腾讯收盘快照")
+                check = quality.compare_close(ohlcv_rows[-1], src_label, [ref], label)
+                check["state"] = "conflict"
+            else:
+                check = crosscheck_etf_close(meta, ohlcv_rows[-1], src_label, through)
             if check["state"] in ("conflict", "invalid"):
                 cached = load_json(HIST_DIR / f"{code}.json") or {}
                 eligible = traded_etf_bars([b for b in cached.get("bars", []) if b[0] <= through])
@@ -1391,7 +1412,7 @@ def fetch_southbound_flow() -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
 
 def fetch_global_markets_live(
     prefetched_ohlcv: Optional[Dict[str, Dict[str, Any]]] = None,
-    *, collected_at=None, recovery=None,
+    *, collected_at=None, recovery=None, close_pairs=None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Dict[str, Optional[float]]], Dict[str, Dict[str, Any]]]:
     fetched_at = now_bjt_iso()
     prefetched_ohlcv = prefetched_ohlcv or {}
@@ -1433,6 +1454,12 @@ def fetch_global_markets_live(
             missing_syms.append(sid)
             continue
 
+        pair = (close_pairs or {}).get(sid)
+        if pair and not pre and pair[1][0] == through:
+            exact = with_settled_close(bars, pair)
+            if exact:
+                bars, src_label, used_fb, is_cached = exact, "新浪、腾讯收盘快照", True, False
+
         volume_unit = "shares" if meta.get("has_volume") else None
         if sid in INDEX_UNITS:
             bars, provider = verified_index_bars(meta, bars, src_label, index_cache.get(sid) or {})
@@ -1460,7 +1487,7 @@ def fetch_global_markets_live(
             latest_by_market[mkt] = bar_date
 
         price, prev_c = float(last_b[4]), float(prev_b[4])
-        dec = 3 if price < 20 else 2
+        dec = 3 if price < 20 or (mkt == "CN" and sid.startswith(("51","15"))) else 2
         p_r, pr_r = round(price, dec), round(prev_c, dec)
         o_r, h_r, l_r = round(float(last_b[1]), dec), round(float(last_b[2]), dec), round(float(last_b[3]), dec)
         chg = round(((price - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else None
@@ -1794,8 +1821,13 @@ def _collect(strict: bool) -> int:
 
     previous_sources = (previous or {}).get("meta", {}).get("sources", {})
     previous_flow = previous_sources.get("cn_etf", {}).get("flow_as_of")
+    symbols = [m["qt"] for m in CORE_CN_ETFS]
+    symbols.extend(m["qt"] for m in GLOBAL_TICKERS if m["market"] == "CN"
+                   and m["id"].startswith(("51", "15")) and m["qt"] not in symbols)
+    pairs = etf_close_pairs(symbols, closed_through("CN", "", collected_at))
     cn_etfs, cn_meta, etf_daily_flow, etf_ohlcv = fetch_cn_etfs_live(
-        shares_cache, nav_cache, collected_at=collected_at, previous_flow=previous_flow, recovery=recovery)
+        shares_cache, nav_cache, collected_at=collected_at, previous_flow=previous_flow,
+        recovery=recovery, close_pairs=pairs)
     bonds, bond_meta, bond_hist = fetch_bonds_live()
     old_bonds = previous_sources.get("bonds", {})
     if previous and any(old_bonds.get(k) and (bond_meta.get(k) or "") < old_bonds[k]
@@ -1805,7 +1837,7 @@ def _collect(strict: bool) -> int:
         bond_meta = dict(old_bonds, status="stale", missing_fields=["曲线缺失或日期倒退，保留上次数据"])
         bond_hist = {}
     global_markets, global_meta, global_hist, global_ohlcv = fetch_global_markets_live(
-        prefetched_ohlcv=etf_ohlcv, collected_at=collected_at, recovery=recovery)
+        prefetched_ohlcv=etf_ohlcv, collected_at=collected_at, recovery=recovery, close_pairs=pairs)
     southbound, sb_meta = fetch_southbound_flow()
     macro_payload, macro_meta = fetch_macro_liquidity_live(prev_macro, collected_at=collected_at)
     cot_payload, cot_meta = fetch_cftc_cot_live((prev_positioning or {}).get("cot"), collected_at=collected_at)
@@ -1956,7 +1988,7 @@ def _collect(strict: bool) -> int:
     previous_trust = load_json(trust_path) or {}
     trust = data_trust.build(latest, macro_payload, stock, shares_cache, nav_cache, recovery,
                              previous_trust, research, histories=merged_ohlcv)
-    data_trust.verify_session_closes(trust, cn_etfs, previous_trust)
+    data_trust.verify_session_closes(trust, cn_etfs, previous_trust, close_pairs=pairs)
     data_trust.validate(trust, latest)
     save_json(trust_path, trust)
     print("[trust]", trust["counts"], "repairs", trust["actions"], "remaining", trust["gaps"]["total"])

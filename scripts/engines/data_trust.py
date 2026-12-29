@@ -83,7 +83,7 @@ def raw_sources(fund):
     ]
 
 
-def verify_session_closes(doc, funds, previous, sources=raw_sources):
+def verify_session_closes(doc, funds, previous, sources=raw_sources, *, close_pairs=None):
     """Require two matching unadjusted feeds. A disagreement is never outvoted."""
     recent = doc["recent"]
     old = previous.get("recent") or {}
@@ -113,6 +113,10 @@ def verify_session_closes(doc, funds, previous, sources=raw_sources):
         for day, group in recent.items():
             row = group[code]
             prior = old.get(day, {}).get(code, {})
+            pair = (close_pairs or {}).get(code)
+            if pair and pair[1][0] == day == doc["target"] and pair[2][0] == day and pair[1][4] == pair[2][4]:
+                row.update(raw=pair[1][4], raw_source="新浪、腾讯", raw_checked_at=doc["generated_at"])
+                continue
             if day >= doc["target"] or not retain(row, prior):
                 pending[day] = {}
         if not pending:
@@ -236,6 +240,8 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None, 
             state, note = "error", "未取得应有的收盘记录"
         elif "缓存" in source:
             state, note = "cached", "在线源未通过检查"
+        elif source == "新浪、腾讯收盘快照":
+            state, note = "verified", "同日收盘、前收、开高低及成交量已比对"
         elif day > target and day in DATES.get(market, ()):
             state, note = "closed", day + " 当地休市，已核对上一交易日"
         add("market/" + key, "全球行情", item["name"], state, actual, source, note, target)

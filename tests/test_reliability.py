@@ -128,6 +128,7 @@ class TestQuality(unittest.TestCase):
         with patch("collectors.wealth_sources.collect", side_effect=lambda prior, *args, **kw: prior["sources"]), \
              patch("engines.recovery.Recovery.repair_shares"), patch("engines.recovery.Recovery.repair_nav"), \
              patch.object(fd, "load_json", side_effect=with_prior_trade), \
+             patch.object(fd, "etf_close_pairs", return_value={}), \
              patch.object(fd, "fetch_daily_bars_with_fallback", side_effect=from_disk), \
              patch.object(fd, "fetch_tencent_fqkline_daily", side_effect=second_source), \
              patch.object(fd, "fetch_eastmoney_daily", return_value=[]), \

@@ -146,7 +146,7 @@ def sanitize_cn_etf_splits_and_spikes(
     return out
 
 
-def _normalize_bars(raw_bars: List[List[Any]], has_volume: bool = True) -> List[List[Any]]:
+def _normalize_bars(raw_bars: List[List[Any]], has_volume: bool = True, *, etf_ticks=False) -> List[List[Any]]:
     """Deduplicate by YYYY-MM-DD, drop invalid closes, coerce OHLCV, and sort ascending."""
     by_date: Dict[str, List[Any]] = {}
     for row in raw_bars or []:
@@ -171,7 +171,7 @@ def _normalize_bars(raw_bars: List[List[Any]], has_volume: bool = True) -> List[
         # so raw upstream FX glitches (e.g. Yahoo CNY=X where High < Open or Low > Close) never leak
         h = max(h, o, c)
         l = min(l, o, c)
-        dec = 3 if c < 20 else 2
+        dec = 3 if etf_ticks or c < 20 else 2
         v_raw = _safe_float(row[5]) if (has_volume and len(row) > 5) else 0.0
         vol = int(round(max(0.0, v_raw or 0.0)))
         o_r, c_r = round(o, dec), round(c, dec)
@@ -315,7 +315,7 @@ def fetch_tencent_fqkline_daily(
                 seen.add(r[0])
             # Map Tencent [date, O, C, H, L, V] -> standard [date, O, H, L, C, V * vol_mult]
             raw.append([r[0], r[1], r[3], r[4], r[2], v * vol_mult])
-    bars = _normalize_bars(raw, has_volume=has_volume)
+    bars = _normalize_bars(raw, has_volume=has_volume, etf_ticks=not adjusted)
     cutoff = (cur - timedelta(days=years * 366 + 10)).strftime("%Y-%m-%d")
     return [b for b in bars if b[0] >= cutoff]
 
@@ -375,7 +375,7 @@ def fetch_eastmoney_daily(
             continue
         v = _safe_float(parts[5] if len(parts) > 5 else 0) or 0.0
         raw.append([parts[0], parts[1], parts[3], parts[4], parts[2], v * vol_mult])
-    return _normalize_bars(raw, has_volume=has_volume)
+    return _normalize_bars(raw, has_volume=has_volume, etf_ticks=not adjusted)
 
 
 def fetch_sina_etf_closes(symbol, *, timeout=5, http_get=_http_get_text, count=10):
@@ -387,7 +387,64 @@ def fetch_sina_etf_closes(symbol, *, timeout=5, http_get=_http_get_text, count=1
     if not isinstance(rows, list):
         return []
     return _normalize_bars([[r.get("day"), r.get("open"), r.get("high"), r.get("low"),
-                             r.get("close"), r.get("volume")] for r in rows if isinstance(r, dict)])
+                             r.get("close"), r.get("volume")] for r in rows if isinstance(r, dict)], etf_ticks=True)
+
+
+def etf_close_pairs(symbols, day, get=_http_get_text):
+    """Two post-auction feeds, one batch per provider. Keep the full ETF tick."""
+    query = ",".join(symbols)
+    try:
+        qt = get("https://qt.gtimg.cn/q=" + query, headers={"Referer":"https://gu.qq.com/"}, timeout=7)
+        sina = get("https://hq.sinajs.cn/list=" + query, headers={"Referer":"https://finance.sina.com.cn/"}, timeout=7)
+    except Exception as exc:
+        print(f"[snapshot] paired quotes unavailable: {type(exc).__name__}")
+        return {}
+    left = dict(re.findall(r'v_([a-z0-9]+)="([^"]+)"', qt))
+    right = dict(re.findall(r'hq_str_([a-z0-9]+)="([^"]+)"', sina))
+    results = {}
+    for symbol in symbols:
+        try:
+            q, s = left[symbol].split("~"), right[symbol].split(",")
+            t1 = datetime.strptime(q[30], "%Y%m%d%H%M%S")
+            t2 = datetime.fromisoformat(s[30]+"T"+s[31])
+            if (q[2] != symbol[2:] or s[32] != "00"
+                    or any(d.date().isoformat() != day or d.hour < 15 for d in (t1, t2))):
+                continue
+            prices = [_safe_float(s[i]) for i in (1,4,5,3,2)]
+            other = [_safe_float(q[i]) for i in (5,33,34,3,4)]
+            if prices != other or not all(prices):
+                continue
+            o, h, low, c, prev = prices
+            volume, lots = int(s[8]), int(q[6])
+            if (not 0 < low <= min(o,c) <= max(o,c) <= h or prev <= 0 or volume <= 0 or lots <= 0
+                    or abs(lots*100 - volume) > max(100, volume*.01)
+                    or any(round(v,3) != v for v in prices)):
+                continue
+            results[symbol[2:]] = (prev, [day,o,h,low,c,volume], [day,*other[:4],lots*100])
+        except (KeyError, IndexError, ValueError):
+            continue
+    print(f"[snapshot] paired post-close ETF quotes {day} {len(results)}/{len(symbols)}")
+    return results
+
+
+def with_settled_close(bars, pair):
+    """Never skip a session or splice over a dividend, split or conflicting close."""
+    if not pair or len(bars) < 2:
+        return None
+    prev, row, _ = pair
+    day, price = row[0], bars[-1][4]
+    replace = bars[-1][0] == day
+    reference = row[4] if replace else prev
+    if price != reference and not (price == round(price,2) and abs(price-reference) <= .00500001):
+        return None
+    if replace:
+        return bars[:-1] + [row]
+    prior = date.fromisoformat(day) - timedelta(days=1)
+    while prior.weekday() >= 5 or prior.isoformat() in DATES["CN"]:
+        prior -= timedelta(days=1)
+    if bars[-1][0] != prior.isoformat() or not 0.70 < row[4] / prev < 1.30:
+        return None
+    return bars + [row]
 
 
 def traded_etf_bars(rows):
