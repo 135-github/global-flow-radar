@@ -59,9 +59,18 @@ def raw_sources(fund):
     from ohlcv_providers import fetch_tencent_fqkline_daily, fetch_sina_etf_closes, fetch_eastmoney_daily
     qt = fund["qt"]
     secid = ("1." if fund["exchange"] == "SSE" else "0.") + fund["code"]
+    def tencent():
+        try:
+            rows = fetch_tencent_fqkline_daily(qt, recent=40, timeout=4, adjusted=False)
+            if len(rows) >= 20:
+                return rows
+        except Exception as exc:
+            print(f"[raw-close] {qt} short series {type(exc).__name__}")
+        return fetch_tencent_fqkline_daily(qt, years=1, timeout=4, adjusted=False)
+
     return [
         ("新浪", lambda: fetch_sina_etf_closes(qt, timeout=4, count=25)),
-        ("腾讯", lambda: fetch_tencent_fqkline_daily(qt, years=1, timeout=4, adjusted=False)),
+        ("腾讯", tencent),
         ("东方财富", lambda: fetch_eastmoney_daily(secid, years=1, timeout=4, adjusted=False)),
     ]
 
@@ -80,6 +89,9 @@ def verify_session_closes(doc, funds, previous, sources=raw_sources):
             if (positive(prior.get("raw")) and prior.get("raw_source")
                     and prior.get("close") == row["close"] and day < doc["target"]):
                 row.update(raw=prior["raw"], raw_source=prior["raw_source"])
+                checked_at = prior.get("raw_checked_at") or previous.get("generated_at")
+                if checked_at:
+                    row["raw_checked_at"] = checked_at
             else:
                 pending[day] = {}
         if not pending:
@@ -101,6 +113,8 @@ def verify_session_closes(doc, funds, previous, sources=raw_sources):
                 left, right = values.values()
                 if abs(left-right) < 0.0005:
                     row.update(raw=round(left, 3), raw_source="、".join(values))
+                    if doc.get("generated_at"):
+                        row["raw_checked_at"] = doc["generated_at"]
                 else:
                     row["raw_conflict"] = values
 
@@ -229,6 +243,8 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None, 
     alerts, changes = transitions(rows, previous)
     snapshot = dict(batch_id=latest["batch_id"], generated_at=meta["generated_at"],
                     alerts=len(alerts), filled=recovery.counts["shares"] + recovery.counts["nav"])
+    if meta.get("run_timing"):
+        snapshot["timing"] = meta["run_timing"]
     history = [r for r in previous.get("history", []) if r["batch_id"] != snapshot["batch_id"]]
     recent = recent_sessions(latest["cn_etfs"], day, histories or {}, shares, nav, recovery.nav_origins)
     return dict(schema=1, batch_id=latest["batch_id"], generated_at=meta["generated_at"], target=day,

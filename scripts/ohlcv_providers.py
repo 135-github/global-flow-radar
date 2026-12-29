@@ -17,12 +17,12 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sessions import OVERNIGHT, overnight_session
+from sessions import DATES, OVERNIGHT, overnight_session
 
 BJT = timezone(timedelta(hours=8))
 BROWSER_UA = (
@@ -263,6 +263,7 @@ def fetch_tencent_fqkline_daily(
     now_dt: Optional[datetime] = None,
     http_get: Callable[..., str] = _http_get_text,
     adjusted: bool = True,
+    recent: int = 0,
 ) -> List[List[Any]]:
     """
     Fetch multi-year forward-adjusted daily OHLCV from Tencent web.ifzq.gtimg.cn.
@@ -275,7 +276,9 @@ def fetch_tencent_fqkline_daily(
     chunks: List[Tuple[str, str]] = []
     y = start_year
     # Use 2-year chunks (~485 trading days) so Tencent's per-request ~640-bar cap never clips the latest day
-    while y <= cur.year:
+    if recent:
+        chunks.append(("", ""))
+    while not recent and y <= cur.year:
         y_end = min(cur.year, y + 1)
         chunks.append((f"{y}-01-01", f"{y_end}-12-31"))
         y = y_end + 1
@@ -284,24 +287,32 @@ def fetch_tencent_fqkline_daily(
     enc = urllib.parse.quote(qt_kline_sym, safe=".")
     for beg, end in chunks:
         mode = "qfq" if adjusted else ""
-        url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={enc},day,{beg},{end},640,{mode}"
+        url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={enc},day,{beg},{end},{recent or 640},{mode}"
         payload = None
         for attempt in range(2):
             try:
                 payload = json.loads(http_get(url, headers={"Referer": "https://gu.qq.com/"}, timeout=timeout))
                 break
             except Exception:
-                if attempt == 0:
+                if attempt == 0 and not recent:
                     time.sleep(0.5)
                 else:
                     raise
         node = ((payload or {}).get("data") or {}).get(qt_kline_sym) or {}
         # Never silently accept a forward-adjusted series for a raw close.
         rows = (node.get("qfqday") if adjusted else None) or node.get("day") or []
+        seen = set()
         for r in rows:
             if not isinstance(r, list) or len(r) < 5:
                 continue
             v = _safe_float(r[5] if len(r) > 5 else 0) or 0.0
+            if recent:
+                # Do not repair malformed or ambiguous quotes before checking continuity.
+                o, c, h, low = map(_safe_float, r[1:5])
+                if (r[0] in seen or any(x is None or x <= 0 for x in (o, c, h, low))
+                        or not low <= min(o, c) <= max(o, c) <= h):
+                    return []
+                seen.add(r[0])
             # Map Tencent [date, O, C, H, L, V] -> standard [date, O, H, L, C, V * vol_mult]
             raw.append([r[0], r[1], r[3], r[4], r[2], v * vol_mult])
     bars = _normalize_bars(raw, has_volume=has_volume)
@@ -405,6 +416,36 @@ def load_cached_symbol_bars(hist_dir: Path, symbol_id: str) -> List[List[Any]]:
         return []
 
 
+def extend_etf_history(cached, recent, through, market):
+    """Use only an exact, traded continuation of an established CN/HK series."""
+    if market not in ("CN", "HK") or len(cached) < 252 or not through:
+        return []
+    start, end = date.fromisoformat(cached[-1][0]), date.fromisoformat(through)
+    distance = (end - start).days
+    if not 0 <= distance <= 14:
+        return []
+    rows = {b[0]: b for b in recent if b[0] <= through}
+    # Repricing, splits or a change in volume units require a full provider history.
+    for old in cached[-5:]:
+        b = rows.get(old[0])
+        if not b or b[4] != old[4] or b[5] <= 0:
+            return []
+    if not 0.95 * cached[-1][5] <= rows[cached[-1][0]][5] <= 1.05 * cached[-1][5]:
+        return []
+    days = [start + timedelta(days=i) for i in range(distance + 1)]
+    expected = [d.isoformat() for d in days if d.weekday() < 5 and d.isoformat() not in DATES[market]]
+    if (not expected or expected[0] != cached[-1][0] or expected[-1] != through
+            or sorted(d for d in rows if d >= cached[-1][0]) != expected):
+        return []
+    new = [rows[d] for d in expected]
+    for prev, bar in zip(new, new[1:]):
+        if bar[5] <= 0 or not 0.70 < bar[4] / prev[4] < 1.30:
+            return []
+    # Keep the published prefix and refresh the seam from the live feed.
+    cutoff = (end - timedelta(days=5 * 366 + 10)).isoformat()
+    return [b for b in cached[:-1] if b[0] >= cutoff] + new
+
+
 def fetch_daily_bars_with_fallback(
     *,
     symbol_id: str,
@@ -418,6 +459,7 @@ def fetch_daily_bars_with_fallback(
     min_bars: int = 2,
     closed_through: Optional[str] = None,
     require_traded_close: bool = False,
+    recent_market: Optional[str] = None,
     recovery=None,
     confirmed_sessions=(),
     yf_fn: Callable[..., List[List[Any]]] = fetch_yfinance_daily,
@@ -436,6 +478,13 @@ def fetch_daily_bars_with_fallback(
         ("Yahoo Direct v8", True, lambda: yf_direct_fn(yf_symbol, range_str="5y", has_volume=has_volume)),
     ]
     if qt_kline:
+        if recent_market and require_traded_close and closed_through:
+            def fetch_recent():
+                if len(cached) < 252:
+                    return []
+                tail = qt_fn(qt_kline, recent=40, timeout=5, vol_mult=vol_mult, has_volume=True)
+                return extend_etf_history(cached, tail, closed_through, recent_market)
+            attempts.append(("腾讯行情 (近期日线)", True, fetch_recent))
         attempts.append(("腾讯行情 (fqkline)", True, lambda: qt_fn(qt_kline, years=5, vol_mult=vol_mult, has_volume=has_volume)))
     # A spot price or a noon fixing cannot replace a futures/FX daily bar.
     if fred_id and symbol_id not in OVERNIGHT:

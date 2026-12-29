@@ -1425,6 +1425,7 @@ def fetch_global_markets_live(
                 em_secid=meta.get("em_secid"),
                 hist_dir=HIST_DIR,
                 closed_through=through, recovery=recovery,
+                recent_market=meta["market"] if sid.isdigit() and meta["market"] in ("CN", "HK") else None,
                 require_traded_close=bool(meta.get("has_volume")) and sid not in {"000001", "399001", "HSI"},
             )
 
@@ -1886,6 +1887,8 @@ def _collect(strict: bool) -> int:
     }
 
     latest["meta"]["collection_started_at"] = collected_at.isoformat()
+    if os.environ.get("RADAR_RUN_TIMING"):
+        latest["meta"]["run_timing"] = json.loads(os.environ["RADAR_RUN_TIMING"])
     latest["meta"]["release"] = RELEASE
     # A missing built-in symbol should not silently shrink the monitored universe.
     wanted = {x["id"] for x in GLOBAL_TICKERS}

@@ -7,9 +7,34 @@ const attention = ["error","cached","pending"];
 const stamp = value => esc((value || "").slice(0,16).replace("T"," "));
 const contains = (values, query) => {
   const line = values.join(" ").toLowerCase();
-  return /^\d{6}(?:[\s,，、]+\d{6})+$/.test(query)
-    ? query.split(/[\s,，、]+/).some(code => line.includes(code)) : line.includes(query);
+  if (!/^\d{4,6}(?:[\s,，、]+\d{4,6})+$/.test(query)) return line.includes(query);
+  const codes = line.match(/\d+/g) || [];
+  return query.split(/[\s,，、]+/).some(code => codes.includes(code));
 };
+
+export function timingLabel(timing) {
+  const {trigger, delay} = timing || {};
+  if (trigger === "push") return "代码更新后采集";
+  if (trigger === "workflow_dispatch") return "手动采集";
+  if (trigger !== "schedule" || !Number.isInteger(delay) || delay < 0) return "";
+  if (!delay) return "定时检查准时启动";
+  const h = Math.floor(delay / 60), m = delay % 60;
+  return "定时检查晚了 " + [h && h+" 小时", m && m+" 分钟"].filter(Boolean).join(" ");
+}
+
+function timingPanel(doc) {
+  const entries = doc.history.filter(r => timingLabel(r.timing));
+  if (!entries.length) return "";
+  const current = entries[0];
+  const label = current.batch_id === doc.batch_id ? timingLabel(current.timing) : "查看最近采集";
+  return `<details class="trust-timing"><summary>${label} · 采集时间线</summary>
+    <p>北京时间。只列出已发布的批次，跳过和失败的检查可在 GitHub 运行日志查看。</p>
+    <ol>${entries.map(({timing:t,generated_at})=>`<li>
+      <b>${timingLabel(t)}</b>
+      <span>${t.planned?"计划 "+stamp(t.planned).slice(5)+" · ":""}检查 ${stamp(t.checked).slice(5)}</span>
+      <span>生成 ${stamp(generated_at).slice(5)}</span></li>`).join("")}</ol>
+  </details>`;
+}
 
 export function sessionRows(doc, day, query="", missing=false) {
   const q=query.trim().toLowerCase();
@@ -79,6 +104,7 @@ export function mountTrust(host, doc) {
       <div><h2>数据可信度中心</h2><small>本批采集于 ${stamp(doc.generated_at)} 北京时间</small></div>
       <div class="trust-health" data-level="${flag || counts.pending ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "无异常报价"} · ${counts.pending} 项待披露</div>
     </div>
+    ${timingPanel(doc)}
     <div class="trust-kpi"></div>
     ${pendingFunds.length?`<div class="trust-pending"><span>待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，净值和申赎分别计数。</span><div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
     <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条逾期记录":"未发现逾期缺口"}，不含待披露项。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
@@ -111,6 +137,7 @@ export function mountTrust(host, doc) {
   const progress=host.querySelector(".trust-kpi");
   const explain=host.querySelector(".trust-explain");
   const health=host.querySelector(".trust-health");
+  const timeline=host.querySelector(".trust-timing");
   const params=new URLSearchParams(location.hash.split("?")[1]);
   const requested=params.get("date");
   let mode = dates.includes(requested) ? "daily" : "watch";
@@ -125,6 +152,7 @@ export function mountTrust(host, doc) {
     tools.hidden=!daily;
     if(pending) pending.hidden=daily;
     explain.hidden=health.hidden=daily;
+    if(timeline) timeline.hidden=daily;
     const summaryDate=daily?select.value:"";
     if(progress.dataset.date!==summaryDate) {
       progress.dataset.date=summaryDate;
@@ -161,9 +189,9 @@ export function mountTrust(host, doc) {
     draw();
   };
   save.onclick=()=>exportCsv("ETF-"+select.value+".csv",
-    ["交易日","代码","名称","当日净值","净值来源","收盘价","份额(亿份)","净申赎估算(亿元)","数据批次","不复权收盘价来源","走势图用价"],
+    ["交易日","代码","名称","当日净值","净值来源","收盘价","份额(亿份)","净申赎估算(亿元)","数据批次","不复权收盘价来源","走势图用价","收盘核对批次时间"],
     visible.map(r=>[select.value,r.code,r.name,r.nav,r.origin,r.raw,r.shares,r.flow,doc.batch_id,
-      r.raw_conflict?"两源不一致":r.raw_source,r.close]));
+      r.raw_conflict?"两源不一致":r.raw_source,r.close,r.raw_checked_at]));
   draw();
   host.dataset.batch = doc.batch_id;
 }

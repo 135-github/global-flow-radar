@@ -3,7 +3,7 @@
  */
 
 import test from "node:test";
-import { sessionRows } from "../docs/js/views/trustView.js";
+import { sessionRows, timingLabel } from "../docs/js/views/trustView.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +21,17 @@ test("trust sessions support multiple codes, exact dates and real zero flows", (
   assert.equal(sessionRows(doc,"2026-12-25","标普")[0].code,"513500");
   assert.equal(sessionRows(doc,"2026-12-25","",true).length,1);
   assert.deepEqual(sessionRows(doc,"2026-12-24"),[]);
+  assert.deepEqual(sessionRows(doc,"2026-12-25","3100 3500"),[]);
+});
+
+test("cloud timing separates trigger type, real delay and missing evidence", () => {
+  assert.equal(timingLabel({trigger:"schedule", delay:593}),"定时检查晚了 9 小时 53 分钟");
+  assert.equal(timingLabel({trigger:"schedule", delay:60}),"定时检查晚了 1 小时");
+  assert.equal(timingLabel({trigger:"schedule", delay:0}),"定时检查准时启动");
+  assert.equal(timingLabel({trigger:"schedule", delay:-1}),"");
+  assert.equal(timingLabel({trigger:"push"}),"代码更新后采集");
+  assert.equal(timingLabel({trigger:"workflow_dispatch"}),"手动采集");
+  assert.equal(timingLabel(undefined),"");
 });
 
 import { escHtml, getShortName, fmtNum, fmtSigned } from "../docs/js/format.js";

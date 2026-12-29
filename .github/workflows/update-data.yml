@@ -7,6 +7,11 @@ on:
     - cron: "17 1 * * 1-5"
     # 09:53 BJT - backstop if the morning job has not published
     - cron: "53 1 * * 1-5"
+    # Lightweight coverage checks at 12:41, 19:11 and next day 03:11 BJT.
+    # If queued, check the most recent due window at actual start.
+    - cron: "41 4 * * 1-5"
+    - cron: "11 11 * * 1-5"
+    - cron: "11 19 * * 1-5"
     # Mon-Fri 16:27 BJT (08:27 UTC) - After A-share & HKEX close
     - cron: "27 8 * * 1-5"
     # 17:13 BJT - backstop for the post-close job
