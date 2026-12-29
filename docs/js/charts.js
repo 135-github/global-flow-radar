@@ -143,6 +143,12 @@ export class InteractiveTimeSeriesChart {
   }
 
   resetShell() {
+    if (this._dismissTip) this.hideCrosshair();
+    this._endDrag?.();
+    this._endDrag = null;
+    this._resize?.disconnect();
+    this._resize = null;
+    this._dragging = false;
     this.els = null;
     this.frame = null;
     this._lastW = 0;
@@ -252,14 +258,15 @@ export class InteractiveTimeSeriesChart {
       this.hybridCanvasActive = false;
       return false;
     }
-    const dpr = Math.min(2.5, Math.max(1, Number(globalThis.window?.devicePixelRatio) || 1));
+    // Size the backing store for the displayed plot, including fractional zoom.
+    // Bound memory on exceptionally large screens (RGBA plus browser buffers).
+    const dpr = Math.min(Math.max(1, Number(globalThis.devicePixelRatio) || 1), 4, Math.sqrt(10000000 / (W * H)));
     const targetW = Math.round(W * dpr);
     const targetH = Math.round(H * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
+    const sx = targetW / W, sy = targetH / H;
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
     // 1. VRVP Volume Profile histogram on right edge of plot
@@ -289,40 +296,33 @@ export class InteractiveTimeSeriesChart {
       ctx.globalAlpha = 1;
     }
 
-    // 2. High-density OHLCV candlesticks (60fps GPU-accelerated for 3,750+ 15Y bars)
-    const halfW = candleW / 2;
-    ctx.lineWidth = 1;
+    // Snap the wick, body and volume to the same physical pixel column.
+    // Only the raster layer is rounded. Crosshairs, overlays and data stay continuous.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const width = Math.max(1, Math.round(candleW * sx));
+    const wick = Math.min(width, Math.max(1, Math.round(sx * 0.8)));
+    const left = i => Math.round(xPositions[i] * sx - width / 2);
+    const y = v => Math.round(yOf(v) * sy);
     for (let i = 0; i < slice.length; i++) {
       const [, o, h, l, c] = slice[i];
-      const x = xPositions[i];
-      const col = c >= o ? upColor : downColor;
-      const yH = yOf(h);
-      const yL = yOf(l);
-      const yO = yOf(o);
-      const yC = yOf(c);
-      const topY = Math.min(yO, yC);
-      const bodyH = Math.max(1.4, Math.abs(yC - yO));
-      ctx.strokeStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(x, yH);
-      ctx.lineTo(x, yL);
-      ctx.stroke();
-      ctx.fillStyle = col;
-      ctx.fillRect(x - halfW, topY, candleW, bodyH);
+      const x = left(i), high = y(h), open = y(o), close = y(c);
+      ctx.fillStyle = c >= o ? upColor : downColor;
+      ctx.fillRect(x + Math.floor((width - wick) / 2), high, wick, Math.max(1, y(l) - high));
+      ctx.fillRect(x, Math.min(open, close), width, Math.max(1, Math.abs(close - open)));
     }
     ctx.restore();
 
-    // 3. Sub-Pane Volume Bars on Canvas2D
     if (volH > 0 && maxVol > 0) {
       ctx.save();
-      ctx.globalAlpha = 0.78;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 0.8;
+      const base = Math.round((volTop + volH) * sy);
       for (let i = 0; i < slice.length; i++) {
         const b = slice[i];
-        const x = xPositions[i];
-        const col = b[4] >= b[1] ? upColor : downColor;
-        const vh = Math.max(1, ((b[5] || 0) / maxVol) * volH);
-        ctx.fillStyle = col;
-        ctx.fillRect(x - halfW, volTop + volH - vh, candleW, vh);
+        if (!(b[5] > 0)) continue;
+        const vh = Math.max(1, Math.round(b[5] / maxVol * volH * sy));
+        ctx.fillStyle = b[4] >= b[1] ? upColor : downColor;
+        ctx.fillRect(left(i), base - vh, width, vh);
       }
       ctx.restore();
     }
@@ -573,6 +573,17 @@ export class InteractiveTimeSeriesChart {
       this._lastH = H;
       this._lastClipKey = `${pad.left},${pad.top},${cw},${ch}`;
       this.bindPersistentInteractions();
+      if (typeof ResizeObserver !== "undefined") {
+        this._resize = new ResizeObserver(() => {
+          const width = this.container.clientWidth;
+          if (width && (width !== this._clientW || this._density !== globalThis.devicePixelRatio)) this.scheduleRender();
+        });
+        try {
+          this._resize.observe(this.els.wrap, { box: "device-pixel-content-box" });
+        } catch {
+          this._resize.observe(this.els.wrap);
+        }
+      }
       return;
     }
 
@@ -613,11 +624,13 @@ export class InteractiveTimeSeriesChart {
 
     const isOhlc = this.mode === "ohlcv";
     const clientW = typeof this.container.clientWidth === "number" && this.container.clientWidth > 0 ? this.container.clientWidth : 820;
-    const isNarrow = isOhlc && clientW < 560;
-    const W = isNarrow ? 430 : 820;
-    const volH = isOhlc && this.showVol ? 78 : 0;
+    this._clientW = clientW;
+    this._density = globalThis.devicePixelRatio;
+    const isNarrow = clientW < 560;
+    const W = Math.max(220, clientW);
+    const volH = isOhlc && this.showVol ? (isNarrow ? 72 : 88) : 0;
     const oscH = isOhlc && this.subOsc !== "NONE" ? 96 : 0;
-    const mainH = isOhlc ? (isNarrow ? 255 : 272) : 215;
+    const mainH = isOhlc ? Math.max(212, Math.min(380, Math.round(W * 0.34))) : Math.max(175, Math.min(285, Math.round(W * 0.27)));
     const pad = isOhlc
       ? { top: 20, right: isNarrow ? 58 : 68, bottom: 26, left: isNarrow ? 6 : 10 }
       : { top: 20, right: 20, bottom: 30, left: 54 };
@@ -706,7 +719,7 @@ export class InteractiveTimeSeriesChart {
       yTicksInfo = computeNiceTicks(transformVal(rawMin), transformVal(rawMax), 6);
       const yOf = (v) => pad.top + ch - ((transformVal(v) - yTicksInfo.min) / Math.max(1e-9, yTicksInfo.max - yTicksInfo.min)) * ch;
 
-      const candleW = Math.min(11, Math.max(2, (cw / slice.length) * 0.64));
+      const candleW = Math.min(12, (cw / slice.length) * 0.68);
 
       const lineSvg = (arr, color, width = 1.25, dash = "") => {
         const pts = slice.map((_, i) => {
@@ -803,9 +816,9 @@ export class InteractiveTimeSeriesChart {
         overlaySvg += lineSvg(ic.boll.lower, pal.bollL, 1.2);
       }
       if (this.overlays.has("MA")) {
-        overlaySvg += lineSvg(ic.ma3, pal.ma3, 1.25);
-        overlaySvg += lineSvg(ic.ma2, pal.ma2, 1.25);
-        overlaySvg += lineSvg(ic.ma1, pal.ma1, 1.25);
+        overlaySvg += lineSvg(ic.ma3, pal.ma3, isNarrow ? 1.3 : 1.6);
+        overlaySvg += lineSvg(ic.ma2, pal.ma2, isNarrow ? 1.3 : 1.6);
+        overlaySvg += lineSvg(ic.ma1, pal.ma1, isNarrow ? 1.3 : 1.6);
       }
       if (this.overlays.has("EMA")) {
         overlaySvg += lineSvg(ic.ema3, pal.ema3, 1.2);
@@ -892,7 +905,7 @@ export class InteractiveTimeSeriesChart {
               .map((b, i) => {
                 const x = xPositions[i];
                 const col = b[4] >= b[1] ? upColor : downColor;
-                const vh = Math.max(1, ((b[5] || 0) / maxVol) * vH);
+                const vh = b[5] > 0 ? Math.max(1, (b[5] / maxVol) * vH) : 0;
                 return `<rect x="${(x - candleW / 2).toFixed(1)}" y="${(vTop + vH - vh).toFixed(1)}" width="${candleW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="0.78" />`;
               })
               .join("");
@@ -1198,7 +1211,13 @@ export class InteractiveTimeSeriesChart {
       })
       .join("");
 
-    const xTicks = selectNaturalDateLabels(dates, isNarrow ? 4 : 6);
+    const tickWidth = dates.some(d => d.length > 10) ? 89 : 62;
+    const xTicks = selectNaturalDateLabels(dates, Math.max(2, Math.min(9, Math.floor(cw / tickWidth))))
+      .map(t => {
+        const inset = t.text.length * 3.5 + 2;
+        return { ...t, x: Math.max(inset, Math.min(W - inset, xPositions[t.idx])), inset };
+      })
+      .filter((t, i, ticks) => !i || t.x - ticks[i-1].x > t.inset + ticks[i-1].inset + 4);
     const vGrid = isOhlc
       ? xTicks
           .map(({ idx }) => `<line x1="${xPositions[idx].toFixed(1)}" y1="${pad.top}" x2="${xPositions[idx].toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridColor}" opacity="0.55" />`)
@@ -1207,8 +1226,8 @@ export class InteractiveTimeSeriesChart {
 
     const xLabelNodes = xTicks
       .map(
-        ({ idx, text }) =>
-          `<text x="${xPositions[idx].toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`
+        ({ x, text }) =>
+          `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`
       )
       .join("");
 
@@ -1244,8 +1263,13 @@ export class InteractiveTimeSeriesChart {
              <text class="crosshair-price-txt" x="${W - pad.right + 6}" y="3.5" fill="${textPrimary}" font-size="9.5" font-weight="700"></text>
            </g>`
         : "";
-      this.els.layerCrosshair.innerHTML = `${hCrossMarkup}<line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />`;
+      this.els.layerCrosshair.innerHTML = `${hCrossMarkup}
+        <g class="crosshair-date" opacity="0">
+          <rect y="${H-22}" height="20" rx="4" fill="${textPrimary}"/>
+          <text y="${H-8}" text-anchor="middle" fill="${panelBg}" font-size="11" font-weight="600"></text>
+        </g><line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />`;
       this.els.vline = this.els.layerCrosshair.querySelector(".crosshair-v");
+      this.els.dateTag = this.els.layerCrosshair.querySelector(".crosshair-date");
       this.els.hline = this.els.layerCrosshair.querySelector(".crosshair-h");
       this.els.priceTag = this.els.layerCrosshair.querySelector(".crosshair-price-tag");
       this.els.priceTxt = this.els.layerCrosshair.querySelector(".crosshair-price-txt");
@@ -1278,8 +1302,8 @@ export class InteractiveTimeSeriesChart {
     }
 
     // Direct CSS style update on persistent `.nav-window`
-    const leftPct = (this.startIdx / (n - 1)) * 100;
-    const widthPct = Math.max(3, ((this.endIdx - this.startIdx) / (n - 1)) * 100);
+    const widthPct = Math.max(100 * Math.min(40 / W, 1), ((this.endIdx - this.startIdx) / (n - 1)) * 100);
+    const leftPct = this.startIdx / Math.max(1, n - slice.length) * (100 - widthPct);
     if (this.els.navWin) {
       this.els.navWin.style.left = `${leftPct.toFixed(2)}%`;
       this.els.navWin.style.width = `${widthPct.toFixed(2)}%`;
@@ -1293,6 +1317,8 @@ export class InteractiveTimeSeriesChart {
         )
       : null;
 
+    if (this.els?.vline?.getAttribute("opacity") !== "0") this.hideCrosshair();
+    this.cursorIdx = null;
     if (updateLegendFn) updateLegendFn(slice.length - 1);
     const yMeta = isOhlc ? { top: pad.top, ch, min: yTicksInfo.min, max: yTicksInfo.max, dec: priceDec } : null;
     const drawCtx = isOhlc
@@ -1326,6 +1352,13 @@ export class InteractiveTimeSeriesChart {
   }
 
   hideCrosshair() {
+    this._dismissTip?.();
+    this._dismissTip = null;
+    if (this.frame) this.frame.hovering = false;
+    if (this.els?.dateTag) {
+      this.els.dateTag.setAttribute("opacity", "0");
+      this.els.layerXlabels.removeAttribute("visibility");
+    }
     if (this.els?.vline) this.els.vline.setAttribute("opacity", "0");
     if (this.els?.hline) this.els.hline.setAttribute("opacity", "0");
     if (this.els?.priceTag) this.els.priceTag.setAttribute("opacity", "0");
@@ -1341,6 +1374,28 @@ export class InteractiveTimeSeriesChart {
       if (btn) this.toggleSeries(btn.dataset.skey);
     });
 
+    const plotRatio = (x, rect) => {
+      const xs = this.frame.xPositions;
+      const pos = (x - rect.left) * svg.viewBox.baseVal.width / Math.max(1, rect.width);
+      return Math.max(0, Math.min(1, (pos - xs[0]) / Math.max(1, xs[xs.length - 1] - xs[0])));
+    };
+    const setCursor = idx => {
+      const { vline, dateTag, layerXlabels } = this.els;
+      const x = this.frame.xPositions[idx];
+      this.cursorIdx = idx;
+      vline.setAttribute("x1", x.toFixed(1));
+      vline.setAttribute("x2", x.toFixed(1));
+      vline.setAttribute("opacity", "0.85");
+      const label = this.frame.dates[idx].slice(0, 16);
+      const width = label.length * 7 + 16;
+      const center = Math.min(svg.viewBox.baseVal.width - width/2, Math.max(width/2, x));
+      dateTag.setAttribute("transform", `translate(${center},0)`);
+      dateTag.firstElementChild.setAttribute("x", -width / 2);
+      dateTag.firstElementChild.setAttribute("width", width);
+      dateTag.lastElementChild.textContent = label;
+      dateTag.setAttribute("opacity", "1");
+      layerXlabels.setAttribute("visibility", "hidden");
+    };
     const updateHoverAt = (clientX, clientY, rawEvt) => {
       const f = this.frame;
       const vline = this.els?.vline;
@@ -1348,18 +1403,9 @@ export class InteractiveTimeSeriesChart {
       const rect = svg.getBoundingClientRect();
       if (clientX == null || rect.width <= 0 || rect.height <= 0) return;
       const vb = svg.viewBox.baseVal;
-      const svgX = ((clientX - rect.left) / rect.width) * vb.width;
-      const xPositions = f.xPositions;
-      let best = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < xPositions.length; i++) {
-        const d = Math.abs(xPositions[i] - svgX);
-        if (d < bestDist) { bestDist = d; best = i; }
-      }
-      this.cursorIdx = best;
-      vline.setAttribute("x1", xPositions[best].toFixed(1));
-      vline.setAttribute("x2", xPositions[best].toFixed(1));
-      vline.setAttribute("opacity", "0.85");
+      const best = Math.round(plotRatio(clientX, rect) * (f.count - 1));
+      const changed = this.cursorIdx !== best || vline.getAttribute("opacity") === "0" || !f.hovering;
+      if (changed) setCursor(best);
 
       const { hline, priceTag, priceTxt } = this.els;
       if (hline && priceTag && priceTxt && f.yMeta && clientY != null) {
@@ -1379,7 +1425,21 @@ export class InteractiveTimeSeriesChart {
           priceTag.setAttribute("opacity", "0");
         }
       }
-      showTooltip(rawEvt, f.tooltipFn(best));
+      showTooltip(rawEvt, changed ? f.tooltipFn(best) : null, rect);
+      f.hovering = true;
+      if (!this._dismissTip) {
+        const close = () => {
+          this.hideCrosshair();
+          if (this.frame?.count) this.frame.updateLegendFn?.(this.frame.count - 1);
+        };
+        const outside = e => { if (!wrap.contains(e.target)) close(); };
+        window.addEventListener("scroll", close, { passive:true });
+        document.addEventListener("pointerdown", outside, true);
+        this._dismissTip = () => {
+          window.removeEventListener("scroll", close);
+          document.removeEventListener("pointerdown", outside, true);
+        };
+      }
     };
 
     const clientToDataPoint = (clientX, clientY) => {
@@ -1388,197 +1448,141 @@ export class InteractiveTimeSeriesChart {
       const rect = svg.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return null;
       const vb = svg.viewBox.baseVal;
-      const svgX = ((clientX - rect.left) / rect.width) * vb.width;
-      const svgY = Math.max(f.yMeta.top, Math.min(f.yMeta.top + f.yMeta.ch, ((clientY - rect.top) / rect.height) * vb.height));
-      let best = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < f.xPositions.length; i++) {
-        const d = Math.abs(f.xPositions[i] - svgX);
-        if (d < bestDist) { bestDist = d; best = i; }
-      }
+      const svgY = ((clientY - rect.top) / rect.height) * vb.height;
+      if (svgY < f.yMeta.top || svgY > f.yMeta.top + f.yMeta.ch) return null;
+      const best = Math.round(plotRatio(clientX, rect) * (f.count - 1));
       const frac = 1 - (svgY - f.yMeta.top) / Math.max(1e-9, f.yMeta.ch);
       const rawVal = f.yMeta.min + frac * (f.yMeta.max - f.yMeta.min);
       const price = this.logScale ? Math.pow(10, rawVal) : rawVal;
       return { date: f.dates[best], price: Number(price.toFixed(Math.max(2, f.yMeta.dec + 1))) };
     };
 
+    const placeAnchor = e => {
+      const pt = clientToDataPoint(e.clientX, e.clientY);
+      if (!pt) return;
+      if (this.drawTool === "hline") {
+        this.drawings = [...this.drawings, { id: Date.now().toString(36), type: "hline", p1: pt }];
+        saveDrawings(this.drawingScope, this.drawings);
+        this.onDrawingsChanged?.(this.drawings.length);
+        this.setDrawTool("none");
+      } else if (!this.draftDrawing) {
+        this.draftDrawing = { id: Date.now().toString(36), type: this.drawTool, p1: pt };
+        this.renderDrawingsLayer(pt);
+      } else {
+        this.drawings = [...this.drawings, { ...this.draftDrawing, p2: pt }];
+        this.draftDrawing = null;
+        saveDrawings(this.drawingScope, this.drawings);
+        this.onDrawingsChanged?.(this.drawings.length);
+        this.setDrawTool("none");
+      }
+    };
+
+    const setRange = (start, end) => {
+      if (start === this.startIdx && end === this.endIdx) return;
+      this.startIdx = start;
+      this.endIdx = end;
+      this.scheduleRender();
+    };
+
+    // Capture on the persistent shell, never on a label replaced during repaint.
+    // The page keeps normal text selection and vertical touch scrolling elsewhere.
+    const contacts = new Map();
+    let drag = null;
+    const clearDrag = () => {
+      contacts.clear();
+      drag = null;
+      this._dragging = false;
+      wrap.classList.remove("is-panning");
+      window.removeEventListener("blur", clearDrag);
+    };
+    this._endDrag = clearDrag;
+    const endDrag = e => {
+      if (!contacts.delete(e.pointerId)) return;
+      const tap = drag?.kind === "plot" && !this._dragging && e.type === "pointerup";
+      if (contacts.size) return; // Lifting one finger after a pinch must not place an anchor.
+      clearDrag();
+      if (!tap) return;
+      if (this.mode === "ohlcv" && this.drawTool !== "none") placeAnchor(e);
+      else updateHoverAt(e.clientX, e.clientY, e);
+    };
+    const capture = (node, e) => {
+      e.preventDefault();
+      node.setPointerCapture(e.pointerId);
+      contacts.set(e.pointerId, e);
+      window.addEventListener("blur", clearDrag);
+    };
+    for (const node of [svg, navWin]) {
+      node.addEventListener("pointerup", endDrag);
+      node.addEventListener("pointercancel", endDrag);
+      node.addEventListener("lostpointercapture", endDrag);
+      node.addEventListener("dragstart", e => e.preventDefault());
+    }
     if (svg) {
-      svg.addEventListener("mousemove", (e) => {
-        updateHoverAt(e.clientX, e.clientY, e);
-        if (this.mode === "ohlcv" && this.drawTool !== "none" && this.draftDrawing && !this._dragging) {
-          const pt = clientToDataPoint(e.clientX, e.clientY);
-          if (pt) this.renderDrawingsLayer(pt);
-        }
-      });
-      svg.addEventListener("mouseleave", () => {
-        if (!this._dragging) {
+      svg.addEventListener("pointerdown", e => {
+        if (!this.frame || this.frame.count < 2 || e.button !== 0 || contacts.size >= 2) return;
+        if (drag && (drag.kind !== "plot" || e.pointerType !== "touch")) return;
+        capture(svg, e);
+        if (e.pointerType !== "touch") wrap.focus({ preventScroll: true });
+        if (contacts.size === 1) {
+          drag = {kind:"plot", x:e.clientX, y:e.clientY, start:this.startIdx, end:this.endIdx};
+        } else {
+          const [a, b] = contacts.values();
+          drag = {kind:"pinch", distance: Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY)};
+          this._dragging = true;
           this.hideCrosshair();
-          if (this.frame?.updateLegendFn && this.frame.count > 0) {
-            this.frame.updateLegendFn(this.frame.count - 1);
-          }
         }
       });
 
-      // Mouse wheel zoom (coalesced via scheduleRender)
-      svg.addEventListener(
-        "wheel",
-        (e) => {
-          if (!this.frame || this.frame.count < 2) return;
-          e.preventDefault();
-          const rect = svg.getBoundingClientRect();
-          const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
-          this.zoom(e.deltaY > 0 ? 1.2 : 0.82, ratio);
-        },
-        { passive: false }
-      );
-
-      // Mouse drag to pan (or place drawing anchor when a drawing tool is active)
-      svg.addEventListener("mousedown", (e) => {
-        if (!this.frame || this.frame.count < 2 || e.button !== 0) return;
-        if (this.mode === "ohlcv" && this.drawTool !== "none") {
-          e.preventDefault();
-          const pt = clientToDataPoint(e.clientX, e.clientY);
-          if (!pt) return;
-          if (this.drawTool === "hline") {
-            this.drawings = [...this.drawings, { id: Date.now().toString(36), type: "hline", p1: pt }];
-            saveDrawings(this.drawingScope, this.drawings);
-            this.onDrawingsChanged?.(this.drawings.length);
-            this.setDrawTool("none");
-          } else if (!this.draftDrawing) {
-            this.draftDrawing = { id: Date.now().toString(36), type: this.drawTool, p1: pt };
-            this.renderDrawingsLayer(pt);
-          } else {
-            this.drawings = [...this.drawings, { ...this.draftDrawing, p2: pt }];
-            this.draftDrawing = null;
-            saveDrawings(this.drawingScope, this.drawings);
-            this.onDrawingsChanged?.(this.drawings.length);
-            this.setDrawTool("none");
+      svg.addEventListener("pointermove", e => {
+        if (!drag) {
+          if (e.pointerType === "touch") return;
+          updateHoverAt(e.clientX, e.clientY, e);
+          if (this.mode === "ohlcv" && this.drawTool !== "none" && this.draftDrawing) {
+            const pt = clientToDataPoint(e.clientX, e.clientY);
+            if (pt) this.renderDrawingsLayer(pt);
           }
           return;
         }
-        this._dragging = true;
-        const dragStartX = e.clientX;
-        const dragOrigStart = this.startIdx;
-        const dragOrigEnd = this.endIdx;
-        this.hideCrosshair();
-
-        const onMove = (ev) => {
-          if (!this._dragging) return;
-          const rect = svg.getBoundingClientRect();
-          const span = dragOrigEnd - dragOrigStart;
-          const deltaBars = -Math.round(((ev.clientX - dragStartX) / Math.max(1, rect.width)) * span);
-          const n = this.displayRows.length;
-          let s = dragOrigStart + deltaBars;
-          let en = s + span;
-          if (s < 0) { s = 0; en = span; }
-          if (en > n - 1) { en = n - 1; s = Math.max(0, en - span); }
-          if (s !== this.startIdx || en !== this.endIdx) {
-            this.startIdx = s;
-            this.endIdx = en;
-            this.scheduleRender();
+        if (!contacts.has(e.pointerId)) return;
+        contacts.set(e.pointerId, e);
+        if (drag.kind === "pinch") {
+          if (contacts.size !== 2) return;
+          const [a, b] = contacts.values();
+          const dist = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+          if (dist > 1 && Math.abs(dist - drag.distance) > 1) {
+            const oldSpan = this.endIdx - this.startIdx;
+            this.zoom(drag.distance / dist, plotRatio((a.clientX+b.clientX)/2, svg.getBoundingClientRect()));
+            if (this.endIdx - this.startIdx !== oldSpan) drag.distance = dist;
           }
-        };
-        const onUp = () => {
-          this._dragging = false;
-          window.removeEventListener("mousemove", onMove);
-          window.removeEventListener("mouseup", onUp);
-        };
-        window.addEventListener("mousemove", onMove);
-        window.addEventListener("mouseup", onUp);
+          return;
+        }
+        if (drag.kind !== "plot") return;
+        const dx = e.clientX - drag.x;
+        if (!this._dragging) {
+          const threshold = e.pointerType === "touch" ? 7 : 3;
+          if (Math.abs(dx) < threshold || (e.pointerType === "touch" && Math.abs(dx) < Math.abs(e.clientY-drag.y))) return;
+          this._dragging = true;
+          wrap.classList.add("is-panning");
+          this.hideCrosshair();
+        }
+        const xs = this.frame.xPositions;
+        const width = (xs[xs.length-1] - xs[0]) * svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+        const span = drag.end - drag.start;
+        const start = Math.max(0, Math.min(this.displayRows.length - 1 - span, drag.start - Math.round(dx * span / Math.max(1, width))));
+        setRange(start, start + span);
+      });
+      svg.addEventListener("pointerleave", e => {
+        if (e.pointerType !== "touch" && !this._dragging) {
+          this.hideCrosshair();
+          if (this.frame?.count) this.frame.updateLegendFn?.(this.frame.count - 1);
+        }
       });
 
-      // Touch drag-to-pan, 2-finger pinch-to-zoom, and tap-to-inspect
-      svg.addEventListener(
-        "touchstart",
-        (e) => {
-          if (!this.frame || this.frame.count < 2) return;
-          const rect = svg.getBoundingClientRect();
-          if (e.touches.length === 2) {
-            e.preventDefault();
-            this._dragging = true;
-            this.hideCrosshair();
-            let lastDist = Math.hypot(
-              e.touches[0].clientX - e.touches[1].clientX,
-              e.touches[0].clientY - e.touches[1].clientY
-            );
-            const onPinch = (ev) => {
-              if (ev.touches.length !== 2) return;
-              ev.preventDefault();
-              const curDist = Math.hypot(
-                ev.touches[0].clientX - ev.touches[1].clientX,
-                ev.touches[0].clientY - ev.touches[1].clientY
-              );
-              if (curDist > 10 && lastDist > 10 && Math.abs(curDist - lastDist) > 4) {
-                const midX = (ev.touches[0].clientX + ev.touches[1].clientX) / 2;
-                const ratio = Math.min(1, Math.max(0, (midX - rect.left) / Math.max(1, rect.width)));
-                this.zoom(lastDist / curDist, ratio);
-                lastDist = curDist;
-              }
-            };
-            const endPinch = () => {
-              this._dragging = false;
-              window.removeEventListener("touchmove", onPinch);
-              window.removeEventListener("touchend", endPinch);
-              window.removeEventListener("touchcancel", endPinch);
-            };
-            window.addEventListener("touchmove", onPinch, { passive: false });
-            window.addEventListener("touchend", endPinch);
-            window.addEventListener("touchcancel", endPinch);
-            return;
-          }
-
-          if (e.touches.length === 1) {
-            const t0 = e.touches[0];
-            const startX = t0.clientX;
-            const startY = t0.clientY;
-            const origS = this.startIdx;
-            const origE = this.endIdx;
-            let mode = "tap"; // tap | pan | scroll
-
-            const onTouchMove = (ev) => {
-              if (ev.touches.length !== 1) return;
-              const t = ev.touches[0];
-              const dx = t.clientX - startX;
-              const dy = t.clientY - startY;
-              if (mode === "tap") {
-                if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-                  mode = "pan";
-                  this._dragging = true;
-                  this.hideCrosshair();
-                } else if (Math.abs(dy) > 10) {
-                  mode = "scroll";
-                }
-              }
-              if (mode === "pan") {
-                ev.preventDefault();
-                const span = origE - origS;
-                const deltaBars = -Math.round((dx / Math.max(1, rect.width)) * span);
-                const n = this.displayRows.length;
-                let s = origS + deltaBars;
-                let en = s + span;
-                if (s < 0) { s = 0; en = span; }
-                if (en > n - 1) { en = n - 1; s = Math.max(0, en - span); }
-                if (s !== this.startIdx || en !== this.endIdx) {
-                  this.startIdx = s;
-                  this.endIdx = en;
-                  this.scheduleRender();
-                }
-              }
-            };
-            const onTouchEnd = () => {
-              this._dragging = false;
-              if (mode === "tap") updateHoverAt(startX, startY, e);
-              window.removeEventListener("touchmove", onTouchMove);
-              window.removeEventListener("touchend", onTouchEnd);
-              window.removeEventListener("touchcancel", onTouchEnd);
-            };
-            window.addEventListener("touchmove", onTouchMove, { passive: false });
-            window.addEventListener("touchend", onTouchEnd);
-            window.addEventListener("touchcancel", onTouchEnd);
-          }
-        },
-        { passive: false }
-      );
+      svg.addEventListener("wheel", e => {
+        if (!this.frame || this.frame.count < 2 || drag || !e.deltaY) return;
+        e.preventDefault();
+        this.zoom(e.deltaY > 0 ? 1.2 : 0.82, plotRatio(e.clientX, svg.getBoundingClientRect()));
+      }, { passive: false });
 
       // Double-click reset to full range (ignored while drawing)
       svg.addEventListener("dblclick", () => {
@@ -1596,96 +1600,44 @@ export class InteractiveTimeSeriesChart {
       const f = this.frame;
       if (!f || f.count < 1) return;
       const span = Math.max(4, this.endIdx - this.startIdx);
-      const vline = this.els?.vline;
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        if (e.shiftKey) this.pan(-Math.round(span * 0.5));
-        else {
-          this.cursorIdx = Math.max(0, (this.cursorIdx ?? f.count - 1) - 1);
-          if (vline && f.xPositions[this.cursorIdx] != null) {
-            vline.setAttribute("x1", f.xPositions[this.cursorIdx].toFixed(1));
-            vline.setAttribute("x2", f.xPositions[this.cursorIdx].toFixed(1));
-            vline.setAttribute("opacity", "0.85");
-          }
-          if (f.updateLegendFn) f.updateLegendFn(this.cursorIdx);
-        }
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        if (e.shiftKey) this.pan(Math.round(span * 0.5));
-        else {
-          this.cursorIdx = Math.min(f.count - 1, (this.cursorIdx ?? 0) + 1);
-          if (vline && f.xPositions[this.cursorIdx] != null) {
-            vline.setAttribute("x1", f.xPositions[this.cursorIdx].toFixed(1));
-            vline.setAttribute("x2", f.xPositions[this.cursorIdx].toFixed(1));
-            vline.setAttribute("opacity", "0.85");
-          }
-          if (f.updateLegendFn) f.updateLegendFn(this.cursorIdx);
-        }
+      if (e.key === "Escape") {
+        this.hideCrosshair();
+        f.updateLegendFn?.(f.count - 1);
+        return;
+      }
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const dir = e.key === "ArrowLeft" ? -1 : 1;
+      if (e.shiftKey) this.pan(dir * Math.round(span * 0.5));
+      else {
+        const current = this.cursorIdx ?? (dir < 0 ? f.count - 1 : 0);
+        this.hideCrosshair();
+        setCursor(Math.max(0, Math.min(f.count - 1, current + dir)));
+        f.updateLegendFn?.(this.cursorIdx);
       }
     });
 
-    // Bottom Navigator Slider drag (Mouse + Touch)
-    if (slider && navWin) {
-      const startSliderDrag = (startX, mode, isTouch) => {
-        const n = this.displayRows.length;
-        if (n < 2) return;
-        const rect = slider.getBoundingClientRect();
-        const origS = this.startIdx;
-        const origE = this.endIdx;
-        this._dragging = true;
-        this.hideCrosshair();
-        const onDrag = (ev) => {
-          const clientX = isTouch ? ev.touches?.[0]?.clientX : ev.clientX;
-          if (clientX == null) return;
-          if (isTouch) ev.preventDefault();
-          const curN = this.displayRows.length;
-          if (curN < 2) return;
-          const deltaIdx = Math.round(((clientX - startX) / Math.max(1, rect.width)) * (curN - 1));
-          let ns = this.startIdx;
-          let ne = this.endIdx;
-          if (mode === "left") {
-            ns = Math.max(0, Math.min(origE - 4, origS + deltaIdx));
-          } else if (mode === "right") {
-            ne = Math.min(curN - 1, Math.max(origS + 4, origE + deltaIdx));
-          } else {
-            const span = origE - origS;
-            let s = origS + deltaIdx;
-            let en = s + span;
-            if (s < 0) { s = 0; en = span; }
-            if (en > curN - 1) { en = curN - 1; s = Math.max(0, en - span); }
-            ns = s;
-            ne = en;
-          }
-          if (ns !== this.startIdx || ne !== this.endIdx) {
-            this.startIdx = ns;
-            this.endIdx = ne;
-            this.scheduleRender();
-          }
-        };
-        const stopDrag = () => {
-          this._dragging = false;
-          window.removeEventListener(isTouch ? "touchmove" : "mousemove", onDrag);
-          window.removeEventListener(isTouch ? "touchend" : "mouseup", stopDrag);
-          if (isTouch) window.removeEventListener("touchcancel", stopDrag);
-        };
-        window.addEventListener(isTouch ? "touchmove" : "mousemove", onDrag, isTouch ? { passive: false } : undefined);
-        window.addEventListener(isTouch ? "touchend" : "mouseup", stopDrag);
-        if (isTouch) window.addEventListener("touchcancel", stopDrag);
-      };
-
-      navWin.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        startSliderDrag(e.clientX, e.target.dataset.drag || "window", false);
-      });
-      navWin.addEventListener(
-        "touchstart",
-        (e) => {
-          if (e.touches.length !== 1) return;
-          e.preventDefault();
-          startSliderDrag(e.touches[0].clientX, e.target.dataset.drag || "window", true);
-        },
-        { passive: false }
-      );
-    }
+    navWin.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || drag || this.displayRows.length < 2) return;
+      capture(navWin, e);
+      drag = {kind:e.target.dataset.drag || "window", x:e.clientX, start:this.startIdx, end:this.endIdx};
+      this._dragging = true;
+      this.hideCrosshair();
+    });
+    navWin.addEventListener("pointermove", e => {
+      if (!drag || !contacts.has(e.pointerId)) return;
+      const last = this.displayRows.length - 1;
+      const { start, end, kind } = drag;
+      const dx = e.clientX - drag.x;
+      const delta = Math.round(dx * last / Math.max(1, slider.clientWidth));
+      if (kind === "left") setRange(Math.max(0, Math.min(end - 4, start + delta)), end);
+      else if (kind === "right") setRange(start, Math.min(last, Math.max(start + 4, end + delta)));
+      else {
+        const travel = last - (end - start);
+        const offset = Math.round(dx * travel / Math.max(1, slider.clientWidth - navWin.offsetWidth));
+        const next = Math.max(0, Math.min(travel, start + offset));
+        setRange(next, next + end - start);
+      }
+    });
   }
 }

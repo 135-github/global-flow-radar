@@ -7,7 +7,48 @@ function priceInfo(item,rt) {
   return [quoteStamp(item,rt),source].filter(Boolean).join(" · ");
 }
 
+// Desktop drag-scroll for wide tables. Keep the native touch scroller, controls,
+// double-click and Shift-selection. A small movement is still a normal click.
+function startTablePan(e) {
+  if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  const cell = e.target.closest("td,th");
+  if (!cell || e.target.closest("input,textarea,button,a,select,label,summary,[contenteditable],[role=button]")) return;
+  const box = cell.closest(".table-wrap,.table-scroll,.yield-scroll,.cr-scroll");
+  if (!box || box.scrollWidth <= box.clientWidth + 1) return;
+  const left = box.scrollLeft;
+  let moved = false;
+  const finish = () => {
+    if (moved) {
+      const suppress = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+      box.addEventListener("click", suppress, true);
+      setTimeout(() => box.removeEventListener("click", suppress, true), 0);
+    }
+    box.classList.remove("is-table-panning");
+    window.removeEventListener("mousemove", move, true);
+    window.removeEventListener("mouseup", finish, true);
+    window.removeEventListener("blur", finish);
+  };
+  const move = ev => {
+    if (!(ev.buttons & 1)) return finish();
+    const dx = ev.clientX - e.clientX;
+    if (!moved) {
+      if (Math.abs(ev.clientY - e.clientY) > Math.abs(dx) + 4) return finish();
+      if (Math.abs(dx) < 4) return;
+      moved = true;
+      box.classList.add("is-table-panning");
+      const selection = window.getSelection();
+      if (selection && box.contains(selection.anchorNode)) selection.removeAllRanges();
+    }
+    ev.preventDefault();
+    box.scrollLeft = left - dx;
+  };
+  window.addEventListener("mousemove", move, true);
+  window.addEventListener("mouseup", finish, true);
+  window.addEventListener("blur", finish);
+}
+
 export function bindQuoteTables(state,redrawTables) {
+  document.addEventListener("mousedown", startTablePan);
   function downloadEtfs(filtered=false) {
     const list = filtered ? visibleQuotes("etf",state.etf.view) : state.latest?.cn_etfs;
     if (!list?.length) return;

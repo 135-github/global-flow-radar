@@ -210,18 +210,27 @@ export function buildGapPath(points, maxGap = 0) {
   return d.trim();
 }
 
-export function showTooltip(evt, html) {
+export function showTooltip(evt, html, plot = null) {
   const tt = document.getElementById("chart-tooltip");
   if (!tt) return;
-  tt.innerHTML = html;
+  if (html != null) tt.innerHTML = html;
   tt.classList.remove("hidden");
   const pad = 14;
   const x = evt.clientX ?? evt.touches?.[0]?.clientX ?? 0;
   const y = evt.clientY ?? evt.touches?.[0]?.clientY ?? 0;
   const w = tt.offsetWidth || 200;
   const h = tt.offsetHeight || 90;
-  tt.style.left = `${x + pad + w > window.innerWidth ? Math.max(8, x - w - pad) : x + pad}px`;
-  tt.style.top = `${y + pad + h > window.innerHeight ? Math.max(8, y - h - pad) : y + pad}px`;
+  let left = x + pad + w > window.innerWidth - 8 ? x - w - pad : x + pad;
+  let top = y + pad + h > window.innerHeight - 8 ? y - h - pad : y + pad;
+  // On phones, keep values outside the plot whenever either edge has room.
+  if (plot && plot.width < 560) {
+    left = plot.left + (plot.width - w) / 2;
+    if (plot.top >= h + 70) top = plot.top - h - 6;
+    else if (plot.bottom + h + 76 < window.innerHeight) top = plot.bottom + 6;
+    else top = y > window.innerHeight / 2 ? y - h - 28 : y + 28;
+  }
+  tt.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, left)) + "px";
+  tt.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, top)) + "px";
 }
 
 export function hideTooltip() {

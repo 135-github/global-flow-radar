@@ -426,7 +426,25 @@ kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px; b
 .chart-stage { width: 100%; min-height: 230px; position: relative; }
 .mini-chart { min-height: 190px; }
 .chart-stage svg { width: 100%; height: auto; display: block; }
-.chart-canvas-wrap { outline: none; cursor: crosshair; }
+/* Keep native selection in text, legends, forms and tables outside a gesture. */
+.chart-canvas-wrap, .chart-canvas-wrap svg, .chart-canvas-wrap svg *,
+.nav-slider, .nav-slider *, #trend-canvas, #trend-canvas svg *,
+.simple-svg, .simple-svg *, .is-table-panning, .is-table-panning * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.chart-canvas-wrap.is-panning, .is-table-panning, .is-table-panning * { cursor: grabbing; }
+.chart-canvas-wrap .layer-crosshair { pointer-events: none; }
+@media(min-width: 760px) {
+  .chart-stage .chart-canvas-wrap svg text { font-size: 12px; }
+  .chart-stage .kline-legend-bar { font-size: 12px; }
+}
+.chart-canvas-wrap .layer-plot path, .chart-canvas-wrap .layer-panes path {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-canvas-wrap .layer-xlabels text, .chart-canvas-wrap .layer-grid text { font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart-canvas-wrap:focus-visible { outline: 1px solid var(--accent); border-radius: 4px; }
 .chart-empty { min-height: 185px; display: grid; place-items: center; text-align: center; color: var(--text-sec); font-size: 12.5px; border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 16px; }
 .chart-foot { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -522,14 +540,15 @@ html[data-theme="light"] .date-inputs input[type="date"] { color-scheme: light; 
 
 .nav-slider { position: relative; height: 30px; margin-top: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; user-select: none; }
 .nav-spark-host { width: 100%; height: 100%; }
-.nav-spark { width: 100%; height: 100%; display: block; }
+.nav-spark-host .nav-spark { width: 100%; height: 100%; display: block; pointer-events: none; }
 .nav-window { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); cursor: grab; }
 .nav-window:active { cursor: grabbing; }
-.nav-handle { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
-.nav-handle-l { left: -5px; }
-.nav-handle-r { right: -5px; }
+.nav-handle { position:absolute; top:0; bottom:0; width:18px; cursor:ew-resize; display:grid; place-items:center; }
+.nav-handle::after { content:""; height:12px; width:3px; border-inline:1px solid var(--accent); }
+.nav-handle-l { left:-6px; }
+.nav-handle-r { right:-6px; }
 
-.chart-tooltip { position: fixed; z-index: 120; pointer-events: none; background: var(--topbar-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 12px; color: var(--text); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36); font-variant-numeric: tabular-nums; max-width: 350px; }
+.chart-tooltip { position: fixed; z-index: 120; pointer-events: none; background: var(--topbar-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 12px; color: var(--text); box-shadow: 0 5px 16px rgba(15, 32, 55, 0.15); font-variant-numeric: tabular-nums; max-width: min(350px, calc(100vw - 16px)); }
 .tt-date { font-weight: 700; margin-bottom: 4px; color: var(--accent); }
 .tt-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; white-space: nowrap; }
 .tt-lbl { font-weight: 600; }
