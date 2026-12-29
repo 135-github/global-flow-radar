@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="gfr-version" content="22.0.0" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>全球资金雷达 · ETF 资金流与长期投资研究</title>
-<meta name="description" content="看全球行情和 ETF 资金流，研究好公司的盈利与分红，管理长期资产配置。" />
+<title>全球资金雷达 · 场外基金与长期组合</title>
+<meta name="description" content="整理场外基金，合并重复指数，比较基金费用，按月规划组合，跟踪利率、汇率与全球市场的影响。" />
 <meta name="theme-color" content="#102946" />
 <script>
 (function(){try{var d=document.documentElement;var t=localStorage.getItem("gfr_v3_theme");t=(t==="dark"||t==="light")?t:"light";d.setAttribute("data-theme",t);var s=localStorage.getItem("gfr_v3_scheme");if(s==="cn"||s==="intl")d.setAttribute("data-color-scheme",s);var den=localStorage.getItem("gfr_v3_density");if(den==="compact"||den==="comfortable")d.setAttribute("data-density",den);}catch(_){}})();
@@ -29,10 +29,10 @@ const chapter = new URLSearchParams(location.hash.split("?")[1]).get("section");
 const tab = location.hash.match(/^#\/tab\/([a-z]+)(?:\?|$)/)?.[1];
 const sectionRoute = ({"decision-center":"decision", "trust-center":"trust", "daily-stock":"daily_stock",
 "wealth-center":"wealth", "hypothesis-center":"hypothesis", "macro-intro":"macro"})[chapter];
-const route = sectionRoute || (!chapter && ({macro:"macro",method:"trust"})[tab]) ||
+const route = (!location.hash || tab==="funds" ? "funds" : "") || sectionRoute || (!chapter && ({macro:"macro",method:"trust"})[tab]) ||
 ({radar:"radar",calc:"calc",sentinel:"sentinel",research:"research"})[tab] ||
 (location.hash.startsWith("#/symbol/") ? "detail" : location.hash.startsWith("#/explore/") ? "explore" : "");
-const routeModules = {"decision":["./assets/chunks/macroView-D4Sr0-wV.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-DWGcbqAv.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-D45d60Zn.js"],"daily_stock":["./assets/chunks/dailyStockView-hJgEsA_2.js"],"detail":["./assets/chunks/symbolDetailView-0H6V49hP.js","./assets/chunks/charts-CD_3eToP.js","./assets/chunks/simpleCharts-BqbbO6x9.js"],"explore":["./assets/chunks/explorerView-CKTxdpO1.js","./assets/chunks/macroView-D4Sr0-wV.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/wealthOs-Th9I156C.js"],"calc":["./assets/chunks/wealthOsView-Br74p-Al.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/portfolio-BedPvXlM.js"],"sentinel":["./assets/chunks/sentinelCopilotView-CpdNXKUW.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/bookLenses-Bt7srHo9.js"],"research":["./assets/chunks/strategyLabView-CbdDbPsh.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/regimeValidity-BDIc30L-.js"],"radar":["./assets/chunks/signalRadarView-D09UFzRo.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-CDONlwPr.js","./assets/chunks/regimeValidity-BDIc30L-.js"],"wealth":["./assets/chunks/macroView-D4Sr0-wV.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-B2IFRkjF.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-D4Sr0-wV.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-D4NjJutL.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-D4Sr0-wV.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-DU5de4Vw.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
+const routeModules = {"funds":["./assets/chunks/fundDesk-BQun0Ni7.js"],"decision":["./assets/chunks/macroView-BTnzDMRw.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/decisionView-CiGDK956.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-DAokZP93.js"],"daily_stock":["./assets/chunks/dailyStockView-DapGjWvZ.js"],"detail":["./assets/chunks/symbolDetailView-_yedK7Hj.js","./assets/chunks/charts-CWR_sbGe.js","./assets/chunks/simpleCharts-ET0MCZJ3.js"],"explore":["./assets/chunks/explorerView-B1ESUm3b.js","./assets/chunks/macroView-BTnzDMRw.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/wealthOs-Th9I156C.js"],"calc":["./assets/chunks/wealthOsView-UaftP8O7.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/portfolio-CQqR9v0t.js"],"sentinel":["./assets/chunks/sentinelCopilotView-40XvMjry.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/bookLenses-35rJWYGw.js"],"research":["./assets/chunks/strategyLabView-CmTKCgzs.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/regimeValidity-C_5o1plY.js"],"radar":["./assets/chunks/signalRadarView-BpUegAdO.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-BTnyHVYz.js","./assets/chunks/regimeValidity-C_5o1plY.js"],"wealth":["./assets/chunks/macroView-BTnzDMRw.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/wealthView-DMA_Ws1K.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-BTnzDMRw.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/wealthOs-Th9I156C.js","./assets/chunks/hypothesisView-AzIQs5EG.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-BTnzDMRw.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CHChsteV.js","./assets/chunks/wealthOs-Th9I156C.js"]}; // generated at build time
 if (route && typeof route === "string") {
 const resource = route === "hypothesis" ? "wealth" : route;
 for (const path of routeModules[route] || []) {
@@ -52,31 +52,35 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 }
 </script>
 <meta property="og:type" content="website" />
-<meta property="og:title" content="全球资金雷达 · ETF 资金流与长期投资研究" />
-<meta property="og:description" content="看全球行情和 ETF 资金流，研究好公司的盈利与分红，管理长期资产配置。" />
+<meta property="og:title" content="全球资金雷达 · 场外基金与长期组合" />
+<meta property="og:description" content="整理场外基金，合并重复指数，比较基金费用，按月规划组合，跟踪利率、汇率与全球市场的影响。" />
 <meta property="og:image" content="./favicon.svg" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./assets/app.css?v=024f0bc6850f" />
-<script type="module" src="./assets/chunks/opening-CRyPxsW_.js" fetchpriority="high"></script>
-<link rel="modulepreload" href="./assets/main-BNqZ8CBH.js">
+<link rel="stylesheet" href="./assets/app.css?v=c3c8e00b44a0" />
+<script type="module" src="./assets/chunks/opening-CHlc5W32.js" fetchpriority="high"></script>
+<link rel="modulepreload" href="./assets/main-DtKQpstm.js">
 </head>
 <body>
 <div class="terminal-shell">
 <aside class="rail" id="rail">
-<a href="#/tab/overview" class="brand-link" aria-label="全球资金雷达 · 返回总览">
+<a href="#/tab/funds" class="brand-link" aria-label="全球资金雷达 · 返回我的基金">
 <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg>
 <span class="brand-title">全球资金雷达<small title="GLOBAL FLOW RADAR · 22.0.0">GLOBAL FLOW RADAR</small></span>
 </a>
 <nav class="tab-bar" role="tablist" aria-label="主要功能" aria-orientation="vertical">
-<button class="tab-btn active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0" title="市场总览"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg><span>市场总览</span></button>
-<button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1" title="ETF 资金流"><svg class="ui-icon ui-etf" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg><span>ETF 资金流</span></button>
-<button class="tab-btn" id="tab-company" data-tab="overview" data-chapter="daily-stock" role="tab" aria-selected="false" aria-controls="panel-overview" tabindex="-1" title="好公司研究库"><svg class="ui-icon ui-company" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6C8.5 3.8 5 3.8 2 5v14c3-1.2 6.5-1.2 10 1 3.5-2.2 7-2.2 10-1V5c-3-1.2-6.5-1.2-10 1Zm0 0v14M5 9h4M5 13h3M15 9h4M15 13h3"/></svg><span>好公司研究库</span></button>
-<button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1" title="我的资产"><svg class="ui-icon ui-calc" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8q0-2 2-2h14q2 0 2 2v11q0 2-2 2H5q-2 0-2-2ZM8 6V4q0-2 2-2h4q2 0 2 2v2M3 11c4 3 14 3 18 0m-9 1v3"/></svg><span>我的资产</span></button>
+<button class="tab-btn active" id="tab-fund-book" role="tab" aria-selected="true" aria-controls="panel-funds" tabindex="0" title="我的基金" data-tab="funds" data-chapter="fund-book" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h14a2 2 0 0 1 2 2v15H6a2 2 0 0 1-2-2V4ZM4 18h16M8 9h8M8 13h4"/></svg><span>我的基金</span></button>
+<button class="tab-btn" id="tab-fund-list" role="tab" aria-selected="false" aria-controls="panel-funds" tabindex="-1" title="挑基金" data-tab="funds" data-chapter="fund-list" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15 15l6 6M7 10h6M10 7v6"/></svg><span>挑基金</span></button>
+<button class="tab-btn" id="tab-fund-plan" role="tab" aria-selected="false" aria-controls="panel-funds" tabindex="-1" title="配组合" data-tab="funds" data-chapter="fund-plan" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3a9 9 0 1 0 11 11H10ZM14 2v8h8a9 9 0 0 0-8-8Z"/></svg><span>配组合</span></button>
+<button class="tab-btn" id="tab-fund-impact" role="tab" aria-selected="false" aria-controls="panel-funds" tabindex="-1" title="看影响" data-tab="funds" data-chapter="fund-impact" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3q-8 9 0 18 8-9 0-18Z"/></svg><span>看影响</span></button>
 </nav>
 <details id="rail-tools">
 <summary title="更多工具" aria-label="更多工具"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>更多工具</span></summary>
 <nav class="tab-bar" role="tablist" aria-label="更多工具" aria-orientation="vertical">
+<button class="tab-btn" id="tab-overview" data-tab="overview" role="tab" aria-selected="false" aria-controls="panel-overview" tabindex="-1" title="市场总览"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg><span>市场总览</span></button>
+<button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1" title="ETF 资金流"><svg class="ui-icon ui-etf" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg><span>ETF 资金流</span></button>
+<button class="tab-btn" id="tab-company" data-tab="overview" data-chapter="daily-stock" role="tab" aria-selected="false" aria-controls="panel-overview" tabindex="-1" title="好公司研究库"><svg class="ui-icon ui-company" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6C8.5 3.8 5 3.8 2 5v14c3-1.2 6.5-1.2 10 1 3.5-2.2 7-2.2 10-1V5c-3-1.2-6.5-1.2-10 1Zm0 0v14M5 9h4M5 13h3M15 9h4M15 13h3"/></svg><span>好公司研究库</span></button>
+<button class="tab-btn" id="tab-calc" data-tab="calc" role="tab" aria-selected="false" aria-controls="panel-calc" tabindex="-1" title="我的资产"><svg class="ui-icon ui-calc" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8q0-2 2-2h14q2 0 2 2v11q0 2-2 2H5q-2 0-2-2ZM8 6V4q0-2 2-2h4q2 0 2 2v2M3 11c4 3 14 3 18 0m-9 1v3"/></svg><span>我的资产</span></button>
 <button class="tab-btn" id="tab-global" data-tab="global" role="tab" aria-selected="false" aria-controls="panel-global" tabindex="-1" title="全球行情"><svg class="ui-icon ui-global" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20c6-5 6-15 0-20"/></svg><span>全球行情</span></button>
 <button class="tab-btn" id="tab-radar" data-tab="radar" role="tab" aria-selected="false" aria-controls="panel-radar" tabindex="-1" title="条件筛选"><svg class="ui-icon ui-radar" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21.5 12A9.5 9.5 0 1 1 12 2.5M17.5 12A5.5 5.5 0 1 1 12 6.5M12 12l8-8M13 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0"/></svg><span>条件筛选</span></button>
 <button class="tab-btn" id="tab-macro" data-tab="macro" role="tab" aria-selected="false" aria-controls="panel-macro" tabindex="-1" title="宏观与政策"><svg class="ui-icon ui-macro" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4v16h18M6.5 14.5l4-5 3 2.5 6.5-8M15 4h5v5"/></svg><span>宏观与政策</span></button>
@@ -95,7 +99,7 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <header class="topbar">
 <div class="topbar-inner">
 <button class="icon-btn" id="fold-rail" type="button" aria-controls="rail" title="收起或展开侧栏" aria-label="收起或展开侧栏"><svg class="ui-icon ui-fold" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5q0-1 1-1h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1ZM9 4v16"/></svg></button>
-<a class="phone-logo" href="#/tab/overview" aria-label="全球资金雷达"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="phone-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#phone-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><strong>全球资金雷达</strong></a>
+<a class="phone-logo" href="#/tab/funds" aria-label="全球资金雷达"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="phone-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#phone-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><strong>全球资金雷达</strong></a>
 <button class="cmd-trigger" id="btn-open-cmd" type="button" title="搜索行情或功能 (Ctrl+K)" aria-label="搜索行情或功能">
 <svg class="ui-icon ui-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M17.7 10.3a7.4 7.4 0 1 1-14.8 0a7.4 7.4 0 1 1 14.8 0M16 16l5 5"/></svg><span>搜索行情或功能</span><kbd>Ctrl K</kbd>
 </button>
@@ -143,7 +147,7 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </header>
 <div class="page-band">
 <div class="page-caption">
-<button class="page-index" id="btn-toggle-subnav" type="button" aria-label="展开或收起本页目录" aria-controls="subnav-bar" title="展开或收起本页目录"><span id="page-name">市场总览</span><svg class="ui-icon ui-down" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+<button class="page-index" id="btn-toggle-subnav" type="button" aria-label="展开或收起本页目录" aria-controls="subnav-bar" title="展开或收起本页目录"><span id="page-name">我的基金</span><svg class="ui-icon ui-down" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
 <span id="sync-time"></span>
 </div>
 <div class="health-line">
@@ -164,7 +168,13 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <main class="main-wrap">
 <section class="detail-view hidden" id="explorer-view" aria-label="任意标的即时探索" data-deferred><p role="status" class="chart-empty">正在加载…</p></section>
 <section class="detail-view hidden" id="symbol-detail-view" aria-label="标的详情页" data-deferred><p role="status" class="chart-empty">正在加载…</p></section>
-<section class="tab-panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+<section class="tab-panel active" id="panel-funds" role="tabpanel" aria-labelledby="tab-fund-book">
+<div id="fund-book" class="fund-page"><p role="status">正在打开本机基金清单…</p></div>
+<div id="fund-list" class="fund-page off-topic"></div>
+<div id="fund-plan" class="fund-page off-topic"></div>
+<div id="fund-impact" class="fund-page off-topic"></div>
+</section>
+<section class="tab-panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
 <div id="quotes-focus" class="anchor-sec" role="group" aria-label="核心市场行情，选择以切换日线走势"></div>
 <div id="market-pulse" aria-label="收盘与资金摘要"></div>
 <div class="focus-layout">
@@ -584,7 +594,11 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </dialog>
 <nav class="mobile-nav" aria-label="移动端底部导航">
 <div class="phone-tabs" id="phone-tabs">
-<button class="mnav-btn active" data-tab="overview" type="button"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg>市场</button>
+<button class="mnav-btn active" data-tab="funds" data-chapter="fund-book" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h14a2 2 0 0 1 2 2v15H6a2 2 0 0 1-2-2V4ZM4 18h16M8 9h8M8 13h4"/></svg><span>我的基金</span></button>
+<button class="mnav-btn" data-tab="funds" data-chapter="fund-list" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15 15l6 6M7 10h6M10 7v6"/></svg><span>挑基金</span></button>
+<button class="mnav-btn" data-tab="funds" data-chapter="fund-plan" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3a9 9 0 1 0 11 11H10ZM14 2v8h8a9 9 0 0 0-8-8Z"/></svg><span>配组合</span></button>
+<button class="mnav-btn" data-tab="funds" data-chapter="fund-impact" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3q-8 9 0 18 8-9 0-18Z"/></svg><span>看影响</span></button>
+<button class="mnav-btn" data-tab="overview" type="button"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg>市场</button>
 <button class="mnav-btn" data-tab="etf" type="button"><svg class="ui-icon ui-etf" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg>ETF 资金</button>
 <button class="mnav-btn" data-tab="overview" data-chapter="daily-stock" type="button"><svg class="ui-icon ui-company" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6C8.5 3.8 5 3.8 2 5v14c3-1.2 6.5-1.2 10 1 3.5-2.2 7-2.2 10-1V5c-3-1.2-6.5-1.2-10 1Zm0 0v14M5 9h4M5 13h3M15 9h4M15 13h3"/></svg>好公司</button>
 <button class="mnav-btn" data-tab="calc" type="button"><svg class="ui-icon ui-calc" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8q0-2 2-2h14q2 0 2 2v11q0 2-2 2H5q-2 0-2-2ZM8 6V4q0-2 2-2h4q2 0 2 2v2M3 11c4 3 14 3 18 0m-9 1v3"/></svg>我的资产</button>
@@ -623,10 +637,10 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 <div class="modal-box" tabindex="-1">
 <div class="intro-title"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="welcome-ink" x2=".82" y2="1"><stop stop-color="#4b8bff"/><stop offset="1" stop-color="#1650ec"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#welcome-ink)"/><g fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M32.6 18A13 13 0 1 1 22.2 7.2" opacity=".86"/><path d="M27 20a7 7 0 1 1-7-7M20 20 30 10"/></g><circle cx="20" cy="20" r="2.8" fill="white"/><circle cx="30" cy="10" r="2.2" fill="white"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v22.0.0</span></div></div>
-<p>对比全球行情，追踪 ETF 资金流，管理持仓。</p>
+<p>从场外基金清单开始，检查重叠、安排预算、了解市场影响。</p>
 <ul>
-<li><strong>行情与日期</strong>各市场按当地交易日更新，港股免费行情通常延迟 15 分钟。公开数据可能缺失，最终以交易所披露为准。</li>
-<li><strong>指标与回测</strong>行情、资金流估算、策略回测与模拟仅供研究，不构成投资建议。公开成交数据无法确认单一机构身份。</li>
+<li><strong>基金与行情</strong>持有金额由你维护，行情仅作参考。申购状态、额度和费率请以交易页面和基金公告为准。</li>
+<li><strong>投资风险</strong>基金可能亏损，复利试算不保证每年盈利。行情、回测和模拟仅供研究，不构成投资建议。</li>
 <li><strong>本地隐私</strong>自选、提醒、画线和持仓保存在当前浏览器。清理浏览器数据或更换设备前，请先备份。</li>
 </ul>
 <div class="modal-actions">
@@ -635,6 +649,6 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </div>
 </div>
 <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
-<script type="module" src="./assets/main-BNqZ8CBH.js"></script>
+<script type="module" src="./assets/main-DtKQpstm.js"></script>
 </body>
 </html>

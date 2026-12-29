@@ -37,7 +37,7 @@ def check_js_syntax() -> None:
 
 
 def check_compliance_and_cdn() -> None:
-    forbidden_codes = ["006484", "007165", "007171", "270048", "519782", "003376", "007467", "006105", "支付宝"]
+    forbidden_codes = ["006484", "007165", "007171", "270048", "519782", "003376", "007467", "006105"]
     forbidden_phrases = [
         "建议买入", "建议卖出", "强烈推荐", "抄底", "逃顶", "加仓", "减仓",
         "婴儿底", "钻石底", "地球顶", "好股票", "黄金阶段", "定投窗", "类国家队",
@@ -52,6 +52,9 @@ def check_compliance_and_cdn() -> None:
     errors = []
     for f in scan_files:
         txt = f.read_text(encoding="utf-8")
+        # Only the channel verification form may name the distributor.
+        if "支付宝" in txt and f != DOCS / "js" / "views" / "fundDesk.js":
+            errors.append(f"{f.relative_to(ROOT)} contains a channel reference outside the fund desk")
         for bad in forbidden_codes + forbidden_phrases:
             if bad in txt:
                 errors.append(f"{f.relative_to(ROOT)} contains forbidden term: {bad}")

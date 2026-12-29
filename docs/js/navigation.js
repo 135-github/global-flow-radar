@@ -3,6 +3,12 @@
 import { escHtml as h } from "./format.js";
 
 export const spaces = {
+  funds: ["我的基金", [
+    ["我的基金","fund-book","持有金额与重复方向"],
+    ["挑基金","fund-list","场外基金与份额费用"],
+    ["配组合","fund-plan","每月预算与复利试算"],
+    ["看影响","fund-impact","持仓与全球市场"]
+  ]],
   overview: ["市场总览", [
     ["行情", "quotes-focus", "市场走势", "v5-watch", "我的自选"],
     ["市场简报", "v5-brief", "涨跌家数与每日变化", "overview-kpis", "关键指标", "v12-overview-strip", "筛选结果", "v5-flow-preview", "板块资金"],
@@ -67,6 +73,10 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
+  "fund-book":"基金持仓 清单 金额 重叠 导入",
+  "fund-list":"挑基金 场外 联接 QDII A类 C类 费率 申购",
+  "fund-plan":"配组合 基金配置 每月定投 预算 复利",
+  "fund-impact":"看影响 利率 汇率 债券 黄金 全球 方向",
   "etf-coverage":"ETF净值 份额 披露 申赎 资金流向 缺口 板块轮动",
   "sec-etf-table":"ETF明细 单只基金 申赎 净值对比 基金对比",
   "quotes-focus":"今日市场 今日行情", "heat-area":"涨跌热力图", "sec-ov-norm":"跨市场对比",
@@ -180,7 +190,7 @@ export function renderDirectory(tab,section,onAction) {
   const context=company?"company":tab;
   const groups=tab==="overview" ? spaces.overview[1].filter(([,id])=>(id==="daily-stock")===company) : spaces[tab][1];
   const buttons=groups.map(([name,id])=>`<button type="button" data-section="${id}" aria-pressed="${section.first===id}">${h(name)}</button>`).join("");
-  bar.hidden=groups.length<2;
+  bar.hidden=tab==="funds" || groups.length<2;
   const firstMount = !bar.dataset.tab;
   if (bar.dataset.tab!==context) {
     bar.dataset.tab=context;

@@ -249,6 +249,17 @@ async function activateChapter(target, section, seq) {
 }
 
 function activateTabLazy(target,section,seq) {
+  if (target==="funds") {
+    const host = document.getElementById(section.first);
+    return import("./views/fundDesk.js").then(view=>{
+      if (seq===routeSequence) view.showFunds(host, state.latest, state.history);
+    }).catch(error=>{
+      if (seq!==routeSequence) return;
+      console.error(error);
+      host.innerHTML='<button type="button" class="ctrl-btn">基金页暂时无法打开，点此重试</button>';
+      host.firstElementChild.onclick=handleRoute;
+    });
+  }
   if (section.first === "daily-stock") {
     const host = document.getElementById("daily-stock");
     return Promise.all([import("./views/dailyStockView.js"), loadDailyStock()]).then(([view, doc]) => {
@@ -474,7 +485,7 @@ function handleRoute(event) {
   hideTooltip();
   const progress=document.getElementById("chapter-progress");
   if (progress) progress.hidden=true;
-  const hash = window.location.hash || "#/tab/overview";
+  const hash = window.location.hash || "#/tab/funds";
   const [pathPart, queryPart] = hash.split("?");
   const params = new URLSearchParams(queryPart || "");
   const decodeRoute = value => {
@@ -621,7 +632,7 @@ function switchTabUI(tabName,params,scroll,restore) {
     displaySection(target,section,scroll && !restore);
     restore?.();
   };
-  const pending = within && !chapterViews[section.first] && target!=="method" ? null : activateTabLazy(target,section,seq);
+  const pending = within && target!=="funds" && !chapterViews[section.first] && target!=="method" ? null : activateTabLazy(target,section,seq);
   const note=document.getElementById("chapter-progress");
   if (pending) {
     const timer=setTimeout(()=>{
@@ -646,9 +657,10 @@ function initNavigation() {
   const panels = Array.from(document.querySelectorAll(".tab-panel"));
   let active;
   const tools = document.getElementById("rail-tools");
-  const selectedTab = button => button.dataset.chapter ? "company" : button.dataset.tab;
+  const selectedTab = button => button.dataset.tab==="funds" ? button.dataset.chapter : button.dataset.chapter ? "company" : button.dataset.tab;
   selectWorkspace = (target, chapter) => {
-    const current = chapter==="daily-stock" ? "company" : target;
+    const current = target==="funds" ? chapter : chapter==="daily-stock" ? "company" : target;
+    if (target==="funds") document.getElementById("panel-funds").setAttribute("aria-labelledby","tab-"+current);
     if (current === active) return;
     active = current;
     const extra = tools?.contains(document.getElementById("tab-"+current));
@@ -658,7 +670,7 @@ function initNavigation() {
       const selected = selectedTab(button) === current;
       button.classList.toggle("active", selected);
       button.setAttribute("aria-selected", String(selected));
-      const fallback = button.id==="tab-global" ? !extra : button.id==="tab-overview" && (!target || extra);
+      const fallback = button.id==="tab-global" ? !extra : button.id==="tab-fund-book" && (!target || extra);
       button.tabIndex = selected || fallback ? 0 : -1;
     }
     for (const button of mobile) {
@@ -1357,7 +1369,7 @@ function scheduleIdbColdRecovery() {
 async function bootApp() {
   // A legacy service worker can supply old markup with a newer entry script.
   // Let the replacement worker take over before wiring any controls.
-  if (!document.getElementById("section-shortcuts") && location.protocol.startsWith("http")) {
+  if (!document.getElementById("panel-funds") && location.protocol.startsWith("http")) {
     desk = {legacyShell:true};
     const note = document.createElement("p");
     note.className = "chart-empty";
@@ -1379,6 +1391,9 @@ async function bootApp() {
   initCommandPalette({ getCatalog: () => state.catalog });
   initControls();
   initWorkerConfigPanel();
+
+  // The user's local ledger does not depend on a remote quote.
+  if (!location.hash || location.hash.startsWith("#/tab/funds")) handleRoute();
 
   // Instant 0ms warm-start from locally validated snapshot when available, then revalidate silently in background
   const opening = takeOpening();

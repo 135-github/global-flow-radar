@@ -118,7 +118,7 @@ if (!opening || outputs.get(opening).imports.length) throw Error("Opening must h
 const preloads = '<script type="module" src="'+url(opening)+'" fetchpriority="high"></script>\n' +
   [...eager].filter(path=>path!==opening).map(path => '<link rel="modulepreload" href="' + url(path) + '">').join("\n");
 // Load only the modules required for an explicit deep link, never on the overview.
-const chapters = {decision:["macroView","decisionView"],trust:["trustView"],daily_stock:["dailyStockView"],
+const chapters = {funds:["fundDesk"],decision:["macroView","decisionView"],trust:["trustView"],daily_stock:["dailyStockView"],
   detail:["symbolDetailView"],explore:["explorerView"],calc:["wealthOsView","portfolio"],
   sentinel:["sentinelCopilotView"],research:["strategyLabView"],radar:["signalRadarView"],
   wealth:["macroView","wealthView"],hypothesis:["macroView","hypothesisView"],macro:["macroView"]};

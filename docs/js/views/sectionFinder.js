@@ -3,6 +3,7 @@ import { findTools, spaces, studies, openSection, recentSections } from "../navi
 
 const key = "gfr_favorite_sections";
 const scopes = {
+  "基金":["funds"],
   "市场":["overview","etf","global","radar"],
   "好公司":["company"],
   "资产":["calc"],
@@ -15,6 +16,7 @@ const groups = {
   company:["好公司研究库", [["长期严选","daily-stock"],...Object.entries(studies).map(([mode,[label]])=>[label,"study-"+mode])]]
 };
 const topics = [
+  ["基金与组合",scopes["基金"]],
   ["行情与资金",scopes["市场"]],["公司与资产",["company","calc"]],
   ["宏观与利率",scopes["宏观"]],["回测与预警",["research","sentinel"]],["数据与设置",["method"]]
 ];

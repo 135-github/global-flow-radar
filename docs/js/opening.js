@@ -26,7 +26,7 @@ function bindNotice() {
 function start() {
   bindNotice();
   if (!window.__GFR_PREFETCH__ || !document.getElementById("quotes-focus")) return null;
-  const onOverview = () => !location.hash || /^#\/tab\/overview(?:\?section=quotes-focus)?$/.test(location.hash);
+  const onOverview = () => /^#\/tab\/overview(?:\?section=quotes-focus)?$/.test(location.hash);
   if (!onOverview()) return null;
   const warm = loadCachedMarketData();
   const request = warm ? Promise.resolve(warm) : loadMarketData();

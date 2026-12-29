@@ -28,14 +28,43 @@ def check(browser, url, width, height):
                if route.request.url.startswith(url) else route.abort())
     try:
         page.goto(url, wait_until="domcontentloaded")
-        page.locator("#market-pulse a").first.wait_for(timeout=15000)
+        page.locator("#fund-book .fd-heading").first.wait_for(timeout=15000)
         assert not page.locator("#v5-brief .benchmarks").count()
-        assert "ETF 资金流与长期投资研究" in page.title(), "Old dashboard still served"
+        assert "场外基金与长期组合" in page.title(), "Old dashboard still served"
         assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "22.0.0"
-        assert "好公司研究库" in page.locator("#tab-company").inner_text()
+        assert "好公司研究库" in page.locator("#tab-company").text_content()
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
             consent.click()
+        assert not page.locator("#fund-book .fd-row").count()
+        def fund_page(key):
+            page.locator(f"#tab-fund-{key}" if width>768 else f'.mnav-btn[data-chapter="fund-{key}"]').click()
+            page.locator(f"#fund-{key} .fd-card").first.wait_for()
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        fund_page("list")
+        assert page.locator(".fd-product").count() == 8
+        page.locator(".fd-filters input[type=search]").fill("QDII")
+        assert page.locator(".fd-product").count() == 2
+        page.locator(".fd-filters input[type=search]").fill("")
+        page.locator(".fd-product button").first.click()
+        page.locator(".fd-dialog [name=amount]").fill("10")
+        page.locator(".fd-dialog [name=status]").select_option("open")
+        page.locator(".fd-dialog .btn-primary").click()
+        fund_page("plan")
+        page.locator("[data-plan] [name=budget]").fill("100")
+        page.locator("[data-plan] [data-pick]").select_option("0")
+        page.locator("[data-plan] [name=weight]").fill("100")
+        assert "暂留 0.00" in page.locator("[data-breakdown]").inner_text()
+        page.locator("[data-plan] .btn-primary").click()
+        fund_page("impact")
+        assert "相关持仓" in page.locator("#fund-impact").inner_text()
+        page.locator("#fund-impact [data-shock]").fill("-10")
+        assert "总额 9.00 元" in page.locator("#fund-impact output").inner_text()
+        fund_page("book")
+        assert "10.00" in page.locator(".fd-total").inner_text()
+        page.locator("#rail-tools > summary" if width>768 else "#more-tabs").click()
+        page.locator("#tab-overview" if width>768 else '.mnav-btn[data-tab="overview"]:not([data-chapter])').click()
+        page.locator("#market-pulse a").first.wait_for(timeout=15000)
         # The chart, ticker and stylesheet must follow the same Studio entry points on Pages.
         page.locator('#trend-canvas .price-trace').wait_for(timeout=15000)
         assert page.locator('#quotes-focus .market-tile').count() == 4
@@ -59,7 +88,7 @@ def check(browser, url, width, height):
         finder = page.locator("#all-sections")
         finder.locator("[data-scope]").first.wait_for()
         entries = finder.locator("[data-open]").evaluate_all("buttons=>buttons.map(b=>b.dataset.open)")
-        assert len(entries) == len(set(entries)) == 42
+        assert len(entries) == len(set(entries)) == 46
         finder.locator('[data-scope="好公司"]').click()
         assert finder.locator("[data-open]").count() == 5
         finder.locator("[data-pin=study-track]").click()
@@ -81,6 +110,7 @@ def check(browser, url, width, height):
         assert page.locator('#trend-period [aria-pressed="true"]').get_attribute("data-months") == "12"
         assert page.locator("#v5-heat [data-fav]").count() == 0
         assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('daily_stock.json'))")
+        if width<=768: page.locator("#more-tabs").click()
         daily = "#tab-company" if width > 768 else '.mnav-btn[data-chapter="daily-stock"]'
         page.locator(daily).click()
         page.locator("#daily-stock .ds-bar").wait_for(timeout=16000)
@@ -123,6 +153,7 @@ def check(browser, url, width, height):
         assert library.locator(".cr-log table").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         library.locator('[data-study="daily"]').click()
+        if width<=768: page.locator("#more-tabs").click()
         page.locator("#tab-overview" if width > 768 else '.mnav-btn[data-tab="overview"]:not([data-chapter])').click()
         page.locator("#market-pulse").wait_for()
         chapter("heat-area")
@@ -171,12 +202,12 @@ def check(browser, url, width, height):
         page.locator("#panel-overview.active").wait_for()
         # Verify V12.0 Rule-Based Setup, Price-Level & 5Y Evidence Radar
         if width > 768:
-            page.locator("#rail-tools > summary").click()
+            if not page.locator("#rail-tools[open]").count(): page.locator("#rail-tools > summary").click()
             page.locator("#tab-radar").click(timeout=5000)
         else:
             assert page.locator(".mobile-nav .mnav-btn:visible").count() == 4
             page.locator("#more-tabs").click()
-            assert page.locator(".mobile-nav .mnav-btn:visible").count() == 11
+            assert page.locator(".mobile-nav .mnav-btn:visible").count() == 15
             page.locator('.mnav-btn[data-tab="radar"]').click(timeout=5000)
         page.locator("#v12-radar-tbody tr").first.wait_for(timeout=8000)
         page.locator("#v12-spotlight .v12-ladder-svg").wait_for(timeout=8000)
@@ -303,6 +334,7 @@ def check(browser, url, width, height):
         res_overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
         assert res_overflow <= 1, f"Research tab horizontal overflow: {res_overflow}px at {width}px"
         # Verify V14.0 Payday Execution Router + V16.0 Macro Shock War Room + V9.0 Private Wealth OS
+        if width<=768: page.locator("#more-tabs").click()
         calc_btn = page.locator("#tab-calc") if width > 768 else page.locator('.mnav-btn[data-tab="calc"]')
         calc_btn.click(timeout=5000)
         page.locator("#pf-kpis.pf-empty").wait_for(timeout=10000)
@@ -379,7 +411,7 @@ def check(browser, url, width, height):
         # Verify V10.0 Active Sentinel, Weekly IC Brief Archive & Verifiable Copilot
         if width <= 768:
             page.locator("#more-tabs").click(timeout=5000)
-        if width > 768 and not page.locator("#rail-tools").evaluate("el=>el.open"):
+        if width > 768 and not page.locator("#rail-tools[open]").count():
             page.locator("#rail-tools > summary").click()
         sent_btn = page.locator("#tab-sentinel") if width > 768 else page.locator('.mnav-btn[data-tab="sentinel"]')
         sent_btn.click(timeout=5000)

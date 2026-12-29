@@ -40,7 +40,7 @@ def check(browser, url, offline=False):
     def go(path):
         page.evaluate("s => {location.hash=s}", "#/" + path)
     try:
-        page.goto(url, wait_until="domcontentloaded")
+        page.goto(url+"#/tab/overview", wait_until="domcontentloaded")
         loc(".price-trace").first.wait_for()
         loc('#market-pulse a').first.click()
         loc(".benchmarks tbody tr").first.wait_for()
@@ -204,7 +204,7 @@ def check_quotes(browser, url):
         loc('#panel-'+tab.split('?')[0]+'.active').wait_for()
 
     try:
-        page.goto(url, wait_until="domcontentloaded")
+        page.goto(url+"#/tab/overview", wait_until="domcontentloaded")
         loc(".price-trace").first.wait_for()
         loc('[data-preview="510300"]').click()
         loc('.price-trace[aria-label^="510300"]').wait_for()

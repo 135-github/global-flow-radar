@@ -2762,7 +2762,7 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
   assert.match(html, /class="mnav-btn"[^>]*data-tab="radar"/);
   const phoneNav = html.match(/<nav class="mobile-nav"[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["overview","etf","overview","calc","global","radar","macro","bonds","research","sentinel"]);
+  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["funds","funds","funds","funds","overview","etf","overview","calc","global","radar","macro","bonds","research","sentinel"]);
   assert.match(phoneNav,/data-tab="overview" data-chapter="daily-stock"/);
   assert.match(phoneNav,/id="more-tabs"/);
   assert.match(phoneNav,/href="#\/tab\/method"/);
@@ -3323,7 +3323,7 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const deskIdx = htmlSrc.indexOf('class="v5-desk"');
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
-  assert.match(htmlSrc, /<title>全球资金雷达 · ETF 资金流与长期投资研究/);
+  assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
   assert.match(htmlSrc, /GLOBAL FLOW RADAR · 22\.0\.0/);
   assert.match(htmlSrc, /Global Flow Radar OS v22\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
@@ -3331,7 +3331,7 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
   assert.match(previewPy, /RELEASE\s*=\s*"22\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
-  assert.match(smokePy, /"ETF 资金流与长期投资研究"\s+in\s+page\.title\(\)/);
+  assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
 
 import { volume, windowBars, marketCards, openingSeries, priceScale } from "../docs/js/markets.js";
@@ -4018,4 +4018,54 @@ test("Tool search normalizes multi-word queries and opens the right company stud
     if(before===undefined) delete globalThis.location;
     else globalThis.location=before;
   }
+});
+
+import {readBook, availability, splitBudget, simulate, summary as fundSummary, reference as marketReference} from "../docs/js/fundBook.js";
+
+const trialFund = (patch={})=>({
+  name:"模拟基金",code:"",group:"large",amount:500,gain:0,yesterday:null,
+  weight:5000,status:"open",checked:"2024-02-29",...patch
+});
+test("Fund book combines matching benchmarks but keeps candidates and pending purchases out",()=>{
+  const rows=[trialFund(),trialFund({gain:-20}),trialFund({amount:0}),trialFund({group:"other",gain:null})];
+  const s=fundSummary(rows);
+  assert.equal(s.total,1500);
+  assert.equal(s.held.length,3);
+  assert.equal(s.gain,null);
+  assert.equal(s.yesterday,null);
+  assert.equal(s.overlap.length,1);
+  assert.equal(s.overlap[0].amount,1000);
+  assert.equal(fundSummary([trialFund({group:"pure"}),trialFund({group:"pure"})]).overlap.length,0);
+});
+test("Channel checks expire on Beijing calendar days and caps never shift to other funds",()=>{
+  const one=trialFund(),two=trialFund({status:"capped",limit:20});
+  assert.equal(availability(one,"2024-03-01"),"unknown");
+  assert.equal(availability(two,"2024-02-29"),"capped");
+  const plan=splitBudget([one,two],101,"2024-02-29");
+  assert.deepEqual(plan.lines.map(x=>[x.target,x.available]),[[51,51],[50,20]]);
+  assert.equal(plan.heldBack,30);
+  assert.equal(splitBudget([one,two],101,"2024-03-01").heldBack,101);
+  assert.equal(splitBudget([one],1000),null);
+  assert.equal(splitBudget([trialFund({status:"closed",weight:10000})],1000,"2024-02-29").heldBack,1000);
+});
+test("Fund backup rejects malformed data and duplicate share codes",()=>{
+  const parse=(...rows)=>readBook(JSON.stringify({version:1,rows,budget:0}));
+  const r=trialFund({code:"000123"});
+  assert.equal(parse(r).rows[0].code,"000123");
+  assert.throws(()=>parse(r,r));
+  for(const patch of [{amount:-1},{gain:1.1},{code:"x"},{checked:"2024-02-30"},{status:"capped"},{group:"constructor"},{status:"open",checked:""}])
+    assert.throws(()=>parse(trialFund(patch)));
+});
+test("Monthly contributions use month-end cash flows, including negative scenarios",()=>{
+  assert.deepEqual(simulate(10000,1000,1,0),{principal:22000,balance:22000});
+  assert.equal(simulate(10000,0,1,-10).balance,9000);
+  assert.equal(simulate(0,1000,1,12).balance,Math.round(1000*.12/(1.12**(1/12)-1)));
+  assert.equal(simulate(0,1000,0,12),null);
+});
+test("Reference quotes suppress stale dates, mismatches, demo and anomalous prices",()=>{
+  const check=patch=>marketReference({global_markets:[{id:"SPY",price:101,prev_close:100,change_pct:1,as_of:"2026-01-06",...patch}]},"SPY","2026-01-07");
+  assert.equal(check({}).move,1);
+  for(const patch of [{price:103},{prev_close:0},{anomaly:"conflict"},{expected_close:"2026-01-07"},{as_of:"2026-01-08"},{as_of:"2026-01-02"}])
+    assert.equal(check(patch),null);
+  assert.equal(marketReference({meta:{is_demo_seed:true},bonds:{cn_curve:[{tenor:"2Y",change_bp:0,yield:2,as_of:"2026-01-06"}]}},"2Y","2026-01-07"),null);
 });

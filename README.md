@@ -1,19 +1,19 @@
 # 全球资金雷达 V22.0.0 Professional（22.0.0）
 
-[打开线上看板](https://135-github.github.io/global-flow-radar/#/tab/overview) · [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf?flow=1) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
+[打开场外基金工作台](https://135-github.github.io/global-flow-radar/#/tab/funds) · [旧版市场总览](https://135-github.github.io/global-flow-radar/#/tab/overview) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
 
-## 使用导航
+## 从自己的基金出发
 
-四个主要入口对应四件事。原有链接和本机自选、持仓、尽调记录继续有效。
-
-| 入口 | 适合查看 |
+| 主入口 | 用途 |
 | --- | --- |
-| [市场总览](https://135-github.github.io/global-flow-radar/#/tab/overview) | 全球市场收盘走势和自选。打开市场简报，可查看涨跌分布、关键指标、条件筛选结果和资金轮动 |
-| [ETF 资金流](https://135-github.github.io/global-flow-radar/#/tab/etf) | 份额与净值披露进度、板块轮动和单只基金对比 |
-| [好公司研究库](https://135-github.github.io/global-flow-radar/#/tab/overview?section=daily-stock) | 长期严选、公司档案、资产配比、每日一股和入选跟踪 |
-| [我的资产](https://135-github.github.io/global-flow-radar/#/tab/calc) | 个人持仓、交易、配置与风险复查 |
+| 我的基金 | 按持有页的人民币金额记账，合并同一指数，逐笔保留 A、C 份额。未填金额的基金进入候选。 |
+| 挑基金 | 对照自己录入的产品与公开的场外份额示例，核查销售渠道、费率、申购状态。 |
+| 配组合 | 为每月新增资金填写目标比例，按当日剩余额度试算，未核实的金额留在预算里。 |
+| 看影响 | 按已有持仓展示利率、汇率和市场情景，标明参考标的、来源与日期。 |
 
-在电脑侧栏的「更多工具」或手机底部的「更多」中查找全球行情、条件筛选、宏观与政策、利率与股债、回测与风险、预警与研报、数据与设置。顶部「导航」支持全站搜索和收藏。
+个人清单独立存储在当前浏览器，不与账户或服务器同步。导出的 JSON 为明文，请妥善保管，勿提交到仓库。清单中的金额由本人维护，参考行情不参与持仓估值。新旧两个账本不会自动合计。基金公司资料取自产品页，销售渠道可购与限额需按北京时间每日自行核实。复利试算按固定年化、月末投入计算，不代表基金业绩。
+
+在电脑侧栏的「更多工具」或手机底部的「更多」中查找市场总览、ETF 资金流、好公司研究库、我的资产、全球行情、条件筛选、宏观与政策、利率与股债、回测与风险、预警与研报、数据与设置。顶部「导航」支持全站搜索和收藏。
 
 在「导航」里按市场、好公司、资产、宏观或工具筛选，点星号可把常用页面放到最前面。搜「ETF 净值」可以直接打开披露核对表所在的页面。搜「公司档案」「资产配比」「每日一股」或「入选跟踪」，会直接进入研究库对应的栏目。电脑上按 Ctrl + K 或 Command + K 也可以搜索。
 
@@ -84,7 +84,7 @@
 
 GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留上一批数据。已配置的市场哨兵通知保持原样。公开快照 `docs/data/trust.json` 不保存密钥、异常原文或个人订阅信息。
 
-「市场总览」直接显示「好公司研究库」。网页按构建内容生成脚本文件名，预加载、分块导入和离线缓存指向同一文件。重新打开时会验证网页版本，并保留浏览器中的自选和工作台设置。
+「更多工具」保留「好公司研究库」。网页按构建内容生成脚本文件名，预加载、分块导入和离线缓存指向同一文件。重新打开时会验证网页版本，并保留浏览器中的自选和工作台设置。
 
 [使用说明](STUDIO.md) · [条件筛选](https://135-github.github.io/global-flow-radar/#/tab/radar) · [宏观与政策](https://135-github.github.io/global-flow-radar/#/tab/macro) · [回测与风险](https://135-github.github.io/global-flow-radar/#/tab/research) · [我的资产](https://135-github.github.io/global-flow-radar/#/tab/calc) · [预警与研报](https://135-github.github.io/global-flow-radar/#/tab/sentinel)
 
