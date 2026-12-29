@@ -12,6 +12,7 @@ export const groups = {
   medium:["3–5年国开债","bond"], long:["7–10年国开债","bond"], pure:["纯债","bond"],
   bonds:["其他债券","bond"], gold:["黄金","gold"], cash:["现金管理","cash"], other:["待分类","other"]
 };
+export const indexed=["large","broad","dividend","lowvol","sp","nas","gem","value","growth"];
 export const states = {unknown:"待核对", open:"可申购", capped:"限额", closed:"暂停申购"};
 export const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 export function availability(row, day=today()) {
@@ -21,11 +22,42 @@ export const emptyBook = () => ({version:1,rows:[],budget:0});
 const money = n => Number.isSafeInteger(n) && n>=0 && n<=1e12;
 const dayOK = s => typeof s==="string" && /^\d{4}-\d\d-\d\d$/.test(s) &&
   Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s;
+const fieldLimits={annual:100,buy:100,sell:100,term:600,error:100,scale:1e7};
+function readProfile(obj) {
+  const profile={};
+  for(const [k,max] of Object.entries(fieldLimits)) {
+    const n=obj?.[k];
+    if(n==null)continue;
+    if(!Number.isFinite(n)||n<0||n>max||(k==="term"&&(!Number.isInteger(n)||n===0)))
+      throw Error("请核对费率、持有期、跟踪误差和规模。");
+    profile[k]=n;
+  }
+  return profile;
+}
+
+export const kinds={value:"总市值",in:"追加投入",out:"取出资金",dividend:"分红转出"};
+function readEvents(events) {
+  if(!Array.isArray(events)||events.length>3000)throw Error("最多保存 3000 条复利记录。");
+  const dates=new Set();
+  const list=events.map(e=>{
+    if(!dayOK(e?.date)||e.date<"1900-01-01"||e.date>today()||typeof e.kind!=="string"||
+       !Object.hasOwn(kinds,e.kind)||!money(e.amount)||(e.kind!=="value"&&!e.amount))
+      throw Error("请检查记录日期和金额，现金流必须大于零。");
+    if(e.kind==="value") {
+      if(dates.has(e.date)) throw Error("同一天只记一次日终市值。请先删除错误记录。");
+      dates.add(e.date);
+    }
+    return {date:e.date,kind:e.kind,amount:e.amount};
+  }).sort((a,b)=>a.date.localeCompare(b.date));
+  if(list.length&&(list[0].kind!=="value"||list[1]?.date===list[0].date))
+    throw Error("先记录期初日终市值，资金进出从次日开始记。");
+  return list;
+}
 export function readBook(raw) {
   const x=JSON.parse(raw);
   if (x?.version!==1 || !Array.isArray(x.rows) || x.rows.length>200 || !money(x.budget))
     throw Error("请选择有效的基金清单，最多 200 条。");
-  const codes=new Set();
+  const codes=new Set(), focused=new Set(), routed=new Set();
   const rows=x.rows.map((r,i)=>{
     if (!r || typeof r.name!=="string" || !r.name.trim() || r.name.length>80 ||
         typeof r.code!=="string" || !/^(?:\d{6})?$/.test(r.code) ||
@@ -39,11 +71,23 @@ export function readBook(raw) {
         (r.status==="capped" && !r.limit)) throw Error(`第 ${i+1} 条的名称、金额或申购资料有误。`);
     if (r.code && codes.has(r.code)) throw Error("该代码已在清单中，请直接编辑。");
     if (r.code) codes.add(r.code);
-    return {name:r.name.trim(),code:r.code,group:r.group,amount:r.amount,gain:r.gain??null,
+    const bucket=groups[r.group][1];
+    if((r.focus===true&&focused.has(r.group))||(r.route===true&&routed.has(bucket)))
+      throw Error("同一指数只能重点跟踪一只，每类资产只能选一个补差入口。");
+    if(r.focus===true)focused.add(r.group);
+    if(r.route===true)routed.add(bucket);
+    return {focus:r.focus===true&&indexed.includes(r.group)&&r.amount>0,route:r.route===true,
+      profile:readProfile(r.profile),name:r.name.trim(),code:r.code,group:r.group,amount:r.amount,gain:r.gain??null,
       yesterday:r.yesterday??null,weight:r.weight,status:r.status,checked:r.checked||"",
       limit:r.status==="capped"?r.limit:null,regular:r.regular===true,partial:r.partial===true};
   });
-  const next={version:1,rows,budget:x.budget};
+  const next={version:1,rows,budget:x.budget,events:readEvents(x.events??[])};
+  if(x.targets!=null) {
+    const targets=Object.fromEntries(Object.keys(buckets).map(k=>[k,x.targets[k]??0]));
+    if(!money(x.topup)||!x.topup||Object.values(targets).some(n=>!money(n))||
+       Object.values(targets).reduce((s,n)=>s+n,0)!==10000) throw Error("请检查新增预算和目标比例。");
+    Object.assign(next,{targets,topup:x.topup});
+  }
   const snap=x.snapshot;
   if (snap && [snap.gain,snap.yesterday,snap.lifetime].every(n=>Number.isSafeInteger(n) && Math.abs(n)<=1e12) &&
       money(snap.total) && money(snap.pending)) next.snapshot={total:snap.total,gain:snap.gain,
@@ -60,28 +104,36 @@ export function summary(rows) {
     (byIndex[r.group]??=[]).push(r);
   }
   const overlap=Object.entries(byIndex)
-    .filter(([g,items])=>items.length>1 && ["large","broad","dividend","lowvol","sp","nas","gem"].includes(g))
+    .filter(([g,items])=>items.length>1 && indexed.includes(g))
     .map(([key,items])=>({key,items,amount:sum(items,"amount")})).sort((a,b)=>b.amount-a.amount);
   const total=sum(held,"amount");
   const complete=k=>held.length && held.every(r=>r[k]!=null) ? sum(held,k) : null;
   return {total,held,byBucket,overlap,gain:complete("gain"),yesterday:complete("yesterday")};
 }
 
+export function apportion(total,weights) {
+  const scaled=weights.map(n=>BigInt(n));
+  const denom=scaled.reduce((s,n)=>s+n,0n);
+  if(!denom)return weights.map(()=>0);
+  const numerators=scaled.map(w=>w*BigInt(total));
+  const shares=numerators.map(n=>Number(n/denom));
+  let left=total-shares.reduce((s,n)=>s+n,0);
+  const order=numerators.map((n,i)=>({i,rest:n%denom})).sort((a,b)=>Number(b.rest-a.rest));
+  for(let j=0;j<left;j++)shares[order[j].i]++;
+  return shares;
+}
+export function allowed(row,target,day=today()) {
+  if(!row)return 0;
+  const flag=availability(row,day);
+  return flag==="open"?target:flag==="capped"?Math.min(target,row.limit):0;
+}
 // Apportion to the cent by largest remainder, then apply the single-day limit.
 // A blocked share stays unallocated. It is never redistributed without consent.
 export function splitBudget(rows,budget,day=today()) {
   const picks=rows.filter(r=>r.weight>0);
   if (!money(budget) || !budget || sum(picks,"weight")!==10000) return null;
-  const lines=picks.map(r=>{
-    const n=BigInt(budget)*BigInt(r.weight);
-    return {row:r,target:Number(n/10000n),rest:Number(n%10000n)};
-  });
-  const left=budget-sum(lines,"target");
-  [...lines].sort((a,b)=>b.rest-a.rest).slice(0,left).forEach(l=>l.target++);
-  for (const l of lines) {
-    const flag=availability(l.row,day);
-    l.available=flag==="open"?l.target:flag==="capped"?Math.min(l.target,l.row.limit):0;
-  }
+  const shares=apportion(budget,picks.map(r=>r.weight));
+  const lines=picks.map((row,i)=>({row,target:shares[i],available:allowed(row,shares[i],day)}));
   return {lines,heldBack:budget-sum(lines,"available")};
 }
 export function simulate(start,monthly,years,rate) {

@@ -3933,3 +3933,33 @@ html:is([data-view=fund-book],[data-view=fund-list],[data-view=fund-plan]) #sync
 .fd-shock{display:flex;align-items:center;gap:8px;margin-top:15px}
 .fund-page .fd-shock input[data-shock]{width:86px}
 .fd-result{display:block;padding:10px 12px;margin:8px 0 14px;border-radius:8px;background:var(--accent-soft);color:var(--text);font-size:13px}
+
+/* Local fund research */
+.fd-mark{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:7px;padding:4px 9px;font-size:12px;font-weight:550}
+.fd-study>details{margin:0;border:none}
+.fd-study>details>summary{padding:5px 0;min-height:30px;font-size:16px}
+.fd-tracking>details{border-top:1px solid var(--border);margin-top:12px;padding-top:8px}
+.fd-tracking .fd-facts{overflow-wrap:anywhere}
+.fd-profile summary{color:var(--accent);cursor:pointer;padding:6px 0}
+.fd-profile .fd-form{margin-top:8px}
+.fd-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fd-goal{display:grid;align-items:end;gap:14px;grid-template-columns:minmax(110px,1fr) 110px minmax(160px,2fr);padding-block:10px;border-bottom:1px solid var(--border)}
+.fd-goal>span{align-self:center}
+.fd-goal i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+.fd-rank>div,.fd-simplify button{flex-shrink:0}
+.fd-rank button{display:block;margin:6px 0 0 auto}
+.fd-simplify summary small.fd-focus{display:block;margin:5px 0 0}
+.fd-simplify>.fd-section-title + p + small,.fd-simplify .fd-actions,[data-targets]>.fd-actions,[data-combined],[data-ranked]{margin-block:12px}
+.fd-study [role=status]:empty{display:none}
+.fd-study [type=date]{appearance:none;min-width:0;max-width:100%}
+.fd-study .fd-actions button{white-space:normal}
+.fd-study .fd-pair{font-variant-numeric:tabular-nums}
+@media(max-width:680px){
+  .fd-three{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-compare]>label:first-child,[data-events]>label:first-child{grid-column:1/-1}
+  .fd-goal{grid-template-columns:minmax(0,1fr) 96px;gap:6px 12px}
+  .fd-goal>label:last-child{grid-column:1/-1}
+  .fd-study .fd-pair{font-size:13px}
+  .fd-study>details>summary small{display:block;margin:4px 0 0 20px}
+  .fd-study .fd-facts span{font-size:14px}
+}

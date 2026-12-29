@@ -4069,3 +4069,90 @@ test("Reference quotes suppress stale dates, mismatches, demo and anomalous pric
     assert.equal(check(patch),null);
   assert.equal(marketReference({meta:{is_demo_seed:true},bonds:{cn_curve:[{tenor:"2Y",change_bp:0,yield:2,as_of:"2026-01-06"}]}},"2Y","2026-01-07"),null);
 });
+
+import {compareFunds,currentTargets,progress,rebalance,stress} from "../docs/js/fundResearch.js";
+const bookRead=(data)=>readBook(JSON.stringify({version:1,rows:[],budget:0,...data}));
+const event=(date,kind,amount)=>({date,kind,amount});
+test("Only comparable, verified shares with matching fee periods compete on cost",()=>{
+  const row=trialFund({code:"123456",profile:{annual:.5,buy:0,sell:0,term:36}});
+  const costlier={...row,profile:{...row.profile,buy:1}};
+  const list=compareFunds([costlier,row,{...row,profile:{}},{...row,group:"sp"},
+    {...row,partial:true},{...row,limit:9999,status:"capped"}],"large",10000,36,row.checked);
+  assert.equal(list.length,5);
+  assert.deepEqual(list.filter(x=>x.eligible).map(x=>x.cost),[150,248]);
+  assert.equal(list[2].cost,null);
+  for(const [term,day] of [[12,row.checked],[36,"2024-03-01"]])
+    assert.equal(compareFunds([row],"large",500,term,day)[0].eligible,false);
+  const [bond]=compareFunds([{...row,group:"pure"}],"pure",10000,36,row.checked);
+  assert.equal(bond.eligible,false);
+  assert.equal(bond.cost,150);
+});
+test("Book round-trips typed research data and rejects duplicated focus and invalid goals",()=>{
+  const row=trialFund({focus:true,route:true,profile:{buy:0,term:12,annual:.25}});
+  const restored=bookRead({rows:[row],targets:{cn:10000},topup:20,events:[event("2024-01-01","value",20)]});
+  assert.deepEqual(bookRead(restored),restored);
+  assert.deepEqual(bookRead({rows:[trialFund()]}).events,[]);
+  for(const entry of [{rows:[row,row]},{rows:[row,{...row,group:"broad"}]},
+    {rows:[{...row,profile:{annual:-2}}]},{targets:{cn:9999},topup:100},{targets:{us:10000},topup:-1}])
+    assert.throws(()=>bookRead(entry));
+});
+test("New deposits fill positive deficits without moving or double counting blocked orders",()=>{
+  const rows=[trialFund({amount:1000,route:true}),trialFund({amount:500}),
+    trialFund({group:"pure",amount:0,status:"capped",limit:50,route:true})];
+  const r=rebalance(rows,{cn:5000,bond:3000,gold:2000},501,rows[0].checked);
+  assert.deepEqual(r.lines.map(x=>x.target),[0,0,301,200,0,0]);
+  assert.equal(r.after,1550);
+  assert.equal(r.heldBack,451);
+  assert.equal(rebalance(rows,{cn:10000},1,"2030-01-01").heldBack,1);
+  assert.equal(rebalance(rows,{cn:9999},100),null);
+  assert.equal(rebalance(rows,{cn:10000},-1),null);
+});
+test("Rounded targets and deposit allocations conserve cents across portfolios",()=>{
+  for(let n=1;n<=100;n++){
+    const rows=["sp","bank","large","cash","other","gold"].map((group,i)=>trialFund({group,amount:((n+17)*i+1)**2,route:true}));
+    const targets=currentTargets(rows);
+    assert.equal(Object.values(targets).reduce((a,b)=>a+b),10000);
+    const plan=rebalance(rows,targets,n*23,rows[0].checked);
+    assert.equal(plan.placed,n*23);
+    assert.equal(plan.lines.reduce((a,b)=>a+b.after,0),plan.total+n*23);
+    assert.equal(plan.heldBack,0);
+  }
+});
+test("Simultaneous shocks compound USD and equity moves and require a bond duration",()=>{
+  const rows=["sp","gold","long","large","cash"].map(group=>trialFund({group,amount:10000}));
+  const r=stress(rows,{us:-10,fx:10,bp:50,duration:4,gold:3,cn:-1});
+  assert.equal(r.lines.find(l=>l.key==="us").diff,-100);
+  assert.equal(r.lines.find(l=>l.key==="bond").diff,-200);
+  assert.equal(r.after,49900);
+  assert.equal(stress(rows,{bp:20}),null);
+  assert.equal(stress(rows,{bp:20,duration:0}),null);
+  assert.equal(stress(rows,{us:-101}),null);
+  assert.equal(stress(rows,{}).after,50000);
+});
+test("External contributions do not inflate profit, valuations do not double as flows",()=>{
+  const events=[event("2022-01-01","value",10000),event("2022-03-01","in",5000),
+    event("2022-03-01","value",16000),event("2022-04-01","out",2000),event("2022-05-05","dividend",250),
+    event("2022-12-01","value",14000),event("2022-12-03","in",500)];
+  const r=progress(bookRead({events:events.reverse()}).events);
+  assert.equal(r.end.profit,1250);
+  assert.equal(r.end.paid,5000);
+  assert.equal(r.pending,1);
+  assert.equal(r.rate,null);
+});
+test("Annualized performance follows dated external flows and suppresses ambiguous roots",()=>{
+  const start=event("2022-01-01","value",10000),end=event("2023-01-01","value",11000);
+  assert.ok(Math.abs(progress([start,end]).rate-10)<1e-6);
+  assert.ok(Math.abs(progress([start,{...end,amount:8000}]).rate+20)<1e-6);
+  assert.ok(Math.abs(progress([start,event(end.date,"dividend",1000),{...end,amount:10000}]).rate-10)<1e-6);
+  assert.equal(progress([start,event("2022-03-01","out",1000),event("2022-04-01","in",100),end]).rate,null);
+  assert.equal(progress([start,{...end,amount:0}]).rate,null);
+  assert.equal(progress([start]).rate,null);
+  assert.equal(progress([]).pending,0);
+});
+test("Dated ledger enforces chronological opening, valid dates and one value per day",()=>{
+  const opening=event("2023-01-01","value",1000);
+  for(const bad of [opening,event("2023-01-01","in",500),event("2022-01-01","in",100),
+    event("2023-02-29","value",100),event("2099-01-01","value",10),event("2024-01-01","out",0),
+    event("2024-01-01","sell",200),event("2024-01-01","dividend",7.5)])
+    assert.throws(()=>bookRead({events:[opening,bad]}));
+});

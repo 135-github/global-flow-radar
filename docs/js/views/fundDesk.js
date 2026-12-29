@@ -1,14 +1,9 @@
 import {escHtml as h} from "../format.js";
 import {availability,buckets,emptyBook,groups,readBook,reference,simulate,splitBudget,states,sum,summary,today} from "../fundBook.js";
 
-const $ = (root,sel)=>root.querySelector(sel);
-const money = n=>n==null?"—":(n/100).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
-const percent = (n,total)=>total?(100*n/total).toFixed(1)+"%":"—";
-const signed = n=>n==null?"—":(n>0?"+":"")+money(n);
-const link = (id,text,style="")=>`<a class="${style}" href="#/tab/funds?section=fund-${id}">${text}</a>`;
-const button = (act,text,cls="ctrl-btn")=>`<button type="button" class="${cls}" data-fund="${act}">${text}</button>`;
-const opts=(set,value)=>Object.entries(set).map(([k,label])=>`<option value="${k}" ${k===value?"selected":""}>${h(Array.isArray(label)?label[0]:label)}</option>`).join("");
-const statusText=r=>states[availability(r)]+(availability(r)==="capped"?" · 剩 "+money(r.limit)+" 元":"");
+import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,
+  progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
+
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
 const storageKey = "gfr_fund_book_v1"+(localSeed?"_personal":"");
 let revision=0, book, warning="", filter="", category="", availableOnly=false, query="";
@@ -34,12 +29,28 @@ const catalog = [
 })));
 const byCode=code=>catalog.find(x=>x.code===code);
 function actions() {
-  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length?button("export","备份"):""}
+  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets?button("export","备份"):""}
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
 }
-const details=r=>[r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
+const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
+let condensed=false;
 function holdings(s) {
-  return s.held.length ? `<section class="fd-card"><h2>持仓明细 <small>${s.held.length} 条</small></h2>
+  const merged=new Map(s.overlap.map(x=>[x.key,x]));
+  const compact=condensed&&merged.size>0;
+  const toggle=merged.size?button("condense",compact?"逐只查看":"精简查看"):"";
+  if(compact) {
+    const items=s.held.filter(r=>!merged.has(r.group)).map(r=>({amount:r.amount,row:r}));
+    items.push(...s.overlap);
+    return `<section class="fd-card"><div class="fd-section-title"><h2>跟踪清单 <small>${items.length} 项</small></h2>${toggle}</div>
+      ${items.sort((a,b)=>b.amount-a.amount).map(({row:r,key,items:parts,amount})=>{
+        const focus=parts?.find(x=>x.focus);
+        return `<div class="fd-row"><span><strong>${r?h(r.name):groups[key][0]}</strong>
+          <small>${r?groups[r.group][0]:parts.length+" 条合计"+(focus?" · 重点 "+h(focus.name):"")}</small></span>
+          <span>${money(amount)}<small>${percent(amount,s.total)}</small></span>
+          ${r?button("edit:"+book.rows.indexOf(r),"编辑"):button("compare:"+key,"比较")}</div>`;
+      }).join("")}</section>`;
+  }
+  return s.held.length ? `<section class="fd-card"><div class="fd-section-title"><h2>持仓明细 <small>${s.held.length} 条</small></h2>${toggle}</div>
     <div class="fd-row fd-title"><span>名称 / 方向</span><span>金额 / 持有收益</span><span>操作</span></div>
     ${s.held.map(r=>`<div class="fd-row"><div><strong>${h(r.name)}</strong><small>${groups[r.group][0]} · ${details(r)}</small></div>
     <div><strong>${money(r.amount)}</strong><small class="${r.gain>0?"val-up":r.gain<0?"val-down":""}">${signed(r.gain)}</small></div>${button("edit:"+book.rows.indexOf(r),"编辑")}</div>`).join("")}
@@ -47,8 +58,6 @@ function holdings(s) {
 }
 function dashboard() {
   const s=summary(book.rows), snap=book.snapshot;
-  const overlap=s.overlap.map(x=>`<details><summary>${groups[x.key][0]} <small>${x.items.length} 条</small><b>${money(x.amount)} 元 · ${percent(x.amount,s.total)}</b></summary>
-    ${x.items.map(r=>`<p>${h(r.name)}　${money(r.amount)} 元</p>`).join("")}</details>`).join("");
   const bucketsSorted=Object.entries(s.byBucket).sort((a,b)=>b[1]-a[1]);
   return `<div class="fd-heading">${actions()}<span>${localSeed?"个人离线版 · 文件内含清单，请勿分享":"清单仅存当前浏览器 · 与原账本分开"}</span></div>
     ${!s.held.length?`<section class="fd-welcome"><div><small>场外基金　/　长期组合</small>
@@ -66,9 +75,8 @@ function dashboard() {
       <div class="fd-stack">${bucketsSorted.map(([k,n])=>`<i class="fd-${k}" style="width:${n/s.total*100}%"></i>`).join("")}</div>
       ${bucketsSorted.map(([k,n])=>`<div class="fd-pair"><span><i class="fd-${k}"></i>${buckets[k]}</span><span>${money(n)} 元　<b>${percent(n,s.total)}</b></span></div>`).join("")}
       </section></div>
-      <section class="fd-card"><h2>哪些基金投向相同？</h2><p>同一指数的不同份额或不同基金公司，仍可能持有相近资产。这里只按已选方向合并，不代表成分股重合率。</p>
-        ${overlap||"已分类的持仓中，暂未发现重复的主要指数。"}
-      </section>${holdings(s)}`}
+      ${progressPanel(book,s.total)}${simplify(book,s)}<div data-holdings>${holdings(s)}</div>`}
+      ${!s.held.length?progressPanel(book,0):""}
       <p class="fd-note">${book.rows.length-s.held.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开原有资产账本 →</a></p>`;
 }
 
@@ -105,7 +113,7 @@ function library() {
     <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>
     <label><input type="checkbox" data-filter="only" ${availableOnly?"checked":""}> 仅今日核实可购</label></div>
     <details><summary>A 和 C 怎么比？</summary><p>先比同一基金的不同份额。把渠道折扣后的申购费、预计持有期内的销售服务费和赎回费一起看。列示费率为资料摘录，未包括交易费用，变更以最新公告为准。C 份额并不意味着没有费用。</p></details>
-    </section><div data-results>${products()}</div>`;
+    </section>${comparePanel(book,catalog)}<div data-results>${products()}</div>`;
 }
 
 function planOutput(rows,budget) {
@@ -121,7 +129,7 @@ function planOutput(rows,budget) {
 }
 function plan() {
   const s=summary(book.rows);
-  return `<section class="fd-card"><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
+  return `${allocationPanel(book,s)}<section class="fd-card"><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
     <p>只选这次要投入的几只，再填比例。比例只用于新增资金，不会改动持仓或发起交易。</p>
     ${!book.rows.length?link("list","挑选基金后再分配 →","btn-primary"):`<form data-plan>
       <label>本月预算（元）<input type="number" step=".01" min="0" max="1000000000" name="budget" value="${book.budget/100||""}" placeholder="填写金额"></label>
@@ -165,7 +173,7 @@ function impact() {
   const keys=s.total?Object.keys(s.byBucket).sort((a,b)=>s.byBucket[b]-s.byBucket[a]):["cn","bond","us","gold"];
   return `<section class="fd-card"><h2>${s.total?"按持有金额看影响":"从市场变化看基金"}</h2>
     <p>这里显示参考行情、单日变化和可比历史记录。数据来自站内采集，未逐项独立复核。它们不能代替基金净值，也不能直接推算持仓收益。</p>
-    <a href="#/tab/method?section=trust-center">检查数据缺口 →</a></section>
+    <a href="#/tab/method?section=trust-center">检查数据缺口 →</a></section>${stressPanel(s)}
     <div class="fd-grid">${keys.map(k=>{
       const [title,ids,scenario,route,more]=scenarios[k];
       const local=s.held.filter(r=>groups[r.group][1]===k);
@@ -179,7 +187,7 @@ function impact() {
         <a href="#/tab/${route}">${more} →</a></section>`;
     }).join("")}</div>`;
 }
-const cents = v=>v===""?null:Math.round(Number(v)*100);
+
 const entry=(name,label,n,negative=false)=>`<label>${label}<input name="${name}" type="number" step=".01" min="${negative?-1e9:0}" max="1000000000" value="${n==null?"":n/100}"></label>`;
 function editor(host,idx,seed) {
   const row=book.rows[idx] || seed || {};
@@ -196,12 +204,16 @@ function editor(host,idx,seed) {
     <label>今日申购状态<select name="status">${opts(states,availability(row))}</select></label>
     <div class="fd-span" data-limit>${entry("limit","今日剩余可申购金额（元）",availability(row)==="capped"?row.limit:null)}</div>
     <small class="fd-span">金额留空即列为候选。可购状态只按你今天在支付宝确认的结果记录，次日自动恢复待核对。${row.partial?"原始名称不完整，请核对份额后补充代码。":""}</small>
+    ${profileInputs(row,catalog.find(p=>p.code===row.code&&p.name===row.name&&p.group===row.group))}
     <p class="fd-span" role="alert"></p><button class="btn-primary">保存到本机</button>${idx>=0?button("delete","删除此条"):""}
   </form>`;
   document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   const form=$(dialog,"form");
   form.dataset.day=today();
+  form.addEventListener("invalid",e=>{
+    if(e.target.closest("details"))e.target.closest("details").open=true;
+  },true);
   const flag=form.elements.namedItem("status");
   flag.onchange=()=>{$(dialog,"[data-limit]").hidden=flag.value!=="capped";};
   flag.onchange();
@@ -226,9 +238,14 @@ function editor(host,idx,seed) {
       return;
     }
     if (flag.value!=="unknown" && form.dataset.day!==today()) {fail(Error("日期已变化，请重新核对今日申购状态。"));flag.value="unknown";flag.onchange();form.dataset.day=today();return;}
-    const next={name:f.name,code,group:f.group,amount:cents(f.amount)??0,gain:cents(f.gain),
+    const same=(!row.code||row.code===code)&&row.group===f.group;
+    if(idx>=0&&!same&&(row.code||row.group!==f.group)&&
+       !confirm("代码或方向已更改。将清除这条记录的旧费率、申购状态、重点标记和配置选择。继续吗？"))return;
+    const next={focus:same&&row.focus,route:same&&row.route,profile:profileData(f),
+      name:f.name,code,group:f.group,amount:cents(f.amount)??0,gain:cents(f.gain),
       yesterday:cents(f.yesterday),weight:row.weight||0,regular:!!row.regular,partial:row.partial&&!code,
       status:f.status,limit:cents(f.limit),checked:f.status==="unknown"?"":today()};
+    if(idx>=0&&!same)Object.assign(next,{profile:{},status:"unknown",checked:"",limit:null,weight:0});
     const rows=book.rows.slice();
     rows[idx>=0?idx:rows.length]=next;
     const changed=next.amount!==(row.amount||0)||next.gain!==(row.gain??null)||next.yesterday!==(row.yesterday??null);
@@ -288,6 +305,7 @@ function paint(host) {
   host.dataset.state=String(revision);
   const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
   host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+render();
+  bindResearch(host,()=>book,save,()=>paint(host),catalog);
   if(host.id==="fund-plan")bindPlan(host);
   if(host.id==="fund-impact") {
     const {byBucket,total}=summary(book.rows);
@@ -320,7 +338,7 @@ function paint(host) {
     try {
       if(file.size>512000)throw Error("文件过大，请选择基金清单备份。");
       const next=readBook(await file.text());
-      if(!confirm(`导入 ${next.rows.length} 条记录，将替换本机的场外基金清单与预算。继续吗？`))return;
+      if(!confirm(`导入 ${next.rows.length} 条记录，将替换本机的场外基金清单、配置和复利记录。继续吗？`))return;
       save(next);
       paint(host);
     }catch(err){$(host,".fd-error").textContent="未导入。请检查清单格式或浏览器存储空间。";}
@@ -331,6 +349,29 @@ function paint(host) {
     if(!cmd)return;
     const [act,k]=cmd.split(":");
     if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k));
+    if(act==="condense"){
+      condensed=!condensed;
+      const block=$(host,"[data-holdings]");
+      block.innerHTML=holdings(summary(book.rows));
+      $(block,"[data-fund=condense]").focus({preventScroll:true});
+    }
+    if(act==="focus"){
+      const selected=book.rows[Number(k)];
+      const rows=book.rows.map(r=>r.group===selected.group?{...r,focus:r===selected&&!r.focus}:r);
+      try {
+        const i=summary(book.rows).overlap.findIndex(x=>x.key===selected.group);
+        save({...book,rows});
+        paint(host);
+        const group=host.querySelectorAll(".fd-simplify details")[i];
+        if(group)group.open=true;
+      }catch(err){$(host,".fd-error").textContent=err.message;}
+    }
+    if(act==="compare") {
+      setComparison(k);
+      query=filter=category="";availableOnly=false;
+      revision++;
+      location.hash="#/tab/funds?section=fund-list";
+    }
     if(act==="reset"||act==="category") {
       query=filter="";category=k||"";availableOnly=false;
       if(act==="category") {revision++;location.hash="#/tab/funds?section=fund-list";}else paint(host);
@@ -352,6 +393,14 @@ export function showFunds(host,snapshot,series) {
       if(!page || !book || page.dataset.day===today())return;
       if(page.id==="fund-plan") {
         $(page,"[data-plan]")?.oninput();
+        const draft=$(page,"[data-targets]");
+        if(draft) {
+          for(const option of draft.querySelectorAll("option[value]:not([value=''])")) {
+            const r=book.rows[Number(option.value)];
+            option.textContent=(r.focus?"★ ":"")+r.name+" · "+statusText(r);
+          }
+          draft.oninput();
+        }
         for(const [i,label] of page.querySelectorAll(".fd-weight small").entries())
           label.textContent="持有 "+money(book.rows[i].amount)+" 元 · "+statusText(book.rows[i]);
         page.dataset.day=today();

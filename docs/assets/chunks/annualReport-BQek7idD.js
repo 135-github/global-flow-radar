@@ -1,4 +1,4 @@
-import{i,f as c,e as a,a as w}from"./opening-CHlc5W32.js";import{t as C}from"./wealthOs-Th9I156C.js";import{a as d,f as e}from"./wealthContext-CHChsteV.js";function h(o){return!Array.isArray(o)||!o.length?'<tr><td colspan="4" class="muted">暂无持仓分布记录</td></tr>':o.map(s=>{const n=Math.max(0,Math.min(100,Number(s.weightPct)||0));return`<tr>
+import{i,f as c,e as a,a as w}from"./opening-CHlc5W32.js";import{t as C}from"./wealthOs-BLBSime9.js";import{a as d,f as e}from"./wealthContext-CxSMJruK.js";function h(o){return!Array.isArray(o)||!o.length?'<tr><td colspan="4" class="muted">暂无持仓分布记录</td></tr>':o.map(s=>{const n=Math.max(0,Math.min(100,Number(s.weightPct)||0));return`<tr>
         <td><span class="dot" style="background:${a(s.color||"#5D9CEC")}"></span><strong>${a(s.label||s.id)}</strong></td>
         <td class="num">${e(s.valueCny,2)}</td>
         <td class="num"><strong>${n.toFixed(1)}%</strong></td>
