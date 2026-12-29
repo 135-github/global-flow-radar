@@ -4156,3 +4156,39 @@ test("Dated ledger enforces chronological opening, valid dates and one value per
     event("2024-01-01","sell",200),event("2024-01-01","dividend",7.5)])
     assert.throws(()=>bookRead({events:[opening,bad]}));
 });
+
+import {contribution,strategies} from "../docs/js/fundGuide.js";
+test("Every scenario allocates only new cash by positive gap and conserves whole yuan",()=>{
+  for(const [i,profile] of strategies.entries()){
+    assert.deepEqual(contribution([],i,100).lines.map(l=>l.add),profile.weights);
+    for(const n of [1,37,201,99999]){
+      const r=contribution([trialFund({amount:90000000,group:"nas"}),trialFund({group:"sp"})],i,n);
+      assert.equal(r.lines.reduce((s,l)=>s+l.add,0),n);
+      assert.equal(r.lines[3].add,0);
+      assert.equal(r.held,n*100);
+    }
+  }
+  assert.equal(contribution([],1,0),null);
+  assert.equal(contribution([],3,100),null);
+  assert.equal(contribution([],0,1.2),null);
+});
+test("Other assets suspend five-way allocation and expired purchase checks cannot be used",()=>{
+  const pick=trialFund({group:"sp",amount:0,guidePick:true,status:"capped",limit:150});
+  assert.equal(contribution([pick],1,100,pick.checked).lines[2].today,150);
+  assert.equal(contribution([pick],1,100,"2024-03-01").lines[2].today,0);
+  for(const group of ["other","overseas","cash"]){
+    const plan=contribution([pick,trialFund({group})],1,100,pick.checked);
+    assert.equal(plan.current,null);
+    assert.equal(plan.held,10000);
+    assert.equal(plan.lines.reduce((s,l)=>s+l.add,0),0);
+  }
+});
+test("Independent fund choices persist across backups without affecting the manual plan",()=>{
+  const sp=trialFund({group:"sp",guidePick:true}),nas=trialFund({group:"nas",guidePick:true});
+  const r=bookRead({rows:[sp,nas],guide:{choice:2,budget:700}});
+  assert.equal(r.guide.choice,2);
+  assert.equal(r.rows[0].weight,5000);
+  assert.equal(r.rows[1].guidePick,true);
+  assert.throws(()=>bookRead({rows:[sp,sp]}));
+  assert.throws(()=>bookRead({guide:{choice:1,budget:0}}));
+});

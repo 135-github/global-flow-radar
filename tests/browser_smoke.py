@@ -41,6 +41,12 @@ def check(browser, url, width, height):
             page.locator(f"#tab-fund-{key}" if width>768 else f'.mnav-btn[data-chapter="fund-{key}"]').click()
             page.locator(f"#fund-{key} .fd-card").first.wait_for()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        guide = page.locator("#fund-book [data-guide]")
+        guide.locator("[data-choice='2']").click()
+        guide.locator("[name=incoming]").fill("200")
+        assert "70 元" in guide.inner_text()
+        guide.locator(".ctrl-btn").click()
+        assert "方案已保存" in guide.inner_text()
         fund_page("list")
         assert page.locator(".fd-product").count() == 8
         page.locator(".fd-filters input[type=search]").fill("QDII")
@@ -53,6 +59,9 @@ def check(browser, url, width, height):
         page.locator("#fund-list .fd-study summary").click()
         assert "补齐三项费用" in page.locator("[data-ranked]").inner_text()
         fund_page("plan")
+        assert page.locator("#fund-plan [name=incoming]").input_value() == "200"
+        page.locator("#fund-plan [data-guide-route=cn]").select_option("0")
+        page.locator("#fund-plan [data-guide] .ctrl-btn").click()
         page.locator("#fund-plan .fd-study summary").click()
         page.locator("[data-fund=current]").click()
         page.locator("[name=topup]").fill("50")

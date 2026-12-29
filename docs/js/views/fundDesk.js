@@ -4,7 +4,11 @@ import {availability,buckets,emptyBook,groups,readBook,reference,simulate,splitB
 import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
 
+import {guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
+
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
+const localReview = localSeed && document.getElementById("local-fund-review")?.textContent;
+const review=localReview?JSON.parse(localReview):null;
 const storageKey = "gfr_fund_book_v1"+(localSeed?"_personal":"");
 let revision=0, book, warning="", filter="", category="", availableOnly=false, query="";
 let latest, history;
@@ -29,7 +33,7 @@ const catalog = [
 })));
 const byCode=code=>catalog.find(x=>x.code===code);
 function actions() {
-  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets?button("export","备份"):""}
+  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
 }
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
@@ -52,7 +56,7 @@ function holdings(s) {
   }
   return s.held.length ? `<section class="fd-card"><div class="fd-section-title"><h2>持仓明细 <small>${s.held.length} 条</small></h2>${toggle}</div>
     <div class="fd-row fd-title"><span>名称 / 方向</span><span>金额 / 持有收益</span><span>操作</span></div>
-    ${s.held.map(r=>`<div class="fd-row"><div><strong>${h(r.name)}</strong><small>${groups[r.group][0]} · ${details(r)}</small></div>
+    ${s.held.map(r=>`<div class="fd-row"><div><strong>${h(r.name)}</strong><small>${groups[r.group][0]} · ${details(r)}</small>${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
     <div><strong>${money(r.amount)}</strong><small class="${r.gain>0?"val-up":r.gain<0?"val-down":""}">${signed(r.gain)}</small></div>${button("edit:"+book.rows.indexOf(r),"编辑")}</div>`).join("")}
   </section>` : "";
 }
@@ -75,8 +79,8 @@ function dashboard() {
       <div class="fd-stack">${bucketsSorted.map(([k,n])=>`<i class="fd-${k}" style="width:${n/s.total*100}%"></i>`).join("")}</div>
       ${bucketsSorted.map(([k,n])=>`<div class="fd-pair"><span><i class="fd-${k}"></i>${buckets[k]}</span><span>${money(n)} 元　<b>${percent(n,s.total)}</b></span></div>`).join("")}
       </section></div>
-      ${progressPanel(book,s.total)}${simplify(book,s)}<div data-holdings>${holdings(s)}</div>`}
-      ${!s.held.length?progressPanel(book,0):""}
+      ${guideView(book,review)}${reviewNotes(book,review)}${progressPanel(book,s.total)}${simplify(book,s)}<div data-holdings>${holdings(s)}</div>`}
+      ${!s.held.length?guideView(book,null)+progressPanel(book,0):""}
       <p class="fd-note">${book.rows.length-s.held.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开原有资产账本 →</a></p>`;
 }
 
@@ -129,7 +133,7 @@ function planOutput(rows,budget) {
 }
 function plan() {
   const s=summary(book.rows);
-  return `${allocationPanel(book,s)}<section class="fd-card"><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
+  return `${guideView(book,review,true)}${allocationPanel(book,s)}<section class="fd-card"><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
     <p>只选这次要投入的几只，再填比例。比例只用于新增资金，不会改动持仓或发起交易。</p>
     ${!book.rows.length?link("list","挑选基金后再分配 →","btn-primary"):`<form data-plan>
       <label>本月预算（元）<input type="number" step=".01" min="0" max="1000000000" name="budget" value="${book.budget/100||""}" placeholder="填写金额"></label>
@@ -241,7 +245,7 @@ function editor(host,idx,seed) {
     const same=(!row.code||row.code===code)&&row.group===f.group;
     if(idx>=0&&!same&&(row.code||row.group!==f.group)&&
        !confirm("代码或方向已更改。将清除这条记录的旧费率、申购状态、重点标记和配置选择。继续吗？"))return;
-    const next={focus:same&&row.focus,route:same&&row.route,profile:profileData(f),
+    const next={guidePick:same&&row.guidePick,focus:same&&row.focus,route:same&&row.route,profile:profileData(f),
       name:f.name,code,group:f.group,amount:cents(f.amount)??0,gain:cents(f.gain),
       yesterday:cents(f.yesterday),weight:row.weight||0,regular:!!row.regular,partial:row.partial&&!code,
       status:f.status,limit:cents(f.limit),checked:f.status==="unknown"?"":today()};
@@ -305,6 +309,7 @@ function paint(host) {
   host.dataset.state=String(revision);
   const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
   host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+render();
+  bindGuide(host,()=>book,save,review);
   bindResearch(host,()=>book,save,()=>paint(host),catalog);
   if(host.id==="fund-plan")bindPlan(host);
   if(host.id==="fund-impact") {
@@ -393,6 +398,7 @@ export function showFunds(host,snapshot,series) {
       if(!page || !book || page.dataset.day===today())return;
       if(page.id==="fund-plan") {
         $(page,"[data-plan]")?.oninput();
+        $(page,"[data-guide]")?.oninput();
         const draft=$(page,"[data-targets]");
         if(draft) {
           for(const option of draft.querySelectorAll("option[value]:not([value=''])")) {
@@ -416,7 +422,10 @@ export function showFunds(host,snapshot,series) {
       warning="本机存储暂不可读。请先检查浏览器权限或导入备份。";
     }
   }
-  if(host.id!=="fund-impact" && host.dataset.day===today() && host.dataset.state===String(revision))return;
+  if(host.id!=="fund-impact" && host.dataset.day===today() && host.dataset.state===String(revision)) {
+    $(host,"[data-guide]")?.syncGuide?.();
+    return;
+  }
   paint(host);
 
 }

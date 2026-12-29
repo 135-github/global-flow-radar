@@ -57,7 +57,7 @@ export function readBook(raw) {
   const x=JSON.parse(raw);
   if (x?.version!==1 || !Array.isArray(x.rows) || x.rows.length>200 || !money(x.budget))
     throw Error("请选择有效的基金清单，最多 200 条。");
-  const codes=new Set(), focused=new Set(), routed=new Set();
+  const guidePicks=new Set(), codes=new Set(), focused=new Set(), routed=new Set();
   const rows=x.rows.map((r,i)=>{
     if (!r || typeof r.name!=="string" || !r.name.trim() || r.name.length>80 ||
         typeof r.code!=="string" || !/^(?:\d{6})?$/.test(r.code) ||
@@ -76,12 +76,23 @@ export function readBook(raw) {
       throw Error("同一指数只能重点跟踪一只，每类资产只能选一个补差入口。");
     if(r.focus===true)focused.add(r.group);
     if(r.route===true)routed.add(bucket);
-    return {focus:r.focus===true&&indexed.includes(r.group)&&r.amount>0,route:r.route===true,
+    if(r.guidePick===true) {
+      const key=bucket==="us"?r.group:bucket;
+      if(guidePicks.has(key))throw Error("每个方向只能设置一个新增入口。");
+      guidePicks.add(key);
+    }
+    return {guidePick:r.guidePick===true,focus:r.focus===true&&indexed.includes(r.group)&&r.amount>0,route:r.route===true,
       profile:readProfile(r.profile),name:r.name.trim(),code:r.code,group:r.group,amount:r.amount,gain:r.gain??null,
       yesterday:r.yesterday??null,weight:r.weight,status:r.status,checked:r.checked||"",
       limit:r.status==="capped"?r.limit:null,regular:r.regular===true,partial:r.partial===true};
   });
   const next={version:1,rows,budget:x.budget,events:readEvents(x.events??[])};
+  if(x.guide!=null) {
+    const {choice,budget}=x.guide;
+    if(![0,1,2].includes(choice)||!Number.isInteger(budget)||budget<1||budget>1e8)
+      throw Error("请检查每百元方案的档位和预算。");
+    next.guide={choice,budget};
+  }
   if(x.targets!=null) {
     const targets=Object.fromEntries(Object.keys(buckets).map(k=>[k,x.targets[k]??0]));
     if(!money(x.topup)||!x.topup||Object.values(targets).some(n=>!money(n))||
