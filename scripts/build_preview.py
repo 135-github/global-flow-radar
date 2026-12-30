@@ -21,13 +21,24 @@ def minify_css(css):
     return "\n".join(lines)
 
 
+def inline_art(css):
+    # A file:// preview has no supporting folder or font service.
+    def embed(match):
+        filename = match[1]
+        mime = "font/woff2" if filename.endswith(".woff2") else "image/svg+xml"
+        content = base64.b64encode((DOCS / "art" / filename).read_bytes()).decode("ascii")
+        return f'url("data:{mime};base64,{content}")'
+
+    return re.sub(r'url\("./art/([a-z-]+\.(?:svg|woff2))"\)', embed, css)
+
+
 def build(output_path=None):
     html = read(ROOT / "src" / "index.html")
     html = re.sub(r'<link rel="(icon|manifest|modulepreload)"[^>]*>\s*', "", html)
     html = re.sub(r'<script data-gfr-prefetch>[\s\S]*?</script>\s*', "", html)
     html = html.replace(
         '<link rel="stylesheet" href="./styles.css" />',
-        "<style>" + minify_css(read(DOCS / "styles.css")) + "</style>",
+        "<style>" + minify_css(inline_art(read(DOCS / "styles.css"))) + "</style>",
     )
     html = html.replace(
         "</head>",

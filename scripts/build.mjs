@@ -37,7 +37,9 @@ const cssSource = read("styles.css").replace(/\/\* @panels(?: (\w+))? \*\/([\s\S
   });
 if (!panelStyles.has("panels") || /@(?:end)?panels/.test(cssSource)) throw Error("Unpaired panel CSS");
 const minCss = async text => (await transform(text, {...options, loader:"css"})).code;
-const css = await minCss(cssSource);
+// app.css lives under assets/. Lazy panel styles are injected into the document
+// and keep their page-relative URLs, including on project Pages subpaths.
+const css = await minCss(cssSource.replaceAll("./art/", "../art/"));
 const styles = new Map(await Promise.all([...panelStyles].map(async ([name,source])=>[name,
   `{const style = document.createElement("style");
     style.dataset.studio = ${JSON.stringify(name)};
@@ -163,7 +165,7 @@ write("assets/main.js",fallback);
 write("assets/app.css", css);
 write("index.html", shell);
 write("sw.js", worker);
-for (const path of ["favicon.svg", "manifest.json", "briefs", "data"]) {
+for (const path of ["favicon.svg", "manifest.json", "art", "briefs", "data"]) {
   cpSync("docs/" + path, "dist/" + path, {recursive:true});
 }
 

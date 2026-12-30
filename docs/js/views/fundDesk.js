@@ -103,24 +103,24 @@ function dashboard() {
     ["cn","境内宽基与红利","对比指数和费率"],
     ["bond","债券基金","区分期限与信用风险"],
     ["us","海外指数 QDII","核实限额和汇率风险"],
-    ["gold","黄金联接","看黄金在组合中的占比"]
+    ["gold","黄金联接","查看黄金配置占比"]
   ];
   return !s.held.length ? `<div class="fx-home">
       <div class="fx-launch">
         <section class="fd-card fd-total fx-hero">
-          <span class="fx-kicker">场外基金　/　长期组合</span>
-          <h2>从第一只基金开始</h2>
-          <p>按支付宝持有页录入。相同指数合并看占比，A、C 份额分别记账。</p>
+          <span class="fx-kicker">场外基金　·　长期投资</span>
+          <h2>建立基金组合</h2>
+          <p>录入支付宝持仓，按指数看占比。<br>A、C 份额分别记账。</p>
           <div class="fd-heading">${actions()}<small>${storage}</small></div>
         </section>
-        <div class="fd-section-title"><h2>按方向挑基金</h2>${link("list","全部基金 →")}</div>
+        <div class="fd-section-title"><h2>按类别选基金</h2>${link("list","全部基金 →")}</div>
         <div class="fx-directions">${directions.map(([k,t,d])=>button("category:"+k,`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`,"fx-dir fx-"+k)).join("")}</div>
         <div class="fx-links">${growthButton()}${link("impact","查看市场影响 →")}</div>
       </div>
       ${guideView(book,null)}
     </div>
     ${progressPanel(book,0)}
-    <p class="fd-note">${book.rows.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开原有资产账本 →</a></p>`:
+    <p class="fd-note">${book.rows.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开资产账本 →</a></p>`:
     `<div class="fd-heading">${actions()}<span>${storage}</span></div>
     <div class="fd-grid fx-portfolio"><section class="fd-card fd-total"><span class="fx-kicker">持有合计（元）</span><h2>${money(s.total)}</h2>
       <div class="fd-facts"><div><small>持有收益</small>${signed(s.gain)}</div><div><small>${snap?"昨日收益 · 顶部":"昨日收益"}</small>${signed(snap?.yesterday??s.yesterday)}</div><div><small>${snap?"累计收益":"持有条数"}</small>${snap?signed(snap.lifetime):s.held.length}</div></div>
@@ -134,7 +134,7 @@ function dashboard() {
       </section></div>
       <div class="fx-home fx-logged">${guideView(book,review)}<div class="fx-launch">${progressPanel(book,s.total)}${simplify(book,s)}</div></div>
       <div data-holdings>${holdings(s)}</div>${reviewNotes(book,review)}
-      <p class="fd-note">${book.rows.length-s.held.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开原有资产账本 →</a></p>`;
+      <p class="fd-note">${book.rows.length-s.held.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开资产账本 →</a></p>`;
 }
 
 const prompts={

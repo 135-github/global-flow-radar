@@ -15,7 +15,7 @@ export function guideView(book,review,full=false) {
   const {choice,budget}=defaults(book);
   const logged=book.rows.some(r=>r.amount);
   return `<section class="fd-card fg-card">
-    <div class="fd-section-title"><h2>${logged?"下一笔怎么投":"每 100 元怎么分"}</h2><small>${logged?"按本机持仓试算":"空清单 · 示例比例"}</small></div>
+    <div class="fd-section-title"><h2>${logged?"新增资金分配":"资产配置试算"}</h2><small>${logged?"按本机持仓试算":"示例组合"}</small></div>
     <form data-guide>
       <div class="fg-switch" role="group" aria-label="选择风险示例">
         ${strategies.map((p,i)=>`<button type="button" data-choice="${i}" aria-pressed="${i===choice}">${p.title}</button>`).join("")}
@@ -25,7 +25,7 @@ export function guideView(book,review,full=false) {
       ${logged?"<small>请先扣除已安排的扣款和在途资金。</small>":""}
       <div data-show-guide aria-live="polite"></div>
       <div class="fd-actions"><button class="ctrl-btn">保存此方案</button>${full?"":planLink}<span role="status"></span></div>
-      <small>仅保存至本机。每百元方案、手动预算和自定目标独立试算，请勿重复投入。</small>
+      <small>方案仅保存在本机。此处与手动预算、自定目标分别计算，避免重复投入。</small>
     </form>
     ${review&&logged&&book.rows.some(r=>reviewMatch(r,review))?`<div class="fg-tip">${h(review.reminder)} <a href="四组指数与定投方案.html" target="_blank" rel="noreferrer noopener">完整研究与曲线 ↗</a></div>`:""}
   </section>`;
@@ -59,7 +59,7 @@ function display(plan,profile,book,full,review) {
       <small>${!l.add?"本次无需增加":!l.row?"未指定，暂留":l.today?`当日可安排 ${yuan(l.today)} 元${l.days>1?" · 超额部分暂留":""}`:states[l.status]+" · 暂留"}</small></div>`).join(""):""}
     ${full&&!blocked&&!book.rows.length?`<div class="fd-result">这是示例分配。${plan.held?`<a href="#/tab/funds?section=fund-list">先选基金</a>，再核对当天可用额度。`:""}</div>`:
       full&&!blocked?`<div class="fd-result">按今日已核对额度，暂留 <b>${yuan(plan.held)} 元</b>。仅按今天一次计算，最低申购金额、实际费用和后续可用额度请在提交前确认。</div>`:""}
-    <div class="fg-stress"><span>同步下跌试算</span><span>${current==null?"":"当前 "+current.toFixed(2)+"%　"}目标 <b>${decline.toFixed(2)}%</b></span></div>
+    <div class="fg-stress"><span>同步下跌情景</span><span>${current==null?"":"当前 "+current.toFixed(2)+"%　"}目标 <b>${decline.toFixed(2)}%</b></span></div>
     <details class="fx-method"><summary>计算方法和下跌假设</summary><small class="fg-method">先按新增后总额算目标，只给低于目标的方向补差，按缺口比例分配到整元。境内权益包含所有国内股票基金，债券含全部期限。假设债券、境内权益、标普、纳指与黄金分别下跌 3%、30%、30%、40%、10%，均按人民币计。示例不代表预测或最大亏损。</small></details>`;
 }
 

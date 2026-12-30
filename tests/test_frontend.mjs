@@ -2573,11 +2573,38 @@ test("V18.0 3-Seat Grounded IC Committee, Print-Ready Private Annual Report, Wor
   assert.ok(fs.existsSync(path.join(rootDir, "jsconfig.json")), "jsconfig.json must exist");
 });
 
-test("Executive 300% UI polish: zero neon hex leaks, non-wrapping clock bar, chart collision guards & Private Bank report", async () => {
+test("Typography assets are local and light/dark panel text stays legible", () => {
+  const docs = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../docs");
+  const css = fs.readFileSync(path.join(docs,"styles.css"), "utf8");
+  const colors = selector => Object.fromEntries([...css.split(selector)[1].split("}")[0]
+    .matchAll(/--([\w-]+):\s*#([0-9a-f]{6});/gi)].map(m => [m[1],m[2]]));
+  function luminance(hex) {
+    return hex.match(/../g).reduce((sum,c,i) => {
+      const v=parseInt(c,16)/255;
+      return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+    },.05);
+  }
+  for (const theme of [":root {",'html[data-theme="light"] {']) {
+    const palette=colors(theme);
+    for (const key of ["text","text-sec","text-dim","accent","metal","green","red","btn-primary-ink"]) {
+      const a=luminance(palette[key]);
+      const b=luminance(palette[key==="btn-primary-ink"?"accent":"panel"]);
+      assert.ok(Math.max(a,b)/Math.min(a,b)>=4.5, theme+" "+key);
+    }
+  }
+  for (const file of ["display-core.woff2","display-research.woff2"]) {
+    assert.ok(css.includes('./art/'+file));
+    const font=fs.readFileSync(path.join(docs,"art",file));
+    assert.equal(font.subarray(0,4).toString(),"wOF2");
+  }
+  assert.match(fs.readFileSync(path.join(docs,"art/OFL.txt"),"utf8"),/SIL OPEN FONT LICENSE/);
+});
+
+test("Editorial palette, single-line clock, chart collision guards and report", async () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
-  assert.match(css, /:root\s*\{[^}]*--accent:\s*#91BCFF/, "Dark theme uses a high-contrast blue accent");
-  assert.match(css, /html\[data-theme="light"\]\s*\{[^}]*--bg:\s*#F3F6FA/, "Light theme uses the cool neutral canvas");
+  assert.match(css, /:root\s*\{[^}]*--accent:\s*#e7ca93/, "Gold accent on the dark theme");
+  assert.match(css, /html\[data-theme="light"\]\s*\{[^}]*--bg:\s*#f6f4ee/, "Warm neutral canvas on the light theme");
   assert.match(css, /\.clock-inner[\s\S]*flex-wrap:\s*nowrap/, "Market clock bar must stay single-line");
   assert.doesNotMatch(css, /#F0B90B|#F6465D|#0ECB81/i, "styles.css must not contain legacy neon hex colors");
 
@@ -2892,9 +2919,9 @@ test("Instant Light-theme first paint: zero-FOUC bootstrap, modulepreload, early
   const mainSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "main.js"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
 
-  // 1. Default theme is light, with a navy masthead. Set the theme before styles.css.
+  // 1. Default theme is light, with an ink-green masthead. Set the theme before styles.css.
   assert.match(html, /<html[^>]+data-theme="light"/);
-  assert.match(html, /<meta name="theme-color" content="#102946"/);
+  assert.match(html, /<meta name="theme-color" content="#0c332f"/);
   const bootIdx = html.indexOf('localStorage.getItem("gfr_v3_theme")');
   const cssIdx = html.indexOf('href="./styles.css"');
   assert.ok(bootIdx > 0 && cssIdx > bootIdx, "Zero-FOUC theme bootstrap must execute before styles.css");
