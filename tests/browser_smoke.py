@@ -47,7 +47,10 @@ def check(browser, url, width, height):
         assert "70 元" in guide.inner_text()
         guide.locator(".ctrl-btn").click()
         assert "方案已保存" in guide.inner_text()
+        assert not page.evaluate("performance.getEntriesByType('resource').some(e=>/daily_stock\\.json|discovery\\.json/.test(e.name))")
         fund_page("list")
+        page.locator("[data-company-list]").wait_for(timeout=16000)
+        assert page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('discovery.json'))")
         assert page.locator(".fd-product").count() == 12
         page.locator(".fd-filters input[type=search]").fill("QDII")
         assert page.locator(".fd-product").count() == 3
@@ -136,7 +139,7 @@ def check(browser, url, width, height):
         page.locator('#trend-period [data-months="12"]').click()
         assert page.locator('#trend-period [aria-pressed="true"]').get_attribute("data-months") == "12"
         assert page.locator("#v5-heat [data-fav]").count() == 0
-        assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('daily_stock.json'))")
+        assert not page.locator('style[data-studio="dailyStockView"]').count()
         if width<=768: page.locator("#more-tabs").click()
         daily = "#tab-company" if width > 768 else '.mnav-btn[data-chapter="daily-stock"]'
         page.locator(daily).click()
@@ -549,9 +552,11 @@ elif __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
         from browser_workspace import check_workspace
+        from browser_discovery import verify as check_discovery
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
             check_workspace(browser, f"http://127.0.0.1:{server.server_port}/", 390)
+            check_discovery(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             for size in [(1440, 900), (1224, 784), (390, 844)]:
                 check(browser, f"http://127.0.0.1:{server.server_port}/", *size)
         finally:
