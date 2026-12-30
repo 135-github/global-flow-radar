@@ -35,7 +35,7 @@ def fetch(url):
 
 # The distributor directory is per share class. Never infer today's trading
 # permissions from a listing, or build the query list from a user's records.
-CLASSES = (*TARGETS, "161125", "007364", "007339", "009052", "012860", "007365")
+CLASSES = (*TARGETS, "161125", "007364", "007339", "009052", "012860", "007365", "161130")
 
 
 def distributor_sheet(content):
@@ -213,7 +213,7 @@ def watch(previous, markets, series, day):
 
 # The fund manager publishes ETF weight and direct equities on the class page.
 # Keep the two legs separate. A contractual minimum is not an observed weight.
-def feeder(html, code, day):
+def manager_period(html, code, day):
     match = re.search(r"""var\s+fundCode\s*=\s*["'](\d{6})["']""", html)
     stamp = re.search(r"""var\s+assets_searchDate\s*=\s*["']([\d-]+)["']""", html)
     if not match or match[1] != code or not stamp:
@@ -221,7 +221,12 @@ def feeder(html, code, day):
     period = date.fromisoformat(stamp[1])
     if period > date.fromisoformat(day) or period.isoformat()[5:] not in ("03-31", "06-30", "09-30", "12-31"):
         raise ValueError("invalid reporting period")
-    etf = TARGETS[code]
+    return period
+
+
+def feeder(html, code, day, target=None):
+    period = manager_period(html, code, day)
+    etf = target or TARGETS[code]
     weight, direct = None, []
     for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, flags=re.S | re.I):
         header = re.sub(r"\s+", "", plain(table.split("</tr>", 1)[0]))
@@ -279,7 +284,7 @@ def collect(day, batch, previous, get=fetch):
         queue("feeders", code, f"https://www.efunds.com.cn/fund/{code}.shtml", feeder, code)
         queue("positions", code, "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?"
               f"type=jjcc&code={etf}&topline=10", holdings, etf)
-    for code in (*TARGETS, "161125", "007364"):
+    for code in (*TARGETS, "161125", "161130", "007364"):
         queue("funds", code, f"https://fund.eastmoney.com/pingzhongdata/{code}.js", trend, code)
 
     def run(job):
@@ -353,12 +358,16 @@ def refresh(stock, previous):
     except Exception as exc:
         result["errors"].append("extra/"+type(exc).__name__)
         result["extra"] = []
+    from engines import value_lab
+    value_lab.attach(stock, result, previous, fetch)
     return result
 
 def validate(data, stock):
     """Keep private records out of the public research payload and reject mixed vintages."""
     assert data["schema"] == 1 and data["batch_id"] == stock["batch_id"] and data["day"] == stock["day"]
-    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks"}
+    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks","multiples","overseas"}
+    from engines import value_lab
+    value_lab.validate(data, stock)
     for code, item in data.get("feeders", {}).items():
         assert TARGETS[code] == item["etf"] and item["day"] <= data["day"]
         assert set(item) == {"etf", "day", "checked", "weight", "direct"} and 0 < item["weight"] <= 100
@@ -373,7 +382,7 @@ def validate(data, stock):
         assert row["state"] in ("listed", "remark", "unconfirmed")
         assert date.fromisoformat(row["day"]) <= datetime.now(CST).date()
     assert set(data["markets"]) <= MARKETS.keys()
-    assert set(data["funds"]) <= {*TARGETS, "161125", "007364"}
+    assert set(data["funds"]) <= {*TARGETS, "161125", "161130", "007364"}
     assert len({r["code"] for r in data.get("extra", [])}) == len(data.get("extra", []))
     for key, m in data["markets"].items():
         assert m["code"] == MARKETS[key] and m["start"] < m["end"] <= m["day"] <= data["day"]

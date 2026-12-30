@@ -3,9 +3,10 @@ import {fresh,research,usable} from "./discovery.js";
 import {progress} from "./fundResearch.js";
 
 export const portfolios={
-  "110020":"large","009051":"dividend","110026":"gem","017937":"medical","013308":"hktech","022459":"broad"
+  "110020":"large","009051":"dividend","110026":"gem","017937":"medical","013308":"hktech","022459":"broad",
+  "161125":"sp","161130":"nas"
 };
-const baseCodes={"007339":"110020","009052":"009051"};
+const baseCodes={"007339":"110020","009052":"009051","012860":"161125"};
 const underlying=code=>baseCodes[code]||code;
 const exact=(row,group)=>!row.partial&&row.group===group;
 const stockCode=v=>/^\d{5,6}$/.test(v);
@@ -21,6 +22,17 @@ export function lookThrough(data,code,day=today()){
       data.errors?.some(e=>e.startsWith(section+"/"+base+"/")))return null;
     return row;
   };
+  if(base==="161125"||base==="161130"){
+    const row=item("overseas"),etf=base==="161130"?"159696":null;
+    if(!row||row.checked!==data.day||row.etf!==etf||!usableWeight(row.portion)||(!etf&&row.portion!==100)||
+       !Array.isArray(row.stocks)||row.stocks.length!==10||new Set(row.stocks.map(s=>s.code)).size!==10||
+       row.stocks.some(r=>!/^[A-Z][A-Z.-]{0,8}$/.test(r.code)||!usableWeight(r.weight))||sum(row.stocks,"weight")>100)return null;
+    const stocks=row.stocks.map(r=>{
+      const weight=r.weight*row.portion/100;
+      return {...r,weight,direct:etf?0:weight,via:etf?weight:0};
+    }).sort((a,b)=>b.weight-a.weight);
+    return {code,base,day:row.day,etf,portion:row.portion,stocks,cover:sum(stocks,"weight"),us:true};
+  }
   const report=item("feeders"),pos=item("positions");
   if(!report||!pos||report.day!==pos.day||pos.etf!==report.etf||!usableWeight(report.weight)||
       !Array.isArray(report.direct)||!Array.isArray(pos.top)||!pos.top.length)return null;

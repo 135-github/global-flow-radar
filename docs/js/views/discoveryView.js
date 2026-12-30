@@ -1,3 +1,5 @@
+import {historyWindow,review,stress,trendEvidence} from "../valueLab.js";
+import {lookThrough} from "../compound.js";
 import {escHtml as h} from "../format.js";
 import {loadDailyStock,loadDiscovery} from "../data.js";
 import {reference,today} from "../fundBook.js";
@@ -13,7 +15,7 @@ const metric=(title,v)=>`<div><small>${title}</small><b>${v}</b></div>`;
 const none=t=>`<p class="dr-empty" role="status">${t}</p>`;
 const visit=(code,name)=>`<button type="button" class="dr-jump" data-visit="${code}">${h(name)} →</button>`;
 const tabs={companies:"好公司",funds:"基金优选",map:"估值地图",future:"看未来",deposit:"下一笔"};
-const flags={quality:"盈利质量",cheap:"同行折价",dividend:"持续派息",strict:"原库严选"};
+const flags={quality:"盈利质量",cheap:"同行折价",dividend:"持续派息",strict:"原库严选",ownLow:"自身低位",trap:"折价有风险",candidate:"四项通过"};
 const heading=(title,sub)=>`<div class="fd-section-title"><h2>${title}</h2><small>${sub}</small></div>`;
 const state={focus:"",onlyOpen:false,filters:false,limit:10,tab:"companies",q:"",flags:new Set(),order:"combined",fund:"watch",open:"",budget:100,targets:lanes.map(l=>l[2])};
 
@@ -21,12 +23,107 @@ function supporting(title,html){
   return window.matchMedia("(max-width:940px)").matches
     ? `<details class="dr-support"><summary>${title}</summary>${html}</details>`:html;
 }
+const lab={years:5,field:"pe",shock:20,discount:20};
+function historyChart(win,key){
+  const rows=win.points,values=rows.map(r=>r[key]),max=Math.max(...values),median=win[key].median;
+  const min=Math.min(...values.filter(Boolean)),span=max-min;
+  const y=v=>span?100-90*(v-min)/span:55,x=i=>i*480/(rows.length-1);
+  const path=values.map((v,i)=>v?`${values[i-1]?"L":"M"}${x(i).toFixed(2)} ${y(v).toFixed(2)}`:"").join(" ");
+  const read=i=>`${rows[i].day||"缺月"}　${num(values[i],2," 倍")}`;
+  const index=values.findLastIndex(v=>v);
+  return `<div class="vl-chart" data-history="${key}">
+    <div class="fd-pair"><b>历史中位 ${num(median,2)} 倍</b><output data-read>${read(index)}</output></div>
+    <div class="vl-plot">
+      <svg viewBox="0 0 480 110" preserveAspectRatio="none" aria-hidden="true">
+        <path stroke="currentColor" stroke-opacity=".45" stroke-dasharray="4 5" d="M0 ${y(median)}H480"/>
+        <path stroke="currentColor" fill="none" vector-effect="non-scaling-stroke" stroke-width="2.2" stroke-linejoin="round" d="${path}"/>
+      </svg><i style="left:${x(index)/4.8}%"></i>
+      <input aria-label="逐月查看历史倍数" aria-valuetext="${read(index)}" type="range" data-scrub min="0" max="${rows.length-1}" value="${index}">
+    </div>
+    <div class="fd-pair"><small>区间 ${num(min)} – ${num(max)} 倍</small><small>虚线为中位数 · 拖动查看</small></div>
+  </div>`;
+}
+function scenario(c,win){
+  const result=stress(c,win,lab.shock,lab.discount);
+  if(!result)return "经营质量未通过、财报不全或存在风险提示，暂不计算参考线。";
+  return `<span>压力试算 · 非目标价</span><strong>${num(result.line)} 元</strong>
+    <span>相对收盘价 ${result.change>0?"+":""}${pct(result.change)}</span>
+    <small>留出折扣前，按盈利为 ${num(result.earnings)} 元，按净资产为 ${num(result.book)} 元。两项取低。</small>`;
+}
+function labBody(c){
+  const win=c.windows[lab.years],risks=c.risks;
+  const controls=(name,key,values,unit)=>`<label>${name}<select data-model="${key}">${values.map(n=>`<option value="${n}" ${lab[key]===n?"selected":""}>${n}${unit}</option>`).join("")}</select></label>`;
+  const warnings=!c.qualityReady?"财报或同行资料不足，暂不能排查经营风险。":risks.length?risks.join("。")+"。":
+    c.quality?"已核对扣非、回款、资本开支、债务与分配。仍需留意行业变化和未来盈利。":c.reasons.join("、")+"。";
+  return `<div class="vl-layout">
+    <div><div class="vl-knobs">
+      ${controls("对照区间","years",[3,5]," 年")}
+      <label>估值指标<select data-model="field"><option value="pe">市盈率</option><option value="pb" ${lab.field==="pb"?"selected":""}>市净率</option></select></label></div>
+      ${win?`<div class="vl-stats">${["pe","pb"].map(k=>`<span>${k.toUpperCase()} 分位 <b>${pct(win[k].rank)}</b> · ${win[k].n} 月</span>`).join("")}</div>${historyChart(win,lab.field)}`:
+        none("有效月份不足或当前价格不可比。可切换区间，银行等金融企业需单独评估。")}
+    </div>
+    <div><b>${c.trap?"折价背后的风险":"经营风险排查"}</b>
+      <p>${h(warnings)}</p>
+      ${win&&c.quality&&!risks.length?`<div class="vl-knobs">${controls("盈利下降","shock",[0,10,20,30,40,50],"%")}${controls("另留安全边际","discount",[0,10,15,20,25,30,40,50],"%")}</div>`:""}
+      ${win?`<div class="vl-stress" data-stress aria-live="polite">${scenario(c,win)}</div>`:""}
+    </div></div>
+    <details class="vl-notes"><summary>数据来源与计算方法</summary>按已结束月份的沪深300联接净值日期取月末估值。正倍数中不高于当前值的占比即分位，每项要求至少八成月份有效且最近两月有值。缺失及非正值留空。折价提示沿用五年窗口。${link("https://data.eastmoney.com/gzfx/","估值来源")}
+    <br>参考线按当前每股盈利和每股净资产分别乘以各自的历史、同行中位数中较低者。只下调盈利，按两种结果较低者再打折。假设净资产不变，仅用于压力测试，不能据此确定买价。</details>`;
+}
+function labPanel(c){
+  const title=c.trap?"有折价，先查经营风险":c.candidate?"四项条件均通过":c.ownLow?"两项估值处于自身低位":c.history?"历史估值与安全边际":"历史估值与数据要求";
+  return `<details class="vl-panel" data-lab="${c.card.code}"><summary>${title}<span>查看依据与试算</span></summary>
+    <div data-model-body>${labBody(c)}</div></details>`;
+}
+function valueMap(companies){
+  const eligible=companies.filter(c=>c.history);
+  const low=eligible.filter(c=>c.ownLow).sort((a,b)=>Number(b.candidate)-Number(a.candidate)||Number(a.trap)-Number(b.trap));
+  const row=c=>{
+    const gaps=[!c.quality&&"经营",!c.dividend&&"分红",!c.cheap&&"同行折价"].filter(Boolean);
+    return `<div class="vl-row"><button class="dr-jump" data-find-company="${c.card.code}">${h(c.card.name)} →</button>
+      <span>PE ${pct(c.history.pe.rank)}　PB ${pct(c.history.pb.rank)}</span><small>${c.trap?"风险待查 · ":""}${gaps.length?"待核 "+gaps.join("、"):"四项通过"}</small></div>`;
+  };
+  return `${heading("企业估值 · 与自己比",`可比 ${eligible.length} / ${companies.length} 家`)}
+    <p>五年内市盈率、市净率分位均在最低两成的有 ${low.length} 家。其中经营、派息和同行折价也通过的有 ${low.filter(c=>c.candidate).length} 家。点公司名核对原因与基金路径。</p>
+    <div class="vl-list">${low.map(row).join("")||none("当前没有可确认的双低企业。")}</div>`;
+}
+function basketEvidence(companies,code){
+  const t=trendEvidence(companies,code);
+  if(!t.valid)return `<p class="vl-note">可比样本 ${t.n} 家，覆盖目标 ETF ${pct(t.weight)}。不足 3 家或 10% 时保留假设，暂不判断。</p>`;
+  return `<details class="vl-trend"><summary>${t.count} / ${t.n} 家扣非增长且经营现金净流入</summary>
+    <p>${h(t.day)} 目标 ETF 前十名中，可比样本占净值 ${pct(t.weight)}。${h(t.period)} 扣非盈利、同比增长且经营现金净流入的有 ${t.count} 家。</p>
+    <small>历年扣非盈利且增长、经营现金超过资本开支的家数</small>
+    <div class="vl-years">${t.yearly.map(a=>`<span>${a.year}<i style="--fraction:${a.count*100/t.n}%"></i>${a.count} / ${t.n}</span>`).join("")}</div>
+    <div class="vl-names">${t.sample.map(c=>`<button class="dr-jump" data-find-company="${c.card.code}">${h(c.card.name)}</button>`).join("")}</div></details>`;
+}
+
+function modelInput(el,companies){
+  const box=el.closest("[data-lab]");
+  const c=companies.find(c=>c.card.code===box.dataset.lab);
+  const key=el.dataset.model;
+  if(key){
+    lab[key]=key==="field"?el.value:Number(el.value);
+    if(key==="shock"||key==="discount"){
+      box.querySelector("[data-stress]").innerHTML=scenario(c,c.windows[lab.years]);
+    }else{
+      box.querySelector("[data-model-body]").innerHTML=labBody(c);
+      box.querySelector(`[data-model="${key}"]`).focus({preventScroll:true});
+    }
+  }else{
+    const i=el.valueAsNumber,row=c.windows[lab.years].points[i];
+    const text=`${row.day||"缺月"}　${num(row[lab.field],2," 倍")}`;
+    el.setAttribute("aria-valuetext",text);
+    box.querySelector("[data-read]").textContent=text;
+    box.querySelector(".vl-plot i").style.left=100*i/Number(el.max)+"%";
+  }
+}
 function priceView(c){
   const v=valuationReadout(c);
   if(!v)return `<strong>暂不判断</strong><p>${c.financial?"金融行业需要不同的估值方法。":"缺少有效股价、正估值倍数或足够的同行样本。请核对披露日期。"}</p>`;
   const gap=n=>Math.abs(n)<.05?"与同行中位接近":`比同行中位${n<0?"低":"高"} ${pct(Math.abs(n))}`;
   return `<strong>${v.label}</strong>
     <p>收盘 ${num(v.close)} 元。市盈率 ${num(v.pe,1)} 倍，${gap(v.peGap)}。市净率 ${num(v.pb,1)} 倍，${gap(v.pbGap)}。</p>
+    ${c.history?`<small>自身五年分位　PE ${pct(c.history.pe.rank)} · PB ${pct(c.history.pb.rank)}</small>`:"<small>五年历史暂不可比</small>"}
     ${supporting("盈利下降会怎样",`<small>若盈利下滑 20% 而股价不变，市盈率将升至 ${num(v.stress,1)} 倍，当前同行中位为 ${num(v.peMedian,1)} 倍。折价也可能源于盈利下滑。</small>`)}`;
 }
 function lastingView(c){
@@ -47,7 +144,7 @@ function pathView(route){
   return `<div class="dr-path" data-path="${f.code}">
     <strong>${h(f.name)}</strong>
     <div class="dr-identity"><b>${f.code}</b>${tag(channel,route.allowed)}</div>
-    <p>${h(l.day)} 目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
+    <p>${h(l.day)} 目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。${route.exposure?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
     <div class="dr-path-actions">${button("copy:"+f.code,"复制代码")}${button(i<0?"sample:"+f.code:"edit:"+i,"核对申购")}</div>
     <small>${agencyLink(directory,f.code)} · ${f.code===l.code?visit(f.code,"查基金"):link("https://www.efunds.com.cn/fund/"+f.code+".shtml","查份额")}</small>
   </div>`;
@@ -74,7 +171,7 @@ function spotlight(list,paths){
       <button type="button" class="dr-jump" data-evidence="${focus.card.code}">查依据 ↓</button>
       ${list.length>1?`<button type="button" class="dr-jump" data-cycle="${list[(pos+1)%list.length].card.code}">下一家 →</button>`:""}
     </div>
-    <div aria-live="polite">${answers(focus,paths(focus))}</div></div>`;
+    <div aria-live="polite">${answers(focus,paths(focus))}</div>${labPanel(focus)}</div>`;
 }
 
 function companyDetail(c){
@@ -138,6 +235,7 @@ function companyPage(companies,stock){
       <p>财报期 ${h(stock?.library?.period||"待更新")}。盈利质量要求连续五年归母与扣非盈利，净资产收益率（ROE）中位数至少 10%，经营现金覆盖利润至少三年，扣减资本开支后至少四年及最近一年为正。本期经营现金与扣非利润为正，扣非降幅不超过 15%，负债率不超过 60%，ROE 不低于同行中位。</p>
       <p>同行折价要求正市盈率比同行中位低至少 20%，正市净率不高于同行中位。每项剔除自身，至少五个可比样本。折价可能反映经营风险。</p>
       <p>持续派息要求过去五个完整自然年都有现金除息，五年自由现金覆盖分配与付息，最近一年自由现金为正。税前股息率乘市盈率估算派息率，需大于 0 且不超过 85%，已知特别分红另核。</p>
+      <p>自身低位要求两个估值分位同时不超过 20%。四项通过还要求经营质量、持续派息与同行折价达标。同行折价或自身低位同时触发经营风险时，单列复核。</p>
       <p>银行、保险、券商等单独看。原库严选沿用独立规则，只对核心研究库评估。扩展样本取目标 ETF 季报前十名中的 A 股。数据来自东财公开财报、估值与分红记录。历史派息不保证将来分红。</p>
       <a href="#/tab/overview?section=daily-stock">原库严选与入选表现 →</a></details>`;
 }
@@ -145,7 +243,7 @@ function companyPage(companies,stock){
 function fundAction(fund,book){
   const i=book.rows.findIndex(r=>r.code===fund.code);
   return `<div class="fd-actions">${button(i<0?"sample:"+fund.code:"edit:"+i,i<0?"加入清单核对":"核对申购与费率","btn-primary")}${button("copy:"+fund.code,"复制代码")}
-    ${["sp","short"].includes(fund.group)?"":button("compound:"+fund.code,"穿透持仓")}
+    ${fund.group==="short"?"":button("compound:"+fund.code,"穿透持仓")}
     ${link("https://www.efunds.com.cn/fund/"+fund.code+".shtml","基金详情")}
     ${link("https://fund.stockstar.com/funds/f10/fundbuy_"+fund.code+".html","查代销")}</div>`;
 }
@@ -169,6 +267,7 @@ function fundRow(a,book){
       <p>估值按 PE、PB 平均分位反向换算。经营与趋势按已覆盖权重计算质量达标、当期扣非增长且五年末高于期初的比例，至少覆盖 5 家和净值 20%。三年回撤达 60% 或年费与跟踪误差合计达 3% 时对应项降至零，区间按直线折算。已有同指数持仓时互补项为零，申购限额计半分，暂停计零。</p>
       <p>各项均有数据、总分至少 70、低位观察、存在质量达标企业且已核实开放时列为优先复核。示例权重未经回测，不代表预期收益。</p></details>`}
     <p>${agencyLink(a.directory,f.code)}　当天申购与限额请在销售平台核对。</p>
+    ${["sp","nas"].includes(f.group)?button("compound:us","对照标普与纳指持仓"):""}
     ${fundAction(f,book)}
     </div></details>`;
 }
@@ -186,7 +285,7 @@ const macro=[
   ["日本",18,"939200/msci-japan-index","513520"],
   ["美国",23.13,"984000/msci-usa-index","SPY"]
 ];
-function mapPage(data,latest){
+function mapPage(data,latest,companies){
   const rows=Object.keys(markets).map(key=>({key,m:usable(data,"markets",key)}))
     .sort((a,b)=>(a.m?.peRank??101)-(b.m?.peRank??101));
   return `${heading("价格处在什么位置","历史分位 · 0 至 100%")}
@@ -198,6 +297,7 @@ function mapPage(data,latest){
       ${m?["pe","pb"].map(k=>`<div class="dr-meter"><span>${k.toUpperCase()} ${num(m[k])}</span><i><em style="width:${m[k+"Rank"]}%"></em></i><b>${pct(m[k+"Rank"])}</b></div>`).join("")+`<small>${h(m.day)} · 历史自 ${h(m.start)}</small>`:""}
       <div class="fd-actions">${code?visit(code,"查联接基金"):""}${link("https://baifenwei.com/index/"+key+"/","分位来源")}</div></article>`;
     }).join("")}</div>
+    ${valueMap(companies)}
     ${heading("全球市场对照","MSCI · 2026-11-30 固定参考")}
     <p>左侧为同月市盈率，右侧是独立的场内行情参照，跟踪对象可能不同。市场行业构成不同，不能按倍数直接判断谁更便宜。</p>
     ${macro.map(([name,pe,path,id])=>{
@@ -205,14 +305,17 @@ function mapPage(data,latest){
       return `<div class="fd-pair"><span>${link("https://www.msci.com/indexes/index/"+path,name)}　${num(pe)} 倍</span><small>${id} · ${row?h(row.date)+" 日涨跌 "+pct(row.move):"行情待更新"}</small></div>`;
     }).join("")}`;
 }
-function futurePage(data){
+function futurePage(data,companies){
   return `${heading("未来三到五年","研究假设 · 2026-12-30")}
-    <p>以下产业假设供人工复核。系统自动记录低估值出现后的基金表现，不把价格涨跌当成产业逻辑兑现。</p>
+    <p>用当前 ETF 重仓企业近五年的财报，检验盈利与现金流。样本按今天可见的持仓选取，存在选择偏差，不能代表整个行业或历史基金表现。</p>
     <div class="dr-grid">${[["110026","算力与自动化"],["013308","云服务与 AI 回报"],["017937","医疗设备更新"],["009051","企业现金分配"]].map(([code,label])=>
-      `<article><b>${label}</b><p>${research[code][2]}</p><p>反证 · ${research[code][3]}</p>${visit(code,"看对应基金")}</article>`).join("")}
+      `<article><b>${label}</b><p>${research[code][2]}</p><p>反证 · ${research[code][3]}</p>${basketEvidence(companies,code)}${visit(code,"看对应基金")}</article>`).join("")}
       <article><b>电网与储能</b><p>新增用电能否转成设备订单，再转成经营现金？跟踪电网投资、毛利率和应收账款。若竞争压价，需求扩张也可能无法增厚利润。</p>
       ${link("https://www.iea.org/reports/electricity-2026/grids","IEA 电网研究")}　<button class="dr-jump" data-find-company="600406">国电南瑞 →</button></article>
       <article><b>全球利率与汇率</b><p>若美元利率维持高位，科技股估值可能继续承压。若人民币升值，美元资产折算回报还会下降。</p><a href="#/tab/funds?section=fund-impact">持仓压力测试 →</a></article></div>
+    ${heading("美股两条路径","同季公开样本")}
+    <p>持有标普500和纳指100，可能重复持有相同的科技公司。先比较共同持仓，再核对基金份额和当天额度。</p>
+    <div class="fd-actions">${button("compound:us","对照标普500与纳指100","ctrl-btn")}${visit("161125","标普500")}${visit("161130","纳指100")}</div>
     <a href="#/tab/overview?section=daily-stock&study=track">查看公司入选表现 →</a>
     <hr>${heading("低位观察记录","从首次真实采集起算")}
     <p>两项估值分位都不超过 20% 时记录一次，同一份额 365 天内不重复。起点用之后首个已披露净值日，累计观察 90、365、1095 个自然日后的净值表现。尚未到期或数据有缺口时不估算。</p>
@@ -247,13 +350,22 @@ export async function mount(root,book,funds,latest,setSales){
   const match=d=>d?.batch_id&&d.batch_id===latest?.batch_id;
   const data=match(desk)?desk:null,stock=match(daily)?daily:null;
   const companies=universe(stock,data);
-  for(const c of companies)c.routes=participation(c,funds,book.rows,data);
+  const aligned=stock&&data&&stock.day===data.day&&data.period===stock.library?.period?data:null;
+  const positions=new Map(funds.map(f=>[f.code,lookThrough(aligned,f.code)]));
+  for(const c of companies){
+    c.routes=participation(c,funds,book.rows,aligned);
+    for(const route of c.routes){
+      route.exposure=positions.get(route.fund.code)?.stocks.find(r=>r.code===c.card.code)?.weight;
+    }
+    Object.assign(c,review(c,aligned));
+    c.windows={3:historyWindow(c,aligned,3),5:c.history};
+  }
   setSales?.(new Map(funds.map(f=>[f.code,agencyLink(directoryStatus(data,f.code),f.code)])));
   const items=funds.filter(f=>research[f.code]).map(f=>({...assess(f,data,companies,book.rows),directory:directoryStatus(data,f.code)}))
     .sort((a,b)=>Number(b.ready)-Number(a.ready)||Number(b.watch)-Number(a.watch));
   const stale=!data||!stock||!fresh(stock.day,today())||!fresh(data.day,today());
   root.innerHTML=`<section class="fd-card dr">
-    <div class="dr-lead"><div><small>长期研究　/　${h(data?.day||stock?.day||"待更新")}</small>
+    <div class="dr-lead"><div><small>价值研究　/　${h(data?.day||stock?.day||"待更新")}</small>
       <h2>基金与企业研究</h2></div>
       <div class="cr-entry">${button("compound","基金穿透","ctrl-btn")}
       <button type="button" class="dr-jump" data-catalog>看场外清单 ↓</button></div></div>
@@ -272,11 +384,12 @@ export async function mount(root,book,funds,latest,setSales){
   const draw=()=>{
     root.querySelectorAll("[data-section-dr]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.sectionDr===state.tab)));
     pane.innerHTML=({companies:()=>companyPage(companies,stock),funds:()=>fundPage(items,book),
-      map:()=>mapPage(data,latest),future:()=>futurePage(data),deposit:depositPage})[state.tab]();
+      map:()=>mapPage(data,latest,companies),future:()=>futurePage(data,companies),deposit:depositPage})[state.tab]();
     if(state.tab==="deposit")q("[data-deposit]").innerHTML=allocation(book.rows);
   };
   root.oninput=e=>{
     const el=e.target;
+    if(el.matches("[data-model],[data-scrub]")){modelInput(el,companies);return;}
     if(el.matches("[data-company-search]")){state.q=el.value;state.focus="";state.limit=10;fill();}
     if(el.matches("[data-only-open]")){state.onlyOpen=el.checked;state.limit=10;fill();}
     if(el.matches("[data-ranking]")){state.order=el.value;fill();}
@@ -329,7 +442,10 @@ export async function mount(root,book,funds,latest,setSales){
     else if("default" in d){state.targets=lanes.map(l=>l[2]);state.budget=100;}
     else return;
     draw();
-    if(d.findCompany&&q("[data-stock]"))q("[data-stock]").open=true;
+    if(d.findCompany&&q("[data-stock]")){
+      q("[data-stock]").open=true;
+      q("[data-lab]").open=true;
+    }
     if(d.findCompany||d.visit)q(".dr-tabs").scrollIntoView({block:"start"});
   };
   draw();

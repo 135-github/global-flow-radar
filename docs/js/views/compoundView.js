@@ -19,7 +19,7 @@ const tabs={inside:"穿透持仓",risk:"重叠风险",plan:"定投对照",report
 const labels=["固定比例","优先补差","估值微调"];
 const fundOptions=(list,code)=>list.map(f=>pick(f.code,f.code+" · "+f.name,code)).join("");
 const choices=(list,code,label,field)=>`<label>${label}<select data-cr-field="${field}">${fundOptions(list,code)}</select></label>`;
-const classGroup=code=>({"007339":"large","009052":"dividend"})[code]||portfolios[code];
+const classGroup=code=>({"007339":"large","009052":"dividend","012860":"sp"})[code]||portfolios[code];
 
 function stockTable(rows,companies,total,personal=false){
   const max=rows[0]?.amount||1;
@@ -51,10 +51,12 @@ function inside(ctx){
   const local=book.rows.find(r=>r.code===s.code&&r.group===classGroup(s.code)&&!r.partial);
   const confirmed=local?.checked===today()?local.status:"unknown";
   const description=mine?`按本机持有金额估算，${p.used.length} / ${p.held.length} 笔有同季明细。`:
+    f.us?(f.etf?`${source(s.code,"场外份额")} 的 ${pct(f.portion)} 投向 ${source(f.etf,"目标 ETF "+f.etf)}，只折算这部分的前十名。`:
+      `${source(f.base,"标普500基金")} 直接持有下列股票，人民币 A、C 份额共用组合。`)+ "同一公司的 GOOG 与 GOOGL 合并。":
     `${source(s.code,"联接基金")} 持有 <a target="_blank" rel="noopener noreferrer" href="https://fundf10.eastmoney.com/ccmx_${f.etf}.html">目标 ETF ${f.etf} ↗</a> 的比例为 ${pct(f.portion)}，再加直接持股。`;
   return selection+`<div class="cr-band"><div class="cr-title"><h3>能追溯到 ${rows.length} 家企业</h3><small>${h((mine?p.day:f.day)||"报告待核")}</small></div>
     <div class="cr-split"><i style="width:${coverage}%"></i></div>
-    <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",yuan(quality))}${metric("其余未拆分",yuan(total-known))}</div></div>
+    <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",rows.some(r=>companies.get(r.code)?.qualityReady)?yuan(quality):"待核")}${metric("其余未拆分",yuan(total-known))}</div></div>
     <p>${description}仅汇总季报披露的部分，未拆分金额包括其他持仓。估算使用报告期权重，不代表今天的实际仓位。</p>
     ${mine?"":`<div class="cr-flex"><small>${flag?.state==="listed"?"蚂蚁基金在代销名录中":"销售名录待核"} · 今日${states[confirmed]}${confirmed==="capped"?"，剩 "+yuan(local.limit):""}</small>${arrow("verify","核对申购")}</div>`}
     ${mine&&p.unmatched.length?`<details class="cr-note"><summary>未纳入拆分的 ${p.unmatched.length} 笔</summary>${p.unmatched.map(r=>`<p>${h(r.name)} · ${!r.code||r.partial?"代码或份额待确认":"暂无可匹配的同季报告"}　${yuan(r.amount)}</p>`).join("")}</details>`:""}
@@ -73,10 +75,13 @@ function risks(ctx){
     ${p.held.length?`<p>穿透后有 ${exposures.length} 家企业通过多只基金持有，已识别金额共 ${yuan(sum(exposures,"amount"))}，不等于可以直接削减的金额。</p>
        ${stockTable(exposures,companies,p.total,true)}`:""}
     ${title("两只基金买到了同一家公司吗","仅比较同一季报期")}
-    <div class="cr-controls">${choices(funds,s.a,"第一只","a")}${choices(funds,s.b,"第二只","b")}</div>
+    ${s.a==="161125"&&s.b==="161130"?"":`<div class="cr-flex">${arrow("us","对照标普500与纳指100")}</div>`}
+    <div class="cr-controls" data-cr-compare>${choices(funds,s.a,"第一只","a")}${choices(funds,s.b,"第二只","b")}</div>
     ${!result?notice("季报不同期或资料不全，暂不比较。"):result.same?notice("属于同一组合，份额之间的差异主要看渠道、费用和持有期限。"):
       `<div class="cr-band"><div class="cr-metrics">${metric("已知持仓重叠",pct(result.weight))}${metric("共同企业",result.common.length+" 家")}${metric("季报期",a.day)}</div></div>
-      <p>每家公司取两只联接基金已披露权重的较小值，再相加。未披露的股票可能让实际重叠更高。</p>
+      <p>每家公司取两只基金已披露权重的较小值，再相加。未披露的股票可能让实际重叠更高。</p>
+      ${a.us||b.us?`<p>仅看所选代码的同季公开样本。GOOG 与 GOOGL 合并计算。纳指联接按实际 ETF 仓位折算，其他同指数产品可能不同。</p>
+      <div class="cr-flex">${arrow("legA","查 "+s.a+" 持仓")}${arrow("legB","查 "+s.b+" 持仓")}</div>`:""}
       ${result.common.map(r=>`<div class="cr-pair"><b>${h(r.name)}</b><span>${pct(r.a)} / ${pct(r.b)}</span><strong>${pct(r.weight)}</strong></div>`).join("")}`}
     ${title("复核提醒","不自动交易")}
     ${names.length?notice("有 "+names.length+" 家已识别企业未通过当前盈利质量筛选。"+names.slice(0,5).map(r=>h(r.name)+"（"+h(companies.get(r.code).reasons[0])+"）").join("、")):"<p>仅对有足够财报的企业复核，未覆盖部分仍有风险。</p>"}
@@ -192,7 +197,7 @@ export async function openCompound(book,catalog,latest,go,tab="inside"){
   const modal=document.createElement("dialog");
   modal.className="cr-desk";
   modal.setAttribute("aria-label","长期复利研究");
-  modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V23</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
+  modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V23.1</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
     <div class="cr-nav">${Object.entries(tabs).map(([k,t])=>`<button type="button" data-cr="${k}">${t}</button>`).join("")}</div>
     <div class="cr-body" data-cr-body><p role="status">正在核对基金季报与净值…</p></div>`;
   document.body.append(modal);
@@ -210,12 +215,17 @@ export async function openCompound(book,catalog,latest,go,tab="inside"){
   const a=selected[0]||"110020";
   const state={years:3,tab:classGroup(tab)?"inside":tab,code:classGroup(tab)?tab:has?"mine":a,a,b:selected.find(k=>classGroup(k)!==classGroup(a))||(a==="022459"?"110020":"022459"),
     amount:100,budget:100,basis:has?"current":"example",targets:weights(book.rows,!has)};
+  function usComparison(){
+    Object.assign(state,{tab:"risk",a:"161125",b:"161130"});
+  }
+  if(tab==="us")usComparison();
   const ctx={state,book,catalog,funds,data,companies,portfolio:exposure(book.rows,data)};
   function draw(reset=true){
     for(const b of modal.querySelectorAll(".cr-nav button"))b.setAttribute("aria-pressed",String(state.tab===b.dataset.cr));
     body.innerHTML=(data?"":notice("公开数据缺失或批次不一致，相关计算暂停。"))+
       ({inside,risk:risks,plan,report})[state.tab](ctx);
     if(reset)body.scrollTop=0;
+    if(state.tab==="risk"&&state.a==="161125"&&state.b==="161130")q("[data-cr-compare]")?.scrollIntoView({block:"nearest"});
   }
   modal.oninput=e=>{
     const el=e.target;
@@ -249,6 +259,10 @@ export async function openCompound(book,catalog,latest,go,tab="inside"){
     const act=e.target.closest("[data-cr]")?.dataset.cr;
     if(!act)return;
     if(act==="close")return modal.close();
+    if(act==="us"){usComparison();draw();q("[data-cr-compare]").scrollIntoView({block:"start"});return;}
+    if(act==="legA"||act==="legB"){
+      state.code=act==="legA"?state.a:state.b;state.tab="inside";draw();return;
+    }
     if(Object.hasOwn(tabs,act)){state.tab=act;draw();return;}
     if(act==="verify"||act==="events"){
       modal.close();

@@ -74,7 +74,7 @@ def verify(browser, base, width, dest=None, private=False):
             loc(".dr-company[open]").wait_for()
         tab("funds")
         loc('[data-lens="all"]').click()
-        assert loc(".dr-fund").count()==8
+        assert loc(".dr-fund").count()==9
         if not private:
             loc('[data-share="013308"] > summary').click()
             loc('[data-share="013308"] [data-fund="sample:013308"]').click()

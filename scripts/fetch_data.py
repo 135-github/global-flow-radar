@@ -1957,7 +1957,9 @@ def _collect(strict: bool) -> int:
         desk = refresh(stock, load_json(path) or {})
         print("[discovery]", desk["day"], "markets", len(desk["markets"]), "funds", len(desk["funds"]),
               "extra companies", len(desk.get("extra", [])), "sales directories", len(desk.get("channels", {})),
-              "feeder reports", len(desk.get("feeders", {})), "benchmarks", len(desk.get("benchmarks", {})), "gaps", desk["errors"])
+              "feeder reports", len(desk.get("feeders", {})), "benchmarks", len(desk.get("benchmarks", {})),
+              "valuation months", len(desk.get("multiples", {}).get("dates", [])),
+              "US disclosures", len(desk.get("overseas", {})), "gaps", desk["errors"])
         save_json(path, desk)
     except Exception as exc:
         print("[discovery] unavailable:", type(exc).__name__)

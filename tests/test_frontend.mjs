@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V23\.0\.0/);
+  assert.match(shell,/V23\.1\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.0\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v23\.0\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.1\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v23\.1\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V23\.0\.0/);
+  assert.match(annualSrc, /Global Flow Radar V23\.1\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"23\.0\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"23\.1\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4374,4 +4374,85 @@ test("Discovery budget respects same-day limits, missing class and duplicate rou
   assert.equal(plan([{...r,group:"other",amount:55}]).outside,55);
   assert.equal(nextDeposit([r],10000,[1],day),null);
   assert.equal(plan([]).lines.reduce((a,b)=>a+b.share,0),10000);
+});
+
+import * as vLab from "../docs/js/valueLab.js";
+import * as vFunds from "../docs/js/compound.js";
+
+function valueSample(){
+  const dates=Array.from({length:60},(_,i)=>new Date(Date.UTC(2021,i,25)).toISOString().slice(0,10));
+  const annual=Array.from({length:5},(_,i)=>({year:2020+i,core:5+i,cash:8,capex:1}));
+  const c={priceReady:true,qualityReady:true,quality:true,cheap:true,dividend:true,coverage:2,payout:50,cash:5,
+    card:{code:"600000",annual,pe:10,pb:1,close:20,multiples:{pe:{median:18},pb:{median:1.7}}},
+    current:{period:"2025-09-30",cash:1,core:1,growth:10,debt:40},links:[{code:"110020",day:"2025-09-30",weight:4}]};
+  const series=dates.map(()=>[20,2]);
+  const d={day:"2026-01-02",multiples:{dates,series:{"600000":series}}};
+  return {c,d,series};
+}
+test("Value windows require adequate positive coverage and a recent observation",()=>{
+  const {c,d,series}=valueSample();
+  const read=()=>vLab.historyWindow(c,d,5,d.day);
+  assert.equal(read().pe.rank,0);
+  assert.equal(read().pe.n,60);
+  series.fill([-1,2],0,13);
+  assert.equal(read(),null);
+  assert.equal(vLab.historyWindow(c,d,3,d.day).pe.n,36);
+  series.fill([20,2]);
+  series.fill(null,58);
+  assert.equal(read(),null);
+  series.fill([20,2]);
+  assert.equal(vLab.historyWindow(c,d,5,"2026-01-15"),null);
+  d.multiples.dates[59]="2026-01-01";
+  assert.equal(read(),null);
+});
+test("Margin scenario respects peer ceilings and cuts only earnings before applying discount",()=>{
+  const {c,d}=valueSample(),review=vLab.review(c,d,d.day);
+  assert.equal(review.candidate,true);
+  const s=vLab.stress(c,review.history,25,20);
+  assert.equal(s.earnings,27);
+  assert.equal(s.book,34);
+  assert.equal(s.line,21.6);
+  assert.equal(vLab.stress(c,review.history,0,51),null);
+  c.quality=false;
+  assert.equal(vLab.stress(c,review.history,0,0),null);
+});
+test("Discount plus uncovered payout requires review and cannot be a candidate",()=>{
+  const {c,d}=valueSample();
+  c.coverage=.5;
+  Object.assign(c,vLab.review(c,d,d.day));
+  assert.equal(c.trap,true);
+  assert.equal(c.candidate,false);
+  assert.equal(vLab.stress(c,c.history,0,0),null);
+  c.qualityReady=false;c.quality=false;
+  assert.equal(vLab.review(c,d,d.day).trap,false);
+});
+test("Industry evidence is a fixed sample with minimum count and disclosed weight",()=>{
+  const basket=Array.from({length:3},()=>valueSample().c);
+  const evidence=()=>vLab.trendEvidence(basket,"110020");
+  assert.equal(evidence().valid,true);
+  assert.deepEqual(evidence().yearly.map(r=>r.count),[3,3,3,3]);
+  basket[0].current.cash=-5;
+  assert.equal(evidence().count,2);
+  basket[1].links[0].weight=1;
+  assert.equal(evidence().valid,false);
+  basket[1].links[0].weight=15;
+  basket[2].qualityReady=false;
+  assert.equal(evidence().valid,false);
+});
+test("US example scales ETF stake, shares a portfolio across classes and rejects stale mismatches",()=>{
+  const day="2026-12-29",stocks=Array.from({length:10},(_,i)=>({code:"A"+String.fromCharCode(65+i),weight:5}));
+  const row={day:"2026-09-30",checked:day,stocks};
+  const d={day,overseas:{"161125":{...row,etf:null,portion:100},"161130":{...row,etf:"159696",portion:90}}};
+  const read=code=>vFunds.lookThrough(d,code,day);
+  const a=read("161125"),b=read("161130");
+  assert.equal(a.stocks[0].direct,5);
+  assert.equal(b.stocks[0].via,4.5);
+  assert.equal(vFunds.overlap(a,b).weight,45);
+  assert.equal(vFunds.overlap(a,read("012860")).same,true);
+  assert.equal(vFunds.overlap(a,{...b,day:"2026-06-30"}),null);
+  assert.equal(vFunds.lookThrough(d,"161130","2027-01-15"),null);
+  d.overseas["161130"].etf="159697";
+  assert.equal(read("161130"),null);
+  d.errors=["overseas/161125/ValueError"];
+  assert.equal(read("161125"),null);
 });

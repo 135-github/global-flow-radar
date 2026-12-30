@@ -34,7 +34,8 @@ const catalog = [
 })));
 const researchFunds = [
   ["gem","创业板ETF联接A","110026"],["medical","中证医疗ETF联接A","017937"],
-  ["hktech","恒生科技ETF联接（QDII）A","013308"],["broad","中证A500ETF联接A","022459"]
+  ["hktech","恒生科技ETF联接（QDII）A","013308"],["broad","中证A500ETF联接A","022459"],
+  ["nas","纳斯达克100ETF联接（QDII-LOF）A（人民币）","161130"]
 ].map(([group,title,code])=>({group,name:"易方达"+title,code}));
 const publicFunds = catalog.concat(researchFunds);
 const byCode=code=>publicFunds.find(x=>x.code===code);
@@ -43,7 +44,7 @@ function actions() {
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
 }
 function compoundLink(logged){
-  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.1　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
 }
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
@@ -179,7 +180,7 @@ function products() {
 }
 function library() {
   return `<div data-discovery><section class="fd-card" role="status">正在核对财报、估值和基金披露…</section></div><section class="fd-card fx-library"><div class="fd-section-title"><h2>场外基金清单</h2>${button("add","＋ 录入","btn-primary")}</div>
-    <p>先在支付宝核对能否申购。这里列出你的清单和 12 个公开样本。样本用于比较，不代表优选或实时在售。上方研究结果与下方清单分别筛选。</p>
+    <p>先在支付宝核对能否申购。这里列出你的清单和 ${publicFunds.length} 个公开样本。样本用于比较，不代表优选或实时在售。上方研究结果与下方清单分别筛选。</p>
     <div class="fd-filters"><input type="search" aria-label="搜索基金" placeholder="基金名、代码或指数" value="${h(query)}">
     <select aria-label="投资方向" data-filter="category">${opts({"":"全部方向",...buckets},category)}</select>
     <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>

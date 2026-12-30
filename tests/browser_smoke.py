@@ -31,7 +31,7 @@ def check(browser, url, width, height):
         page.locator("#fund-book .fd-heading").first.wait_for(timeout=15000)
         assert not page.locator("#v5-brief .benchmarks").count()
         assert "场外基金与长期组合" in page.title(), "Old dashboard still served"
-        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "23.0.0"
+        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "23.1.0"
         assert "好公司研究库" in page.locator("#tab-company").text_content()
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
@@ -51,9 +51,9 @@ def check(browser, url, width, height):
         fund_page("list")
         page.locator("[data-company-list]").wait_for(timeout=16000)
         assert page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('discovery.json'))")
-        assert page.locator(".fd-product").count() == 12
+        assert page.locator(".fd-product").count() == 13
         page.locator(".fd-filters input[type=search]").fill("QDII")
-        assert page.locator(".fd-product").count() == 3
+        assert page.locator(".fd-product").count() == 4
         page.locator(".fd-filters input[type=search]").fill("")
         page.locator(".fd-product button").first.click()
         page.locator(".fd-dialog [name=amount]").fill("10")
