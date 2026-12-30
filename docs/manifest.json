@@ -1,9 +1,9 @@
 {
-  "name": "全球资金雷达 V22.0.0 Professional · Global Flow Radar",
+  "name": "全球资金雷达 V23.0.0 Professional · Global Flow Radar",
   "short_name": "资金雷达",
   "description": "看全球行情和 ETF 资金流，研究好公司的盈利与分红，管理长期资产配置。",
   "id": "./index.html",
-  "start_url": "./index.html?gfr=22.0.0",
+  "start_url": "./index.html?gfr=23.0.0",
   "display": "standalone",
   "background_color": "#f6f4ed",
   "theme_color": "#0c332f",

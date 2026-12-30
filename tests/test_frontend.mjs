@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V22\.0\.0/);
+  assert.match(shell,/V23\.0\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 22\.0\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v22\.0\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.0\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v23\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V22\.0\.0/);
+  assert.match(annualSrc, /Global Flow Radar V23\.0\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"22\.0\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"23\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4255,6 +4255,84 @@ test("A fund report from a different batch cannot create a company match",()=>{
   const match=batch_id=>researchUniverse(stock,{day,batch_id,period,positions},day)[0].links;
   assert.equal(match("current").length,1);
   assert.equal(match("older").length,0);
+});
+
+import {lookThrough,overlap as observedOverlap,exposure as observedEquities,depositOptions,
+  ledger as personalLedger,benchmark as sameFlows,historical as navHistory} from "../docs/js/compound.js";
+
+function compoundSource(){
+  const day="2026-12-30",period="2026-09-30";
+  return {day,errors:[],feeders:{"110020":{day:period,etf:"510310",weight:92,direct:[
+    {code:"000001",name:"One",weight:1},{code:"000003",name:"Three",weight:2}]}},
+    positions:{"110020":{day:period,etf:"510310",top:[
+    {code:"000001",name:"One",weight:10},{code:"000002",name:"Two",weight:5}]}}};
+}
+test("Reported indirect and direct equity weights add once, with explicit unobserved balance",()=>{
+  const d=compoundSource();
+  const a=lookThrough(d,"110020",d.day);
+  assert.equal(a.stocks.length,3);
+  assert.ok(Math.abs(a.stocks[0].weight-10.2)<1e-8);
+  assert.ok(Math.abs(a.cover-16.8)<1e-8);
+  assert.equal(observedOverlap(a,lookThrough(d,"007339",d.day)).same,true);
+  const book=observedEquities([{code:"110020",amount:10000,group:"large"},{code:"007339",amount:5000,group:"large"},
+    {amount:15000,group:"large",code:""},{amount:400,group:"large",code:"110020",partial:true}],d,d.day);
+  assert.equal(book.used.length,2);
+  assert.equal(book.unmatched.length,2);
+  assert.equal(book.stocks[0].legs.length,2);
+  assert.equal(Math.round(book.known),2520);
+  assert.equal(book.total,30400);
+  assert.equal(book.known+book.unknown,book.total);
+});
+test("Reports with different dates, stale feeds and duplicates cannot produce weights",()=>{
+  const d=compoundSource(),a=lookThrough(d,"110020",d.day);
+  assert.equal(observedOverlap(a,{...a,day:"2026-06-30"}),null);
+  assert.equal(observedOverlap(a,{...a,base:"110026",stocks:[{code:"000001",weight:4}]}).weight,4);
+  assert.equal(lookThrough(d,"110020","2027-01-30"),null);
+  d.errors=["feeders/110020/Timeout"];
+  assert.equal(lookThrough(d,"110020",d.day),null);
+  d.errors=[];d.feeders["110020"].day="2026-09-29";
+  assert.equal(lookThrough(d,"110020",d.day),null);
+  d.feeders["110020"].day="2026-09-30";
+  d.positions["110020"].top.push(d.positions["110020"].top[0]);
+  assert.equal(lookThrough(d,"110020",d.day),null);
+});
+test("Three contribution scenarios preserve cents, stop on ambiguous routes and respect caps",()=>{
+  const d=compoundSource(),day=d.day;
+  d.markets={hs300:{day,samples:100,pe:15,pb:2,peRank:10,pbRank:8}};
+  const rows=[{group:"large",code:"110020",amount:10000,checked:day,status:"capped",limit:200},
+    {group:"gem",code:"110026",amount:10000,checked:day,status:"closed"}];
+  const targets=[{group:"large",pct:50},{group:"gem",pct:50}];
+  const s=depositOptions(rows,targets,10000,d,day);
+  assert.deepEqual(s.reserved,[9800,9800,9800]);
+  assert.equal(s.lines[0].factor,11);
+  assert.ok(s.lines[0].plans[2].plan<=s.lines[0].gap);
+  assert.equal(depositOptions(rows,targets.slice(1),10000,d,day),null);
+  assert.ok(depositOptions(rows,targets,10000,d,"2026-12-31").spent.every(n=>n===0));
+  assert.ok(depositOptions([...rows,{...rows[0],code:"007339"}],targets,10000,d,day).spent.every(n=>n===0));
+});
+test("Time weighting strips closing deposits and dividends, withholds incomplete intervals",()=>{
+  const e=(date,kind,amount)=>({date,kind,amount});
+  const events=[e("2025-01-31","value",10000),e("2025-02-01","in",5000),e("2025-02-01","value",16000),
+    e("2025-02-02","dividend",400),e("2025-02-02","value",14000),e("2025-02-03","in",3000)];
+  const l=personalLedger(events);
+  assert.ok(Math.abs(l.twr+1)<1e-8);
+  assert.ok(Math.abs(l.drawdown+10)<1e-8);
+  assert.equal(l.pending,1);assert.equal(l.months[0].profit,-600);
+  assert.equal(personalLedger(events.filter((_,i)=>i!==2)).twr,null);
+  const series=[["2025-01-31",.8],["2025-02-01",.1],["2025-02-02",-.1]];
+  assert.equal(sameFlows(events,series).diff,0);
+  assert.match(sameFlows(events,series.slice(1)).reason,/无同日/);
+  assert.equal(personalLedger([]).months.length,0);
+});
+test("Common-date plot compounds non-shared sessions and rejects gapped history",()=>{
+  const path=Array.from({length:366},(_,i)=>[new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),i===1?.1:0]);
+  const series={"110020":path,"161125":path.filter((_,i)=>i!==1),"007364":path};
+  const graph=navHistory(series,1);
+  assert.equal(graph.dates.length,365);
+  assert.equal(Math.round(graph.tracks[0].values[1]),110);
+  assert.equal(graph.tracks[1].values[1],100);
+  assert.equal(navHistory(series,3),null);
+  assert.equal(navHistory({...series,"007364":path.filter((_,i)=>i<30||i>60)},1),null);
 });
 
 test("Company filters separate quality, income and peer valuation",()=>{

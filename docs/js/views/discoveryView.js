@@ -145,6 +145,7 @@ function companyPage(companies,stock){
 function fundAction(fund,book){
   const i=book.rows.findIndex(r=>r.code===fund.code);
   return `<div class="fd-actions">${button(i<0?"sample:"+fund.code:"edit:"+i,i<0?"加入清单核对":"核对申购与费率","btn-primary")}${button("copy:"+fund.code,"复制代码")}
+    ${["sp","short"].includes(fund.group)?"":button("compound:"+fund.code,"穿透持仓")}
     ${link("https://www.efunds.com.cn/fund/"+fund.code+".shtml","基金详情")}
     ${link("https://fund.stockstar.com/funds/f10/fundbuy_"+fund.code+".html","查代销")}</div>`;
 }
@@ -254,7 +255,8 @@ export async function mount(root,book,funds,latest,setSales){
   root.innerHTML=`<section class="fd-card dr">
     <div class="dr-lead"><div><small>长期研究　/　${h(data?.day||stock?.day||"待更新")}</small>
       <h2>基金与企业研究</h2></div>
-      <button type="button" class="dr-jump" data-catalog>看场外清单 ↓</button></div>
+      <div class="cr-entry">${button("compound","基金穿透","ctrl-btn")}
+      <button type="button" class="dr-jump" data-catalog>看场外清单 ↓</button></div></div>
 
     ${stale?none("部分研究快照缺失、过期或批次不一致。受影响的筛选暂停，请刷新或检查数据中心。"):""}
     ${data?.errors?.length?`<details><summary>本轮 ${data.errors.length} 项数据待核对</summary>${h(data.errors.join(" · "))}</details>`:""}

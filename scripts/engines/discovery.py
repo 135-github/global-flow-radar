@@ -211,9 +211,55 @@ def watch(previous, markets, series, day):
     return records
 
 
+# The fund manager publishes ETF weight and direct equities on the class page.
+# Keep the two legs separate. A contractual minimum is not an observed weight.
+def feeder(html, code, day):
+    match = re.search(r"""var\s+fundCode\s*=\s*["'](\d{6})["']""", html)
+    stamp = re.search(r"""var\s+assets_searchDate\s*=\s*["']([\d-]+)["']""", html)
+    if not match or match[1] != code or not stamp:
+        raise ValueError("unknown class or reporting period")
+    period = date.fromisoformat(stamp[1])
+    if period > date.fromisoformat(day) or period.isoformat()[5:] not in ("03-31", "06-30", "09-30", "12-31"):
+        raise ValueError("invalid reporting period")
+    etf = TARGETS[code]
+    weight, direct = None, []
+    for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, flags=re.S | re.I):
+        header = re.sub(r"\s+", "", plain(table.split("</tr>", 1)[0]))
+        stocks = "股票代码" in header and "股票名称" in header
+        if "占基金资产净值比例" not in header or (not stocks and "基金代码" not in header):
+            continue
+        for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S):
+            cells = [plain(v) for v in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S)]
+            if not cells or not cells[0].isdigit():
+                continue
+            if not re.fullmatch(r"\d+(?:\.\d+)?%", cells[-1]):
+                raise ValueError("invalid disclosed weight")
+            ratio = float(cells[-1][:-1])
+            if stocks and len(cells) >= 5 and re.fullmatch(r"\d{5,6}", cells[2]) and ratio > 0:
+                direct.append(dict(code=cells[2], name=cells[1][:50], weight=ratio))
+            if not stocks and cells[1] == etf:
+                if weight is not None:
+                    raise ValueError("duplicate target")
+                weight = ratio
+    if not weight or weight > 100 or len(direct) > 10 or len({r["code"] for r in direct}) != len(direct):
+        raise ValueError("missing or ambiguous target")
+    if weight + sum(r["weight"] for r in direct) > 100.1:
+        raise ValueError("invalid total")
+    return dict(day=period.isoformat(), etf=etf, weight=weight, direct=direct)
+
+
+BENCHMARKS = ("110020", "161125", "007364")
+
+
+def benchmark_path(values):
+    # Percent changes are chain-linked by NAV date, net of fund operating costs.
+    floor = values[-1][0] - timedelta(days=365*5+2)
+    return [[d.isoformat(), round(change, 8)] for d, change in values if d >= floor]
+
+
 def collect(day, batch, previous, get=fetch):
     date.fromisoformat(day)
-    result = dict(schema=1, day=day, batch_id=batch, markets={}, funds={}, positions={}, errors=[])
+    result = dict(schema=1, day=day, batch_id=batch, markets={}, funds={}, positions={}, feeders={}, benchmarks={}, errors=[])
     jobs, series = [], {}
     def queue(section, key, url, read, identity):
         old = previous.get(section, {}).get(key)
@@ -221,13 +267,16 @@ def collect(day, batch, previous, get=fetch):
             old = None
         if old:
             result[section][key] = old
-            if section == "positions" and old.get("checked") == day and old["etf"] == identity:
+            if (section in ("positions", "feeders") and old.get("checked") == day
+                    and old["etf"] == TARGETS[key]
+                    and not any(e.startswith(f"{section}/{key}/") for e in previous.get("errors", []))):
                 return
         jobs.append((section, key, url, read, identity))
 
     for slug, code in MARKETS.items():
         queue("markets", slug, f"https://baifenwei.com/index/{slug}/", valuation, code)
     for code, etf in TARGETS.items():
+        queue("feeders", code, f"https://www.efunds.com.cn/fund/{code}.shtml", feeder, code)
         queue("positions", code, "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?"
               f"type=jjcc&code={etf}&topline=10", holdings, etf)
     for code in (*TARGETS, "161125", "007364"):
@@ -255,6 +304,8 @@ def collect(day, batch, previous, get=fetch):
                 continue
             if read is trend:
                 series[key] = values
+                if key in BENCHMARKS:
+                    result["benchmarks"][key] = benchmark_path(values)
             result[section][key] = dict(data, checked=day)
     result["channels"] = channels(previous.get("channels") or {}, datetime.now(CST).date().isoformat(), get)
     result["errors"].extend("channels/"+code+"/unavailable" for code in CLASSES if code not in result["channels"])
@@ -307,7 +358,16 @@ def refresh(stock, previous):
 def validate(data, stock):
     """Keep private records out of the public research payload and reject mixed vintages."""
     assert data["schema"] == 1 and data["batch_id"] == stock["batch_id"] and data["day"] == stock["day"]
-    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels"}
+    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks"}
+    for code, item in data.get("feeders", {}).items():
+        assert TARGETS[code] == item["etf"] and item["day"] <= data["day"]
+        assert set(item) == {"etf", "day", "checked", "weight", "direct"} and 0 < item["weight"] <= 100
+        assert len(item["direct"]) <= 10 and all(0 < r["weight"] <= 100 for r in item["direct"])
+        assert sum(r["weight"] for r in item["direct"]) + item["weight"] <= 100.1
+    for key, series in data.get("benchmarks", {}).items():
+        assert key in BENCHMARKS and series[-1][0] == data["funds"][key]["day"]
+        assert all(date.fromisoformat(r[0]) and isfinite(r[1]) and -.60 < r[1] < .60 for r in series)
+        assert all(a[0] < b[0] for a, b in zip(series, series[1:]))
     for code, row in data.get("channels", {}).items():
         assert code in CLASSES and set(row) == {"day", "state"}
         assert row["state"] in ("listed", "remark", "unconfirmed")

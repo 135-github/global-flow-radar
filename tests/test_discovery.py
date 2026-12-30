@@ -42,6 +42,27 @@ class Discovery(unittest.TestCase):
         self.assertEqual(d.channels(first, "2026-12-29", missing), first)
         self.assertEqual(d.channels(first, "2026-12-30", missing), {})
 
+    def test_linked_etf_report(self):
+        html = """var fundCode = "110020"; var assets_searchDate='2026-09-30'
+        <table><tr><th>基金代码</th><th>占基金资产净值比例</th></tr>
+        <tr><td>1</td><td>510310</td><td>示例</td><td>92.58%</td></tr></table>
+        <table><tr><th>股票名称</th><th>股票代码</th><th>占基金资产净值比例</th></tr>
+        <tr><td>1</td><td>测试</td><td>300001</td><td>100</td><td>0.30%</td></tr></table>"""
+        parsed = d.feeder(html, "110020", "2026-12-30")
+        self.assertEqual(parsed["weight"], 92.58)
+        self.assertEqual(parsed["direct"][0]["weight"], .30)
+        for a,b in [("110020","000001"),("510310","510300"),("2026-09-30","2026-12-31"),
+                    ("92.58%","100%"),("基金资产净值","基金总资产")]:
+            with self.assertRaises(ValueError):
+                d.feeder(html.replace(a,b),"110020","2026-12-30")
+
+    def test_nav_window_has_no_lookahead(self):
+        start = date(2015,1,1)
+        rows = [(start+timedelta(days=n),.01) for n in range(3000)]
+        result = d.benchmark_path(rows)
+        self.assertEqual(result[-1],[rows[-1][0].isoformat(),.01])
+        self.assertEqual(len(result),1828)
+
     def test_distinct_holdings(self):
         html = "159915.html 截止至：2026-09-30<table>" + "".join(
             f"<tr><td>{i}</td><td>30000{i}</td><td>Company</td><td>1.20%</td></tr>" for i in range(10)) + "</table>"

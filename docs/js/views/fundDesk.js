@@ -42,6 +42,9 @@ function actions() {
   return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
 }
+function compoundLink(logged){
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+}
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
 let condensed=false;
@@ -118,6 +121,7 @@ function dashboard() {
           <p>录入支付宝持仓，按指数看占比。<br>A、C 份额分别记账。</p>
           <div class="fd-heading">${actions()}<small>${storage}</small></div>
         </section>
+        ${compoundLink(false)}
         <div class="fd-section-title"><h2>按类别选基金</h2>${link("list","企业与估值研究 →")}</div>
         <div class="fx-directions">${directions.map(([k,t,d])=>button("category:"+k,`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`,"fx-dir fx-"+k)).join("")}</div>
         <div class="fx-links">${growthButton()}${link("impact","查看市场影响 →")}</div>
@@ -137,7 +141,8 @@ function dashboard() {
       <div class="fx-lines">${bucketsSorted.map(([k,n])=>button("holdings:"+k,`<span><i class="fd-${k}"></i>${buckets[k]}</span><span>${money(n)}</span><b>${percent(n,s.total)}</b>`,"fx-bucket")).join("")}</div></div>
       <small>选择方向可查看对应持仓</small>
       </section></div>
-      <div class="fx-home fx-logged">${guideView(book,review)}<div class="fx-launch">${progressPanel(book,s.total)}${simplify(book,s)}</div></div>
+      ${compoundLink(true)}
+    <div class="fx-home fx-logged">${guideView(book,review)}<div class="fx-launch">${progressPanel(book,s.total)}${simplify(book,s)}</div></div>
       <div data-holdings>${holdings(s)}</div>${reviewNotes(book,review)}
       <p class="fd-note">${book.rows.length-s.held.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开资产账本 →</a></p>`;
 }
@@ -440,6 +445,28 @@ function paint(host) {
       };
       if(!navigator.clipboard?.writeText)message(false);
       else navigator.clipboard.writeText(k).then(()=>message(true),()=>message(false));
+    }
+    if(act==="compound"){
+      const trigger=e.target.closest("button");
+      trigger.disabled=true;
+      import("./compoundView.js").then(({openCompound})=>{
+        if(!host.isConnected||!host.closest(".active"))return;
+        return openCompound(book,publicFunds,latest,(action,code)=>{
+          if(action==="verify"){
+            editor(host,book.rows.findIndex(r=>r.code===code),byCode(code));
+          }else{
+            location.hash="#/tab/funds?section=fund-book";
+            const reveal=()=>{
+              const block=document.querySelector("#fund-book .fd-tracking details");
+              if(block){block.open=true;block.scrollIntoView({block:"center"});}
+            };
+            setTimeout(reveal,200);
+          }
+        },k);
+      }).catch(()=>{
+        document.querySelector("dialog.cr-desk")?.close();
+        trigger.textContent="研究暂不可用，点此重试";
+      }).finally(()=>{trigger.disabled=false;});
     }
     if(act==="growth")openGrowth(book,summary(book.rows).total);
     if(act==="holdings"){

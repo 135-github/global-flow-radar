@@ -1,0 +1,208 @@
+import {allowed,apportion,availability,groups,summary,sum,today} from "./fundBook.js";
+import {fresh,research,usable} from "./discovery.js";
+import {progress} from "./fundResearch.js";
+
+export const portfolios={
+  "110020":"large","009051":"dividend","110026":"gem","017937":"medical","013308":"hktech","022459":"broad"
+};
+const baseCodes={"007339":"110020","009052":"009051"};
+const underlying=code=>baseCodes[code]||code;
+const exact=(row,group)=>!row.partial&&row.group===group;
+const stockCode=v=>/^\d{5,6}$/.test(v);
+const usableWeight=x=>Number.isFinite(x)&&x>0&&x<=100;
+
+// Only combine reports sharing the same date and ETF. Never normalize the visible names to 100%.
+export function lookThrough(data,code,day=today()){
+  const base=underlying(code);
+  if(!Object.hasOwn(portfolios,base))return null;
+  const item=(section)=>{
+    const row=data?.[section]?.[base];
+    if(!row||!fresh(data.day,day)||!fresh(row.day,day,160)||
+      data.errors?.some(e=>e.startsWith(section+"/"+base+"/")))return null;
+    return row;
+  };
+  const report=item("feeders"),pos=item("positions");
+  if(!report||!pos||report.day!==pos.day||pos.etf!==report.etf||!usableWeight(report.weight)||
+      !Array.isArray(report.direct)||!Array.isArray(pos.top)||!pos.top.length)return null;
+  const map=new Map();
+  for(const [rows,key,scale] of [[report.direct,"direct",1],[pos.top,"via",report.weight/100]]){
+    const codes=new Set();
+    for(const r of rows){
+      if(!stockCode(r.code)||codes.has(r.code)||!usableWeight(r.weight))return null;
+      codes.add(r.code);
+      const p=map.get(r.code)||{code:r.code,name:r.name,via:0,direct:0};
+      p[key]=r.weight*scale;
+      p.weight=p.via+p.direct;
+      map.set(r.code,p);
+    }
+  }
+  const stocks=[...map.values()].sort((a,b)=>b.weight-a.weight);
+  const cover=sum(stocks,"weight");
+  if(!(cover>0&&cover<=100))return null;
+  return {code,base,day:report.day,etf:pos.etf,portion:report.weight,stocks,cover};
+}
+
+export function overlap(a,b){
+  if(!a||!b||a.day!==b.day)return null;
+  if(a.base===b.base)return {same:true,common:[],weight:null};
+  const other=new Map(b.stocks.map(r=>[r.code,r.weight]));
+  const common=a.stocks.filter(r=>other.has(r.code)).map(r=>({code:r.code,name:r.name,
+    a:r.weight,b:other.get(r.code),weight:Math.min(r.weight,other.get(r.code))})).sort((x,y)=>y.weight-x.weight);
+  return {same:false,common,weight:sum(common,"weight")};
+}
+
+export function exposure(rows,data,day=today()){
+  const s=summary(rows),matches=[],unmatched=[];
+  for(const row of s.held){
+    const f=lookThrough(data,row.code,day);
+    if(!f||!exact(row,portfolios[f.base])){unmatched.push(row);continue;}
+    matches.push({row,f});
+  }
+  const stamp=matches.map(m=>m.f.day).sort().at(-1),map=new Map(),used=[];
+  for(const {row,f} of matches){
+    if(f.day!==stamp){unmatched.push(row);continue;}
+    used.push(row);
+    for(const item of f.stocks){
+      const stock=map.get(item.code)||{code:item.code,name:item.name,amount:0,legs:[]};
+      const amount=row.amount*item.weight/100;
+      stock.amount+=amount;
+      stock.legs.push({code:row.code,name:row.name,amount});
+      map.set(stock.code,stock);
+    }
+  }
+  const stocks=[...map.values()].sort((a,b)=>b.amount-a.amount);
+  const known=sum(stocks,"amount");
+  return {...s,used,unmatched,stocks,known,day:stamp,unknown:s.total-known};
+}
+
+export function marketLevel(m){
+  if(!m)return "资料待核";
+  if(Math.max(m.peRank,m.pbRank)<=20)return "两项偏低";
+  if(Math.min(m.peRank,m.pbRank)>=80)return "两项偏高";
+  if(Math.abs(m.peRank-m.pbRank)>=40)return "分歧较大";
+  return "未到两端";
+}
+
+// Three scenarios share targets. A valuation tilt never creates a position beyond its target gap.
+export function depositOptions(rows,targets,budget,data,day=today()){
+  if(!Number.isSafeInteger(budget)||budget<=0||budget>1e10||!targets?.length||
+      targets.some(t=>!Number.isInteger(t.pct)||t.pct<0)||sum(targets,"pct")!==100||
+      new Set(targets.map(t=>t.group)).size!==targets.length)return null;
+  const total=sum(rows,"amount");
+  const lines=targets.map(t=>{
+    const pool=rows.filter(r=>r.group===t.group);
+    const amount=sum(pool,"amount");
+    const selected=pool.filter(r=>r.focus||r.guidePick||r.route);
+    const row=selected.length===1?selected[0]:pool.length===1?pool[0]:null;
+    const key=Object.keys(portfolios).find(k=>portfolios[k]===t.group);
+    const market=key?usable(data,"markets",research[key][0],day):null;
+    const level=marketLevel(market);
+    const factor=level==="两项偏低"?11:level==="两项偏高"?9:10;
+    const gap=Math.max(0,Math.floor((total+budget)*t.pct/100)-amount);
+    return {...t,row,amount,market,factor,gap,flag:row?.code&&!row.partial?availability(row,day):"unknown"};
+  });
+  const fixed=apportion(budget,lines.map(l=>l.pct));
+  const gap=apportion(budget,lines.map(l=>l.gap));
+  const tilt=apportion(budget,lines.map(l=>BigInt(l.gap)*BigInt(l.factor)));
+  const spent=[0,0,0];
+  lines.forEach((l,i)=>{
+    l.plans=[fixed[i],Math.min(l.gap,gap[i]),Math.min(l.gap,tilt[i])].map((plan,j)=>{
+      const buy=l.flag==="unknown"?0:allowed(l.row,plan,day);
+      spent[j]+=buy;
+      return {plan,buy};
+    });
+  });
+  return {lines,spent,reserved:spent.map(n=>budget-n)};
+}
+
+// A cash flow is assumed to happen at the close, after that day's return.
+// No interpolation across missing valuation dates.
+export function ledger(events=[]){
+  const result=progress(events);
+  if(!result.end)return {...result,notice:"先记一笔期初市值",months:[]};
+  const dates=new Set(result.points.map(p=>p.date));
+  const flows=new Map();
+  let net=0;
+  for(const e of events){
+    if(e.date>result.end.date||e.kind==="value")continue;
+    const n=e.kind==="in"?e.amount:-e.amount;
+    net+=n;
+    flows.set(e.date,(flows.get(e.date)||0)+n);
+  }
+  const months=[];
+  let value=1,high=1,drawdown=0,prior=result.points[0],underwater=null;
+  let notice=result.points.length<2?"再记一次日终市值即可开始比较":"";
+  const missing=[...flows.keys()].filter(d=>!dates.has(d));
+  if(missing.length)notice="缺少资金进出当日的日终市值，首个缺口为 "+missing[0];
+  const monthly=new Map();
+  for(const p of result.points){
+    const key=p.date.slice(0,7);
+    const first=monthly.get(key)?.start||prior;
+    monthly.set(key,{start:first,end:p});
+    if(p!==prior&&!notice){
+      const before=p.amount-(flows.get(p.date)||0);
+      if(prior.amount<=0||before<0)notice="市值为零或资金进出与市值不符，暂缓计算";
+      else{
+        value*=before/prior.amount;
+        high=Math.max(high,value);
+        drawdown=Math.min(drawdown,value/high-1);
+        if(value>=high)underwater=null;
+        else underwater??=prior.date;
+      }
+    }
+    prior=p;
+  }
+  for(const [month,{start,end}] of monthly){
+    if(start.date===end.date)continue;
+    months.push({month,start,end,inflow:end.paid-start.paid,out:end.drawn-start.drawn,
+      dividend:end.dividends-start.dividends,profit:end.profit-start.profit});
+  }
+  return {...result,notice,net,months:months.reverse(),flows,
+    twr:notice?null:(value-1)*100,drawdown:notice?null:drawdown*100,underwater:notice?null:underwater};
+}
+
+// Compare only shared NAV dates while compounding every disclosed daily change
+// (including dates on which only one market traded).
+export const indexes=[["110020","沪深300"],["161125","标普500人民币"],["007364","短期政金债"]];
+export function historical(series,years=3){
+  const paths=indexes.map(([code])=>series?.[code]);
+  if(![1,3,5].includes(years)||paths.some(a=>!a?.length))return null;
+  const sets=paths.map(p=>new Set(p.map(([d])=>d)));
+  const common=paths[0].map(([d])=>d).filter(d=>sets.every(a=>a.has(d)));
+  const last=common.at(-1);
+  if(!last)return null;
+  const dates=common.filter(d=>Date.parse(last)-Date.parse(d)<=years*365.25*86400000);
+  if(dates.length<years*145||Date.parse(last)-Date.parse(dates[0])<(years*365-15)*86400000)return null;
+  const tracks=paths.map(path=>{
+    let v=100,peak=100,dd=0,prior=dates[0];
+    const points=new Map([[prior,100]]);
+    for(const [d,r] of path){
+      if(d<=dates[0]||d>last)continue;
+      if(Date.parse(d)-Date.parse(prior)>15*86400000||d<=prior||!Number.isFinite(r)||r<=-1)return null;
+      v*=1+r;peak=Math.max(v,peak);dd=Math.min(dd,100*(v/peak-1));
+      points.set(d,v);prior=d;
+    }
+    return {values:dates.map(d=>points.get(d)),dd};
+  });
+  return tracks.every(Boolean)?{dates,tracks}:null;
+}
+
+// Simulate identical dated cash flows, at the observed NAV close. No entry or exit charges.
+export function benchmark(events,series){
+  const {points,end,flows}=ledger(events);
+  if(!end||points.length<2)return {reason:"需两次市值记录"};
+  if(!series?.length)return {reason:"没有可用净值序列"};
+  const start=points[0],dates=new Set(series.map(([d])=>d));
+  for(const d of [start.date,...flows.keys(),end.date])if(!dates.has(d))return {reason:d+" 无同日净值"};
+  let amount=start.amount,last=start.date;
+  for(const [d,change] of series){
+    if(d<=start.date||d>end.date)continue;
+    if(Date.parse(d)-Date.parse(last)>15*86400000||d<=last||!Number.isFinite(change)||change<=-1)
+      return {reason:"净值序列存在缺口"};
+    amount=amount*(1+change)+(flows.get(d)||0);
+    if(amount<0)return {reason:"模拟资产不足以按日取出"};
+    last=d;
+  }
+  if(last!==end.date)return {reason:"净值尚未更新"};
+  return {amount:Math.round(amount),profit:Math.round(amount)-end.basis,diff:end.amount-Math.round(amount)};
+}

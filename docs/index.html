@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light" data-color-scheme="cn" data-density="comfortable">
 <head>
 <meta charset="UTF-8" />
-<meta name="gfr-version" content="22.0.0" />
+<meta name="gfr-version" content="23.0.0" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>全球资金雷达 · 场外基金与长期组合</title>
 <meta name="description" content="整理场外基金，合并重复指数，比较基金费用，按月规划组合，跟踪利率、汇率与全球市场的影响。" />
@@ -32,7 +32,7 @@ const sectionRoute = ({"decision-center":"decision", "trust-center":"trust", "da
 const route = (!location.hash || tab==="funds" ? "funds" : "") || sectionRoute || (!chapter && ({macro:"macro",method:"trust"})[tab]) ||
 ({radar:"radar",calc:"calc",sentinel:"sentinel",research:"research"})[tab] ||
 (location.hash.startsWith("#/symbol/") ? "detail" : location.hash.startsWith("#/explore/") ? "explore" : "");
-const routeModules = {"funds":["./assets/chunks/fundDesk-CAHqSwoq.js","./assets/chunks/wealthOs-BLBSime9.js"],"decision":["./assets/chunks/macroView-BYb8ALns.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BU_jg6hK.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/decisionView-Bp8olsMK.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-D7EjjXMZ.js"],"daily_stock":["./assets/chunks/dailyStockView-DwRy47rK.js"],"detail":["./assets/chunks/symbolDetailView-DenFrun3.js","./assets/chunks/charts-21R1XZA6.js","./assets/chunks/responsivePlot-BU_jg6hK.js","./assets/chunks/simpleCharts-D7AYrcVO.js"],"explore":["./assets/chunks/explorerView-CUkYUmS-.js","./assets/chunks/macroView-BYb8ALns.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BU_jg6hK.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js"],"calc":["./assets/chunks/wealthOsView-Cizqa1mQ.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/portfolio-CVRlj0ML.js"],"sentinel":["./assets/chunks/sentinelCopilotView-DRzjMCtf.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/bookLenses-e0Chi6Ck.js"],"research":["./assets/chunks/strategyLabView-CEfDJbb-.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/regimeValidity-DdTjuUOK.js"],"radar":["./assets/chunks/signalRadarView-DLn2JG-w.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-Bx07YRDR.js","./assets/chunks/regimeValidity-DdTjuUOK.js"],"wealth":["./assets/chunks/macroView-BYb8ALns.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BU_jg6hK.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthView-DcVIrTRP.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-BYb8ALns.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BU_jg6hK.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/hypothesisView-C24bqRk3.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-BYb8ALns.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BU_jg6hK.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js"]}; // generated at build time
+const routeModules = {"funds":["./assets/chunks/fundDesk-CYSpH1Vi.js","./assets/chunks/wealthOs-BLBSime9.js"],"decision":["./assets/chunks/macroView-Bu42rVSm.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BaBs8SJg.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/decisionView-CwdABsHX.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-Cl0q8baT.js"],"daily_stock":["./assets/chunks/dailyStockView-DwRy47rK.js"],"detail":["./assets/chunks/symbolDetailView-e6U68Uoz.js","./assets/chunks/charts-_o6786kK.js","./assets/chunks/responsivePlot-BaBs8SJg.js","./assets/chunks/simpleCharts-ujnrTy5n.js"],"explore":["./assets/chunks/explorerView-CFrK0cPZ.js","./assets/chunks/macroView-Bu42rVSm.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BaBs8SJg.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js"],"calc":["./assets/chunks/wealthOsView-d9WZZkoi.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/portfolio-BUGfJ8yC.js"],"sentinel":["./assets/chunks/sentinelCopilotView-Bupi2vRY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/bookLenses-e0Chi6Ck.js"],"research":["./assets/chunks/strategyLabView-D1vBzl78.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/regimeValidity-DdTjuUOK.js"],"radar":["./assets/chunks/signalRadarView-CNiNmowK.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-DHhsg7o9.js","./assets/chunks/regimeValidity-DdTjuUOK.js"],"wealth":["./assets/chunks/macroView-Bu42rVSm.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BaBs8SJg.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthView-DcVIrTRP.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-Bu42rVSm.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BaBs8SJg.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/hypothesisView-C24bqRk3.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-Bu42rVSm.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-BaBs8SJg.js","./assets/chunks/wealthContext-Pue1TF56.js","./assets/chunks/wealthOs-BLBSime9.js"]}; // generated at build time
 if (route && typeof route === "string") {
 const resource = route === "hypothesis" ? "wealth" : route;
 for (const path of routeModules[route] || []) {
@@ -59,14 +59,14 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <link rel="manifest" href="./manifest.json" />
 <link rel="stylesheet" href="./assets/app.css?v=9430168d67a6" />
 <script type="module" src="./assets/chunks/opening-LsZbTlJ2.js" fetchpriority="high"></script>
-<link rel="modulepreload" href="./assets/main-VaRJ_tPL.js">
+<link rel="modulepreload" href="./assets/main-pLfAlyLY.js">
 </head>
 <body>
 <div class="terminal-shell">
 <aside class="rail" id="rail">
 <a href="#/tab/funds" class="brand-link" aria-label="全球资金雷达 · 返回我的基金">
 <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#0c332f"/><g stroke="#ebd09a" stroke-width="1.15" fill="none"><circle cx="24" cy="24" r="20.5"/><circle cx="24" cy="24" r="15" opacity=".58"/><path d="M24 2v6m0 32v6M2 24h6m32 0h6M10 10l3.5 3.5m21 21L38 38M10 38l3.5-3.5m21-21L38 10"/><path d="m24 7 3.7 13.3L41 24l-13.3 3.7L24 41l-3.7-13.3L7 24l13.3-3.7z"/></g><path fill="#f0d399" d="M24 7v17l-3.7-3.7zm0 17h17l-13.3 3.7zm0 0v17l-3.7-13.3zm0 0H7l13.3-3.7z"/><circle cx="24" cy="24" r="2.6" fill="#f8e4b2"/></svg>
-<span class="brand-title">全球资金雷达<small title="GLOBAL FLOW RADAR · 22.0.0">GLOBAL FLOW RADAR</small></span>
+<span class="brand-title">全球资金雷达<small title="GLOBAL FLOW RADAR · 23.0.0">GLOBAL FLOW RADAR</small></span>
 </a>
 <nav class="tab-bar" role="tablist" aria-label="主要功能" aria-orientation="vertical">
 <button class="tab-btn active" id="tab-fund-book" role="tab" aria-selected="true" aria-controls="panel-funds" tabindex="0" title="我的基金" data-tab="funds" data-chapter="fund-book" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h14a2 2 0 0 1 2 2v15H6a2 2 0 0 1-2-2V4ZM4 18h16M8 9h8M8 13h4"/></svg><span>我的基金</span></button>
@@ -93,7 +93,7 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <div class="rail-tail">
 <button type="button" class="rail-watch v5-open-watch" title="自选管理"><svg class="ui-icon ui-star" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l3 6.4 7 .9-5.1 5 1.3 7-6.2-3.4-6.2 3.4 1.3-7-5.1-5 7-.9Z"/></svg><span>自选管理</span></button>
 <div class="session-board"><b>交易时段</b><div id="rail-clocks"></div></div>
-<span class="build-label">V22.0.0 Professional</span>
+<span class="build-label">V23.0.0 Professional</span>
 </div>
 </aside>
 <header class="topbar">
@@ -625,7 +625,7 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
 </p>
 <div class="footer-meta">
-<span>Global Flow Radar OS v22.0.0</span>
+<span>Global Flow Radar OS v23.0.0</span>
 <span>·</span>
 <button class="link-btn" id="btn-show-disclaimer" type="button">查看声明</button>
 </div>
@@ -643,7 +643,7 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <dialog id="all-sections" aria-labelledby="all-sections-title"></dialog>
 <div class="modal-backdrop hidden" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 <div class="modal-box" tabindex="-1">
-<div class="intro-title"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#0c332f"/><g stroke="#ebd09a" stroke-width="1.15" fill="none"><circle cx="24" cy="24" r="20.5"/><circle cx="24" cy="24" r="15" opacity=".58"/><path d="M24 2v6m0 32v6M2 24h6m32 0h6M10 10l3.5 3.5m21 21L38 38M10 38l3.5-3.5m21-21L38 10"/><path d="m24 7 3.7 13.3L41 24l-13.3 3.7L24 41l-3.7-13.3L7 24l13.3-3.7z"/></g><path fill="#f0d399" d="M24 7v17l-3.7-3.7zm0 17h17l-13.3 3.7zm0 0v17l-3.7-13.3zm0 0H7l13.3-3.7z"/><circle cx="24" cy="24" r="2.6" fill="#f8e4b2"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v22.0.0</span></div></div>
+<div class="intro-title"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#0c332f"/><g stroke="#ebd09a" stroke-width="1.15" fill="none"><circle cx="24" cy="24" r="20.5"/><circle cx="24" cy="24" r="15" opacity=".58"/><path d="M24 2v6m0 32v6M2 24h6m32 0h6M10 10l3.5 3.5m21 21L38 38M10 38l3.5-3.5m21-21L38 10"/><path d="m24 7 3.7 13.3L41 24l-13.3 3.7L24 41l-3.7-13.3L7 24l13.3-3.7z"/></g><path fill="#f0d399" d="M24 7v17l-3.7-3.7zm0 17h17l-13.3 3.7zm0 0v17l-3.7-13.3zm0 0H7l13.3-3.7z"/><circle cx="24" cy="24" r="2.6" fill="#f8e4b2"/></svg><div><h2 id="modal-title">欢迎使用全球资金雷达</h2><span>Global Flow Radar OS v23.0.0</span></div></div>
 <p>从场外基金清单开始，检查重叠、安排预算、了解市场影响。</p>
 <ul>
 <li><strong>基金与行情</strong>持有金额由你维护，行情仅作参考。申购状态、额度和费率请以交易页面和基金公告为准。</li>
@@ -656,6 +656,6 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </div>
 </div>
 <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
-<script type="module" src="./assets/main-VaRJ_tPL.js"></script>
+<script type="module" src="./assets/main-pLfAlyLY.js"></script>
 </body>
 </html>

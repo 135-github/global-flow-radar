@@ -31,7 +31,7 @@ def check(browser, url, width, height):
         page.locator("#fund-book .fd-heading").first.wait_for(timeout=15000)
         assert not page.locator("#v5-brief .benchmarks").count()
         assert "场外基金与长期组合" in page.title(), "Old dashboard still served"
-        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "22.0.0"
+        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "23.0.0"
         assert "好公司研究库" in page.locator("#tab-company").text_content()
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
@@ -553,10 +553,12 @@ elif __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         from browser_workspace import check_workspace
         from browser_discovery import verify as check_discovery
+        from browser_compound import check_compound
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
             check_workspace(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             check_discovery(browser, f"http://127.0.0.1:{server.server_port}/", 390)
+            check_compound(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             for size in [(1440, 900), (1224, 784), (390, 844)]:
                 check(browser, f"http://127.0.0.1:{server.server_port}/", *size)
         finally:
