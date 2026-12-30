@@ -142,11 +142,15 @@ function agencyLink(entry,code) {
 }
 function pathView(route){
   const {fund:f,link:l,market:m,directory,row,i,exact,etf}=route;
+  const pieces=route.detail?[
+    route.detail.via>0?`通过 ETF ${h(etf)} 折算 ${num(route.detail.via,2,"%")}`:"",
+    route.detail.direct>0?`直接持股 ${num(route.detail.direct,2,"%")}`:""
+  ].filter(Boolean).join("，"):"";
   const channel=exact?"今日"+statusText(row):row?"资料不符，需复核":"今日申购待核";
   return `<div class="dr-path" data-path="${f.code}">
     <strong>${h(f.name)}</strong>
     <div class="dr-identity"><b>${f.code}</b>${tag(channel,route.allowed)}</div>
-    <p>${h(l.day)} ${route.detail?`通过 ETF ${h(etf)} 折算 ${num(route.detail.via,2,"%")}，直接持股 ${num(route.detail.direct,2,"%")}。`:`目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。`}${route.exposure?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
+    <p>${h(l.day)} ${route.detail?`${pieces}。`:`目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。`}${route.exposure&&(!route.detail||(route.detail.via&&route.detail.direct))?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
     <div class="dr-path-actions">${button("copy:"+f.code,"复制代码")}${button(i<0?"sample:"+f.code:"edit:"+i,"核对申购")}</div>
     <small>${agencyLink(directory,f.code)} · ${route.detail?button("compound:"+f.code,"查持仓"):f.code===l.code?visit(f.code,"查基金"):link("https://www.efunds.com.cn/fund/"+f.code+".shtml","查份额")}</small>
   </div>`;
@@ -159,7 +163,7 @@ function answers(c,paths){
     <section><h3>通过哪只基金参与</h3>
       ${route?pathView(route):`<strong>暂未匹配</strong><p>当前可核对的基金持仓里没有找到这家公司。其他持仓仍可能包含它。</p>`}
       ${paths.length>1?`<details><summary>另有 ${paths.length-1} 个相关份额</summary>${paths.slice(1).map(pathView).join("")}</details>`:""}
-      ${route?`<small>目标 ETF 的权重仅供参考。代销名录不保证今日可买，限额以当天申购页为准。</small>`:""}
+      ${route?`<small>只计算报告中列出的持仓，未列出的部分仍可能持有。当天能否申购和限额请核对购买页。</small>`:""}
     </section>
   </div>`;
 }

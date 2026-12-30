@@ -278,10 +278,25 @@ export function initInstitutionsView({ getLatest } = {}) {
     }
     loading = true;
     const seq = ++loadSeq;
-    if (tableHost) tableHost.innerHTML = `<div class="chart-empty">正在按需加载 SEC EDGAR 13F 顶级机构持仓与巴菲特现金水位...</div>`;
+    if (cashHost) cashHost.innerHTML = '<div class="chart-empty" role="status">正在核对机构持仓与现金比例…</div>';
+    if (tabsHost) tabsHost.replaceChildren();
+    if (tableHost) tableHost.replaceChildren();
+    if (badge) {
+      badge.className = "badge badge-neutral";
+      badge.textContent = "核对中";
+    }
     try {
-      const data = await loadInstitutionsData();
+      const data = await loadInstitutionsData().catch(() => null);
       if (seq !== loadSeq) return;
+      if (!data) {
+        if (badge) badge.textContent = "资料待核";
+        const host = cashHost || tableHost;
+        if (host) {
+          host.innerHTML = '<div class="chart-empty" role="status">未取得同一批次的机构持仓。<button type="button" class="ctrl-btn" data-retry-institutions>重新加载</button><small>若仍无结果，请刷新整页以同步数据。</small></div>';
+          host.querySelector("[data-retry-institutions]").onclick = activate;
+        }
+        return;
+      }
       loaded = true;
       instData = data;
       render13f();
@@ -294,7 +309,7 @@ export function initInstitutionsView({ getLatest } = {}) {
     activate,
     reset() {
       loadSeq += 1;
-    loading = false;
+      loading = false;
       loaded = false;
       instData = null;
     },

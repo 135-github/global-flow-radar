@@ -37,7 +37,7 @@ function stockTable(rows,companies,total,personal=false){
     return `<details class="cr-stock"><summary><span><b>${h(r.name)}</b><small>${h(r.code)} · ${flags}</small></span>
       <span class="cr-line">${bar(r.amount,max)}<small>${pct(weight)}</small></span><strong>${yuan(r.amount)}</strong></summary>
       <div class="cr-explain">${personal?r.legs.map(l=>`<p>${h(l.name)} · ${h(l.code)}　${yuan(l.amount)}</p>`).join(""):
-        `<p>直接持有 ${pct(r.direct)}　通过 ETF 间接持有 ${pct(r.via)}</p>`}
+        `<p>${[r.direct>0?"直接持有 "+pct(r.direct):"",r.via>0?"通过 ETF 间接持有 "+pct(r.via):""].filter(Boolean).join("　")}</p>`}
       ${c?`<p>${h(c.card.risk||"行业风险待核")} ${c.priceReady?"市盈率 "+c.card.pe.toFixed(1)+" 倍，同行中位 "+c.card.multiples.pe.median.toFixed(1)+" 倍。":""}</p>`:"暂缺可比公司财报，不参与质量判断。"}</div></details>`;
   }).join("");
 }

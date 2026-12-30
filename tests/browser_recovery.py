@@ -285,6 +285,33 @@ def check_quotes(browser, url):
         page.close()
 
 
+def check_institution_recovery(browser, base):
+    """A deploy between loading the overview and an on-demand chart must not mix records."""
+    page = browser.new_page(viewport={"width":390,"height":844}, service_workers="block")
+    page.set_default_timeout(12000)
+    page.add_init_script("localStorage.setItem('gfr_v3_disclaimer_ok','1');localStorage.setItem('gfr_v4_poll_ms','0')")
+    blocked = True
+    def simulate(route):
+        if blocked:
+            route.fulfill(status=200, json={"batch_id":"a-different-batch","managers":[]})
+        else:
+            route.continue_()
+    page.route("**/institutions.json*",simulate)
+    try:
+        page.goto(base+"#/tab/macro?section=sec-v7-cot",wait_until="domcontentloaded")
+        retry = page.locator("[data-retry-institutions]")
+        retry.wait_for()
+        assert not page.locator("#chart-v13-brk-cash svg").count()
+        blocked = False
+        retry.click()
+        page.locator("#chart-v13-brk-cash svg").wait_for()
+        assert not retry.count()
+        assert page.locator("#v13-13f-tabs button").count() > 0
+        print("Institution chart rejected a mismatched batch and recovered on retry",flush=True)
+    finally:
+        page.close()
+
+
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--site", default="dist")
@@ -298,6 +325,7 @@ if __name__ == "__main__":
             base = f"http://127.0.0.1:{server.server_port}/"
             check(browser, base)
             check_quotes(browser, base)
+            check_institution_recovery(browser, base)
             if options.offline:
                 check(browser, options.offline.resolve().as_uri(), True)
         finally:
