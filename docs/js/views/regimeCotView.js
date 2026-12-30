@@ -6,9 +6,9 @@
 
 import { loadPositioningData } from "../data.js";
 import { badgeHtml, escHtml, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
-import { attachSimpleHover, computeNiceTicks, hideTooltip, showTooltip } from "../chartUtils.js";
+import { computeNiceTicks, hideTooltip, showTooltip } from "../chartUtils.js";
 import { exportContainerSvgToPng, exportCsv } from "../exporter.js";
-import { buildMacroChartSvg } from "./macroView.js";
+import { mountChart } from "./macroView.js";
 import { cssColor } from "../services/wealthContext.js";
 
 function fmtContracts(v) {
@@ -280,7 +280,7 @@ export function initRegimeCotView() {
     const cRed = cssColor("--s-3", "#E05A6A");
     const cGreen = cssColor("--s-4", "#24B38A");
 
-    const { html, xPos } = buildMacroChartSvg({
+    mountChart(el, {
       W: 880,
       H: 255,
       dates,
@@ -294,15 +294,11 @@ export function initRegimeCotView() {
       rightFmt: (v) => `${v.toFixed(0)}%`,
       zeroLine: true,
       ariaLabel: `${chosen.name} CFTC 机构净持仓走势`,
-    });
-    el.innerHTML = html;
-    if (xPos.length) {
-      attachSimpleHover(el, xPos, (i) => `
+    }, (i) => `
         <div class="tt-date">${escHtml(dates[i])} · ${escHtml(chosen.name)}</div>
         <div class="tt-row"><span style="color:${cGold}">${escHtml(chosen.primary_label)}</span><strong>${escHtml(fmtContracts(pNet[i]))} 手 (${fmtSigned(oiPct[i], 2, "% OI")})</strong></div>
         <div class="tt-row"><span style="color:${cBlue}">${escHtml(chosen.secondary_label)}</span><span>${escHtml(fmtContracts(sNet[i]))} 手</span></div>
         <div class="tt-row"><span>总持仓量 Open Interest</span><span>${fmtNum(oi[i], 0)} 手</span></div>`);
-    }
 
     if (foot) {
       const lt = chosen.latest || {};

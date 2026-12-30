@@ -10,7 +10,8 @@
 
 import { loadMacroData, loadSymbolHistory } from "../data.js";
 import { badgeHtml, escHtml, fmtAbsTime, fmtNum, fmtSigned, isValidNum, sourceDotClass, sourceStatus } from "../format.js";
-import { attachSimpleHover, buildGapPath, computeNiceTicks, selectNaturalDateLabels } from "../chartUtils.js";
+import { attachSimpleHover, responsiveChart, dateLabels, plotLegend } from "../responsivePlot.js";
+import { buildGapPath, computeNiceTicks } from "../chartUtils.js";
 import { exportContainerSvgToPng, exportCsv } from "../exporter.js";
 import { cssColor } from "../services/wealthContext.js";
 
@@ -138,7 +139,13 @@ export function buildMacroChartSvg(cfg) {
   }
 
   const hasRight = rightSeries.some((s) => (s.values || []).some(isValidNum)) || (bars?.axis === "right" && (bars.values || []).some(isValidNum));
-  const pad = { top: 28, right: hasRight ? 54 : 18, bottom: 28, left: 54 };
+  const legendItems = [
+    ...(bars ? [{ label: bars.label, color: bars.posColor || "#CFAF70", isBar: true }] : []),
+    ...leftSeries.map((s) => ({ label: s.label, color: s.color, dashed: s.dashed })),
+    ...rightSeries.map((s) => ({ label: `${s.label}(右)`, color: s.color, dashed: s.dashed })),
+  ];
+  const legend = plotLegend(legendItems,W,cssColor("--text-sec","#848E9C"));
+  const pad = { top: legend.bottom, right: hasRight ? 58 : 28, bottom: 28, left: 58 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
 
@@ -176,13 +183,13 @@ export function buildMacroChartSvg(cfg) {
     .map((v) => {
       const y = yL(v);
       return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${escHtml(leftFmt(v))}</text>`;
+              <text x="${pad.left - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="11">${escHtml(leftFmt(v))}</text>`;
     })
     .join("");
 
   const rGrid = rTicks
     ? rTicks.ticks
-        .map((v) => `<text x="${W - pad.right + 7}" y="${(yR(v) + 3.5).toFixed(1)}" text-anchor="start" fill="${textColor}" font-size="10">${escHtml(rightFmt(v))}</text>`)
+        .map((v) => `<text x="${W - pad.right + 7}" y="${(yR(v) + 3.5).toFixed(1)}" text-anchor="start" fill="${textColor}" font-size="11">${escHtml(rightFmt(v))}</text>`)
         .join("")
     : "";
 
@@ -197,7 +204,7 @@ export function buildMacroChartSvg(cfg) {
     if (ry >= pad.top && ry <= pad.top + ch) {
       extraLines += `<line x1="${pad.left}" y1="${ry.toFixed(1)}" x2="${W - pad.right}" y2="${ry.toFixed(1)}" stroke="${textColor}" stroke-dasharray="4 3" opacity="0.55" />`;
       if (refLine.label) {
-        extraLines += `<text x="${W - pad.right - 4}" y="${(ry - 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="9.5">${escHtml(refLine.label)}</text>`;
+        extraLines += `<text x="${W - pad.right - 4}" y="${(ry - 4).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="11">${escHtml(refLine.label)}</text>`;
       }
     }
   }
@@ -208,7 +215,7 @@ export function buildMacroChartSvg(cfg) {
     const ticks = bars.axis === "right" && rTicks ? rTicks : lTicks;
     const baseVal = ticks.min < 0 && ticks.max > 0 ? 0 : ticks.min;
     const y0 = fn(baseVal);
-    const bw = Math.max(1.5, Math.min(12, (cw / dates.length) * 0.62));
+    const bw = Math.max(0.6, Math.min(12, (cw / dates.length) * 0.62));
     barsSvg = bars.values
       .map((v, i) => {
         if (!isValidNum(v)) return "";
@@ -242,30 +249,13 @@ export function buildMacroChartSvg(cfg) {
       })
       .join("");
 
-  const legendItems = [
-    ...(bars ? [{ label: bars.label, color: bars.posColor || "#CFAF70", isBar: true }] : []),
-    ...leftSeries.map((s) => ({ label: s.label, color: s.color, dashed: s.dashed })),
-    ...rightSeries.map((s) => ({ label: `${s.label}(右)`, color: s.color, dashed: s.dashed })),
-  ];
-  let lx = pad.left;
-  const legendSvg = legendItems
-    .map((it) => {
-      const icon = it.isBar
-        ? `<rect x="${lx}" y="6" width="9" height="8" rx="1" fill="${it.color}" opacity="0.7" />`
-        : `<line x1="${lx}" y1="10" x2="${lx + 11}" y2="10" stroke="${it.color}" stroke-width="2.2" ${it.dashed ? 'stroke-dasharray="3 2"' : ""} />`;
-      const lbl = `<text x="${lx + 15}" y="13.5" fill="${textColor}" font-size="10">${escHtml(it.label)}</text>`;
-      lx += Math.max(72, it.label.length * 9 + 28);
-      return icon + lbl;
-    })
-    .join("");
-
-  const xLabels = selectNaturalDateLabels(dates, 6)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+  const xLabels = dateLabels(dates, cw)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="11">${escHtml(text)}</text>`)
     .join("");
 
   const html = `
     <svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(ariaLabel)}">
-      ${legendSvg}
+      ${legend.svg}
       ${lGrid}
       ${rGrid}
       ${extraLines}
@@ -278,14 +268,14 @@ export function buildMacroChartSvg(cfg) {
   return { html, xPos };
 }
 
-function mountChart(container, cfg, tooltipBuilder) {
+export const mountChart = responsiveChart((container, cfg, tooltipBuilder) => {
   if (!container) return;
-  const { html, xPos } = buildMacroChartSvg(cfg);
+  const { html, xPos } = buildMacroChartSvg({...cfg, W:Math.max(270,container.clientWidth || cfg.W || 600)});
   container.innerHTML = html;
   if (xPos.length && typeof tooltipBuilder === "function") {
     attachSimpleHover(container, xPos, tooltipBuilder);
   }
-}
+});
 
 // ============================================================================
 // CONTROLLER INITIALIZATION

@@ -8,7 +8,8 @@
 
 import { loadSymbolHistory } from "../data.js";
 import { badgeHtml, escHtml, fmtNum, fmtSigned, getShortName, isValidNum, valClass } from "../format.js";
-import { attachSimpleHover, computeNiceTicks } from "../chartUtils.js";
+import { attachSimpleHover, responsiveChart, plotLegend } from "../responsivePlot.js";
+import { computeNiceTicks } from "../chartUtils.js";
 import {
   computeBondDurationConvexity,
   computeRiskAttribution,
@@ -222,13 +223,36 @@ export function buildCrisisTableHtml(episodes) {
     .join("");
 }
 
-export function buildMcFanSvg(mc) {
+const renderFan = responsiveChart((mcEl,mc) => {
+  const { html, xPos } = buildMcFanSvg(mc,Math.max(270,mcEl.clientWidth || 600));
+  mcEl.innerHTML = html;
+  if (xPos.length && !mc.error) {
+    attachSimpleHover(mcEl, xPos, (i) => `
+      <div class="tt-date">${escHtml(mc.monthLabels[i])} (第 ${i} 月)</div>
+      <div class="tt-row"><span>P90 乐观路径</span><strong>¥${fmtNum(mc.bands.p90[i], 0)}</strong></div>
+      <div class="tt-row"><span>P50 中位路径</span><strong>¥${fmtNum(mc.bands.p50[i], 0)}</strong></div>
+      <div class="tt-row"><span>P10 悲观路径</span><strong>¥${fmtNum(mc.bands.p10[i], 0)}</strong></div>
+      <div class="tt-row"><span>累计投入本金</span><span>¥${fmtNum(mc.investedLine[i], 0)}</span></div>`);
+  }
+});
+
+export function buildMcFanSvg(mc, W = 600) {
   if (!mc || mc.error || !mc.bands?.p50?.length) {
     return { html: `<div class="chart-empty">${escHtml(mc?.error || "暂无蒙特卡洛路径数据")}</div>`, xPos: [] };
   }
-  const W = 600;
+  const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
+  const textColor = cssColor("--text-sec", "#848E9C");
+  const cGold = cssColor("--s-1", "#CFAF70");
+  const cBlue = cssColor("--s-2", "#5D9CEC");
+
+  const legend = plotLegend([
+    {label:"P10–P90 区间",color:cBlue,isBar:true,opacity:.23},
+    {label:"P25–P75 核心区",color:cBlue,isBar:true,opacity:.52},
+    {label:"P50 中位路径",color:cGold},
+    {label:"累计本金",color:textColor,dashed:true}
+  ],W,textColor);
   const H = 250;
-  const pad = { top: 26, right: 18, bottom: 28, left: 66 };
+  const pad = { top: legend.bottom, right: 28, bottom: 28, left: 66 };
   const cw = W - pad.left - pad.right;
   const ch = H - pad.top - pad.bottom;
 
@@ -238,11 +262,6 @@ export function buildMcFanSvg(mc) {
   const yTicks = computeNiceTicks(Math.min(...allVals), Math.max(...allVals), 5);
   const xPos = p50.map((_, i) => pad.left + (i / Math.max(1, n - 1)) * cw);
   const yOf = (v) => pad.top + ch - ((v - yTicks.min) / Math.max(1, yTicks.max - yTicks.min)) * ch;
-
-  const gridColor = cssColor("--grid", "rgba(132,142,156,0.14)");
-  const textColor = cssColor("--text-sec", "#848E9C");
-  const cGold = cssColor("--s-1", "#CFAF70");
-  const cBlue = cssColor("--s-2", "#5D9CEC");
 
   const poly = (upper, lower) => {
     const up = upper.map((v, i) => `${xPos[i].toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
@@ -256,31 +275,20 @@ export function buildMcFanSvg(mc) {
     .map((v) => {
       const y = yOf(v);
       return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="9.8">¥${fmtYuan(v)}</text>`;
+              <text x="${pad.left - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="11">¥${fmtYuan(v)}</text>`;
     })
     .join("");
 
-  const step = Math.max(1, Math.floor((n - 1) / 5));
+  const intervals = Math.min(n-1,Math.max(1,Math.floor(cw/64)));
   const xLabels = [];
-  for (let i = 0; i < n; i += step) {
-    xLabels.push(`<text x="${xPos[i].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="9.5">${escHtml(mc.monthLabels[i])}</text>`);
-  }
-  if ((n - 1) % step !== 0) {
-    xLabels.push(`<text x="${xPos[n - 1].toFixed(1)}" y="${H - 7}" text-anchor="end" fill="${textColor}" font-size="9.5">${escHtml(mc.monthLabels[n - 1])}</text>`);
+  for (let j=0; j<=intervals; j++) {
+    const i = Math.round(j*(n-1)/Math.max(intervals,1));
+    xLabels.push(`<text x="${xPos[i].toFixed(1)}" y="${H-7}" text-anchor="middle" fill="${textColor}" font-size="11">${escHtml(mc.monthLabels[i])}</text>`);
   }
 
   const html = `
     <svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Block-Bootstrap 蒙特卡洛净值分布扇形图">
-      <g transform="translate(${pad.left}, 13)">
-        <rect width="10" height="7" y="-6" fill="${cBlue}" opacity="0.22" />
-        <text x="14" y="0" fill="${textColor}" font-size="9.5">P10–P90 区间</text>
-        <rect x="92" width="10" height="7" y="-6" fill="${cBlue}" opacity="0.45" />
-        <text x="106" y="0" fill="${textColor}" font-size="9.5">P25–P75 核心区</text>
-        <line x1="194" y1="-2" x2="206" y2="-2" stroke="${cGold}" stroke-width="2.2" />
-        <text x="210" y="0" fill="${textColor}" font-size="9.5">P50 中位路径</text>
-        <line x1="286" y1="-2" x2="298" y2="-2" stroke="${textColor}" stroke-width="1.4" stroke-dasharray="4 3" />
-        <text x="302" y="0" fill="${textColor}" font-size="9.5">累计本金</text>
-      </g>
+      ${legend.svg}
       ${yGrid}
       <polygon points="${poly(p90, p10)}" fill="${cBlue}" opacity="0.14" />
       <polygon points="${poly(p75, p25)}" fill="${cBlue}" opacity="0.24" />
@@ -411,18 +419,7 @@ export function initQuantLabView({ getLatest, getBtHoldings } = {}) {
         .map(([l, v, sub]) => `<div class="macro-mini-cell"><span>${escHtml(l)}</span><strong>${escHtml(v)}</strong><small class="muted">${escHtml(sub)}</small></div>`)
         .join("");
     }
-    if (mcEl) {
-      const { html, xPos } = buildMcFanSvg(mc);
-      mcEl.innerHTML = html;
-      if (xPos.length && !mc.error) {
-        attachSimpleHover(mcEl, xPos, (i) => `
-          <div class="tt-date">${escHtml(mc.monthLabels[i])} (第 ${i} 月)</div>
-          <div class="tt-row"><span>P90 乐观路径</span><strong>¥${fmtNum(mc.bands.p90[i], 0)}</strong></div>
-          <div class="tt-row"><span>P50 中位路径</span><strong>¥${fmtNum(mc.bands.p50[i], 0)}</strong></div>
-          <div class="tt-row"><span>P10 悲观路径</span><strong>¥${fmtNum(mc.bands.p10[i], 0)}</strong></div>
-          <div class="tt-row"><span>累计投入本金</span><span>¥${fmtNum(mc.investedLine[i], 0)}</span></div>`);
-      }
-    }
+    renderFan(mcEl,mc);
   }
 
   function renderBondSim() {

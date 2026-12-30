@@ -237,31 +237,6 @@ export function hideTooltip() {
   document.getElementById("chart-tooltip")?.classList.add("hidden");
 }
 
-export function attachSimpleHover(container, xPos, htmlBuilder) {
-  const svg = container.querySelector(".simple-svg");
-  const vline = container.querySelector(".crosshair-v");
-  if (!svg || !vline || !xPos.length) return;
-  const move = (evt) => {
-    const rect = svg.getBoundingClientRect();
-    const cx = evt.clientX ?? evt.touches?.[0]?.clientX;
-    if (cx == null || rect.width <= 0) return;
-    const svgX = ((cx - rect.left) / rect.width) * svg.viewBox.baseVal.width;
-    let best = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < xPos.length; i++) {
-      const d = Math.abs(xPos[i] - svgX);
-      if (d < bestDist) { bestDist = d; best = i; }
-    }
-    vline.setAttribute("x1", xPos[best].toFixed(1));
-    vline.setAttribute("x2", xPos[best].toFixed(1));
-    vline.setAttribute("opacity", "0.85");
-    showTooltip(evt, htmlBuilder(best));
-  };
-  svg.addEventListener("mousemove", move);
-  svg.addEventListener("touchmove", move, { passive: true });
-  svg.addEventListener("mouseleave", () => { vline.setAttribute("opacity", "0"); hideTooltip(); });
-}
-
 export function renderSparklineSvg(values, changePct) {
   const clean = (values || []).map(Number).filter(Number.isFinite);
   if (clean.length < 2) return `<span class="muted">—</span>`;

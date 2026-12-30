@@ -1,5 +1,7 @@
 import { escHtml as h } from "./format.js";
 
+import { openSection, recentTools } from "./navigation.js";
+
 const $ = id => document.getElementById(id);
 
 export function workspaceClock(sessions) {
@@ -51,12 +53,55 @@ export function initWorkspace(refreshTicker) {
     compact(flag);
     try { localStorage.setItem("radar_rail",flag ? "1" : "0"); } catch {}
   };
-  const mobile = flag => {
-    more.closest("nav").classList.toggle("expanded",flag);
-    if (flag) more.closest("nav").querySelector(".mnav-btn:nth-child(5)").focus({preventScroll:true});
-    more.setAttribute("aria-expanded",String(flag));
+  const phone = matchMedia("(max-width:768px)");
+  const sheet = $("mobile-sheet"), nav = more.closest("nav"), recent = $("sheet-recent");
+  const collapseIndex = () => {
+    if (phone.matches && sub.getAttribute("aria-expanded") === "true") sub.click();
   };
-  more.onclick = () => mobile(more.getAttribute("aria-expanded") !== "true");
+  // Reuse the live navigation so its active state, keyboard behavior and handlers stay in sync.
+  const mobile = flag => {
+    if (flag === nav.classList.contains("expanded")) return;
+    nav.classList.toggle("expanded",flag);
+    more.setAttribute("aria-expanded",String(flag));
+    if (!sheet.showModal) return;
+    if (!flag) {
+      sheet.close();
+      sheet.before(nav);
+      more.focus({preventScroll:true});
+      return;
+    }
+    close();
+    const items = recentTools();
+    recent.hidden = !items.length;
+    recent.innerHTML = "<span>最近访问</span>" + items.map(({id,group}) =>
+      `<button type="button" data-recent="${h(id)}">${h(group)}</button>`).join("");
+    sheet.querySelector(".sheet-bar").after(nav);
+    sheet.showModal();
+    sheet.scrollTop = 0;
+  };
+  more.onclick = () => mobile(!nav.classList.contains("expanded"));
+  $("sheet-close").onclick = () => mobile(false);
+  recent.onclick = event => {
+    const id = event.target.closest("button")?.dataset.recent;
+    if (id) { mobile(false); openSection(id); }
+  };
+  sheet.oncancel = event => { event.preventDefault(); mobile(false); };
+  sheet.onclick = event => {
+    if (event.target===sheet && event.clientY < sheet.getBoundingClientRect().top) mobile(false);
+  };
+  const grip = sheet.querySelector(".sheet-bar");
+  let origin;
+  grip.onpointerdown = e => {
+    if (e.target.closest("button") || !e.isPrimary) return;
+    grip.setPointerCapture(e.pointerId);
+    origin = e.clientY;
+  };
+  grip.onpointerup = e => {
+    if (origin != null && e.clientY-origin > 45) mobile(false);
+    origin = null;
+  };
+  grip.onpointercancel = () => { origin = null; };
+  phone.addEventListener("change",()=>{ mobile(false); collapseIndex(); });
   const directory = $("directory");
   const pageIndex = () => {
     if (sub.getAttribute("aria-expanded") !== "true") sub.click();
@@ -105,22 +150,21 @@ export function initWorkspace(refreshTicker) {
   });
   document.addEventListener("click",event=>{
     const node = event.target;
-    if (more.getAttribute("aria-expanded") === "true" && !node.closest("#more-tabs")) {
-      if (node.closest(".phone-tabs")) more.focus({preventScroll:true});
-      mobile(false);
-    }
+    if (node.closest(".phone-tabs button, .phone-tabs a")) mobile(false);
+    if (!node.closest("#subnav-bar, #btn-toggle-subnav, #all-sections")) collapseIndex();
     if (!node.closest("[data-pop]") && (!node.closest(".popover") || node.closest("a, .v5-open-watch, #btn-alert-retry"))) close();
 
   });
   document.addEventListener("keydown",event=>{
     if (event.key !== "Escape") return;
     if (opened) { opened.focus(); close(); }
-    if (more.getAttribute("aria-expanded") === "true") more.focus();
-    mobile(false);
+    if (sheet.open) { event.preventDefault(); mobile(false); }
+    else if (!document.querySelector("dialog[open]")) collapseIndex();
   });
   window.addEventListener("hashchange",()=>{
     close();
     if ($("all-sections")?.open) $("all-sections").close();
-    if (more.getAttribute("aria-expanded")==="true") mobile(false);
+    mobile(false);
+    collapseIndex();
   });
 }

@@ -264,12 +264,40 @@ export function mountMarkets(latest, items, quotes) {
       if ((series?.compact && months>6) || (!series?.bars && opening?.symbol===selected && months<=6)) choose(selected);
       else draw();
     };
-    canvas.onpointermove=e=>moveTo?.(e.clientX-canvas.getBoundingClientRect().left);
-    canvas.onpointerdown=canvas.onpointermove;
-    canvas.onpointerleave=canvas.onblur=()=>inspectPoint?.(-1);
+    const read = e => moveTo?.(e.clientX-canvas.getBoundingClientRect().left);
+    let touch;
+    canvas.onpointerdown=e=>{
+      if (!e.isPrimary || e.target.closest("button")) return;
+      if (e.pointerType==="mouse") return read(e);
+      touch = { x:e.clientX, y:e.clientY, id:e.pointerId, active:false };
+    };
+    canvas.onpointermove=e=>{
+      if (e.pointerType==="mouse") return read(e);
+      if (touch?.id!==e.pointerId) return;
+      const dx = Math.abs(e.clientX-touch.x);
+      if (!touch.active && (dx<5 || dx<=Math.abs(e.clientY-touch.y))) return;
+      touch.active = true;
+      read(e);
+    };
+    canvas.onpointerup=e=>{
+      if (touch?.id!==e.pointerId) return;
+      if (touch.active || Math.abs(e.clientY-touch.y)<7) {
+        const was = cursor;
+        read(e);
+        if (!touch.active && cursor===was) inspectPoint?.(-1);
+      }
+      touch = null;
+    };
+    canvas.onpointercancel=()=>{ touch=null; inspectPoint?.(-1); };
+    canvas.onpointerleave=e=>{ if(e.pointerType==="mouse") inspectPoint?.(-1); };
+    canvas.onblur=()=>inspectPoint?.(-1);
     canvas.onclick=e=>{if(e.target.closest("[data-retry-chart]")) choose(selected);};
     canvas.onkeydown=e=>{
       if (e.key==="Escape") inspectPoint?.(-1);
+      if (e.key==="Home" || e.key==="End") {
+        e.preventDefault();
+        moveTo?.(e.key==="Home" ? 0 : canvas.clientWidth);
+      }
       if (["ArrowLeft","ArrowRight"].includes(e.key)) {
         e.preventDefault(); moveTo?.(null,e.key==="ArrowLeft"?-1:1);
       }

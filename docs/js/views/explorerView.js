@@ -6,10 +6,10 @@
  */
 
 import { escHtml, fmtArrowChange, fmtNum, fmtSigned, isValidNum, valClass } from "../format.js";
-import { attachSimpleHover, fmtCompactVol } from "../chartUtils.js";
+import { fmtCompactVol } from "../chartUtils.js";
 import { getOfficialLinks } from "../links.js";
 import { fetchWorkerIntraday, fetchWorkerQuotes } from "../providers/worker.js";
-import { buildMacroChartSvg } from "./macroView.js";
+import { mountChart } from "./macroView.js";
 import { buildCustomSymbolSnippet, parseAdhocSymbol } from "../symbol.js";
 import { cssColor } from "../services/wealthContext.js";
 
@@ -43,7 +43,7 @@ export function initExplorerView() {
     const ema20 = calcSimpleEma(cVals, 20);
     const cGold = cssColor("--s-1", "#CFAF70");
     const cBlue = cssColor("--s-2", "#5D9CEC");
-    const { html, xPos } = buildMacroChartSvg({
+    mountChart(chartEl, {
       W: 880,
       H: 290,
       dates,
@@ -55,18 +55,14 @@ export function initExplorerView() {
       leftFmt: (v) => v.toFixed(dec),
       rightFmt: (v) => fmtCompactVol(v),
       ariaLabel: `${p.symbol} 即时走势图`,
-    });
-    chartEl.innerHTML = html;
-    if (xPos.length) {
-      attachSimpleHover(chartEl, xPos, (i) => {
+    }, (i) => {
         const b = bars[i];
         return `
           <div class="tt-date">${escHtml(b[0])}</div>
           <div class="tt-row"><span style="color:${cGold}">收盘</span><strong>${fmtNum(b[4], dec)}</strong></div>
           <div class="tt-row"><span>开 / 高 / 低</span><span>${fmtNum(b[1], dec)} / ${fmtNum(b[2], dec)} / ${fmtNum(b[3], dec)}</span></div>
           ${b[5] > 0 ? `<div class="tt-row"><span style="color:${cBlue}">成交量</span><span>${escHtml(fmtCompactVol(b[5]))}</span></div>` : ""}`;
-      });
-    }
+    });
   }
 
   async function loadAndRender() {

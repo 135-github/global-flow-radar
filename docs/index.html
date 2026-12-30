@@ -32,7 +32,7 @@ const sectionRoute = ({"decision-center":"decision", "trust-center":"trust", "da
 const route = (!location.hash || tab==="funds" ? "funds" : "") || sectionRoute || (!chapter && ({macro:"macro",method:"trust"})[tab]) ||
 ({radar:"radar",calc:"calc",sentinel:"sentinel",research:"research"})[tab] ||
 (location.hash.startsWith("#/symbol/") ? "detail" : location.hash.startsWith("#/explore/") ? "explore" : "");
-const routeModules = {"funds":["./assets/chunks/fundDesk-BaAcmR6s.js","./assets/chunks/wealthOs-BLBSime9.js"],"decision":["./assets/chunks/macroView-CDO8SI66.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/decisionView-D1zp7QqR.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-CdfTHKS1.js"],"daily_stock":["./assets/chunks/dailyStockView-DapGjWvZ.js"],"detail":["./assets/chunks/symbolDetailView-B8ovELWd.js","./assets/chunks/charts-DdSpEAuD.js","./assets/chunks/simpleCharts-DrpK5up_.js"],"explore":["./assets/chunks/explorerView-B2sZJH5J.js","./assets/chunks/macroView-CDO8SI66.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/wealthOs-BLBSime9.js"],"calc":["./assets/chunks/wealthOsView-CWEtDXV0.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/portfolio-Cako8bB2.js"],"sentinel":["./assets/chunks/sentinelCopilotView-DyoPOat6.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/bookLenses-35rJWYGw.js"],"research":["./assets/chunks/strategyLabView-BH2JMMvl.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/regimeValidity-C_5o1plY.js"],"radar":["./assets/chunks/signalRadarView-CwVVJ5Dr.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-Rx7kgy2Q.js","./assets/chunks/regimeValidity-C_5o1plY.js"],"wealth":["./assets/chunks/macroView-CDO8SI66.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthView-DMA_Ws1K.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-CDO8SI66.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/hypothesisView-AzIQs5EG.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-CDO8SI66.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthContext-CxSMJruK.js","./assets/chunks/wealthOs-BLBSime9.js"]}; // generated at build time
+const routeModules = {"funds":["./assets/chunks/fundDesk-Cnl1-z2a.js","./assets/chunks/wealthOs-BLBSime9.js"],"decision":["./assets/chunks/macroView-Bf_zBCBL.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-kslg9fR-.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/decisionView-BnFe9jH7.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js","./assets/chunks/wealthModel-CslNKMGu.js"],"trust":["./assets/chunks/trustView-D5pbeTMc.js"],"daily_stock":["./assets/chunks/dailyStockView-CQvmjqAH.js"],"detail":["./assets/chunks/symbolDetailView-DTr1iBGu.js","./assets/chunks/charts-DYZPTu3o.js","./assets/chunks/responsivePlot-kslg9fR-.js","./assets/chunks/simpleCharts-BYg5sjVg.js"],"explore":["./assets/chunks/explorerView-CGbtGuFs.js","./assets/chunks/macroView-Bf_zBCBL.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-kslg9fR-.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/wealthOs-BLBSime9.js"],"calc":["./assets/chunks/wealthOsView-BuKAcAvz.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/cryptoVault-CZlGIh_v.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/portfolio-B0TTz0fF.js"],"sentinel":["./assets/chunks/sentinelCopilotView-BI0mCyWk.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/bookLenses-Bm2O6nFE.js"],"research":["./assets/chunks/strategyLabView-CJcsEo_w.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/columnar-C2sGCWnL.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/quantWorkerClient-DLPNVjFZ.js","./assets/workers/quant.worker.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/regimeValidity-_zDC6w5c.js"],"radar":["./assets/chunks/signalRadarView-BJWifcpY.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/signalScanner-CDv7tVqO.js","./assets/chunks/regimeValidity-_zDC6w5c.js"],"wealth":["./assets/chunks/macroView-Bf_zBCBL.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-kslg9fR-.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/wealthView-DBHYxjF1.js","./assets/chunks/wealthModel-CslNKMGu.js"],"hypothesis":["./assets/chunks/macroView-Bf_zBCBL.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-kslg9fR-.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/wealthOs-BLBSime9.js","./assets/chunks/hypothesisView-DBWwM825.js","./assets/chunks/wealthModel-CslNKMGu.js","./assets/chunks/hypothesisModel-Dh8TA3h6.js"],"macro":["./assets/chunks/macroView-Bf_zBCBL.js","./assets/chunks/studio-panel-styles-ByW8jswg.js","./assets/chunks/responsivePlot-kslg9fR-.js","./assets/chunks/wealthContext-DzxgojEY.js","./assets/chunks/wealthOs-BLBSime9.js"]}; // generated at build time
 if (route && typeof route === "string") {
 const resource = route === "hypothesis" ? "wealth" : route;
 for (const path of routeModules[route] || []) {
@@ -57,9 +57,9 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 <meta property="og:image" content="./favicon.svg" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./assets/app.css?v=f171216c110d" />
-<script type="module" src="./assets/chunks/opening-CHlc5W32.js" fetchpriority="high"></script>
-<link rel="modulepreload" href="./assets/main-BKsEr5-k.js">
+<link rel="stylesheet" href="./assets/app.css?v=5f5e0f93cd8e" />
+<script type="module" src="./assets/chunks/opening-At0w95eN.js" fetchpriority="high"></script>
+<link rel="modulepreload" href="./assets/main-CCO1OXAU.js">
 </head>
 <body>
 <div class="terminal-shell">
@@ -613,6 +613,13 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </div>
 <button type="button" id="more-tabs" aria-controls="phone-tabs" aria-expanded="false"><svg class="ui-icon ui-list" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg>更多</button>
 </nav>
+<dialog id="mobile-sheet" aria-labelledby="sheet-heading">
+<div class="sheet-bar">
+<strong id="sheet-heading">全部工具</strong>
+<button type="button" aria-label="收起全部工具" id="sheet-close">收起<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+</div>
+<div id="sheet-recent" hidden></div>
+</dialog>
 <footer class="site-footer">
 <p class="disclaimer-line">
 免责声明：本站数据来自公开接口，可能存在延迟、缺失或误差（港股免费行情通常延迟 15 分钟）；所有图表、指标与计算器仅供个人学习研究，行情以交易所官方为准，不构成任何投资建议。
@@ -649,6 +656,6 @@ window.__GFR_CHAPTER__ = {stamp,request,key:resource};
 </div>
 </div>
 <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
-<script type="module" src="./assets/main-BKsEr5-k.js"></script>
+<script type="module" src="./assets/main-CCO1OXAU.js"></script>
 </body>
 </html>

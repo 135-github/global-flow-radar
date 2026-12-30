@@ -144,6 +144,10 @@ export function recentSections(id) {
   return list;
 }
 
+export function recentTools() {
+  return recentSections().slice(1,4).map(id=>sections.get(id));
+}
+
 export function currentSection(tab,params) {
   const key = params.get("section") || (tab==="overview" && params.has("temp") ? "sec-temp-gauge"
     : tab==="bonds" && params.has("pair") ? "sec-eq-bond"

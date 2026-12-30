@@ -414,13 +414,13 @@ function initPreferences() {
   applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : "light");
   applyScheme(pref(KEYS.scheme) || "cn");
   applyDensity(pref(KEYS.density) || "comfortable");
-  applySubnavCollapsed(pref(KEYS.subnav) !== "0");
+  applySubnavCollapsed(matchMedia("(max-width:768px)").matches || pref(KEYS.subnav) !== "0");
 
   document.getElementById("btn-toggle-subnav")?.addEventListener("click", () => {
     const bar = document.getElementById("subnav-bar");
     const next = !bar?.classList.contains("collapsed");
     applySubnavCollapsed(next);
-    try { localStorage.setItem(KEYS.subnav, next ? "1" : "0"); } catch (_) {}
+    if (!matchMedia("(max-width:768px)").matches) try { localStorage.setItem(KEYS.subnav, next ? "1" : "0"); } catch (_) {}
   });
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {

@@ -548,8 +548,10 @@ elif __name__ == "__main__":
     handler = partial(SimpleHTTPRequestHandler, directory=str(root))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
+        from browser_workspace import check_workspace
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
+            check_workspace(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             for size in [(1440, 900), (1224, 784), (390, 844)]:
                 check(browser, f"http://127.0.0.1:{server.server_port}/", *size)
         finally:

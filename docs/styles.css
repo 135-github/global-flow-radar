@@ -4159,3 +4159,162 @@ button.fg-line{width:100%;background:none;border:0;font:inherit;color:var(--text
 }
 
 /* @endpanels */
+
+/* Consistent section controls, phone navigation and chart inspection. */
+#section-shortcuts:not([hidden]):has(~ #subnav-bar:not(.collapsed)){display:none}
+#section-shortcuts:not([hidden]) {
+  border:0; gap:4px; padding:4px; background:var(--panel-elev);
+  border-radius:12px; align-items:center; flex-wrap:wrap;
+}
+#section-shortcuts button {
+  min-height:36px; border:0; padding:6px 15px; border-radius:9px;
+  font-weight:560; font-size:14px; line-height:1.5;
+}
+#section-shortcuts button[aria-pressed=true] {
+  background:var(--panel); box-shadow:0 1px 4px #10224015;
+}
+:is(.plot-tools, .sheet-bar, #sheet-recent, #section-shortcuts, .mobile-nav) button,
+.mobile-nav a {touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.main-wrap .panel-card :is(.range-btn,.chip,.ind-btn,.ctrl-btn,.ctrl-select) {border-radius:var(--radius-sm)}
+.main-wrap :is(.range-btn,.chip,.ind-btn).active {font-weight:650;border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.main-wrap .panel-card .card-head {flex-wrap:wrap}
+.main-wrap .panel-card .card-head>div {min-width:0;max-width:100%}
+.main-wrap :is(.panel-card,.v5-card) :is(.card-sub,.panel-sub){font-size:13px;line-height:1.68}
+#mobile-sheet,:where(.plot-focus) {
+  color:var(--text); background:var(--panel); border:1px solid var(--border);
+  box-shadow:var(--overlay-shadow); overscroll-behavior:contain; padding:0; box-sizing:border-box;
+}
+#mobile-sheet::backdrop,.plot-focus::backdrop {background:rgb(6 19 42 / 48%)}
+html:has(:is(#mobile-sheet,.plot-focus)[open]) {overflow:hidden}
+#mobile-sheet {
+  margin:auto 0 0; inset:auto 0 0; max-width:none; width:100%; max-height:92dvh;
+  border-radius:22px 22px 0 0; border:0;
+  padding:0 max(12px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+}
+.sheet-bar,.plot-caption {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  font-size:17px; background:var(--panel); position:sticky; top:0; z-index:2;
+}
+.sheet-bar {padding:12px 3px 6px; touch-action:none; user-select:none}
+.sheet-bar::before {
+  content:""; position:absolute; width:36px; height:4px; border-radius:3px;
+  background:var(--border-strong); top:8px; left:calc(50% - 18px)
+}
+#sheet-close,#sheet-recent button,:where(.plot-tools) button {
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  color:var(--text-sec); background:var(--panel-alt); font-size:13px; font-weight:560;
+  border-radius:9px; border:1px solid var(--border); min-height:36px; padding:4px 10px; white-space:nowrap;
+}
+#sheet-close {color:var(--accent); background:transparent; padding:0 4px; min-height:44px; border:0}
+#sheet-close svg {width:16px; height:16px}
+#mobile-sheet .mobile-nav.expanded {
+  display:block; position:static; box-shadow:none; padding:0; max-height:none; overflow:visible; border:0;
+}
+#mobile-sheet .phone-tabs {gap:7px; padding:0; overflow:visible}
+#mobile-sheet .phone-tabs :is(button,a) {
+  min-width:0; min-height:70px; padding:6px 0; margin:0; font-size:clamp(11px,3.3vw,13px);
+  border:1px solid transparent; background:var(--panel-alt); border-radius:12px; gap:6px; line-height:1.4;
+}
+#mobile-sheet .phone-tabs>:nth-child(-n+4) {color:var(--accent);background:var(--accent-soft)}
+#mobile-sheet .phone-tabs :is(.active,[aria-current=page]),html[data-view=method] #mobile-sheet a.phone-method {
+  color:var(--accent); border-color:var(--accent); background:var(--accent-soft); font-weight:680;
+}
+#mobile-sheet .ui-icon {color:inherit}
+#mobile-sheet #more-tabs {display:none}
+#sheet-recent:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:16px; padding-top:14px; border-top:1px solid var(--border)}
+#sheet-recent span {font-size:12px; color:var(--text-sec); margin-right:3px}
+#sheet-recent button {font-size:12px;color:var(--accent);padding-inline:9px;background:var(--panel)}
+@media(max-width:768px) {
+  .topbar .icon-btn,.topbar .cmd-trigger,#directory {min-height:42px; width:clamp(36px,10.3vw,44px)}
+  .page-band {padding-block:10px 13px; row-gap:6px}
+  .page-band .page-index {min-height:38px}
+  .page-band .page-caption {gap:6px}
+  .page-band .health-line {min-height:28px}
+  .page-band .health-line:has(.alert-bar:not(.hidden)){margin-left:auto}
+  #alert-summary,.health-line .status-pill {min-height:28px}
+  #subnav-bar .subnav-inner {max-height:58dvh; overflow:auto; overscroll-behavior:contain}
+  #subnav-bar .subnav-pill {min-height:40px; font-size:13px}
+  .page-band #section-shortcuts:not([hidden]) {
+    flex-wrap:nowrap; gap:3px; justify-content:flex-start; scroll-snap-type:x proximity; overscroll-behavior-x:contain;
+  }
+  .page-band #section-shortcuts:not([hidden]) button {
+    flex:1 0 auto; font-size:13px; padding:6px 11px; min-height:40px; scroll-snap-align:center;
+  }
+  .page-band #section-shortcuts[data-tab=overview]:not([hidden]) button {padding-inline:4px; font-size:clamp(12px,3.3vw,14px)}
+  .main-wrap .panel-card :is(.ctrl-btn, .range-btn, .chip, .ind-btn, .ctrl-select) {min-height:39px}
+  .main-wrap :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select):focus {font-size:max(16px,1em)}
+  .main-wrap .panel-card .card-head {gap:10px}
+  .mobile-nav:not(.expanded) {padding-top:6px;box-shadow:0 -6px 18px #10244008}
+  .mobile-nav:not(.expanded) #more-tabs.current {background:var(--accent-soft);font-weight:650}
+  .mobile-nav:not(.expanded) :is(.mnav-btn,#more-tabs) {gap:3px}
+}
+@media(max-width:365px) {
+  .topbar .phone-logo strong {display:none}
+  #mobile-sheet .phone-tabs {gap:5px}
+}
+@media(max-height:530px) {
+  #mobile-sheet .phone-tabs :is(button,a){min-height:53px;gap:3px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #mobile-sheet[open] {animation:rise-sheet .16s ease-out}
+  @keyframes rise-sheet {from {transform:translateY(24px);opacity:.65}}
+  :is(.phone-tabs,.plot-tools,#section-shortcuts,.sheet-bar) button:enabled:active {transform:scale(.965)}
+}
+
+/* @panels responsivePlot */
+.simple-svg:has(.crosshair-v) {touch-action:pan-y pinch-zoom;cursor:crosshair}
+.simple-svg:focus-visible {outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.simple-svg .crosshair-v {stroke:var(--accent);stroke-width:1.3;vector-effect:non-scaling-stroke;pointer-events:none}
+.point-inspector {min-width:0;container-type:inline-size}
+.plot-tools {
+  display:flex; align-items:center; gap:6px; justify-content:center;
+  margin-top:10px; font-size:13px; color:var(--text-sec); font-variant-numeric:tabular-nums;
+}
+.plot-tools [hidden] {display:none}
+.plot-tools button {min-width:38px;line-height:1.3;touch-action:manipulation}
+.plot-tools button:is([data-plot=back],[data-plot=forward],[data-point=prev],[data-point=next],[data-plot=out]) {
+  font:500 23px/1 system-ui,sans-serif; padding:0 0 3px;
+}
+.plot-tools button[data-plot=in]{font-size:17px;padding-inline:0}
+.plot-tools button:disabled {opacity:.45; cursor:default}
+.plot-tools button:is([data-point=clear],[data-plot=focus]) {background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.point-status {text-align:center; min-width:108px}
+.point-values {padding:12px 15px;background:var(--panel-alt);border:1px solid var(--border);border-radius:12px;margin-top:10px;font-size:13px;font-variant-numeric:tabular-nums}
+.point-values .tt-row {white-space:normal;line-height:1.6;gap:10px;overflow-wrap:anywhere}
+.point-values .tt-row>:last-child {font-weight:620;text-align:right}
+.point-values .tt-row>:first-child {min-width:32%}
+.point-values .tt-date {font-size:14px}
+@container (max-width:320px){
+  .point-status {min-width:0;flex:1;font-size:12px}
+  .point-inspector .plot-tools button{padding-inline:5px;min-width:36px}
+}
+.plot-focus {width:min(1440px,98vw);max-width:none;max-height:96dvh; margin:auto; border-radius:18px;padding:0 20px 18px}
+.plot-caption {padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:10px}
+.plot-caption>div {min-width:0}
+.plot-dates {display:block; margin-top:2px; font-weight:500; font-size:12px; color:var(--text-sec);font-variant-numeric:tabular-nums}
+.plot-caption strong {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.plot-caption button {flex-shrink:0;min-height:40px}
+.plot-focus [data-plot=focus] {display:none}
+@media(hover:hover) {
+  :is(.plot-tools,#sheet-recent) button:enabled:hover {border-color:var(--accent);color:var(--accent)}
+}
+@media(max-width:768px) {
+  .plot-focus {width:100%;height:100dvh;max-height:none;border:0;border-radius:0;
+    padding:env(safe-area-inset-top) max(9px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left))}
+  .plot-caption {font-size:15px;padding:9px 0}
+  .plot-tools {gap:4px}
+  .plot-tools button {min-height:42px; padding-inline:7px;min-width:38px}
+  .plot-range button {flex:1 1 auto; min-width:0; padding-inline:3px; font-size:12px}
+  .plot-range button:nth-child(-n+4) {flex:1 1 36px}
+  .chart-stage .nav-slider {height:38px}
+}
+@media(max-height:540px) {
+  .plot-focus .plot-caption {padding:5px 0; margin:0}
+  .plot-focus .plot-caption>div {display:flex;gap:12px;align-items:center}
+  .plot-focus .plot-caption strong {font-size:14px}
+  .plot-focus .plot-range {position:sticky; bottom:0; padding:3px; background:var(--panel)}
+}
+@media(max-width:355px){
+  .plot-range button:nth-child(-n+4) {flex-basis:30px}
+}
+/* @endpanels */

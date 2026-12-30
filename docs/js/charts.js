@@ -28,8 +28,8 @@ import {
   calcVWAP,
   calcVegas,
 } from "./indicators.js";
+import { attachSimpleHover } from "./responsivePlot.js";
 import {
-  attachSimpleHover,
   buildGapPath,
   buildRibbonPath,
   computeNiceTicks,
@@ -143,6 +143,7 @@ export class InteractiveTimeSeriesChart {
   }
 
   resetShell() {
+    this._exitFocus?.();
     if (this._dismissTip) this.hideCrosshair();
     this._endDrag?.();
     this._endDrag = null;
@@ -523,6 +524,45 @@ export class InteractiveTimeSeriesChart {
     this.scheduleRender();
   }
 
+  focusChart() {
+    if (this._exitFocus) return;
+    const stage = this.container;
+    const popup = document.createElement("dialog");
+    const anchor = document.createComment("plot");
+    const tip = document.getElementById("chart-tooltip");
+    const title = stage.closest(".panel-card")?.querySelector("h3")?.firstChild?.textContent?.trim() || "图表";
+    popup.className = "plot-focus";
+    popup.setAttribute("aria-label",title);
+    popup.innerHTML = `<div class="plot-caption"><div><strong>${escHtml(title)}</strong><small class="plot-dates"></small></div><button class="ctrl-btn" type="button">退出大图</button></div>`;
+    const slot = document.createComment("tooltip");
+    tip?.before(slot);
+    const restore = () => {
+      if (!this._exitFocus) return;
+      this._exitFocus = null;
+      window.removeEventListener("hashchange",restore);
+      popup.close();
+      window.removeEventListener("resize",resize);
+      if (tip) { hideTooltip(); slot.replaceWith(tip); }
+      anchor.replaceWith(stage);
+      popup.remove();
+      this.scheduleRender();
+      stage.querySelector('[data-plot="focus"]')?.focus({preventScroll:true});
+    };
+    const resize = () => this.scheduleRender();
+    window.addEventListener("resize",resize);
+    this._exitFocus = restore;
+    popup.querySelector("button").onclick = restore;
+    popup.oncancel = e => { e.preventDefault(); restore(); };
+    window.addEventListener("hashchange",restore);
+    hideTooltip();
+    stage.before(anchor);
+    document.body.append(popup);
+    popup.append(stage);
+    if (tip) popup.append(tip);
+    popup.showModal();
+    this.scheduleRender();
+  }
+
   ensureShell(W, H, pad, cw, ch) {
     if (!this.els || this.els.container !== this.container || !this.container.contains(this.els.svg)) {
       this.resetShell();
@@ -546,8 +586,33 @@ export class InteractiveTimeSeriesChart {
             <span class="nav-handle nav-handle-l" data-drag="left" title="拖动调整起始时间"></span>
             <span class="nav-handle nav-handle-r" data-drag="right" title="拖动调整结束时间"></span>
           </div>
+        </div>
+        <div class="plot-tools plot-range" role="group" aria-label="图表区间调整">
+          <button type="button" data-plot="back" aria-label="向前平移半屏" title="向前平移半屏">‹</button>
+          <button type="button" data-plot="out" aria-label="缩小时间轴" title="缩小">−</button>
+          <button type="button" data-plot="in" aria-label="放大时间轴" title="放大">＋</button>
+          <button type="button" data-plot="forward" aria-label="向后平移半屏" title="向后平移半屏">›</button>
+          <button type="button" data-plot="latest">最新</button>
+          <button type="button" data-plot="all">全段</button>
+          <button type="button" data-plot="focus" aria-haspopup="dialog">大图</button>
         </div>`;
+      const tools = this.container.querySelector(".plot-range");
+      tools.onclick = e => {
+        const action = e.target.dataset.plot;
+        const shift = Math.max(1,Math.round((this.endIdx-this.startIdx)/2));
+        switch (action) {
+          case "back": this.pan(-shift); break;
+          case "forward": this.pan(shift); break;
+          case "latest": this.pan(this.displayRows.length-1-this.endIdx); break;
+          case "in": case "out":
+            this.zoom(action==="in" ? 0.72 : 1.4,this.endIdx===this.displayRows.length-1 ? 1 : 0.5);
+            break;
+          case "all": this.applyRangePreset("ALL"); break;
+          case "focus": this.focusChart(); break;
+        }
+      };
       this.els = {
+        tools,
         container: this.container,
         legendHost: this.container.querySelector(".chart-legend-host"),
         wrap: this.container.querySelector(".chart-canvas-wrap"),
@@ -630,7 +695,10 @@ export class InteractiveTimeSeriesChart {
     const W = Math.max(220, clientW);
     const volH = isOhlc && this.showVol ? (isNarrow ? 72 : 88) : 0;
     const oscH = isOhlc && this.subOsc !== "NONE" ? 96 : 0;
-    const mainH = isOhlc ? Math.max(212, Math.min(380, Math.round(W * 0.34))) : Math.max(175, Math.min(285, Math.round(W * 0.27)));
+    if (this._exitFocus) this.container.parentElement.querySelector(".plot-dates").textContent = dates[0] + " — " + dates.at(-1);
+    const mainH = this._exitFocus
+      ? Math.max(160,Math.min(720,window.innerHeight - volH - oscH - (window.innerHeight<540?226:306)))
+      : isOhlc ? Math.max(212, Math.min(380, Math.round(W * 0.34))) : Math.max(175, Math.min(285, Math.round(W * 0.27)));
     const pad = isOhlc
       ? { top: 20, right: isNarrow ? 58 : 68, bottom: 26, left: isNarrow ? 6 : 10 }
       : { top: 20, right: 20, bottom: 30, left: 54 };
@@ -662,6 +730,11 @@ export class InteractiveTimeSeriesChart {
 
     // Ensure shell exists before Canvas2D hybrid paint check
     this.ensureShell(W, H, pad, cw, ch);
+    const [back,out,into,forward,latest,all] = this.els.tools.children;
+    back.disabled = this.startIdx === 0;
+    latest.disabled = forward.disabled = this.endIdx === n-1;
+    all.disabled = out.disabled = slice.length === n;
+    into.disabled = slice.length <= 6;
     const useHybridCanvas = isOhlc && Boolean(this.els?.canvas && typeof this.els.canvas.getContext === "function");
 
     if (isOhlc) {

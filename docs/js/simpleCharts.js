@@ -5,38 +5,9 @@ import { observationSvg } from "./chartUtils.js";
  */
 
 import { escHtml, fmtNum, fmtSigned, getCssVar, isValidNum } from "./format.js";
-import { attachSimpleHover, buildGapPath, computeNiceTicks, selectNaturalDateLabels } from "./chartUtils.js";
+import { buildGapPath, computeNiceTicks } from "./chartUtils.js";
 
-// Keep the SVG in CSS-pixel coordinates. When a panel opens, rotates or
-// resizes, rebuild its axes and hover positions from the current data only.
-const resizeHandlers = new WeakMap();
-function responsiveChart(render) {
-  return (container, ...args) => {
-    if (!container) return;
-    resizeHandlers.get(container)?.disconnect();
-    let width = container.clientWidth;
-    render(container, ...args);
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(() => {
-      if (resizeHandlers.get(container) !== observer || !container.clientWidth ||
-          width === container.clientWidth) return;
-      width = container.clientWidth;
-      render(container, ...args);
-    });
-    resizeHandlers.set(container, observer);
-    observer.observe(container);
-  };
-}
-
-function dateLabels(dates, width) {
-  const count = Math.max(2, Math.min(8, Math.floor(width / 64)));
-  const labels = selectNaturalDateLabels(dates, count);
-  // A narrow plot may have room for just the two endpoints of a year.
-  if (dates.length > 180) {
-    return labels.map(({ idx }) => ({ idx, text: dates[idx].slice(0, 7) }));
-  }
-  return labels;
-}
+import { attachSimpleHover, responsiveChart, dateLabels } from "./responsivePlot.js";
 
 function drawYieldCurveChart(container, bonds) {
   const cn = (bonds?.cn_curve || []).filter((x) => isValidNum(x.yield));

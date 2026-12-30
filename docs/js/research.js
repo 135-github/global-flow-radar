@@ -5,7 +5,8 @@
 
 import { loadSymbolHistory } from "./data.js";
 import { escHtml, fmtNum, fmtSigned, getCssVar, getShortName, isValidNum, valClass } from "./format.js";
-import { InteractiveTimeSeriesChart, attachSimpleHover, buildGapPath, computeNiceTicks, hideTooltip, selectNaturalDateLabels, showTooltip } from "./charts.js";
+import { attachSimpleHover, responsiveChart, dateLabels, plotLegend } from "./responsivePlot.js";
+import { InteractiveTimeSeriesChart, buildGapPath, computeNiceTicks, hideTooltip, showTooltip } from "./charts.js";
 import { alignCompareSeries, computeCompareStats, computeCorrelationMatrix, runPortfolioBacktest } from "./quant.js";
 import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
 import { initMacroCalendar } from "./macroCalendar.js";
@@ -98,29 +99,11 @@ function getSeriesColors() {
   ];
 }
 
-function renderBacktestChart(container, res) {
+const renderBacktestChart = responsiveChart((container, res) => {
   if (!container || !res || res.error) return;
   const { dates, equityCurve, investedCurve, drawdownCurve, benchCurve, summary } = res;
   const n = dates.length;
   if (n < 2) return;
-
-  const W = 880;
-  const mainH = 222;
-  const ddH = 82;
-  const gap = 24;
-  const pad = { top: 24, right: 20, bottom: 26, left: 66 };
-  const H = pad.top + mainH + gap + ddH + pad.bottom;
-  const cw = W - pad.left - pad.right;
-  const xPos = dates.map((_, i) => pad.left + (i / (n - 1)) * cw);
-
-  const hasBench = benchCurve.some((v) => v != null);
-  const allVals = [...equityCurve, ...investedCurve, ...(hasBench ? benchCurve.filter((v) => v != null) : [])];
-  const yInfo = computeNiceTicks(Math.min(...allVals), Math.max(...allVals), 6);
-  const yOf = (v) => pad.top + mainH - ((v - yInfo.min) / Math.max(1, yInfo.max - yInfo.min)) * mainH;
-
-  const ddTop = pad.top + mainH + gap;
-  const minDd = Math.min(-5, ...drawdownCurve) * 1.1;
-  const yDd = (v) => ddTop + (v / minDd) * ddH;
 
   const gridColor = getCssVar("--grid") || "rgba(150,164,184,0.12)";
   const textColor = getCssVar("--text-sec") || "#96A4B8";
@@ -129,13 +112,37 @@ function renderBacktestChart(container, res) {
   const benchCol = getCssVar("--s-2") || "#5D9CEC";
   const ddCol = getCssVar("--s-3") || "#E05A6A";
 
+  const W = Math.max(270, container.clientWidth || 880);
+  const hasBench = benchCurve.some((v) => v != null);
+  const legend = plotLegend([
+    {label:"模拟组合市值",color:eqCol},
+    {label:"累计投入本金",color:invCol,dashed:true},
+    ...(hasBench ? [{label:`同现金流基准 (${summary.benchmarkId})`,color:benchCol}] : [])
+  ],W,textColor);
+  const mainH = 222;
+  const ddH = 82;
+  const gap = 24;
+  const pad = { top: legend.bottom, right: 28, bottom: 26, left: 66 };
+  const H = pad.top + mainH + gap + ddH + pad.bottom;
+  const cw = W - pad.left - pad.right;
+  const xPos = dates.map((_, i) => pad.left + (i / (n - 1)) * cw);
+
+
+  const allVals = [...equityCurve, ...investedCurve, ...(hasBench ? benchCurve.filter((v) => v != null) : [])];
+  const yInfo = computeNiceTicks(Math.min(...allVals), Math.max(...allVals), 6);
+  const yOf = (v) => pad.top + mainH - ((v - yInfo.min) / Math.max(1, yInfo.max - yInfo.min)) * mainH;
+
+  const ddTop = pad.top + mainH + gap;
+  const minDd = Math.min(-5, ...drawdownCurve) * 1.1;
+  const yDd = (v) => ddTop + (v / minDd) * ddH;
+
   const fmtAxisMoney = (v) => (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : Math.round(v).toString());
   const yGrid = yInfo.ticks
     .map((v) => {
       const y = yOf(v);
       if (y < pad.top - 2 || y > pad.top + mainH + 2) return "";
       return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" />
-              <text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="10">${fmtAxisMoney(v)}</text>`;
+              <text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${textColor}" font-size="11">${fmtAxisMoney(v)}</text>`;
     })
     .join("");
 
@@ -147,20 +154,12 @@ function renderBacktestChart(container, res) {
   const ddLine = buildGapPath(ddPts);
   const ddArea = `${ddLine} L ${xPos[n - 1].toFixed(1)} ${ddTop.toFixed(1)} L ${xPos[0].toFixed(1)} ${ddTop.toFixed(1)} Z`;
 
-  const xLbls = selectNaturalDateLabels(dates, 7)
-    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="10">${escHtml(text)}</text>`)
+  const xLbls = dateLabels(dates, cw)
+    .map(({ idx, text }) => `<text x="${xPos[idx].toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${textColor}" font-size="11">${escHtml(text)}</text>`)
     .join("");
 
-  const benchLegend = hasBench
-    ? `<rect x="210" width="12" height="3" y="-4" fill="${benchCol}" /><text x="226" y="0" fill="${textColor}" font-size="10.5">同现金流基准 (${escHtml(summary.benchmarkId)})</text>`
-    : "";
-
   container.innerHTML = `<svg class="simple-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="组合历史回测净值与回撤曲线">
-    <g transform="translate(${pad.left}, 12)">
-      <rect width="12" height="3" y="-4" fill="${eqCol}" /><text x="16" y="0" fill="${textColor}" font-size="10.5">模拟组合市值</text>
-      <rect x="108" width="12" height="2" y="-3.5" fill="${invCol}" /><text x="124" y="0" fill="${textColor}" font-size="10.5">累计投入本金</text>
-      ${benchLegend}
-    </g>
+    ${legend.svg}
     ${yGrid}
     <path d="${invPath}" fill="none" stroke="${invCol}" stroke-width="1.35" stroke-dasharray="4,3" />
     ${benchPath ? `<path d="${benchPath}" fill="none" stroke="${benchCol}" stroke-width="1.5" opacity="0.85" />` : ""}
@@ -168,9 +167,9 @@ function renderBacktestChart(container, res) {
     <line x1="${pad.left}" y1="${ddTop}" x2="${W - pad.right}" y2="${ddTop}" stroke="${gridColor}" />
     <line x1="${pad.left}" y1="${(ddTop + ddH / 2).toFixed(1)}" x2="${W - pad.right}" y2="${(ddTop + ddH / 2).toFixed(1)}" stroke="${gridColor}" stroke-dasharray="2,3" />
     <line x1="${pad.left}" y1="${(ddTop + ddH).toFixed(1)}" x2="${W - pad.right}" y2="${(ddTop + ddH).toFixed(1)}" stroke="${gridColor}" />
-    <text x="${pad.left - 8}" y="${ddTop + 4}" text-anchor="end" fill="${textColor}" font-size="9.5">0%</text>
-    <text x="${pad.left - 8}" y="${ddTop + ddH + 3}" text-anchor="end" fill="${ddCol}" font-size="9.5">${minDd.toFixed(0)}%</text>
-    <text x="${pad.left + 4}" y="${ddTop + 12}" fill="${textColor}" font-size="9.5">时间加权动态回撤 (TWR Drawdown)</text>
+    <text x="${pad.left - 8}" y="${ddTop + 4}" text-anchor="end" fill="${textColor}" font-size="11">0%</text>
+    <text x="${pad.left - 8}" y="${ddTop + ddH + 3}" text-anchor="end" fill="${ddCol}" font-size="11">${minDd.toFixed(0)}%</text>
+    <text x="${pad.left + 4}" y="${ddTop + 12}" fill="${textColor}" font-size="11">时间加权动态回撤 (TWR Drawdown)</text>
     <path d="${ddArea}" fill="${ddCol}" opacity="0.18" />
     <path d="${ddLine}" fill="none" stroke="${ddCol}" stroke-width="1.25" />
     <line class="crosshair-v" x1="0" y1="${pad.top}" x2="0" y2="${ddTop + ddH}" stroke="${textColor}" stroke-dasharray="3,3" opacity="0" />
@@ -188,7 +187,7 @@ function renderBacktestChart(container, res) {
       ${b != null ? `<div class="tt-row"><span style="color:${benchCol}">基准 (${escHtml(summary.benchmarkId)})</span><span>¥${fmtNum(b, 0)}</span></div>` : ""}
       <div class="tt-row"><span style="color:${ddCol}">TWR 回撤</span><span>${drawdownCurve[i].toFixed(2)}%</span></div>`;
   });
-}
+});
 
 function renderCorrelationSvg(container, corr) {
   if (!container) return;
