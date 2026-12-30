@@ -1,5 +1,6 @@
 import {escHtml as h} from "../format.js";
 import {availability,states} from "../fundBook.js";
+import {ring} from "./fundVisuals.js";
 import {contribution,sleeve,strategies} from "../fundGuide.js";
 
 const yuan=n=>(n/100).toLocaleString("zh-CN",{maximumFractionDigits:2});
@@ -20,7 +21,8 @@ export function guideView(book,review,full=false) {
         ${strategies.map((p,i)=>`<button type="button" data-choice="${i}" aria-pressed="${i===choice}">${p.title}</button>`).join("")}
       </div>
       <div class="fg-input"><label>新增预算（元）<input name="incoming" type="number" min="1" max="100000000" step="1" required value="${budget}"></label>
-        <span><small>${logged?"先扣除已安排的扣款和在途资金":"按整元试算，可调整预算"}</small></span></div>
+        <div class="fx-amounts">${[100,500,1000].map(n=>`<button type="button" data-amount="${n}" aria-label="预算 ${n} 元">${n}</button>`).join("")}</div></div>
+      ${logged?"<small>请先扣除已安排的扣款和在途资金。</small>":""}
       <div data-show-guide aria-live="polite"></div>
       <div class="fd-actions"><button class="ctrl-btn">保存此方案</button>${full?"":planLink}<span role="status"></span></div>
       <small>仅保存至本机。每百元方案、手动预算和自定目标独立试算，请勿重复投入。</small>
@@ -47,14 +49,18 @@ function display(plan,profile,book,full,review) {
   const example=!total||blocked;
   return `<p>${profile.note}</p>
     ${blocked?`<p class="fd-warn">另有 ${yuan(outside)} 元在现金、其他美股或待分类中。请先核对分类，现仅显示目标示例，暂停按持仓补差。</p>`:""}
-    <div class="fg-band">${lines.map(l=>`<i class="fg-${l.key}" style="width:${l.weight}%"></i>`).join("")}</div>
+    <div class="fx-guide-grid">
+      ${ring(lines.map(l=>({key:l.key,pct:l.weight})),"目标权益",lines.filter(l=>["sp","nas","cn"].includes(l.key)).reduce((v,l)=>v+l.weight,0)+"%")}
+      <div class="fx-lines">
     <div class="fg-line fg-head"><span>方向</span><span>当前</span><span>目标</span><span>${blocked?"待分类":example?"示例金额":"本次补差"}</span></div>
-    ${lines.map(l=>`<div class="fg-line"><span><i class="fg-${l.key}"></i>${l.label}</span><span>${total?pct(l.value*100/total):"—"}</span><span>${l.weight}%</span><strong>${blocked?"—":l.add+" 元"}</strong></div>
-      ${full&&!blocked?`<div class="fg-route">${entries(l,book,review)}
-        <small>${!l.add?"本次无需增加":!l.row?"未指定，暂留":l.today?`当日可安排 ${yuan(l.today)} 元${l.days>1?" · 超额部分暂留":""}`:states[l.status]+" · 暂留"}</small></div>`:""}`).join("")}
-    ${full&&!blocked?`<div class="fd-result">按今日已核对额度，暂留 <b>${yuan(plan.held)} 元</b>。仅按今天一次计算，最低申购金额、实际费用和后续可用额度请在提交前确认。</div>`:""}
+    ${lines.map(l=>`<button type="button" class="fg-line" aria-pressed="false" data-allocation><span><i class="fg-${l.key}"></i>${l.label}</span><span>${total?pct(l.value*100/total):"—"}</span><span>${l.weight}%</span><strong>${blocked?"—":l.add+" 元"}</strong></button>
+      `).join("")}</div></div>
+    ${full&&!blocked?lines.filter(l=>l.funds.length).map(l=>`<div class="fg-route"><div><small>${l.label} · 补差入口</small>${entries(l,book,review)}</div>
+      <small>${!l.add?"本次无需增加":!l.row?"未指定，暂留":l.today?`当日可安排 ${yuan(l.today)} 元${l.days>1?" · 超额部分暂留":""}`:states[l.status]+" · 暂留"}</small></div>`).join(""):""}
+    ${full&&!blocked&&!book.rows.length?`<div class="fd-result">这是示例分配。${plan.held?`<a href="#/tab/funds?section=fund-list">先选基金</a>，再核对当天可用额度。`:""}</div>`:
+      full&&!blocked?`<div class="fd-result">按今日已核对额度，暂留 <b>${yuan(plan.held)} 元</b>。仅按今天一次计算，最低申购金额、实际费用和后续可用额度请在提交前确认。</div>`:""}
     <div class="fg-stress"><span>同步下跌试算</span><span>${current==null?"":"当前 "+current.toFixed(2)+"%　"}目标 <b>${decline.toFixed(2)}%</b></span></div>
-    <small class="fg-method">先按新增后总额算目标，只给低于目标的方向补差，按缺口比例分配到整元。境内权益包含所有国内股票基金，债券含全部期限。假设债券、境内权益、标普、纳指与黄金分别下跌 3%、30%、30%、40%、10%，均按人民币计。示例不代表预测或最大亏损。</small>`;
+    <details class="fx-method"><summary>计算方法和下跌假设</summary><small class="fg-method">先按新增后总额算目标，只给低于目标的方向补差，按缺口比例分配到整元。境内权益包含所有国内股票基金，债券含全部期限。假设债券、境内权益、标普、纳指与黄金分别下跌 3%、30%、30%、40%、10%，均按人民币计。示例不代表预测或最大亏损。</small></details>`;
 }
 
 export function bindGuide(host,getBook,save,review) {
@@ -74,6 +80,7 @@ export function bindGuide(host,getBook,save,review) {
     const plan=contribution(next.rows,choice,next.guide.budget);
     if(form.checkValidity())pending={book:getBook(),guide:next.guide};
     note.textContent="";
+    for(const preset of form.querySelectorAll("[data-amount]"))preset.setAttribute("aria-pressed",String(Number(preset.dataset.amount)===next.guide.budget));
     output.innerHTML=plan?display(plan,strategies[choice],next,full,review):"请输入 1 至 1 亿之间的整数。";
   };
   form.syncGuide=()=>{
@@ -82,6 +89,10 @@ export function bindGuide(host,getBook,save,review) {
     choice=next.choice;
     form.elements.incoming.value=String(next.budget);
     buttons.forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.choice)===choice)));
+    refresh();
+  };
+  for(const preset of form.querySelectorAll("[data-amount]"))preset.onclick=()=>{
+    form.elements.incoming.value=preset.dataset.amount;
     refresh();
   };
   for(const button of buttons)button.onclick=()=>{
