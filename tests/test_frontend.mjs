@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V23\.1\.0/);
+  assert.match(shell,/V23\.2\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.1\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v23\.1\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.2\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v23\.2\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V23\.1\.0/);
+  assert.match(annualSrc, /Global Flow Radar V23\.2\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"23\.1\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"23\.2\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4455,4 +4455,49 @@ test("US example scales ETF stake, shares a portfolio across classes and rejects
   assert.equal(read("161130"),null);
   d.errors=["overseas/161125/ValueError"];
   assert.equal(read("161125"),null);
+});
+
+import {paths as pathSpecs} from "../docs/js/fundPaths.js";
+function disclosureFixture(){
+  const day="2026-12-30",period="2026-09-30";
+  const row=(kind,etf,portion,codes)=>({kind,etf,portion,day:period,checked:day,direct:[],
+    top:codes.map(code=>({code,name:code,weight:2}))});
+  const domestic=row("cn","510330",90,Array.from({length:10},(_,i)=>String(i+600000)));
+  domestic.direct=[{code:"600000",name:"other",weight:1}];
+  return {day,errors:[],paths:{"000051":domestic,
+    "017641":row("us","",100,"NVDA AAPL MSFT AMZN GOOGL AVGO GOOG META AMD TSLA".split(" ")),
+    "008701":row("gold","518850",91,[])}};
+}
+test("Additional share classes have an exact underlying and separate non-equity amounts",()=>{
+  const d=disclosureFixture(), a=lookThrough(d,"000051",d.day), c=lookThrough(d,"005658",d.day);
+  assert.equal(observedOverlap(a,c).same,true);
+  assert.equal(a.stocks[0].weight,2.8);
+  const us=lookThrough(d,"019305",d.day);
+  assert.equal(us.stocks.length,9);
+  assert.equal(us.stocks[0].code,"GOOGL");
+  assert.equal(us.stocks[0].direct,4);
+  const book=observedEquities([{code:"000051",group:"large",amount:10000},
+    {code:"005658",group:"large",amount:10000,partial:true},
+    {code:"008701",group:"gold",amount:10000}],d,d.day);
+  assert.equal(book.used.length,1);
+  assert.equal(book.separate.length,1);
+  assert.equal(book.unmatched.length,1);
+  assert.equal(book.known+book.unknown,30000);
+});
+test("Extra links only use matching current disclosures, and do not grant purchase access",()=>{
+  const d=disclosureFixture(), base=d.paths["000051"];
+  const funds=[pathSpecs["000051"],pathSpecs["005658"]];
+  const positions=new Map(funds.map(f=>[f.code,lookThrough(d,f.code,d.day)]));
+  const routes=participation({links:[],card:{code:"600000"}},funds,[],d,d.day,positions);
+  assert.equal(routes.length,2);
+  assert.equal(routes[0].exposure,2.8);
+  assert.ok(routes.every(r=>!r.allowed));
+  for(const patch of [{etf:"510300"},{checked:"2026-12-29"},{day:"2026-12-31"},
+    {top:base.top.slice(1)},{top:base.top.map(r=>({...r,weight:11}))}]){
+    d.paths["000051"]={...base,...patch};
+    assert.equal(lookThrough(d,"005658",d.day),null);
+  }
+  d.paths["000051"]=base;
+  d.errors=["paths/000051/ValueError"];
+  assert.equal(lookThrough(d,"000051",d.day),null);
 });

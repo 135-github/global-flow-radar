@@ -2218,7 +2218,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(9, 35, 31, 0.4); }
 }
 
 /* @endpanels */
-/* V23.1.0 Professional (23.1.0) · workspace shell, shared across all ten workspaces */
+/* V23.2.0 Professional (23.2.0) · workspace shell, shared across all ten workspaces */
 button,select,input,textarea {font-family:inherit;font-variant-numeric:inherit}
 button,summary {touch-action:manipulation}
 button {cursor:pointer}
@@ -4599,7 +4599,25 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 .dr-meter em {display:block;height:100%;background:var(--accent);border-radius:4px}
 .dr-targets input {width:100%;margin-top:5px}
 .dr-record {border-top:1px solid var(--border);padding:10px 0}
-.fx-library {scroll-margin-top:145px}
+.fx-library,[data-discovery] {scroll-margin-top:145px}
+.fd-product[hidden]{display:none}
+.fx-more{display:block;margin:16px auto 24px}
+.fx-today{margin-top:16px}
+.fx-today .fd-section-title{margin:0}
+.fx-today .fd-pair{padding:12px 0 0;font-size:13px;color:var(--text-sec)}
+.fx-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.fx-step{display:grid;gap:6px;padding:14px;text-align:left;background:transparent;border:1px solid var(--border);border-radius:12px;color:inherit;font:inherit;cursor:pointer}
+.fx-step:hover,.fx-step:focus-visible{border-color:#a48755;background:#b7955e0d}
+.fx-step small,.fx-step span{color:var(--text-sec);font-size:13px}
+.fx-step b{font-size:18px;font-variant-numeric:tabular-nums}
+@media(max-width:640px){
+.fx-steps{grid-template-columns:1fr;gap:0}
+.fx-step{display:flex;align-items:center;gap:9px;border:0;border-radius:0;border-top:1px solid var(--border);padding:14px 0}
+.fx-step b{font-size:15px}
+.fx-step span{margin-left:auto;text-align:right}
+.fx-step small,.fx-step span{font-size:12px}
+.fx-today .fd-pair{flex-wrap:wrap}
+}
 @media(max-width:760px){
   .dr-grid {grid-template-columns:1fr}
   .dr-metrics,.dr-targets {grid-template-columns:repeat(2,minmax(0,1fr))}

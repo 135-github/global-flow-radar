@@ -1,7 +1,7 @@
 const target = new URL(location.href);
-if (target.searchParams.get("gfr") !== "a9d4411a0d3a") {
-  target.searchParams.set("gfr", "a9d4411a0d3a");
+if (target.searchParams.get("gfr") !== "aa678b68c5fe") {
+  target.searchParams.set("gfr", "aa678b68c5fe");
   location.replace(target.href);
 } else {
-  import("./main-DwHqdlYx.js");
+  import("./main-DX5t7l9f.js");
 }

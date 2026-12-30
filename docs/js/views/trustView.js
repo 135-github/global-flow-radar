@@ -90,11 +90,11 @@ function renderSessions(list,rows,day) {
 }
 
 function item(row) {
-  const expected = row.expected && row.expected !== row.as_of ? " · 目标 " + row.expected.slice(5) : "";
+  const expected = row.expected && row.expected !== row.as_of ? " · 应有 " + row.expected : "";
   return `<li class="trust-item">
     <div><strong>${esc(row.name)}</strong><small>${esc(row.source || "来源未确认")}</small></div>
     <span>${esc(row.note || row.group)}</span>
-    <time>${esc((row.as_of || "暂无日期") + expected)}</time>
+    <time>${esc((expected ? "已有 " : "") + (row.as_of || "暂无日期") + expected)}</time>
     <b data-status="${esc(row.state)}">${labels[row.state] || "待复核"}</b>
   </li>`;
 }

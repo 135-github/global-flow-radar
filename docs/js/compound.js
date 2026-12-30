@@ -1,13 +1,17 @@
 import {allowed,apportion,availability,groups,summary,sum,today} from "./fundBook.js";
 import {fresh,research,usable} from "./discovery.js";
+import {paths,disclosure} from "./fundPaths.js";
 import {progress} from "./fundResearch.js";
 
 export const portfolios={
   "110020":"large","009051":"dividend","110026":"gem","017937":"medical","013308":"hktech","022459":"broad",
-  "161125":"sp","161130":"nas"
+  "161125":"sp","161130":"nas",
+  ...Object.fromEntries(Object.values(paths).filter(f=>["cn","us"].includes(f.kind)).map(f=>[f.base,f.group]))
 };
 const baseCodes={"007339":"110020","009052":"009051","012860":"161125"};
-const underlying=code=>baseCodes[code]||code;
+const underlying=code=>paths[code]?.base||baseCodes[code]||code;
+export const classGroup=code=>portfolios[underlying(code)];
+export const defensive=(data,code,day=today())=>["gold","bond"].includes(paths[code]?.kind)?disclosure(data,code,day,fresh):null;
 const exact=(row,group)=>!row.partial&&row.group===group;
 const stockCode=v=>/^\d{5,6}$/.test(v);
 const usableWeight=x=>Number.isFinite(x)&&x>0&&x<=100;
@@ -33,25 +37,28 @@ export function lookThrough(data,code,day=today()){
     }).sort((a,b)=>b.weight-a.weight);
     return {code,base,day:row.day,etf,portion:row.portion,stocks,cover:sum(stocks,"weight"),us:true};
   }
-  const report=item("feeders"),pos=item("positions");
+  const path=disclosure(data,code,day,fresh);
+  if(paths[code]&&!path)return null;
+  const report=path?{...path,weight:path.portion}:item("feeders"),pos=path||item("positions");
   if(!report||!pos||report.day!==pos.day||pos.etf!==report.etf||!usableWeight(report.weight)||
       !Array.isArray(report.direct)||!Array.isArray(pos.top)||!pos.top.length)return null;
   const map=new Map();
   for(const [rows,key,scale] of [[report.direct,"direct",1],[pos.top,"via",report.weight/100]]){
     const codes=new Set();
     for(const r of rows){
-      if(!stockCode(r.code)||codes.has(r.code)||!usableWeight(r.weight))return null;
+      if((!path&&!stockCode(r.code))||codes.has(r.code)||!usableWeight(r.weight))return null;
       codes.add(r.code);
-      const p=map.get(r.code)||{code:r.code,name:r.name,via:0,direct:0};
-      p[key]=r.weight*scale;
+      const id=r.code==="GOOG"?"GOOGL":r.code;
+      const p=map.get(id)||{code:id,name:id==="GOOGL"?"Alphabet（谷歌母公司）":r.name,via:0,direct:0};
+      p[path&&!pos.etf?"direct":key]+=r.weight*scale;
       p.weight=p.via+p.direct;
-      map.set(r.code,p);
+      map.set(id,p);
     }
   }
   const stocks=[...map.values()].sort((a,b)=>b.weight-a.weight);
   const cover=sum(stocks,"weight");
   if(!(cover>0&&cover<=100))return null;
-  return {code,base,day:report.day,etf:pos.etf,portion:report.weight,stocks,cover};
+  return {code,base,day:report.day,etf:pos.etf,portion:report.weight,stocks,cover,us:path?.kind==="us"};
 }
 
 export function overlap(a,b){
@@ -64,8 +71,10 @@ export function overlap(a,b){
 }
 
 export function exposure(rows,data,day=today()){
-  const s=summary(rows),matches=[],unmatched=[];
+  const s=summary(rows),matches=[],unmatched=[],separate=[];
   for(const row of s.held){
+    const other=defensive(data,row.code,day);
+    if(other&&exact(row,paths[row.code].group)){separate.push({row,other});continue;}
     const f=lookThrough(data,row.code,day);
     if(!f||!exact(row,portfolios[f.base])){unmatched.push(row);continue;}
     matches.push({row,f});
@@ -84,7 +93,7 @@ export function exposure(rows,data,day=today()){
   }
   const stocks=[...map.values()].sort((a,b)=>b.amount-a.amount);
   const known=sum(stocks,"amount");
-  return {...s,used,unmatched,stocks,known,day:stamp,unknown:s.total-known};
+  return {...s,used,unmatched,separate,stocks,known,day:stamp,unknown:s.total-known};
 }
 
 export function marketLevel(m){
@@ -107,7 +116,7 @@ export function depositOptions(rows,targets,budget,data,day=today()){
     const selected=pool.filter(r=>r.focus||r.guidePick||r.route);
     const row=selected.length===1?selected[0]:pool.length===1?pool[0]:null;
     const key=Object.keys(portfolios).find(k=>portfolios[k]===t.group);
-    const market=key?usable(data,"markets",research[key][0],day):null;
+    const market=research[key]?usable(data,"markets",research[key][0],day):null;
     const level=marketLevel(market);
     const factor=level==="两项偏低"?11:level==="两项偏高"?9:10;
     const gap=Math.max(0,Math.floor((total+budget)*t.pct/100)-amount);

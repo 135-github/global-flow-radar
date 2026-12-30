@@ -38,6 +38,9 @@ def summary(doc, failed):
         key = entry["key"].replace("\n", "").replace("\r", "").replace("%", "%25")
         clear = entry["change"] == "resolved"
         label = "已恢复" if clear else ("沿用缓存" if entry["state"] == "cached" else "需复核")
+        if key.startswith("market/") and entry.get("expected"):
+            label += f" · 应有收盘 {entry['expected']} · 已有记录 {entry.get('as_of') or '无'}"
+            label = label.replace("\r", "").replace("\n", "").replace("%", "%25")
         lines.append(f"- {label} · `{key}`")
         notices.append(f"::{'notice' if clear else 'warning'}::{key} {label}")
     # Published record changes take priority over individual feed diagnostics.

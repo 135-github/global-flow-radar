@@ -325,7 +325,12 @@ def expand(stock, result, previous):
     from engines import daily_stock as stocks, company_library as library
     day = result["day"]
     period = (stock.get("library") or {}).get("period")
-    universe = {p["code"]: {} for pos in result["positions"].values()
+    disclosures = list(result["positions"].values())
+    for key, row in result.get("paths", {}).items():
+        if (row["kind"] == "cn" and row["checked"] == day
+                and not any(e.startswith("paths/"+key+"/") for e in result["errors"])):
+            disclosures.append({"day": row["day"], "top": row["top"]+row["direct"]})
+    universe = {p["code"]: {} for pos in disclosures
                 if (date.fromisoformat(day)-date.fromisoformat(pos["day"])).days <= 160
                 for p in pos["top"] if re.fullmatch(r"[036]\d{5}", p["code"]) and p["code"] not in stocks.POOL}
     if not universe or not period:
@@ -353,6 +358,8 @@ def refresh(stock, previous):
         return dict(schema=1, day=stock["day"], batch_id=stock["batch_id"], markets={}, funds={},
                     positions={}, watch=previous.get("watch", []), errors=["collector/"+type(exc).__name__])
     result["period"] = (stock.get("library") or {}).get("period")
+    from engines import fund_paths
+    fund_paths.attach(result, previous, fetch)
     try:
         result["extra"] = expand(stock, result, previous)
     except Exception as exc:
@@ -365,9 +372,12 @@ def refresh(stock, previous):
 def validate(data, stock):
     """Keep private records out of the public research payload and reject mixed vintages."""
     assert data["schema"] == 1 and data["batch_id"] == stock["batch_id"] and data["day"] == stock["day"]
-    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks","multiples","overseas"}
+    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks","multiples","overseas","paths"}
     from engines import value_lab
     value_lab.validate(data, stock)
+    from engines import fund_paths
+    for code, row in data.get("paths", {}).items():
+        fund_paths.check(code, row, data["day"])
     for code, item in data.get("feeders", {}).items():
         assert TARGETS[code] == item["etf"] and item["day"] <= data["day"]
         assert set(item) == {"etf", "day", "checked", "weight", "direct"} and 0 < item["weight"] <= 100

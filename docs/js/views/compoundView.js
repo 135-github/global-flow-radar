@@ -2,7 +2,8 @@ import {escHtml as h} from "../format.js";
 import {groups,states,today,apportion,summary,sum} from "../fundBook.js";
 import {loadDailyStock,loadDiscovery} from "../data.js";
 import {universe,usable,markets,research,directoryStatus} from "../discovery.js";
-import {lookThrough,exposure,overlap,depositOptions,marketLevel,ledger,benchmark,portfolios,historical,indexes} from "../compound.js";
+import {lookThrough,exposure,overlap,depositOptions,marketLevel,ledger,benchmark,classGroup,defensive,historical,indexes} from "../compound.js";
+import {paths} from "../fundPaths.js";
 import {money,signed} from "./fundResearchView.js";
 
 const pct=n=>Number.isFinite(n)?n.toFixed(2)+"%":"—";
@@ -11,7 +12,7 @@ const number=n=>n.toLocaleString("zh-CN");
 const metric=(title,v)=>`<div><small>${title}</small><b>${v}</b></div>`;
 const pick=(value,name,current)=>`<option value="${h(value)}" ${current===value?"selected":""}>${h(name)}</option>`;
 const arrow=(action,label)=>`<button type="button" class="cr-link" data-cr="${action}">${label} →</button>`;
-const source=(code,label)=>`<a href="https://www.efunds.com.cn/fund/${code}.shtml" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+const source=(code,label)=>`<a href="https://fund.eastmoney.com/${code}.html" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
 const bar=(v,max=100)=>`<i class="cr-bar"><i style="width:${Math.min(100,Math.max(0,v/max*100))}%"></i></i>`;
 const title=(name,info="")=>`<div class="cr-title"><h3>${name}</h3><small>${info}</small></div>`;
 const notice=t=>`<div class="cr-message">${t}</div>`;
@@ -19,7 +20,13 @@ const tabs={inside:"穿透持仓",risk:"重叠风险",plan:"定投对照",report
 const labels=["固定比例","优先补差","估值微调"];
 const fundOptions=(list,code)=>list.map(f=>pick(f.code,f.code+" · "+f.name,code)).join("");
 const choices=(list,code,label,field)=>`<label>${label}<select data-cr-field="${field}">${fundOptions(list,code)}</select></label>`;
-const classGroup=code=>({"007339":"large","009052":"dividend","012860":"sp"})[code]||portfolios[code];
+function assets(row,other,total){
+  const gold=other.kind==="gold";
+  return `<details class="cr-note"><summary>${h(row.name)} · ${h(other.day)} · ${yuan(total)}</summary>
+    ${gold?`<p>其中 ${pct(other.portion)} 投向黄金 ETF ${h(other.etf)}，约 ${yuan(total*other.portion/100)}。不计入企业权重。</p>`:
+      `<p>季报披露的前五只债券。未列出的部分不作推断。</p>${other.top.map(r=>`<div class="cr-pair"><b>${h(r.name)}</b><span>${pct(r.weight)}</span><strong>${yuan(total*r.weight/100)}</strong></div>`).join("")}`}
+    ${source(row.code,"查看基金资料")}</details>`;
+}
 
 function stockTable(rows,companies,total,personal=false){
   const max=rows[0]?.amount||1;
@@ -38,9 +45,13 @@ function stockTable(rows,companies,total,personal=false){
 function inside(ctx){
   const {state:s,portfolio:p,companies,funds,data,book}=ctx;
   const mine=s.code==="mine",f=lookThrough(data,s.code);
-  const selection=`<div class="cr-controls">${choices([{code:"mine",name:"我的全部持仓"},...funds],s.code,"选择组合或场外份额","code")}
+  const selection=`<div class="cr-controls">${choices([{code:"mine",name:"我的全部持仓"},...ctx.catalog.filter(f=>classGroup(f.code)||paths[f.code])],s.code,"选择组合或场外份额","code")}
     ${mine?"":`<label>模拟持有金额（元）<input type="number" inputmode="decimal" step="0.01" min="0.01" max="100000000" data-cr-field="amount" value="${s.amount}"></label>`}</div>`;
   if(mine&&!p.held.length)return selection+notice("本机还没有持仓。可以先选择上方的公开基金试算。");
+  const other=defensive(data,s.code);
+  if(other && Number.isFinite(s.amount)&&s.amount>=.01&&s.amount<=1e8){
+    return selection+title("债券与黄金","独立列示，不计入企业重叠")+assets(ctx.catalog.find(r=>r.code===s.code),other,Math.round(s.amount*100)).replace("<details ","<details open ")+arrow("verify","核对申购");
+  }
   if(!mine&&!f)return selection+notice("两份报告的季度、产品代码或采集状态尚未对齐，暂不估算。");
   if(!mine&&(!Number.isFinite(s.amount)||s.amount<.01||s.amount>1e8))return selection+notice("请输入 0.01 至 1 亿之间的金额。");
   const total=mine?p.total:Math.round(s.amount*100);
@@ -50,15 +61,16 @@ function inside(ctx){
   const flag=directoryStatus(data,s.code);
   const local=book.rows.find(r=>r.code===s.code&&r.group===classGroup(s.code)&&!r.partial);
   const confirmed=local?.checked===today()?local.status:"unknown";
-  const description=mine?`按本机持有金额估算，${p.used.length} / ${p.held.length} 笔有同季明细。`:
+  const description=mine?`按本机持有金额估算，${p.used.length} / ${p.held.length} 笔有同季企业明细。`:
     f.us?(f.etf?`${source(s.code,"场外份额")} 的 ${pct(f.portion)} 投向 ${source(f.etf,"目标 ETF "+f.etf)}，只折算这部分的前十名。`:
-      `${source(f.base,"标普500基金")} 直接持有下列股票，人民币 A、C 份额共用组合。`)+ "同一公司的 GOOG 与 GOOGL 合并。":
+      `${source(f.base,"指数基金")} 直接持有下列股票，人民币 A、C 份额共用组合。`)+ "同一公司的 GOOG 与 GOOGL 合并。":
     `${source(s.code,"联接基金")} 持有 <a target="_blank" rel="noopener noreferrer" href="https://fundf10.eastmoney.com/ccmx_${f.etf}.html">目标 ETF ${f.etf} ↗</a> 的比例为 ${pct(f.portion)}，再加直接持股。`;
   return selection+`<div class="cr-band"><div class="cr-title"><h3>能追溯到 ${rows.length} 家企业</h3><small>${h((mine?p.day:f.day)||"报告待核")}</small></div>
     <div class="cr-split"><i style="width:${coverage}%"></i></div>
     <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",rows.some(r=>companies.get(r.code)?.qualityReady)?yuan(quality):"待核")}${metric("其余未拆分",yuan(total-known))}</div></div>
     <p>${description}仅汇总季报披露的部分，未拆分金额包括其他持仓。估算使用报告期权重，不代表今天的实际仓位。</p>
     ${mine?"":`<div class="cr-flex"><small>${flag?.state==="listed"?"蚂蚁基金在代销名录中":"销售名录待核"} · 今日${states[confirmed]}${confirmed==="capped"?"，剩 "+yuan(local.limit):""}</small>${arrow("verify","核对申购")}</div>`}
+    ${mine&&p.separate.length?title("债券与黄金","已含在其余未拆分中，不重复加总")+p.separate.map(({row,other})=>assets(row,other,row.amount)).join(""):""}
     ${mine&&p.unmatched.length?`<details class="cr-note"><summary>未纳入拆分的 ${p.unmatched.length} 笔</summary>${p.unmatched.map(r=>`<p>${h(r.name)} · ${!r.code||r.partial?"代码或份额待确认":"暂无可匹配的同季报告"}　${yuan(r.amount)}</p>`).join("")}</details>`:""}
     ${title("已披露的企业","点开核对计算依据")}${stockTable(rows,companies,total,mine)}
     <div class="cr-flex">${arrow("risk","比较两只基金")}${arrow("plan","查看新增资金")}</div>`;
@@ -197,7 +209,7 @@ export async function openCompound(book,catalog,latest,go,tab="inside"){
   const modal=document.createElement("dialog");
   modal.className="cr-desk";
   modal.setAttribute("aria-label","长期复利研究");
-  modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V23.1</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
+  modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V23.2</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
     <div class="cr-nav">${Object.entries(tabs).map(([k,t])=>`<button type="button" data-cr="${k}">${t}</button>`).join("")}</div>
     <div class="cr-body" data-cr-body><p role="status">正在核对基金季报与净值…</p></div>`;
   document.body.append(modal);
@@ -213,7 +225,7 @@ export async function openCompound(book,catalog,latest,go,tab="inside"){
   const funds=catalog.filter(f=>classGroup(f.code)),has=summary(book.rows).total>0;
   const selected=book.rows.filter(r=>r.amount>0&&classGroup(r.code)===r.group&&!r.partial).map(r=>r.code);
   const a=selected[0]||"110020";
-  const state={years:3,tab:classGroup(tab)?"inside":tab,code:classGroup(tab)?tab:has?"mine":a,a,b:selected.find(k=>classGroup(k)!==classGroup(a))||(a==="022459"?"110020":"022459"),
+  const state={years:3,tab:(classGroup(tab)||paths[tab])?"inside":tab,code:(classGroup(tab)||paths[tab])?tab:has?"mine":a,a,b:selected.find(k=>classGroup(k)!==classGroup(a))||(a==="022459"?"110020":"022459"),
     amount:100,budget:100,basis:has?"current":"example",targets:weights(book.rows,!has)};
   function usComparison(){
     Object.assign(state,{tab:"risk",a:"161125",b:"161130"});

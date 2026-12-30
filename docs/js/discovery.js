@@ -96,7 +96,7 @@ export function universe(stock,data,day=today()){
 
 // Both classes hold the same portfolio. NAVs, fees and distributor checks are class-specific.
 const relatedShare = {"110020":"007339","009051":"009052"};
-export function participation(company, funds, rows, data, day=today()) {
+export function participation(company, funds, rows, data, day=today(), positions=new Map()) {
   const routes=[];
   for (const link of company.links) {
     const portfolio=usable(data,"positions",link.code,day);
@@ -114,9 +114,25 @@ export function participation(company, funds, rows, data, day=today()) {
       routes.push({fund,link,etf:portfolio.etf,market,directory,row,i,exact,status,allowed});
     }
   }
+  for(const fund of funds){
+    const pos=positions.get(fund.code);
+    if(!pos||!fund.base||fund.kind!=="cn"||pos.base!==fund.base||pos.etf!==fund.etf)continue;
+    const hold=pos.stocks.find(s=>s.code===company.card.code);
+    if(!hold)continue;
+    const i=rows.findIndex(r=>r.code===fund.code),row=rows[i];
+    const exact=row&&!row.partial&&row.group===fund.group;
+    const status=exact?availability(row,day):"unknown";
+    const allowed=status==="open"||(status==="capped"&&Number.isSafeInteger(row.limit)&&row.limit>0);
+    const market=fund.group==="large"?usable(data,"markets","hs300",day):null;
+    const link={code:pos.base,day:pos.day,weight:hold.weight};
+    routes.push({fund,link,etf:pos.etf,market,row,i,exact,status,allowed,detail:hold,exposure:hold.weight});
+  }
+  for(const route of routes){
+    route.exposure=positions.get(route.fund.code)?.stocks.find(r=>r.code===company.card.code)?.weight;
+  }
   return routes.sort((a,b)=>Number(b.allowed)-Number(a.allowed)||
     Number(a.status==="closed")-Number(b.status==="closed")||
-    Number(!!b.row)-Number(!!a.row)||b.link.weight-a.link.weight);
+    Number(!!b.row)-Number(!!a.row)||(b.exposure||0)-(a.exposure||0)||b.link.weight-a.link.weight);
 }
 
 export function directoryStatus(data,code,day=today()) {

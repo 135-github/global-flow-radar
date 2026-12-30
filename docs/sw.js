@@ -1,5 +1,5 @@
 /**
- * Global Flow Radar — Lightweight PWA Service Worker (V23.1.0)
+ * Global Flow Radar — Lightweight PWA Service Worker (V23.2.0)
  * - App shell (HTML/JS/CSS): Network-First with cache fallback so HTML and ES modules stay version-matched across releases
  * - Other static assets (SVG/manifest/icons): Stale-While-Revalidate
  * - Snapshot data (/data/*.json, /data/bundle.js): Network-First with cache fallback
@@ -8,7 +8,7 @@
  */
 
 // build.mjs stamps the shell cache and asset URLs from the deployed HTML.
-const SHELL_CACHE = "gfr-shell-a9d4411a0d3a";
+const SHELL_CACHE = "gfr-shell-aa678b68c5fe";
 const DATA_CACHE = "gfr-data-v203-professional-3";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 const SHELL_NET_TIMEOUT_MS = 2500;
@@ -17,9 +17,9 @@ const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./assets/app.css?v=9430168d67a6",
-  "./assets/main-DwHqdlYx.js",
+  "./assets/main-DX5t7l9f.js",
   "./assets/chunks/opening-LsZbTlJ2.js",
-  "./assets/chunks/sectionFinder-ILql5u-K.js",
+  "./assets/chunks/sectionFinder-wAMyeEp-.js",
   "./manifest.json",
   "./favicon.svg",
   "./art/display-core.woff2",

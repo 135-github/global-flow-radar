@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from math import isfinite
 
+from engines import hk_quotes
 from engines.recovery import WINDOW, missing, positive
 from engines.source_health import build_health, validate_health
 from sessions import DATES, closed_through
@@ -19,12 +20,18 @@ def transitions(rows, previous):
             continue
         prior = old.pop(row["key"], None)
         alert = {k: row[k] for k in ("key", "name", "state", "note", "as_of")}
+        if row.get("expected"):
+            alert["expected"] = row["expected"]
         active.append(alert)
-        if not prior or prior["state"] != alert["state"]:
+        if (not prior or prior["state"] != alert["state"] or
+                (row["key"].startswith("market/") and alert["state"] == "error"
+                 and prior.get("expected") != alert.get("expected"))):
             changes.append(dict(alert, change="new" if not prior else "changed"))
     # An omitted module is not proof of recovery.
-    valid = {r["key"] for r in rows if r["state"] in ("single", "verified", "closed")}
-    changes.extend(dict(r, change="resolved") for k, r in old.items() if k in valid)
+    for row in rows:
+        if row["key"] in old and row["state"] in ("single", "verified", "closed"):
+            changes.append(dict(old[row["key"]], change="resolved", state=row["state"],
+                                as_of=row.get("as_of"), expected=row.get("expected"), note=row.get("note", "")))
     return active, changes
 
 
@@ -238,9 +245,13 @@ def build(latest, macro, stock, shares, nav, recovery, previous, research=None, 
         actual, source = item.get("as_of"), item.get("data_source", "")
         state, note = "single", ""
         if actual != target or not positive(item.get("price")):
-            state, note = "error", "未取得应有的收盘记录"
+            state = "error"
+            note = (f"缺 {target} 收盘，最近记录 {actual or '无'}" if actual != target
+                    else f"{target} 收盘价无效")
         elif "缓存" in source:
-            state, note = "cached", "在线源未通过检查"
+            state, note = "cached", f"{target} 收盘已有记录，在线复核暂未通过"
+        elif source == hk_quotes.SOURCE:
+            state, note = "verified", "港交所日报已核对前收、收盘、最高、最低和成交量"
         elif source == "新浪、腾讯收盘快照":
             state, note = "verified", "同日收盘、前收、开高低及成交量已比对"
         elif day > target and day in DATES.get(market, ()):

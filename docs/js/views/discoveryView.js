@@ -1,3 +1,4 @@
+import {paths} from "../fundPaths.js";
 import {historyWindow,review,stress,trendEvidence} from "../valueLab.js";
 import {lookThrough} from "../compound.js";
 import {escHtml as h} from "../format.js";
@@ -135,6 +136,7 @@ function lastingView(c){
     ${supporting("经营风险与负债",`<small>${reasons.length?"优先核查 "+reasons.slice(0,2).join("、")+"。":`五年净资产收益率中位 ${pct(c.median)}，最新资产负债率 ${pct(t.debt)}。`}${h(c.card.risk||"")}</small>`)}`;
 }
 function agencyLink(entry,code) {
+  if(paths[code]?.external)return link("https://fund.eastmoney.com/"+code+".html","基金资料 · 代销待核");
   const title=!entry?"核查代销名录":entry.state==="remark"?"名录有备注，需核对":"蚂蚁基金在列";
   return link("https://www.efunds.com.cn/fund/"+code+"/saleschannel.xlsx",title+(entry?" · "+entry.day.slice(5):"")+" (表格)");
 }
@@ -144,9 +146,9 @@ function pathView(route){
   return `<div class="dr-path" data-path="${f.code}">
     <strong>${h(f.name)}</strong>
     <div class="dr-identity"><b>${f.code}</b>${tag(channel,route.allowed)}</div>
-    <p>${h(l.day)} 目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。${route.exposure?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
+    <p>${h(l.day)} ${route.detail?`通过 ETF ${h(etf)} 折算 ${num(route.detail.via,2,"%")}，直接持股 ${num(route.detail.direct,2,"%")}。`:`目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。`}${route.exposure?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
     <div class="dr-path-actions">${button("copy:"+f.code,"复制代码")}${button(i<0?"sample:"+f.code:"edit:"+i,"核对申购")}</div>
-    <small>${agencyLink(directory,f.code)} · ${f.code===l.code?visit(f.code,"查基金"):link("https://www.efunds.com.cn/fund/"+f.code+".shtml","查份额")}</small>
+    <small>${agencyLink(directory,f.code)} · ${route.detail?button("compound:"+f.code,"查持仓"):f.code===l.code?visit(f.code,"查基金"):link("https://www.efunds.com.cn/fund/"+f.code+".shtml","查份额")}</small>
   </div>`;
 }
 function answers(c,paths){
@@ -155,7 +157,7 @@ function answers(c,paths){
     <section><h3>值得长期持有吗</h3>${lastingView(c)}</section>
     <section><h3>现在价格合理吗</h3>${priceView(c)}</section>
     <section><h3>通过哪只基金参与</h3>
-      ${route?pathView(route):`<strong>暂未匹配</strong><p>当前可核对的目标 ETF 前十大持仓里没有找到这家公司。其他持仓仍可能包含它。</p>`}
+      ${route?pathView(route):`<strong>暂未匹配</strong><p>当前可核对的基金持仓里没有找到这家公司。其他持仓仍可能包含它。</p>`}
       ${paths.length>1?`<details><summary>另有 ${paths.length-1} 个相关份额</summary>${paths.slice(1).map(pathView).join("")}</details>`:""}
       ${route?`<small>目标 ETF 的权重仅供参考。代销名录不保证今日可买，限额以当天申购页为准。</small>`:""}
     </section>
@@ -192,7 +194,7 @@ function companyDetail(c){
     </details>
     <p><b>需要留意</b>　${h(r.risk)}</p>
     <b>哪些场外基金能间接接触它</b>
-    ${c.links.map(l=>`<div class="fd-pair">${visit(l.code,research[l.code][1]+" · "+l.code)}<small>${h(l.day)} 目标 ETF 占比 ${num(l.weight,2,"%")}</small></div>`).join("")||"<p>已核对的目标 ETF 前十名里未见该股，无法据此判断其他持仓。</p>"}
+    ${c.routes.map(t=>`<div class="fd-pair">${button("compound:"+t.fund.code,h(t.fund.name)+" · "+t.fund.code)}<small>${h(t.link.day)} ${t.exposure?"场外折算 "+num(t.exposure,2,"%"):"仅目标 ETF "+num(t.link.weight,2,"%")}</small></div>`).join("")||"<p>披露样本中暂未匹配，其他持仓仍可能包含它。</p>"}
     <div class="fd-actions">${c.original?`<a href="#/tab/overview?section=daily-stock&company=${r.code}">查完整档案 →</a>`:""}
     ${link("https://data.eastmoney.com/stockdata/"+r.code+".html","东财公开资料")}
     ${link("https://www.cninfo.com.cn/new/fulltextSearch?keyWord="+r.code,"查公司公告")}</div></div>`;
@@ -353,10 +355,7 @@ export async function mount(root,book,funds,latest,setSales){
   const aligned=stock&&data&&stock.day===data.day&&data.period===stock.library?.period?data:null;
   const positions=new Map(funds.map(f=>[f.code,lookThrough(aligned,f.code)]));
   for(const c of companies){
-    c.routes=participation(c,funds,book.rows,aligned);
-    for(const route of c.routes){
-      route.exposure=positions.get(route.fund.code)?.stocks.find(r=>r.code===c.card.code)?.weight;
-    }
+    c.routes=participation(c,funds,book.rows,aligned,today(),positions);
     Object.assign(c,review(c,aligned));
     c.windows={3:historyWindow(c,aligned,3),5:c.history};
   }
@@ -368,7 +367,7 @@ export async function mount(root,book,funds,latest,setSales){
     <div class="dr-lead"><div><small>价值研究　/　${h(data?.day||stock?.day||"待更新")}</small>
       <h2>基金与企业研究</h2></div>
       <div class="cr-entry">${button("compound","基金穿透","ctrl-btn")}
-      <button type="button" class="dr-jump" data-catalog>看场外清单 ↓</button></div></div>
+      <button type="button" class="dr-jump" data-catalog>返回场外清单 ↑</button></div></div>
 
     ${stale?none("部分研究快照缺失、过期或批次不一致。受影响的筛选暂停，请刷新或检查数据中心。"):""}
     ${data?.errors?.length?`<details><summary>本轮 ${data.errors.length} 项数据待核对</summary>${h(data.errors.join(" · "))}</details>`:""}

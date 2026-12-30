@@ -1422,6 +1422,10 @@ def fetch_global_markets_live(
     cached_stale_syms: List[str] = []
     fallback_sources: Dict[str, int] = {}
     index_cache = load_json(INDEX_CACHE_PATH) or {}
+    from engines import hk_quotes
+    from ohlcv_providers import fetch_tencent_fqkline_daily
+
+    official = {}
     index_supplements, missing_volume = [], []
     delayed = []
     collected_at = collected_at or now_bjt()
@@ -1459,6 +1463,20 @@ def fetch_global_markets_live(
             exact = with_settled_close(bars, pair)
             if exact:
                 bars, src_label, used_fb, is_cached = exact, "新浪、腾讯收盘快照", True, False
+
+        if recovery is not None and sid in hk_quotes.NAMES and (is_cached or bars[-1][0] < through):
+            checked = None
+            try:
+                if through not in official:
+                    official[through] = {}
+                    official[through] = hk_quotes.fetch(through)
+                checked = hk_quotes.confirm(sid, through, bars, official[through].get(sid),
+                                            fetch_tencent_fqkline_daily)
+            except Exception as exc:
+                print(f"[warn] HKEX {through} {sid}: {type(exc).__name__}")
+            recovery.probes[hk_quotes.SOURCE, sid] = "ok" if checked else "failed"
+            if checked:
+                bars, src_label, used_fb, is_cached = checked, hk_quotes.SOURCE, True, False
 
         volume_unit = "shares" if meta.get("has_volume") else None
         if sid in INDEX_UNITS:
