@@ -2218,7 +2218,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(9, 35, 31, 0.4); }
 }
 
 /* @endpanels */
-/* V23.2.0 Professional (23.2.0) · workspace shell, shared across all ten workspaces */
+/* V23.3.0 Professional (23.3.0) · workspace shell, shared across all ten workspaces */
 button,select,input,textarea {font-family:inherit;font-variant-numeric:inherit}
 button,summary {touch-action:manipulation}
 button {cursor:pointer}
@@ -4599,6 +4599,62 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 .dr-meter em {display:block;height:100%;background:var(--accent);border-radius:4px}
 .dr-targets input {width:100%;margin-top:5px}
 .dr-record {border-top:1px solid var(--border);padding:10px 0}
+.fd-study:has([data-compare]){scroll-margin-top:138px}
+.fc-quick,.fc-horizon,.fc-tools,.fc-read,.fc-name,.fc-foot,.fc-legend label{display:flex;align-items:center;gap:8px}
+.fc-quick,.fc-horizon,.fc-tools,.fc-foot{flex-wrap:wrap}
+.fc-quick{margin:16px 0}
+.fc-quick button,.fc-horizon button,.fc-tools select,.fc-legend select{font:inherit;font-size:13px;min-height:40px;border-radius:8px;padding:7px 11px;color:inherit;border:1px solid var(--border);background:transparent;cursor:pointer}
+.fc-quick button[aria-pressed=true],.fc-horizon button[aria-pressed=true]{color:#fffaf0;background:#14564e;border-color:#14564e}
+.fc-overview,.fc-chart,.fc-item{margin:12px 0;border-radius:12px;border:1px solid var(--border);padding:16px;min-width:0}
+.fc-overview{background:linear-gradient(100deg,#14564e12,#bc925009);line-height:1.65}
+.fc-overview small,.fc-item small,.fc-method small{display:block;font-size:13px;color:var(--text-sec);line-height:1.65}
+.fc-overview p,.fc-method small{margin:6px 0 0}
+.fc-tools,.fc-name{justify-content:space-between}
+.fc-tools{gap:10px;margin-block:16px}
+.fc-tools option,.fc-legend option{color:var(--text);background:var(--card)}
+.fc-item{margin:0;overflow-wrap:anywhere}
+.fc-legend,.fc-cards{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fc-legend{margin:12px 0}
+.fc-mode{align-items:center;gap:4px;margin-bottom:12px}
+.fc-mode .ctrl-btn{white-space:nowrap;font-size:12px;min-height:38px}
+.fc-mode small{flex:1;white-space:normal;line-height:1.5}
+.fc-legend i{width:10px;height:10px;border-radius:50%;background:#21786d;flex:none}
+.fc-legend label:nth-child(2) i{background:#a37024}
+.fc-legend select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+.fc-chart{padding:16px 20px;margin-bottom:16px}
+.fc-chart svg{display:block;width:100%;max-width:720px;margin:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair;overflow:visible}
+.fc-chart text{font:10px var(--font-sans,sans-serif);fill:var(--text-sec)}
+.fc-ink0{color:#197266}
+.fc-ink1{color:#97661c}
+[data-theme=dark] .fc-ink0{color:#7ad2bf}
+[data-theme=dark] .fc-ink1{color:#ebc580}
+.fc-chart polyline{stroke:currentColor}
+.fc-chart circle{fill:currentColor;stroke:var(--card);stroke-width:1px}
+.fc-chart input[type=range]{display:block;width:100%;max-width:720px;margin:6px auto 0;accent-color:#197266;min-height:34px;cursor:pointer}
+.fc-read{justify-content:space-between;font-size:14px;font-variant-numeric:tabular-nums}
+.fc-read span{color:var(--text-sec);font-size:13px}
+.fc-name{align-items:flex-start;line-height:1.55}
+.fc-name b{font-size:16px}
+.fc-name small{flex:none;color:var(--text-sec)}
+.fc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 6px;padding:12px 0;margin:9px 0;border-block:1px solid var(--border);font-variant-numeric:tabular-nums}
+.fc-grid b{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.fc-foot{margin-top:12px;justify-content:flex-end;font-size:13px}
+.fc-foot a{margin-right:auto}
+.fc-method{margin:14px 0}
+@media(max-width:980px){.fc-legend,.fc-cards{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+.fc-chart,.fc-overview,.fc-item{padding:12px}
+.fc-name{flex-wrap:wrap;gap:4px}
+.fc-grid small{font-size:11px}
+.fc-grid b{font-size:14px}
+.fc-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fc-quick button,.fc-horizon button,.fc-tools select,.fc-legend select,.fc-foot .ctrl-btn{padding:7px 8px;min-height:42px}
+.fc-horizon{flex:1;gap:4px}
+.fc-horizon button{flex:auto;white-space:nowrap}
+.fc-read{gap:4px;font-size:13px}
+.fc-foot{gap:5px}
+.fc-tools select{width:100%}
+}
 .fx-library,[data-discovery] {scroll-margin-top:145px}
 .fd-product[hidden]{display:none}
 .fx-more{display:block;margin:16px auto 24px}

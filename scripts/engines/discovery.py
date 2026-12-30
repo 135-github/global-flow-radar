@@ -139,25 +139,8 @@ def holdings(html, code, day):
 
 
 def trend(script, code, day):
-    if not re.search(r'fS_code\s*=\s*"' + code + '"', script):
-        raise ValueError("share class mismatch")
-    # Decode JSON only, never execute third-party JavaScript.
-    rows = json.JSONDecoder().raw_decode(script.split("Data_netWorthTrend", 1)[1].split("=", 1)[1].lstrip())[0]
-    series = []
-    for row in rows:
-        stamp = datetime.fromtimestamp(row["x"]/1000, CST).date()
-        if stamp.isoformat() > day:
-            continue
-        change = row.get("equityReturn")
-        if not (isinstance(change, (float, int)) and isfinite(change) and -60 < change < 60 and
-                row["y"] > 0 and (not series or stamp > series[-1][0])):
-            # A missing growth rate breaks the cumulative series.
-            series = []
-            continue
-        series.append((stamp, change/100))
-    if not series:
-        raise ValueError("no NAV")
-    return series
+    from engines.fund_compare import nav_history
+    return nav_history(script, code, day)[0]
 
 
 def performance(series, days):
@@ -265,7 +248,8 @@ def benchmark_path(values):
 def collect(day, batch, previous, get=fetch):
     date.fromisoformat(day)
     result = dict(schema=1, day=day, batch_id=batch, markets={}, funds={}, positions={}, feeders={}, benchmarks={}, errors=[])
-    jobs, series = [], {}
+    from engines import fund_compare
+    jobs, series, histories = [], {}, {}
     def queue(section, key, url, read, identity):
         old = previous.get(section, {}).get(key)
         if old and old["day"] > day:
@@ -290,7 +274,7 @@ def collect(day, batch, previous, get=fetch):
     def run(job):
         section, key, url, read, identity = job
         try:
-            data = read(get(url), identity, day)
+            data = (fund_compare.nav_history if read is trend else read)(get(url), identity, day)
             return data, None
         except (ValueError, KeyError, IndexError, AttributeError, TypeError, OverflowError,
                 OSError) as exc:
@@ -299,7 +283,8 @@ def collect(day, batch, previous, get=fetch):
     with ThreadPoolExecutor(max_workers=4) as pool:
         for (section, key, url, read, identity), (data, error) in zip(jobs, pool.map(run, jobs)):
             if read is trend and data:
-                values = data
+                histories[key] = data
+                values, _ = data
                 data = dict(day=values[-1][0].isoformat(), year=performance(values, 365),
                             three=performance(values, 1095))
                 if not data["year"]:
@@ -312,6 +297,7 @@ def collect(day, batch, previous, get=fetch):
                 if key in BENCHMARKS:
                     result["benchmarks"][key] = benchmark_path(values)
             result[section][key] = dict(data, checked=day)
+    fund_compare.attach(result, previous, get, histories)
     result["channels"] = channels(previous.get("channels") or {}, datetime.now(CST).date().isoformat(), get)
     result["errors"].extend("channels/"+code+"/unavailable" for code in CLASSES if code not in result["channels"])
     confirmed = {key: row for key, row in result["markets"].items()
@@ -372,9 +358,11 @@ def refresh(stock, previous):
 def validate(data, stock):
     """Keep private records out of the public research payload and reject mixed vintages."""
     assert data["schema"] == 1 and data["batch_id"] == stock["batch_id"] and data["day"] == stock["day"]
-    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks","multiples","overseas","paths"}
+    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels","feeders","benchmarks","multiples","overseas","paths","comparison"}
     from engines import value_lab
     value_lab.validate(data, stock)
+    from engines import fund_compare
+    fund_compare.validate(data)
     from engines import fund_paths
     for code, row in data.get("paths", {}).items():
         fund_paths.check(code, row, data["day"])

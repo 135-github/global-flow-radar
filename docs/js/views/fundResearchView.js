@@ -29,7 +29,22 @@ export function profileInputs(row,sample) {
   const fee=sample&&sample.service!=null?(sample.management+sample.custody+sample.service).toFixed(2):null;
   return `<details class="fd-span fd-profile"><summary>补充比较资料 · 选填</summary>
     <small>年费填管理、托管和销售服务费合计。按计划金额与期限核实申赎费，未知留空，确认为零才填 0。${fee?"公开样本年费合计 "+fee+"%，请核对最新公告。":""}</small>
+    ${fee?`<button class="ctrl-btn" type="button" data-use-rate="${fee}" data-rate-code="${h(sample.code)}">采用公开年费 ${fee}% · 填入 ${compare.months} 个月</button>`:""}
     <div class="fd-form">${Object.entries(fields).map(([k,[label,max]])=>number(k,label,row.profile?.[k],k==="term"?1:0,max,k==="term"?1:".0001")).join("")}</div></details>`;
+}
+export function useRate(form){
+  const btn=form.querySelector("[data-use-rate]");
+  if(!btn)return;
+  const code=form.elements.namedItem("code");
+  code.addEventListener("input",()=>{btn.hidden=code.value!==btn.dataset.rateCode;});
+  btn.onclick=()=>{
+    if(code.value!==btn.dataset.rateCode)return;
+    const term=form.elements.namedItem("term");
+    if(Number(term.value)!==compare.months)form.elements.namedItem("sell").value="";
+    term.value=compare.months;
+    form.elements.namedItem("annual").value=btn.dataset.useRate;
+    form.elements.namedItem("buy").focus();
+  };
 }
 export const profileData=f=>Object.fromEntries(Object.keys(fields).filter(k=>f[k]!=="").map(k=>[k,Number(f[k])]));
 
@@ -43,41 +58,74 @@ export function simplify(book,s) {
     ${s.overlap.map(x=>`<details><summary>${groups[x.key][0]} <small>${x.items.length} 条</small><b>${money(x.amount)} 元 · ${percent(x.amount,s.total)}</b>
       ${x.items.some(r=>r.focus)?`<small class="fd-focus">重点 · ${h(x.items.find(r=>r.focus).name)}</small>`:""}</summary>
       ${x.items.map(r=>`<div class="fd-pair"><span>${h(r.name)}<small>${money(r.amount)} 元 · ${statusText(r)}</small></span>${button("focus:"+book.rows.indexOf(r),r.focus?"取消重点":"设为重点",r.focus?"btn-primary":"ctrl-btn")}</div>`).join("")}
-      <div class="fd-actions">${button("compare:"+x.key,"比较这组费用 →")}</div></details>`).join("")}
+      <div class="fd-actions">${button("compare:"+x.key,"比较这组基金 →")}</div></details>`).join("")}
     <small>仅按所选指数分组，不代表成分股重合率。先核对份额、费率和持有天数，再决定后续跟踪对象。</small></section>`;
 }
 
-const compare={group:"",amount:1000,months:36,open:false};
-export function setComparison(group) {compare.group=group;compare.open=true;}
+const compare={group:"",amount:100,months:36,open:false};
+const peers={filter:"all",years:3,sort:"cost"};
+export function setComparison(group,code) {
+  Object.assign(compare,{group:group||"",open:true,requested:code});
+  Object.assign(peers,{filter:"all",a:null,b:null,diff:false});
+}
 export function comparePanel(book,catalog) {
   const rows=[...book.rows,...catalog.filter(r=>!book.rows.some(q=>q.code===r.code))];
   const choices=[...new Set(rows.map(r=>r.group))];
   const group=choices.includes(compare.group)?compare.group:summary(book.rows).overlap[0]?.key||choices[0];
-  return `<section class="fd-card fd-study"><details ${compare.open?"open":""}><summary>基金优选 <small>同指数比费用 · 债基看期限</small></summary>
+  return `<section class="fd-card fd-study"><details ${compare.open?"open":""}><summary>基金优选 <small>同指数比回报、回撤、跟踪误差与成本</small></summary>
+    <div class="fc-quick">${["large","broad","sp","nas"].map(k=>`<button type="button" data-peer="${k}">${groups[k][0]}</button>`).join("")}</div>
     <form class="fd-form fd-three" data-compare>
     <label>比较方向<select name="benchmark">${opts(Object.fromEntries(choices.map(k=>[k,groups[k]])),group)}</select></label>
     ${number("costBase","单笔申购（元）",compare.amount,.01,1e9,".01","required")}
     ${number("months","持有（月）",compare.months,1,600,1,"required")}</form>
-    <div data-ranked aria-live="polite"></div>
-    <small>仅对今天核实可购、额度足够、代码与成本齐全的同指数份额排序。假定规模和净值不变，按前端费率折算净申购额，再估算年费与对应期限赎回费。阶梯费、固定收费需另核实。净值已计提的费用不重复扣除。跟踪误差和规模需对照同一期报告，低费率不保证高回报。</small>
+    <div data-ranked></div>
+    <small>公开回报可供浏览。费用优先模式只对今天核实可购、额度足够、代码与成本齐全的同指数份额排名。假定规模和净值不变，按前端费率折算净申购额，再估算年费与对应期限赎回费。阶梯费、固定收费需另核实。净值已计提的费用不重复扣除。跟踪误差和规模需对照同一期报告，低费率不保证高回报。</small>
     </details></section>`;
 }
-function bindComparison(form,book,catalog) {
+function bindComparison(form,book,catalog,latest) {
   const panel=form.closest("details");
-  panel.ontoggle=()=>{compare.open=panel.open;};
+  let draw=null,data=null,busy=false;
+  async function load(){
+    if(draw||busy||!panel.open)return;
+    busy=true;
+    try{
+      const [view,store]=await Promise.all([import("./shareCompare.js"),import("../data.js")]);
+      const snapshot=await store.loadDiscovery();
+      if(!form.isConnected)return;
+      data=snapshot?.batch_id&&snapshot.batch_id===latest?.batch_id?snapshot:null;
+      if(!data?.comparison)return;
+      draw=view.drawComparison;
+      form.oninput();
+    }catch{draw=null;}
+    finally{busy=false;}
+  }
+  panel.ontoggle=()=>{compare.open=panel.open;load();};
+  panel.querySelectorAll("[data-peer]").forEach(b=>b.onclick=()=>{
+    form.elements.benchmark.value=b.dataset.peer;
+    form.oninput();
+  });
   form.onsubmit=e=>e.preventDefault();
   const output=$(panel,"[data-ranked]");
   const rows=book.rows.concat(catalog.filter(r=>!book.rows.some(q=>q.code===r.code)));
   form.oninput=()=>{
     if(!form.checkValidity()){output.textContent="请填写正金额与完整月数。";return;}
     const f=formValues(form);
+    if(peers.group!==f.benchmark){
+      Object.assign(peers,{group:f.benchmark,years:f.benchmark==="broad"||f.benchmark==="value"||f.benchmark==="medical"?1:3,filter:"all",a:null,b:null,diff:false});
+    }
+    if(compare.requested){peers.a=compare.requested;compare.requested=null;}
+    panel.querySelectorAll("[data-peer]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.peer===f.benchmark)));
     Object.assign(compare,{group:f.benchmark,amount:Number(f.costBase),months:Number(f.months)});
     const ranked=compareFunds(rows,f.benchmark,cents(f.costBase),Number(f.months));
+    if(draw){
+      draw(output,data,ranked,f.benchmark,catalog,book,peers);
+      return;
+    }
     const qualified=ranked.filter(r=>r.eligible);
     const indexedGroup=indexed.includes(f.benchmark);
     const intro=indexedGroup?`${qualified.length} / ${ranked.length} 条可比较。${qualified.length>=2?"按估算总费用从低到高，首尾相差 "+money(qualified.at(-1).cost-qualified[0].cost)+" 元。":"资料齐全且至少两只可购才比较高低。"}`:
       "仅并列展示，不按费用排名。"+(groups[f.benchmark][1]==="bond"?"先核对债券类型、久期和信用风险。":"请核对投资范围是否一致。");
-    output.innerHTML=`<p>${intro}</p>`+
+    output.innerHTML=`<p>历史资料加载中或暂缺，先按本机费用比较。</p><p>${intro}</p>`+
       ranked.map(({row:r,cost,reasons,eligible})=>{
         const i=book.rows.indexOf(r),p=r.profile||{};
         return `<div class="fd-pair fd-rank"><span><strong>${h(r.name)}</strong> ${r.focus?mark("重点"):""}
@@ -88,6 +136,7 @@ function bindComparison(form,book,catalog) {
       }).join("");
   };
   form.oninput();
+  load();
 }
 
 let trackingOpen=false;
@@ -238,9 +287,9 @@ function bindStress(form,book) {
   form.oninput();
 }
 
-export function bindResearch(host,getBook,save,repaint,catalog) {
+export function bindResearch(host,getBook,save,repaint,catalog,latest) {
   const bindings={
-    compare:form=>bindComparison(form,getBook(),catalog),
+    compare:form=>bindComparison(form,getBook(),catalog,latest),
     targets:form=>bindAllocation(form,getBook,save),
     events:form=>bindTracking(form,getBook(),save,repaint),
     stress:form=>bindStress(form,getBook())

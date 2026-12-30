@@ -2,7 +2,7 @@ import {paths} from "../fundPaths.js";
 import {escHtml as h} from "../format.js";
 import {availability,buckets,emptyBook,groups,readBook,reference,splitBudget,states,sum,summary,today} from "../fundBook.js";
 
-import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,
+import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,useRate,
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
 
 import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisuals.js";
@@ -46,7 +46,7 @@ function actions() {
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
 }
 function compoundLink(logged){
-  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.2　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.3　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
 }
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
@@ -195,7 +195,7 @@ function products() {
         <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${known?`<a href="https://fundf10.eastmoney.com/jjfl_${r.code}.html" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
         ${salesLinks.has(r.code)?`<small>${salesLinks.get(r.code)}</small>`:""}
         <div class="fx-product-actions"><strong>${statusText(r)}</strong>${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
-          ${known&&!r.partial&&known.group===r.group?button("compound:"+r.code,"看持仓"):""}
+          ${known&&!r.partial&&known.group===r.group?button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
           ${r.code?button("copy:"+r.code,icon("copy")+"复制代码","fx-copy"):""}</div>
       </article>`;
     }).join("")}</div>
@@ -205,7 +205,7 @@ function products() {
 function library() {
   return `<section class="fd-card fx-library"><div class="fd-section-title"><h2>场外基金清单</h2>${button("add","＋ 录入","btn-primary")}</div>
     <p>${publicFunds.length} 个公开样本，按基金代码或指数查找。可购状态以你今天在支付宝核对的结果为准。</p>
-    <div class="fd-actions">${button("study","查企业与估值 ↓")}${button("compound:risk","查持仓重叠")}${button("compound:plan","分配每 100 元")}</div>
+    <div class="fd-actions">${button("compare","同指数比一比","btn-primary")}${button("study","查企业与估值 ↓")}${button("compound:risk","查持仓重叠")}${button("compound:plan","分配每 100 元")}</div>
     <div class="fd-filters"><input type="search" aria-label="搜索基金" placeholder="基金名、代码或指数" value="${h(query)}">
     <select aria-label="投资方向" data-filter="category">${opts({"":"全部方向",...buckets},category)}</select>
     <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>
@@ -307,12 +307,13 @@ function editor(host,idx,seed) {
     <label>支付宝今日申购状态<select name="status">${opts(states,availability(row))}</select></label>
     <div class="fd-span" data-limit>${entry("limit","今日剩余可申购金额（元）",availability(row)==="capped"?row.limit:null)}</div>
     <small class="fd-span">金额留空即列为候选。可购状态只按你今天在支付宝确认的结果记录，次日自动恢复待核对。${row.partial?"原始名称不完整，请核对份额后补充代码。":""}</small>
-    ${profileInputs(row,catalog.find(p=>p.code===row.code&&p.name===row.name&&p.group===row.group))}
+    ${profileInputs(row,publicFunds.find(p=>p.code===row.code&&p.group===row.group))}
     <p class="fd-span" role="alert"></p><button class="btn-primary">保存到本机</button>${idx>=0?button("delete","删除此条"):""}
   </form>`;
   document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   const form=$(dialog,"form");
+  useRate(form);
   const share=$(form,"[data-confirm-share]");
   if(share)share.onchange=()=>{
     const selected=byCode(share.value)||row;
@@ -413,7 +414,7 @@ function paint(host) {
   const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
   host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+render();
   bindGuide(host,()=>book,save,review);
-  bindResearch(host,()=>book,save,()=>paint(host),publicFunds);
+  bindResearch(host,()=>book,save,()=>paint(host),publicFunds,latest);
   if(host.id==="fund-plan")bindPlan(host);
   if(host.id==="fund-book"){
     const panel=$(host,"[data-holdings]");
@@ -472,7 +473,7 @@ function paint(host) {
   host.onclick=e=>{
     const cmd=e.target.closest("[data-fund]")?.dataset.fund;
     if(!cmd)return;
-    const [act,k]=cmd.split(":");
+    const [act,k,shareCode]=cmd.split(":");
     if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k));
     if(act==="copy"){
       const btn=e.target.closest("button");
@@ -545,7 +546,15 @@ function paint(host) {
       location.hash="#/tab/funds?section=fund-list";
     }
     if(act==="compare") {
-      setComparison(k);
+      setComparison(k,shareCode);
+      if(host.id==="fund-list"){
+        const form=$(host,"[data-compare]");
+        form.closest("details").open=true;
+        if(k)form.elements.benchmark.value=k;
+        form.oninput();
+        form.closest("section").scrollIntoView({block:"start"});
+        return;
+      }
       query=filter=category="";availableOnly=expanded=false;
       revision++;
       location.hash="#/tab/funds?section=fund-list";

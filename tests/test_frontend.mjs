@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V23\.2\.0/);
+  assert.match(shell,/V23\.3\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.2\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v23\.2\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.3\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v23\.3\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V23\.2\.0/);
+  assert.match(annualSrc, /Global Flow Radar V23\.3\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"23\.2\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"23\.3\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4500,4 +4500,48 @@ test("Extra links only use matching current disclosures, and do not grant purcha
   d.paths["000051"]=base;
   d.errors=["paths/000051/ValueError"];
   assert.equal(lookThrough(d,"000051",d.day),null);
+});
+
+import {evidence as comparisonEvidence} from "../docs/js/views/shareCompare.js";
+function sameIndex(){
+  const day="2026-12-30";
+  const row=(code,rate)=>({code,name:code,group:"large",status:"open",checked:day,
+    profile:{buy:0,sell:0,annual:rate,term:36}});
+  const rows=[row("110020",.2),row("000051",.25),row("005658",.4)];
+  const stats=(total,drawdown)=>({total,annual:total,drawdown,curve:[100,100+total]});
+  const data={day,errors:[],comparison:{info:Object.fromEntries(rows.map(r=>[r.code,{day,te:1}])),
+    groups:{large:{1:{dates:["2025-12-30",day],rows:{"110020":stats(9,-10),"000051":stats(8,-12),"005658":stats(10,-15)}}}}}};
+  const render=()=>comparisonEvidence(data,"large",compareFunds(rows,"large",10000,36,day),rows,1,day);
+  return {rows,data,render};
+}
+test("Same-index screen retains trade-offs and excludes a dominated share",()=>{
+  const {render}=sameIndex();
+  const result=render();
+  assert.equal(result.verified.length,3);
+  assert.deepEqual(result.shortlist.map(e=>e.row.code),["110020","005658"]);
+  assert.equal(result.entries[1].better,"110020");
+});
+test("Only complete, same-day, affordable shares can influence the screen",()=>{
+  const {rows,render,data}=sameIndex();
+  Object.assign(rows[0],{status:"capped",limit:9999});
+  rows[1].checked="2026-12-29";
+  rows[2].status="closed";
+  assert.equal(render().verified.length,0);
+  rows[0].limit=10000;
+  assert.equal(render().verified.length,1);
+  data.comparison.info["110020"].te=null;
+  assert.equal(render().verified.length,0);
+  assert.ok(render().entries[0].stats);
+  data.errors.push("comparison/110020/ValueError");
+  assert.equal(render().entries[0].stats,null);
+});
+test("Wrong windows, future dates and incomplete curves never count as measured history",()=>{
+  const {data,render}=sameIndex();
+  const year=data.comparison.groups.large[1];
+  year.rows["110020"].curve=[100];
+  assert.equal(render().entries[0].stats,null);
+  year.dates[0]="2026-01-27";
+  assert.equal(render().verified.length,0);
+  year.dates=["2026-01-01","2027-01-01"];
+  assert.equal(render().verified.length,0);
 });

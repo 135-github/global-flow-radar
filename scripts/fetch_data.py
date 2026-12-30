@@ -1977,7 +1977,8 @@ def _collect(strict: bool) -> int:
               "extra companies", len(desk.get("extra", [])), "sales directories", len(desk.get("channels", {})),
               "feeder reports", len(desk.get("feeders", {})), "benchmarks", len(desk.get("benchmarks", {})),
               "valuation months", len(desk.get("multiples", {}).get("dates", [])),
-              "US disclosures", len(desk.get("overseas", {})), "gaps", desk["errors"])
+              "US disclosures", len(desk.get("overseas", {})),
+              "share comparisons", len(desk.get("comparison", {}).get("info", {})), "gaps", desk["errors"])
         save_json(path, desk)
     except Exception as exc:
         print("[discovery] unavailable:", type(exc).__name__)
