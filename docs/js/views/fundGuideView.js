@@ -48,7 +48,7 @@ function display(plan,profile,book,full,review) {
   const blocked=outside>0;
   const example=!total||blocked;
   return `<p>${profile.note}</p>
-    ${blocked?`<p class="fd-warn">另有 ${yuan(outside)} 元在现金、其他美股或待分类中。请先核对分类，现仅显示目标示例，暂停按持仓补差。</p>`:""}
+    ${blocked?`<p class="fd-warn">另有 ${yuan(outside)} 元在港股、现金、其他美股或待分类中。请先核对分类，现仅显示目标示例，暂停按持仓补差。</p>`:""}
     <div class="fx-guide-grid">
       ${ring(lines.map(l=>({key:l.key,pct:l.weight})),"目标权益",lines.filter(l=>["sp","nas","cn"].includes(l.key)).reduce((v,l)=>v+l.weight,0)+"%")}
       <div class="fx-lines">

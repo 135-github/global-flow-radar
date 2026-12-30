@@ -71,7 +71,7 @@ def check_funds(browser, base, width, shots=None):
     verify('list')
     assert loc(".fd-product").count()==2
     loc("[data-fund=reset]").click()
-    assert loc(".fd-product").count()==8
+    assert loc(".fd-product").count()==12
     for code,amount in [("110020","20"),("007364","50")]:
         loc(f'.fd-product [data-fund="sample:{code}"]').click()
         loc(".fd-dialog [name=amount]").fill(amount)

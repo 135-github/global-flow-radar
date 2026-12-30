@@ -1,0 +1,57 @@
+import sys
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from engines import discovery as d
+
+
+class Discovery(unittest.TestCase):
+    def test_reject_mixed_codes_and_future_dates(self):
+        html = ("代码：399006 估值数据日：2026-12-29 选择历史区间2016-12-29 — 2026-12-29 · 501个数据点 "
+                "PE · 市盈率 极冷 23.45 近 10 年百分位 1.1% PB · 市净率 偏低 4.23 近 10 年百分位 15.6%")
+        self.assertEqual(d.valuation(html,"399006","2026-12-30")["pbRank"],15.6)
+        for code,day in [("000300","2026-12-30"),("399006","2026-12-23")]:
+            with self.assertRaises(ValueError):
+                d.valuation(html,code,day)
+
+    def test_distinct_holdings(self):
+        html = "159915.html 截止至：2026-09-30<table>" + "".join(
+            f"<tr><td>{i}</td><td>30000{i}</td><td>Company</td><td>1.20%</td></tr>" for i in range(10)) + "</table>"
+        self.assertEqual(len(d.holdings(html,"159915","2026-12-30")["top"]),10)
+        with self.assertRaises(ValueError):
+            d.holdings(html.replace("300001","300002"),"159915","2026-12-30")
+
+    def test_nav(self):
+        day = date(2024,1,1)
+        series = [(day+timedelta(days=i),0.0) for i in range(366)]
+        series[0] = (day,.1)
+        series[1] = (series[1][0],-.2)
+        series[2] = (series[2][0],.25)
+        perf = d.performance(series,365)
+        self.assertEqual((perf["total"],perf["drawdown"]),(0,-20))
+        self.assertIsNone(d.performance(series[:120]+series[165:],365))
+        self.assertIsNone(d.performance(series,1095))
+
+    def test_forward_only(self):
+        m = dict(day="2026-01-01", pe=20, pb=2, peRank=5, pbRank=16)
+        market = {"cyb":m}
+        records = d.watch([],market,{},m["day"])
+        self.assertNotIn("entry",records[0])
+        nav = [(date(2026,1,1)+timedelta(days=i),.10 if i in (0,1,2) else 0) for i in range(92)]
+        results = d.watch(records,{},{"110026":nav},"2026-04-02")
+        self.assertEqual(results[0]["entry"],"2026-01-02")
+        self.assertEqual(results[0]["90"]["total"],10)
+        self.assertNotIn("365",results[0])
+        self.assertEqual(len(d.watch(results,market,{},m["day"])),1)
+        self.assertFalse(d.watch([],{"cyb":dict(m,pbRank=21)},{},m["day"]))
+
+    def test_outage_does_not_invent_observations(self):
+        previous={"markets":{"cyb":dict(day="2026-12-28")}}
+        def fail(url):
+            raise OSError("offline")
+        data=d.collect("2026-12-30","new",previous,get=fail)
+        self.assertEqual(data["markets"]["cyb"]["day"],"2026-12-28")
+        self.assertTrue(data["errors"])
+        self.assertEqual(data["watch"],[])

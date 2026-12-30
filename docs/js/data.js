@@ -10,7 +10,7 @@ const cache = new Map();
 const inflight = new Map();
 let current = null;
 const storageKey = "gfr_50_snapshot:" + (globalThis.location?.pathname || "default");
-const persistent = new Set(["decision", "trust", "wealth", "daily_stock", "macro", "positioning", "institutions", "sentinel"]);
+const persistent = new Set(["decision", "trust", "wealth", "daily_stock", "discovery", "macro", "positioning", "institutions", "sentinel"]);
 const stamped = new Set(["decision", "trust", "wealth"]);
 
 export function clearAnalyticsCache() {
@@ -350,6 +350,13 @@ export function loadPolicyCompassData() {
     batchBound: false,
     offlineKey: "policy_compass",
     validate: (d) => Array.isArray(d.tracks) && Array.isArray(d.policy_events),
+  });
+}
+
+export function loadDiscovery() {
+  return loadResource({
+    key:"discovery",url:"./data/discovery.json",offlineKey:"discovery",
+    validate:d=>d.schema===1 && d.markets && d.funds && d.positions && Array.isArray(d.watch) && Array.isArray(d.errors),
   });
 }
 

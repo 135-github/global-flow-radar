@@ -60,9 +60,9 @@ def fetch_rows(report, columns, where, size=500, sort="SECURITY_CODE", get=_http
     raise ValueError("Too many pages")
 
 
-def read_sources(day, period, fetch=fetch_rows):
-    pool = "(SECURITY_CODE in " + names(POOL) + ")"
-    symbols = names(c + (".SH" if c.startswith("6") else ".SZ") for c in POOL)
+def read_sources(day, period, fetch=fetch_rows, *, universe=POOL):
+    pool = "(SECURITY_CODE in " + names(universe) + ")"
+    symbols = names(c + (".SH" if c.startswith("6") else ".SZ") for c in universe)
     year = int(day[:4])
     price_cols = "SECURITY_CODE,BOARD_NAME,TRADE_DATE,CLOSE_PRICE,PE_TTM,PB_MRQ"
     price_day = f"(TRADE_DATE='{day}')"
@@ -186,14 +186,14 @@ def by_board(rows, fields):
     return groups
 
 
-def research(day, reports, raw, period):
+def research(day, reports, raw, period, *, universe=POOL):
     quotes = {r["SECURITY_CODE"]: r for r in raw.get("market", []) if stamp(r, "TRADE_DATE") == day}
     market = by_board([r for r in raw.get("peers", []) if stamp(r, "TRADE_DATE") == day], VALUATION)
     industry = by_board([r for r in raw.get("quality", []) if stamp(r, "REPORTDATE") == period
                          and disclosed(r, day)], QUALITY)
     names_by_code = {r["code"]: r["name"] for r in reports}
     cards = []
-    for code, spec in POOL.items():
+    for code, spec in universe.items():
         row = quotes.get(code, {})
         board = row.get("BOARD_NAME")
         price = values(row, VALUATION)
@@ -202,7 +202,8 @@ def research(day, reports, raw, period):
         multiples = {k: compare(peers, code, k, positive=True) for k in ("pe", "pb")}
         stats = {k: dict(value=quality.get(code, {}).get(k), **compare(quality, code, k)) for k in QUALITY}
         cards.append(dict(code=code, name=names_by_code.get(code) or code, board=board,
-                          industry=spec["industry"], org=spec["org"], risk=CONFIG["risks"][spec["industry"]],
+                          industry=spec.get("industry") or board or "待核对", org=spec.get("org"),
+                          risk=CONFIG["risks"].get(spec.get("industry"), "新覆盖的重仓股，需核对非经常性损益、客户集中度、特别分红和资本开支。"),
                           **price, multiples=multiples, quality=stats, annual=annuals(code, day, raw),
                           dividends=dividends(code, day, raw.get("dividends"), price["close"])))
     return dict(day=day, period=period, cards=cards, errors=raw.get("errors", []))

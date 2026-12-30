@@ -4127,7 +4127,7 @@ test("New deposits fill positive deficits without moving or double counting bloc
   const rows=[trialFund({amount:1000,route:true}),trialFund({amount:500}),
     trialFund({group:"pure",amount:0,status:"capped",limit:50,route:true})];
   const r=rebalance(rows,{cn:5000,bond:3000,gold:2000},501,rows[0].checked);
-  assert.deepEqual(r.lines.map(x=>x.target),[0,0,301,200,0,0]);
+  assert.deepEqual(r.lines.map(x=>x.target),[0,0,301,200,0,0,0]);
   assert.equal(r.after,1550);
   assert.equal(r.heldBack,451);
   assert.equal(rebalance(rows,{cn:10000},1,"2030-01-01").heldBack,1);
@@ -4218,4 +4218,46 @@ test("Independent fund choices persist across backups without affecting the manu
   assert.equal(r.rows[1].guidePick,true);
   assert.throws(()=>bookRead({rows:[sp,sp]}));
   assert.throws(()=>bookRead({guide:{choice:1,budget:0}}));
+});
+
+import {evaluate as inspectCompany,assess as inspectFund,nextDeposit,lanes,low as doubleLow,usable as usableInput} from "../docs/js/discovery.js";
+test("Company filters separate quality, income and peer valuation",()=>{
+  const day="2026-12-30",period="2026-09-30";
+  const annual=[2021,2022,2023,2024,2025].map(year=>({year,notice:year+"-12-31",cash_notice:year+"-12-31",
+    profit:2,core:1,roe:12,cash:4,ratio:2,capex:1,distributions:1}));
+  const events=annual.map(a=>({day:a.year+"-04-30",cash:1}));
+  const card={annual,code:"000001",name:"Test",board:"制造",pe:12,pb:1,multiples:{pe:{n:6,median:16},pb:{n:6,median:1.2}},
+    quality:{roe:{n:8,median:7,value:9}},dividends:{events,comparable:true,yield_pct:3}};
+  const current={period,notice:"2026-10-30",core:1,cash:2,debt:20,growth:3};
+  const check=(changes={},clear=true)=>inspectCompany({...card,...changes},current,day,period,clear);
+  assert.ok(check().combined);
+  assert.ok(!check({annual:annual.slice(1)}).quality);
+  assert.ok(!check({pe:-1}).cheap);
+  assert.ok(!check({board:"银行Ⅱ"}).combined);
+  assert.ok(!check({dividends:{...card.dividends,events:events.slice(1)}}).dividend);
+  assert.ok(!check({},false).combined);
+});
+test("Discovery: absent, stale and failed evidence cannot qualify a fund",()=>{
+  const day="2026-12-30",m={day,pe:12,pb:2,peRank:7,pbRank:13,samples:500};
+  const data={day,markets:{cyb:m},errors:[],funds:{},positions:{}};
+  assert.ok(doubleLow(m));
+  assert.ok(!doubleLow({...m,pbRank:21}));
+  assert.equal(usableInput(data,"markets","cyb","2027-01-08"),null);
+  const f=inspectFund({code:"110026",group:"gem"},data,[],[],day);
+  assert.equal(f.total,null);
+  assert.equal(f.ready,false);
+  data.errors.push("markets/cyb/timeout");
+  assert.equal(usableInput(data,"markets","cyb",day),null);
+});
+test("Discovery budget respects same-day limits, missing class and duplicate routes",()=>{
+  const day="2026-12-30",targets=lanes.map(l=>l[2]);
+  const r={code:"110026",group:"gem",status:"capped",limit:50,checked:day,amount:0};
+  const plan=rows=>nextDeposit(rows,10000,targets,day);
+  assert.equal(plan([r]).held,9950);
+  assert.equal(plan([r,{...r,code:"110027"}]).held,10000);
+  assert.equal(plan([{...r,partial:true}]).held,10000);
+  assert.equal(plan([{...r,checked:"2026-12-29"}]).held,10000);
+  assert.equal(plan([{...r,group:"other",amount:55}]).outside,55);
+  assert.equal(nextDeposit([r],10000,[1],day),null);
+  assert.equal(plan([]).lines.reduce((a,b)=>a+b.share,0),10000);
 });

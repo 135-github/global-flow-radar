@@ -48,9 +48,9 @@ def check(browser, url, width, height):
         guide.locator(".ctrl-btn").click()
         assert "方案已保存" in guide.inner_text()
         fund_page("list")
-        assert page.locator(".fd-product").count() == 8
+        assert page.locator(".fd-product").count() == 12
         page.locator(".fd-filters input[type=search]").fill("QDII")
-        assert page.locator(".fd-product").count() == 2
+        assert page.locator(".fd-product").count() == 3
         page.locator(".fd-filters input[type=search]").fill("")
         page.locator(".fd-product button").first.click()
         page.locator(".fd-dialog [name=amount]").fill("10")

@@ -1,18 +1,19 @@
 // This module is independent of all quote, watchlist and cloud code.
 // Money is stored in fen. A row is a holding or candidate, not an exchange ticker.
 export const buckets = {
-  cn:"境内权益", us:"美股 QDII", bond:"债券", gold:"黄金", cash:"现金管理", other:"其他"
+  cn:"境内权益", us:"美股 QDII", bond:"债券", gold:"黄金", cash:"现金管理", other:"其他", hk:"港股"
 };
 export const groups = {
   large:["沪深300","cn"], broad:["中证A500","cn"], dividend:["中证红利","cn"],
   lowvol:["红利低波100","cn"], value:["价值100","cn"], growth:["成长100","cn"],
   gem:["创业板","cn"], domestic:["其他境内权益","cn"],
+  medical:["中证医疗","cn"], hktech:["恒生科技","hk"],
   sp:["标普500","us"], nas:["纳斯达克100","us"], overseas:["其他美股","us"],
   short:["1–3年政策性金融债","bond"], bank:["1–3年国开债","bond"],
   medium:["3–5年国开债","bond"], long:["7–10年国开债","bond"], pure:["纯债","bond"],
   bonds:["其他债券","bond"], gold:["黄金","gold"], cash:["现金管理","cash"], other:["待分类","other"]
 };
-export const indexed=["large","broad","dividend","lowvol","sp","nas","gem","value","growth"];
+export const indexed=["large","broad","dividend","lowvol","sp","nas","gem","value","growth","medical","hktech"];
 export const states = {unknown:"待核对", open:"可申购", capped:"限额", closed:"暂停申购"};
 export const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 export function availability(row, day=today()) {

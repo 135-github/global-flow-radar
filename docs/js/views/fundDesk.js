@@ -32,7 +32,12 @@ const catalog = [
 ].flatMap(([group,title,a,c,management,custody,service])=>[a,c].map((code,i)=>({
   code,group,name:"易方达"+title+(i?"C":"A")+(group==="sp"?"（人民币）":""),management,custody,service:i?service:0
 })));
-const byCode=code=>catalog.find(x=>x.code===code);
+const researchFunds = [
+  ["gem","创业板ETF联接A","110026"],["medical","中证医疗ETF联接A","017937"],
+  ["hktech","恒生科技ETF联接（QDII）A","013308"],["broad","中证A500ETF联接A","022459"]
+].map(([group,title,code])=>({group,name:"易方达"+title,code}));
+const publicFunds = catalog.concat(researchFunds);
+const byCode=code=>publicFunds.find(x=>x.code===code);
 function actions() {
   return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
@@ -113,14 +118,14 @@ function dashboard() {
           <p>录入支付宝持仓，按指数看占比。<br>A、C 份额分别记账。</p>
           <div class="fd-heading">${actions()}<small>${storage}</small></div>
         </section>
-        <div class="fd-section-title"><h2>按类别选基金</h2>${link("list","全部基金 →")}</div>
+        <div class="fd-section-title"><h2>按类别选基金</h2>${link("list","企业与估值研究 →")}</div>
         <div class="fx-directions">${directions.map(([k,t,d])=>button("category:"+k,`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`,"fx-dir fx-"+k)).join("")}</div>
         <div class="fx-links">${growthButton()}${link("impact","查看市场影响 →")}</div>
       </div>
       ${guideView(book,null)}
     </div>
     ${progressPanel(book,0)}
-    <p class="fd-note">${book.rows.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开资产账本 →</a></p>`:
+    <p class="fd-note">${book.rows.length} 条候选未计入持有金额。${link("list","研究企业与基金")}　<a href="#/tab/calc">打开资产账本 →</a></p>`:
     `<div class="fd-heading">${actions()}<span>${storage}</span></div>
     <div class="fd-grid fx-portfolio"><section class="fd-card fd-total"><span class="fx-kicker">持有合计（元）</span><h2>${money(s.total)}</h2>
       <div class="fd-facts"><div><small>持有收益</small>${signed(s.gain)}</div><div><small>${snap?"昨日收益 · 顶部":"昨日收益"}</small>${signed(snap?.yesterday??s.yesterday)}</div><div><small>${snap?"累计收益":"持有条数"}</small>${snap?signed(snap.lifetime):s.held.length}</div></div>
@@ -139,13 +144,14 @@ function dashboard() {
 
 const prompts={
   cn:"看跟踪指数、跟踪误差和费率。红利并不保证每年分红。",
+  hk:"请核对港股假期、汇率变化、申购限制和净值披露时间。",
   us:"核对币种、申购上限、到账时间和汇率风险。",
   bond:"看久期、信用等级和持有期要求。债基也可能亏损。",
   gold:"看跟踪标的、汇率敞口和费率。黄金不产生利息。",
   cash:"核对取用时限和赎回规则。",other:"先确认完整基金名称和投资范围。"
 };
 function products() {
-  const rows=book.rows.map((r,i)=>({...r,idx:i})).concat(catalog.filter(r=>!book.rows.some(q=>q.code===r.code)));
+  const rows=book.rows.map((r,i)=>({...r,idx:i})).concat(publicFunds.filter(r=>!book.rows.some(q=>q.code===r.code)));
   const results=rows.filter(r=>(!category||groups[r.group][1]===category) &&
     (!filter || (filter==="mine"?r.idx!=null:r.name.endsWith(filter)||r.name.includes(filter+"（人民币）"))) &&
     (!availableOnly || ["open","capped"].includes(availability(r))) &&
@@ -157,7 +163,7 @@ function products() {
         <div class="fd-pair"><span class="fx-style">${groups[r.group][0]}</span><span>${mine?r.amount?"已持有":"我的候选":"公开样本"}</span></div>
         <h3>${h(r.name)}</h3><small>${details(r)}</small>
         ${sample?`<div class="fd-fees"><span>管理 <b>${sample.management.toFixed(2)}%</b></span><span>托管 <b>${sample.custody.toFixed(2)}%</b></span><span>销售服务 <b>${sample.service==null?"待核对":sample.service.toFixed(2)+"%"}</b></span></div>`:""}
-        <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${sample?`<a href="https://www.efunds.com.cn/fund/${r.code}_org.shtml" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
+        <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${byCode(r.code)?`<a href="https://www.efunds.com.cn/fund/${r.code}_org.shtml" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
         <div class="fx-product-actions"><strong>${statusText(r)}</strong>${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
           ${r.code?button("copy:"+r.code,icon("copy")+"复制代码","fx-copy"):""}</div>
       </article>`;
@@ -165,14 +171,14 @@ function products() {
     ${results.length?"":`<div class="fd-card">暂无匹配。可从支付宝基金详情页核实代码、份额和申购状态后录入。${button("add","录入一只")}</div>`}`;
 }
 function library() {
-  return `<section class="fd-card fx-library"><div class="fd-section-title"><h2>场外基金清单</h2>${button("add","＋ 录入","btn-primary")}</div>
-    <p>先在支付宝核对能否申购。这里列出你的清单和 4 组易方达公开样本，未接入平台实时在售目录。</p>
+  return `<div data-discovery><section class="fd-card" role="status">正在核对财报、估值和基金披露…</section></div><section class="fd-card fx-library"><div class="fd-section-title"><h2>场外基金清单</h2>${button("add","＋ 录入","btn-primary")}</div>
+    <p>先在支付宝核对能否申购。这里列出你的清单和 12 个公开样本。样本用于比较，不代表优选或实时在售。上方研究结果与下方清单分别筛选。</p>
     <div class="fd-filters"><input type="search" aria-label="搜索基金" placeholder="基金名、代码或指数" value="${h(query)}">
     <select aria-label="投资方向" data-filter="category">${opts({"":"全部方向",...buckets},category)}</select>
     <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>
     <label><input type="checkbox" data-filter="only" ${availableOnly?"checked":""}> 仅今日核实可购</label></div>
     <details><summary>A 和 C 怎么比？</summary><p>先比同一基金的不同份额。把渠道折扣后的申购费、预计持有期内的销售服务费和赎回费一起看。列示费率为资料摘录，未包括交易费用，变更以最新公告为准。C 份额并不意味着没有费用。</p></details>
-    </section>${comparePanel(book,catalog)}<div data-results>${products()}</div>`;
+    </section>${comparePanel(book,publicFunds)}<div data-results>${products()}</div>`;
 }
 
 function planOutput(rows,budget) {
@@ -202,19 +208,20 @@ function plan() {
 
 const scenarios = {
   cn:["国内需求与企业盈利",["510300"],"若需求改善并传导到利润，宽基可能受益。若只有政策预期、盈利没有跟上，估值可能回落。红利基金另看现金流能否支持分红。","macro?section=sec-v19-policy-compass","核对政策线索"],
+  hk:["港股盈利与资金成本",["HSI"],"留意海外利率、人民币折算、互联互通交易日和科技公司的现金流。恒生指数仅作市场背景。","global","查看全球行情"],
   us:["美股盈利、利率与汇率",["SPY","QQQ","USDCNY"],"盈利增长若抵过利率压力，成长股可能受益。若利率维持高位而盈利降温，估值可能承压。人民币升值也可能抵消未对冲份额的美元收益。","macro?section=sec-macro-rates","查看实际利率"],
   bond:["国内利率与债券期限",["2Y","10Y"],"收益率下行时，存量固定利率债通常受益。若收益率上行，久期越长通常越敏感。国债曲线无法代表信用债违约和利差风险。","bonds","查看期限曲线"],
   gold:["实际利率与黄金",["GLD","USDCNY"],"实际利率回落可能降低持有黄金的机会成本。利率回升或避险需求减弱时，金价可能承压。国内黄金产品还受汇率和境内外价差影响。","macro?section=sec-macro-rates","查看利率变化"],
   cash:["短期资金价格",["2Y"],"若短端利率下降，现金管理产品再投资的收益可能逐步回落。先核对取用时限，再比较收益。","bonds","查看利率"],
   other:["先核对基金投向",[],"暂未识别具体方向。请先查阅基金合同，完善清单中的投资方向。","method","查看数据来源"]
 };
-const symbols={SPY:"标普500 ETF",QQQ:"纳斯达克100 ETF",USDCNY:"美元兑人民币",GLD:"美元黄金 ETF","510300":"沪深300 ETF","2Y":"中国2年期国债","10Y":"中国10年期国债"};
+const symbols={HSI:"恒生指数",SPY:"标普500 ETF",QQQ:"纳斯达克100 ETF",USDCNY:"美元兑人民币",GLD:"美元黄金 ETF","510300":"沪深300 ETF","2Y":"中国2年期国债","10Y":"中国10年期国债"};
 function indicator(id) {
   const r=reference(latest,id);
   if(!r)return `<div class="fd-pair"><span>${symbols[id]}</span><small>缺失、过期或异常 · 待核对</small></div>`;
-  const bond=id.endsWith("Y");
+  const bond=id==="2Y"||id==="10Y";
   const sign=n=>n>0?"+":"";
-  const field={SPY:"etf_spy_close",QQQ:"etf_qqq_close",GLD:"etf_gld_close",USDCNY:"usdcny_close","510300":"etf_510300_close","2Y":"cn_2y_yield","10Y":"cn_10y_yield"}[id];
+  const field={HSI:"idx_hsi_close",SPY:"etf_spy_close",QQQ:"etf_qqq_close",GLD:"etf_gld_close",USDCNY:"usdcny_close","510300":"etf_510300_close","2Y":"cn_2y_yield","10Y":"cn_10y_yield"}[id];
   const observations=(history?.records||[]).filter(x=>x.date<r.date && Number.isFinite(x[field])).slice(-20);
   const previous=observations.length===20?observations[0]:null;
   let trace="";
@@ -362,7 +369,7 @@ function paint(host) {
   const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
   host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+render();
   bindGuide(host,()=>book,save,review);
-  bindResearch(host,()=>book,save,()=>paint(host),catalog);
+  bindResearch(host,()=>book,save,()=>paint(host),publicFunds);
   if(host.id==="fund-plan")bindPlan(host);
   if(host.id==="fund-book"){
     const panel=$(host,"[data-holdings]");
@@ -383,6 +390,15 @@ function paint(host) {
     }
   }
   if(host.id==="fund-list") {
+    const root=$(host,"[data-discovery]");
+    host.dataset.batch=latest?.batch_id||"";
+    const openDesk=()=>import("./discoveryView.js").then(({mount})=>{
+      if (root.isConnected) return mount(root,book,publicFunds,latest);
+    }).catch(()=>{
+      root.innerHTML='<button class="ctrl-btn" type="button">研究暂不可用，点此重试</button>';
+      root.firstElementChild.onclick=openDesk;
+    });
+    openDesk();
     $(host,".fd-filters").oninput=e=>{
       const el=e.target;
       if(el.type==="search")query=el.value;
@@ -497,7 +513,7 @@ export function showFunds(host,snapshot,series) {
       warning="本机存储暂不可读。请先检查浏览器权限或导入备份。";
     }
   }
-  if(host.id!=="fund-impact" && host.dataset.day===today() && host.dataset.state===String(revision)) {
+  if(host.id!=="fund-impact" && (host.id!=="fund-list"||host.dataset.batch===(latest?.batch_id||"")) && host.dataset.day===today() && host.dataset.state===String(revision)) {
     $(host,"[data-guide]")?.syncGuide?.();
     return;
   }

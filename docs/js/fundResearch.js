@@ -53,11 +53,11 @@ export function rebalance(rows,targets,budget,day=today()) {
 // Hypothetical simultaneous shocks. A bond term label is not a modified duration.
 export function stress(rows,inputs) {
   const {total,byBucket}=summary(rows);
-  const {cn=0,us=0,fx=0,gold=0,bp=0,duration}=inputs;
-  if(![cn,us,fx,gold].every(n=>Number.isFinite(n)&&Math.abs(n)<=100)||
+  const {cn=0,hk=0,us=0,fx=0,gold=0,bp=0,duration}=inputs;
+  if(![cn,hk,us,fx,gold].every(n=>Number.isFinite(n)&&Math.abs(n)<=100)||
      !Number.isFinite(bp)||Math.abs(bp)>200||
      (byBucket.bond&&bp&&(!Number.isFinite(duration)||duration<=0||duration>50)))return null;
-  const moves={cn,us:us+fx+us*fx/100,gold,bond:bp?-duration*bp/100:0,cash:0,other:0};
+  const moves={cn,hk,us:us+fx+us*fx/100,gold,bond:bp?-duration*bp/100:0,cash:0,other:0};
   const lines=Object.entries(byBucket).map(([key,base])=>({
     key,base,move:moves[key],diff:Math.round(base*moves[key]/100)
   })).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff));

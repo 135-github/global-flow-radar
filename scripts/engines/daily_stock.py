@@ -23,8 +23,8 @@ def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def filings(day, get=_http_get_text):
-    symbols = [f'"{code}.{"SH" if code.startswith("6") else "SZ"}"' for code in POOL]
+def filings(day, get=_http_get_text, *, universe=POOL):
+    symbols = [f'"{code}.{"SH" if code.startswith("6") else "SZ"}"' for code in universe]
     params = dict(reportName="RPT_F10_FINANCE_MAINFINADATA", columns=",".join([
         "SECUCODE", "SECURITY_CODE", "SECURITY_NAME_ABBR", "REPORT_DATE", "NOTICE_DATE", "UPDATE_DATE",
         *FIELDS.values()]), filter="(SECUCODE in (" + ",".join(symbols) + "))",
@@ -34,7 +34,7 @@ def filings(day, get=_http_get_text):
         url = "https://datacenter-web.eastmoney.com/api/data/v1/get?" + urlencode(dict(params, pageNumber=page))
         payload = json.loads(get(url, headers={"Referer": "https://emweb.securities.eastmoney.com/"}, timeout=9))
         rows.extend((payload.get("result") or {}).get("data") or [])
-        if len({r["SECURITY_CODE"] for r in rows if str(r.get("NOTICE_DATE"))[:10] <= day}) >= len(POOL):
+        if len({r["SECURITY_CODE"] for r in rows if str(r.get("NOTICE_DATE"))[:10] <= day}) >= len(universe):
             break
     return rows
 
@@ -45,12 +45,12 @@ def current_period(day, period):
     return 0 <= age <= (215 if period.endswith("-09-30") else 155)
 
 
-def reports(day, rows):
+def reports(day, rows, *, universe=POOL):
     """Use comparable cumulative periods and ignore later announcements or restatements."""
     found = {}
     for r in rows:
         code = r.get("SECURITY_CODE")
-        if code not in POOL:
+        if code not in universe:
             continue
         period, notice, updated = (str(r.get(k) or "")[:10] for k in ("REPORT_DATE", "NOTICE_DATE", "UPDATE_DATE"))
         try:

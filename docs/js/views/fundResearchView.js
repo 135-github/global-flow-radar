@@ -210,6 +210,7 @@ export function stressPanel(s) {
     <div class="fd-section-title"><h2>如果几件事同时发生</h2>${mark("假设情景")}</div>
     <form data-stress class="fd-form fd-three">
       ${b.cn?move("cn","境内权益"):""}${b.us?move("us","美股美元涨跌")+move("fx","美元兑人民币"):""}
+      ${b.hk?move("hk","港股人民币计价"):""}
       ${b.gold?move("gold","人民币金价"):""}
       ${b.bond?number("bp","利率变动（基点）",0,-200,200,1,"required")+number("duration","债基平均修正久期（年）",null,.01,50):""}
       <div class="fd-actions fd-span">${button("example","示例 · 权益回落")}${button("zero","全部归零")}</div></form>
@@ -229,7 +230,7 @@ function bindStress(form,book) {
   for(const btn of form.querySelectorAll("button"))btn.onclick=()=>{
     form.reset();
     if(btn.dataset.fund==="example") {
-      for(const [key,value] of Object.entries({cn:-5,us:-10,fx:3,gold:2}))
+      for(const [key,value] of Object.entries({cn:-5,hk:-8,us:-10,fx:3,gold:2}))
         if(form.elements[key])form.elements[key].value=value;
     }
     form.oninput();

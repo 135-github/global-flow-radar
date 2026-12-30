@@ -1951,6 +1951,15 @@ def _collect(strict: bool) -> int:
     quality.check_snapshot(latest, history, analytics, previous, macro=macro_payload, positioning=positioning_payload)
     quality.stamp_histories(latest, merged_ohlcv)
     stock = update_daily_stock(latest, (merged_ohlcv.get("000001") or {}).get("bars", []))
+    try:
+        from engines.discovery import refresh
+        path = DATA_DIR / "discovery.json"
+        desk = refresh(stock, load_json(path) or {})
+        print("[discovery]", desk["day"], "markets", len(desk["markets"]), "funds", len(desk["funds"]),
+              "extra companies", len(desk.get("extra", [])), "gaps", desk["errors"])
+        save_json(path, desk)
+    except Exception as exc:
+        print("[discovery] unavailable:", type(exc).__name__)
     save_json(INDEX_CACHE_PATH, index_volume_cache(merged_ohlcv))
     sym_changed = write_per_symbol_histories(merged_ohlcv)
     all_specs = list(CORE_CN_ETFS) + load_effective_global_tickers()

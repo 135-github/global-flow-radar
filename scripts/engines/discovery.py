@@ -1,0 +1,268 @@
+"""Public research inputs only. No requests depend on the visitor's ledger."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from html import unescape
+from math import isfinite
+import json
+import re
+
+
+# code of the off-exchange class -> target ETF. Never conflate these two prices.
+TARGETS = {"110020": "510310", "009051": "515180", "110026": "159915",
+           "017937": "159847", "013308": "513010", "022459": "159361"}
+MARKETS = {"cyb": "399006", "zzyl": "399989", "hstech": "HSTECH",
+           "hs300": "000300", "zzhl": "000922", "hsi": "HSI",
+           "zz500": "000905", "kc50": "000688"}
+WATCH = {"cyb": "110026", "zzyl": "017937", "hstech": "013308", "hs300": "110020", "zzhl": "009051"}
+CST = timezone(timedelta(hours=8))
+RULE = "value-v1"
+
+
+def fetch(url):
+    import requests
+    response = requests.get(url, headers={"User-Agent": "Mozilla/5.0",
+                            "Referer": "https://" + url.split("/")[2] + "/"}, timeout=(4, 10))
+    response.raise_for_status()
+    return response.content.decode("utf-8-sig")
+
+
+def plain(html):
+    return " ".join(unescape(re.sub(r"<[^>]*>", " ", html)).split())
+
+
+def valuation(html, code, day):
+    text = plain(html)
+    if not re.search(r"代码[：:]\s*" + code + r"\b", text, re.I):
+        raise ValueError("index mismatch")
+    stamp = re.search(r"估值数据日[：:]\s*(\d{4}-\d\d-\d\d)", text)[1]
+    start, end, n = re.search(r"选择历史区间\s*(\d{4}-\d\d-\d\d)\s*[—–-]\s*(\d{4}-\d\d-\d\d)\s*·\s*(\d+)\s*个数据点", text).groups()
+    if not (date.fromisoformat(start) < date.fromisoformat(end) <= date.fromisoformat(stamp)
+            <= date.fromisoformat(day) and int(n) >= 52 and
+            (date.fromisoformat(stamp)-date.fromisoformat(end)).days <= 10):
+        raise ValueError("bad period")
+    result = dict(day=stamp, start=start, end=end, samples=int(n), code=code)
+    for key in ("PE", "PB"):
+        match = re.search(rf"{key}\s*·\s*市.率.{{0,20}}?\s(-?[\d.]+)\s+近\s*10\s*年百分位\s*([\d.]+)%", text)
+        value, rank = map(float, match.groups())
+        if not (0 < value < 10000 and 0 <= rank <= 100):
+            raise ValueError("not a usable multiple")
+        result[key.lower()] = value
+        result[key.lower()+"Rank"] = rank
+    return result
+
+
+def holdings(html, code, day):
+    # Only the first (latest) dated table, never combine quarters.
+    first = html.split("</table>", 1)[0]
+    stamp = re.search(r"截止至[：:]\s*(\d{4}-\d\d-\d\d)", plain(first))[1]
+    if code+".html" not in first.split("<table")[0] or date.fromisoformat(stamp) > date.fromisoformat(day):
+        raise ValueError("bad ETF identity or period")
+    top = []
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", first, re.S):
+        cells = [plain(x) for x in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S)]
+        if not cells or not cells[0].isdigit():
+            continue
+        weight = next((s for s in cells[3:] if re.fullmatch(r"\d+(?:\.\d+)?%", s)), "")
+        if len(cells) < 4 or not re.fullmatch(r"\d{5,6}", cells[1]) or not weight:
+            raise ValueError("bad position")
+        top.append(dict(code=cells[1], name=cells[2], weight=float(weight[:-1])))
+        if len(top) == 10:
+            break
+    if (len({r["code"] for r in top}) != 10 or any(r["weight"] <= 0 for r in top)
+            or sum(r["weight"] for r in top) > 100.1):
+        raise ValueError("incomplete top ten")
+    return dict(day=stamp, etf=code, top=top)
+
+
+def trend(script, code, day):
+    if not re.search(r'fS_code\s*=\s*"' + code + '"', script):
+        raise ValueError("share class mismatch")
+    # Decode JSON only, never execute third-party JavaScript.
+    rows = json.JSONDecoder().raw_decode(script.split("Data_netWorthTrend", 1)[1].split("=", 1)[1].lstrip())[0]
+    series = []
+    for row in rows:
+        stamp = datetime.fromtimestamp(row["x"]/1000, CST).date()
+        if stamp.isoformat() > day:
+            continue
+        change = row.get("equityReturn")
+        if not (isinstance(change, (float, int)) and isfinite(change) and -60 < change < 60 and
+                row["y"] > 0 and (not series or stamp > series[-1][0])):
+            # A missing growth rate breaks the cumulative series.
+            series = []
+            continue
+        series.append((stamp, change/100))
+    if not series:
+        raise ValueError("no NAV")
+    return series
+
+
+def performance(series, days):
+    end = series[-1][0]
+    segment = [(stamp, r) for stamp, r in series if (end-stamp).days <= days]
+    if len(segment) < days*.48 or (end-segment[0][0]).days < days-10:
+        return None
+    peak = value = 1
+    drawdown = 0
+    prev = segment[0][0]
+    for stamp, change in segment[1:]:
+        if (stamp-prev).days > 15:
+            return None
+        prev = stamp
+        value *= 1+change
+        peak = max(peak, value)
+        drawdown = min(drawdown, value/peak-1)
+    return dict(start=segment[0][0].isoformat(), total=round(100*(value-1), 2),
+                drawdown=round(100*drawdown, 2))
+
+
+def watch(previous, markets, series, day):
+    # Freeze a thesis at first observation. Entry is the first later available
+    # NAV, then use daily changes through each horizon without looking ahead.
+    records = [dict(r) for r in previous if r.get("rule") == RULE and r["day"] <= day]
+    for slug, code in WATCH.items():
+        m = markets.get(slug)
+        if not m or m["day"] != day or max(m["peRank"], m["pbRank"]) > 20:
+            continue
+        if any(r["code"] == code and (date.fromisoformat(day)-date.fromisoformat(r["day"])).days < 365 for r in records):
+            continue
+        records.append(dict(rule=RULE, code=code, key=slug, day=day, pe=m["pe"], pb=m["pb"],
+                            peRank=m["peRank"], pbRank=m["pbRank"]))
+    for row in records:
+        after = [(dt, v) for dt, v in series.get(row["code"], []) if dt.isoformat() > row["day"]]
+        if not after or (after[0][0]-date.fromisoformat(row["day"])).days > 14:
+            continue
+        entry = after[0][0]
+        if row.setdefault("entry", entry.isoformat()) != entry.isoformat():
+            continue
+        value = 1
+        prev = entry
+        for dt, change in after[1:]:
+            if (dt-prev).days > 15:
+                break
+            value *= 1+change
+            prev = dt
+            for horizon in (90, 365, 1095):
+                if (dt-entry).days >= horizon:
+                    row.setdefault(str(horizon), dict(day=dt.isoformat(), total=round(100*(value-1), 2)))
+    return records
+
+
+def collect(day, batch, previous, get=fetch):
+    date.fromisoformat(day)
+    result = dict(schema=1, day=day, batch_id=batch, markets={}, funds={}, positions={}, errors=[])
+    jobs, series = [], {}
+    def queue(section, key, url, read, identity):
+        old = previous.get(section, {}).get(key)
+        if old and old["day"] > day:
+            old = None
+        if old:
+            result[section][key] = old
+            if section == "positions" and old.get("checked") == day and old["etf"] == identity:
+                return
+        jobs.append((section, key, url, read, identity))
+
+    for slug, code in MARKETS.items():
+        queue("markets", slug, f"https://baifenwei.com/index/{slug}/", valuation, code)
+    for code, etf in TARGETS.items():
+        queue("positions", code, "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?"
+              f"type=jjcc&code={etf}&topline=10", holdings, etf)
+    for code in (*TARGETS, "161125", "007364"):
+        queue("funds", code, f"https://fund.eastmoney.com/pingzhongdata/{code}.js", trend, code)
+
+    def run(job):
+        section, key, url, read, identity = job
+        try:
+            data = read(get(url), identity, day)
+            return data, None
+        except (ValueError, KeyError, IndexError, AttributeError, TypeError, OverflowError,
+                OSError) as exc:
+            return None, type(exc).__name__
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for (section, key, url, read, identity), (data, error) in zip(jobs, pool.map(run, jobs)):
+            if read is trend and data:
+                values = data
+                data = dict(day=values[-1][0].isoformat(), year=performance(values, 365),
+                            three=performance(values, 1095))
+                if not data["year"]:
+                    error = "IncompleteNAV"
+            if error or data["day"] < result[section].get(key, {}).get("day", ""):
+                result["errors"].append(f"{section}/{key}/{error or 'older'}")
+                continue
+            if read is trend:
+                series[key] = values
+            result[section][key] = dict(data, checked=day)
+    confirmed = {key: row for key, row in result["markets"].items()
+                 if WATCH.get(key) in series and not any(err.startswith(f"markets/{key}/") for err in result["errors"])}
+    result["watch"] = watch(previous.get("watch", []), confirmed, series, day)
+    return result
+
+
+def expand(stock, result, previous):
+    """Separate overlay for the A shares in quarterly holdings, never rewrite the published cohort."""
+    from engines import daily_stock as stocks, company_library as library
+    day = result["day"]
+    period = (stock.get("library") or {}).get("period")
+    universe = {p["code"]: {} for pos in result["positions"].values()
+                if (date.fromisoformat(day)-date.fromisoformat(pos["day"])).days <= 160
+                for p in pos["top"] if re.fullmatch(r"[036]\d{5}", p["code"]) and p["code"] not in stocks.POOL}
+    if not universe or not period:
+        return []
+    if (previous.get("day") == day and previous.get("period") == period and
+            {c["code"] for c in previous.get("extra", [])} == set(universe)
+            and not any(e.startswith("extra/") for e in previous.get("errors", []))):
+        return previous["extra"]
+    rows = stocks.reports(day, stocks.filings(day, universe=universe), universe=universe)
+    raw = library.read_sources(day, period, universe=universe)
+    cards = library.research(day, rows, raw, period, universe=universe)
+    reports = {r["code"]: r for r in rows if r["period"] == period}
+    result["errors"].extend("extra/"+name for name in cards["errors"])
+    for card in cards["cards"]:
+        report = reports.get(card["code"], {})
+        card["current"] = {k: report.get(k) for k in ("debt", "growth", "notice", "period", "core", "cash")}
+    return cards["cards"]
+
+
+def refresh(stock, previous):
+    try:
+        result = collect(stock["day"], stock["batch_id"], previous)
+    except Exception as exc:
+        # Even an outage must not prevent publication of independent market data.
+        return dict(schema=1, day=stock["day"], batch_id=stock["batch_id"], markets={}, funds={},
+                    positions={}, watch=previous.get("watch", []), errors=["collector/"+type(exc).__name__])
+    result["period"] = (stock.get("library") or {}).get("period")
+    try:
+        result["extra"] = expand(stock, result, previous)
+    except Exception as exc:
+        result["errors"].append("extra/"+type(exc).__name__)
+        result["extra"] = []
+    return result
+
+def validate(data, stock):
+    """Keep private records out of the public research payload and reject mixed vintages."""
+    assert data["schema"] == 1 and data["batch_id"] == stock["batch_id"] and data["day"] == stock["day"]
+    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world"}
+    assert set(data["markets"]) <= MARKETS.keys()
+    assert set(data["funds"]) <= {*TARGETS, "161125", "007364"}
+    assert len({r["code"] for r in data.get("extra", [])}) == len(data.get("extra", []))
+    for key, m in data["markets"].items():
+        assert m["code"] == MARKETS[key] and m["start"] < m["end"] <= m["day"] <= data["day"]
+        assert m["pe"] > 0 and m["pb"] > 0 and all(0 <= m[k] <= 100 for k in ("peRank","pbRank"))
+    for code, pos in data["positions"].items():
+        assert TARGETS[code] == pos["etf"] and pos["day"] <= data["day"]
+        assert len({r["code"] for r in pos["top"]}) == len(pos["top"]) == 10
+        assert sum(r["weight"] for r in pos["top"]) <= 100.1
+    for fund in data["funds"].values():
+        assert fund["day"] <= data["day"]
+        for period in (fund["year"], fund["three"]):
+            if period:
+                assert period["start"] < fund["day"] and -100 <= period["drawdown"] <= 0
+                assert isfinite(period["total"]) and period["total"] >= -100
+    for r in data["watch"]:
+        assert r["code"] == WATCH[r["key"]] and r["day"] <= data["day"]
+        if "entry" in r:
+            assert r["day"] < r["entry"] <= data["day"]
+        for days in ("90", "365", "1095"):
+            if days in r:
+                assert r[days]["day"] <= data["day"]
+                assert (date.fromisoformat(r[days]["day"])-date.fromisoformat(r["entry"])).days >= int(days)

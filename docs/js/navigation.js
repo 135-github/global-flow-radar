@@ -5,7 +5,7 @@ import { escHtml as h } from "./format.js";
 export const spaces = {
   funds: ["我的基金", [
     ["我的基金","fund-book","持有金额与重复方向"],
-    ["挑基金","fund-list","场外基金与份额费用"],
+    ["挑基金","fund-list","企业质量、分红、估值和场外基金"],
     ["配组合","fund-plan","每月预算与复利试算"],
     ["看影响","fund-impact","持仓与全球市场"]
   ]],
@@ -74,7 +74,7 @@ export const spaces = {
 const sections = new Map();
 const hints = {
   "fund-book":"基金持仓 清单 金额 重叠 导入",
-  "fund-list":"挑基金 场外 联接 QDII A类 C类 费率 申购",
+  "fund-list":"挑基金 企业 低估 分红 价值发现 周期 产业 选股 场外 联接 QDII A类 C类 费率 申购",
   "fund-plan":"配组合 基金配置 每月定投 预算 复利",
   "fund-impact":"看影响 利率 汇率 债券 黄金 全球 方向",
   "etf-coverage":"ETF净值 份额 披露 申赎 资金流向 缺口 板块轮动",
