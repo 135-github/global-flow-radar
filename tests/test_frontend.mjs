@@ -4221,6 +4221,42 @@ test("Independent fund choices persist across backups without affecting the manu
 });
 
 import {evaluate as inspectCompany,assess as inspectFund,nextDeposit,lanes,low as doubleLow,usable as usableInput} from "../docs/js/discovery.js";
+import {directoryStatus,participation,valuationReadout,universe as researchUniverse} from "../docs/js/discovery.js";
+test("Distributor listing is dated, share-specific and independent of personal purchase status",()=>{
+  const day="2026-12-30", stamp="2026-09-30";
+  const links=[{code:"110020",weight:1.4,day:stamp}];
+  const funds=["110020","007339"].map(code=>({code,group:"large"}));
+  const data={day,positions:{"110020":{day:stamp,etf:"510310"}},channels:{"110020":{day,state:"listed"}}};
+  const project=rows=>participation({links},funds,rows,data,day);
+  assert.deepEqual(project([]).map(p=>[p.fund.code,p.allowed,!!p.directory]),
+    [["110020",false,true],["007339",false,false]]);
+  const c={code:"007339",group:"large",checked:day,status:"capped",limit:120};
+  assert.deepEqual(project([c]).map(p=>[p.fund.code,p.allowed]),[["007339",true],["110020",false]]);
+  for(const change of [{partial:true},{limit:0},{checked:"2026-12-29"},{group:"broad"},{status:"closed"}])
+    assert.ok(!project([{...c,...change}]).some(p=>p.allowed));
+  assert.equal(directoryStatus(data,"110020","2027-01-01"),null);
+  assert.equal(directoryStatus({...data,errors:["channels/110020/unavailable"]},"110020",day),null);
+  assert.equal(participation({links},funds,[c],data,"2027-01-15").length,0);
+});
+
+test("Peer gaps and fixed-price earnings scenario never invent an absolute fair price",()=>{
+  const c={priceReady:true,cheap:true,card:{pe:16,pb:3,close:60,multiples:{pe:{median:20},pb:{median:4}}}};
+  const out=valuationReadout(c);
+  assert.equal(out.stress,20);
+  assert.ok(Math.abs(out.peGap+20)<1e-8);
+  assert.equal(out.pbGap,-25);
+  assert.equal(valuationReadout({...c,priceReady:false}),null);
+});
+
+test("A fund report from a different batch cannot create a company match",()=>{
+  const day="2026-12-30",period="2026-09-30",code="300001";
+  const stock={day,reports:[],batch_id:"current",library:{day,period,cards:[{code}]}};
+  const positions={"110020":{day:period,top:[{code,weight:1}]}};
+  const match=batch_id=>researchUniverse(stock,{day,batch_id,period,positions},day)[0].links;
+  assert.equal(match("current").length,1);
+  assert.equal(match("older").length,0);
+});
+
 test("Company filters separate quality, income and peer valuation",()=>{
   const day="2026-12-30",period="2026-09-30";
   const annual=[2021,2022,2023,2024,2025].map(year=>({year,notice:year+"-12-31",cash_notice:year+"-12-31",

@@ -4505,6 +4505,63 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 .dr-tools label input {width:130px}
 .dr .dr-method {margin:8px 0 20px}
 .dr .dr-method summary {color:var(--text-sec);font-size:13px}
+.dr-search {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin-bottom:14px}
+.dr-search input {min-width:0;padding:9px 12px;border:1px solid var(--border-strong);border-radius:7px;font:inherit;font-size:16px;background:var(--panel);color:var(--text);min-height:44px}
+.dr .dr-search .ctrl-btn {min-width:72px;min-height:44px;font-size:14px}
+.dr .dr-search .ctrl-btn[aria-expanded=true] {background:var(--accent-soft);color:var(--accent)}
+.dr .dr-options[hidden] {display:none}
+@media(min-width:940px){
+  .dr .dr-options {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 16px}
+  .dr .dr-options>* {margin:0}
+  .dr .dr-options select {width:auto}
+}
+.dr .dr-only {display:flex;align-items:center;gap:9px;min-height:42px;margin:-5px 0 8px;cursor:pointer;color:var(--text-sec);font-size:13px}
+.dr .dr-only input {height:17px;width:17px;flex:none;margin:0;accent-color:var(--accent)}
+.dr-spot {border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:0 0 24px;background:var(--panel-alt)}
+.dr-switch {display:flex;align-items:center;gap:20px;padding:8px 18px;border-bottom:1px solid var(--border);background:var(--accent-soft)}
+.dr .dr-switch select {min-width:0;max-width:65%;width:auto;flex:0 1 auto;cursor:pointer;background:var(--panel);padding:8px;border:1px solid var(--border-strong);border-radius:6px;font:600 17px/1.4 var(--display);color:var(--text);min-height:42px;margin-right:auto}
+.dr-switch button {flex:none;font-size:14px}
+.dr-answers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:21px 0;counter-reset:question}
+.dr-answers>section {min-width:0;padding:0 clamp(14px,1.8vw,26px);counter-increment:question}
+.dr-answers>section+section {border-left:1px solid var(--border)}
+.dr-answers>section>h3 {display:flex;gap:10px;align-items:baseline;color:var(--text);font:650 18px/1.5 var(--display);margin:0 0 12px}
+.dr-answers>section>h3:before {content:counter(question,decimal-leading-zero);font:500 15px var(--serif-num);color:var(--accent);letter-spacing:.06em}
+.dr-answers strong {font-weight:650;color:var(--accent);font-size:15px}
+.dr .dr-answers p {font-size:14px;line-height:1.75;margin:7px 0;color:var(--text)}
+.dr .dr-answers small {display:block;font-size:13px;line-height:1.7;color:var(--text-sec);margin-top:6px;overflow-wrap:anywhere}
+.dr .dr-answers details {margin:6px 0;padding:0;border:0}
+.dr .dr-path {min-width:0;margin-bottom:7px}
+.dr-path+.dr-path {border-top:1px solid var(--border);padding-top:10px}
+.dr .dr-identity,.dr .dr-path-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.dr .dr-identity b {font:600 19px var(--serif-num);letter-spacing:.055em}
+.dr .dr-path-actions button {flex:1;min-width:94px;min-height:40px;font-size:14px;padding:8px}
+.dr .dr-path small .dr-jump {min-height:32px}
+@media(max-width:940px){
+  .dr-answers {display:block;padding:0 16px}
+  .dr-answers>section {padding:11px 0}
+  .dr .dr-answers .dr-support {margin:0}
+  .dr .dr-answers .dr-support summary {display:flex;align-items:center;color:var(--accent);font-size:13px;min-height:34px;padding:0}
+  .dr .dr-answers p {line-height:1.55;margin:4px 0}
+  .dr .dr-answers h3 {font-size:16px}
+  .dr .dr-answers section>strong {font-size:14px}
+  .dr-tabs {margin-block:6px 11px}
+  .dr-search {margin-bottom:10px}
+  .dr-answers>section+section {border-left:0;border-top:1px solid var(--border)}
+  .dr-answers>section>h3 {font-size:17px;margin:0 0 5px}
+  .dr .dr-path-actions button {min-height:44px}
+  .dr-switch {gap:12px;padding:7px 12px}
+  .dr .dr-switch select {font-size:16px;max-width:100%;flex:auto;width:0}
+  .dr-switch button {font-size:13px}
+}
+@media(max-width:410px){
+  .dr-switch {gap:10px;padding-inline:8px}
+  .dr-switch select {padding:6px 2px}
+  .dr-answers {padding:0 12px}
+}
+@media(max-width:365px){
+  .dr-switch {flex-wrap:wrap;row-gap:0;justify-content:space-evenly;padding-bottom:0}
+  .dr .dr-switch select {width:100%}
+}
 .dr-results>.fd-section-title {margin-bottom:8px}
 .fund-page .dr-company,.fund-page .dr-fund {border:0;border-top:1px solid var(--border);margin:0;border-radius:0;padding:0}
 .dr-company>summary,.dr-fund>summary {display:grid;grid-template-columns:1fr 1fr minmax(176px,.65fr) 16px;align-items:center;gap:10px;list-style:none;padding:15px 0}

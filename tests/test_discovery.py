@@ -16,6 +16,32 @@ class Discovery(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.valuation(html,code,day)
 
+    def test_dated_sales_directory(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        def directory(number="305", name="蚂蚁（杭州）基金销售有限公司", remark=""):
+            buf = BytesIO()
+            with ZipFile(buf, "w") as archive:
+                archive.writestr("xl/sharedStrings.xml", f"<sst><si><t>机构代码</t></si><si><t>机构名称</t></si><si><t>{name}</t></si></sst>")
+                archive.writestr("xl/worksheets/sheet1.xml", f"""
+                    <worksheet><sheetData>
+                    <row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+                    <row><c r="A2"><v>{number}</v></c><c r="B2" t="s"><v>2</v></c><c r="F2"><v>{remark}</v></c></row>
+                    </sheetData></worksheet>""")
+            return buf.getvalue()
+
+        self.assertEqual(d.distributor_sheet(directory()), "listed")
+        self.assertEqual(d.distributor_sheet(directory(remark="需另核")), "remark")
+        self.assertEqual(d.distributor_sheet(directory(name="其他机构")), "unconfirmed")
+        self.assertEqual(d.distributor_sheet(directory(number="310")), "unconfirmed")
+        success = lambda url: directory()
+        missing = lambda url: b"not a workbook"
+        first = d.channels({}, "2026-12-29", success)
+        self.assertEqual(set(first), set(d.CLASSES))
+        self.assertEqual(d.channels(first, "2026-12-29", missing), first)
+        self.assertEqual(d.channels(first, "2026-12-30", missing), {})
+
     def test_distinct_holdings(self):
         html = "159915.html 截止至：2026-09-30<table>" + "".join(
             f"<tr><td>{i}</td><td>30000{i}</td><td>Company</td><td>1.20%</td></tr>" for i in range(10)) + "</table>"

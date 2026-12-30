@@ -2,6 +2,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from html import unescape
+from io import BytesIO
+from zipfile import ZipFile
+import xml.etree.ElementTree as ET
 from math import isfinite
 import json
 import re
@@ -23,7 +26,68 @@ def fetch(url):
     response = requests.get(url, headers={"User-Agent": "Mozilla/5.0",
                             "Referer": "https://" + url.split("/")[2] + "/"}, timeout=(4, 10))
     response.raise_for_status()
+    if url.endswith("/saleschannel.xlsx"):
+        if response.url != url:
+            raise ValueError("redirected sales directory")
+        return response.content
     return response.content.decode("utf-8-sig")
+
+
+# The distributor directory is per share class. Never infer today's trading
+# permissions from a listing, or build the query list from a user's records.
+CLASSES = (*TARGETS, "161125", "007364", "007339", "009052", "012860", "007365")
+
+
+def distributor_sheet(content):
+    """Read only the identity columns of the manager's public sales directory."""
+    if not isinstance(content, bytes) or len(content) > 2_000_000:
+        raise ValueError("bad sales directory")
+    with ZipFile(BytesIO(content)) as book:
+        def xml(name):
+            if book.getinfo(name).file_size > 3_000_000:
+                raise ValueError("large sheet")
+            return ET.fromstring(book.read(name))
+        strings = (["".join(s.itertext()) for s in xml("xl/sharedStrings.xml")]
+                   if "xl/sharedStrings.xml" in book.namelist() else [])
+        rows = xml("xl/worksheets/sheet1.xml").iterfind(".//{*}row")
+
+        def columns(row):
+            values = {}
+            for cell in row.findall("{*}c"):
+                name = re.sub("[0-9]+$", "", cell.get("r", ""))
+                if name not in ("A", "B", "E", "F"):
+                    continue
+                v = "".join(cell.itertext()).strip()
+                if cell.get("t") == "s":
+                    if not v.isdigit():
+                        raise ValueError("bad string reference")
+                    v = strings[int(v)].strip()
+                values[name] = v
+            return values
+        head = columns(next(rows))
+        if head.get("A") != "机构代码" or head.get("B") != "机构名称":
+            raise ValueError("unexpected directory")
+        for row in rows:
+            values = columns(row)
+            name = values.get("B", "").replace("（", "(").replace("）", ")")
+            if values.get("A") == "305" and name == "蚂蚁(杭州)基金销售有限公司":
+                return "remark" if values.get("E") or values.get("F") else "listed"
+    return "unconfirmed"
+
+
+def channels(previous, stamp, get=fetch):
+    def verify(code):
+        old = previous.get(code, {})
+        if old.get("day") == stamp and old.get("state") in ("listed", "remark"):
+            return dict(day=stamp, state=old["state"])
+        try:
+            raw = get(f"https://www.efunds.com.cn/fund/{code}/saleschannel.xlsx")
+            return dict(day=stamp, state=distributor_sheet(raw))
+        except Exception:
+            # A broken directory must never suppress the NAV and financials.
+            return None
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return {code: row for code, row in zip(CLASSES, pool.map(verify, CLASSES)) if row}
 
 
 def plain(html):
@@ -192,6 +256,8 @@ def collect(day, batch, previous, get=fetch):
             if read is trend:
                 series[key] = values
             result[section][key] = dict(data, checked=day)
+    result["channels"] = channels(previous.get("channels") or {}, datetime.now(CST).date().isoformat(), get)
+    result["errors"].extend("channels/"+code+"/unavailable" for code in CLASSES if code not in result["channels"])
     confirmed = {key: row for key, row in result["markets"].items()
                  if WATCH.get(key) in series and not any(err.startswith(f"markets/{key}/") for err in result["errors"])}
     result["watch"] = watch(previous.get("watch", []), confirmed, series, day)
@@ -241,7 +307,11 @@ def refresh(stock, previous):
 def validate(data, stock):
     """Keep private records out of the public research payload and reject mixed vintages."""
     assert data["schema"] == 1 and data["batch_id"] == stock["batch_id"] and data["day"] == stock["day"]
-    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world"}
+    assert set(data) <= {"schema","batch_id","day","period","markets","positions","funds","watch","errors","extra","world","channels"}
+    for code, row in data.get("channels", {}).items():
+        assert code in CLASSES and set(row) == {"day", "state"}
+        assert row["state"] in ("listed", "remark", "unconfirmed")
+        assert date.fromisoformat(row["day"]) <= datetime.now(CST).date()
     assert set(data["markets"]) <= MARKETS.keys()
     assert set(data["funds"]) <= {*TARGETS, "161125", "007364"}
     assert len({r["code"] for r in data.get("extra", [])}) == len(data.get("extra", []))

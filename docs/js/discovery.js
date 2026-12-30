@@ -52,22 +52,29 @@ export function evaluate(card,current,day,period,clear=true) {
   const financial=/银行|保险|证券|金融|信托/.test(card.board||"");
   const blocked=!clear||financial||!card.board||!card.name||card.name===card.code||/^(?:S?\*?ST)|退/i.test(card.name);
   const qualityReady=!blocked&&complete&&interim&&roe?.n>=5&&valid(roe.value)&&valid(roe.median);
-  const quality=qualityReady&&profit===5&&cash>=3&&median>=10&&free.filter(n=>n>0).length>=4&&
-    free.at(-1)>0&&current.debt>=0&&current.debt<=60&&current.growth>=-15&&
-    current.core>0&&current.cash>0&&roe.value>=roe.median;
-  const cheap=!blocked&&peer(pe)&&peer(pb)&&valid(card.pe)&&valid(card.pb)&&card.pe>0&&card.pb>0&&
-    card.pe<=pe.median*.8&&card.pb<=pb.median;
+  const reasons=qualityReady?[
+    [profit!==5,"五年内存在亏损或扣非未盈利"],[cash<3,"经营现金覆盖利润不足三年"],
+    [median<10,"五年净资产收益率中位低于 10%"],
+    [free.filter(n=>n>0).length<4||free.at(-1)<=0,"自由现金流不够稳定"],
+    [current.debt<0||current.debt>60,"资产负债率超出筛选范围"],[current.core<=0||current.growth< -15,"扣非亏损或利润下滑过快"],
+    [current.cash<=0,"当期经营现金流未转正"],[roe.value<roe.median,"净资产收益率低于同行中位"]
+  ].filter(([failed])=>failed).map(([,label])=>label):[];
+  const quality=qualityReady&&!reasons.length;
+  const comparable=!blocked&&peer(pe)&&peer(pb)&&valid(card.pe)&&valid(card.pb)&&card.pe>0&&card.pb>0;
+  const priceReady=comparable&&valid(card.close)&&card.close>0;
+  const cheap=comparable&&card.pe<=pe.median*.8&&card.pb<=pb.median;
   const dividend=!blocked&&paid.length===5&&coverage>=1&&free.at(-1)>0&&payout>0&&payout<=85&&
     !events.some(e=>e.url&&fresh(e.day,day,365));
   const growth=qualityReady&&current.growth>0&&rows.at(-1).core>rows[0].core&&rows[0].core>0;
-  return {card,current,profit,cash,median,paid,coverage,payout,y,financial,qualityReady,quality,cheap,dividend,growth,
+  return {card,current,priceReady,reasons,profit,cash,median,paid,coverage,payout,y,financial,qualityReady,quality,cheap,dividend,growth,
     combined:quality&&cheap&&dividend};
 }
 
 export function universe(stock,data,day=today()){
   if(!Array.isArray(stock?.reports)||!stock?.library?.cards||stock.library.day!==stock.day)return [];
   const clear=fresh(stock.day,day)&&stock.financials_as_of===stock.day&&!stock.library.errors?.length;
-  const extra=data?.day===stock.day&&data.period===stock.library.period?data.extra||[]:[];
+  if(!data?.batch_id||stock.batch_id!==data.batch_id||data.day!==stock.day||data.period!==stock.library.period)data=null;
+  const extra=data?.extra||[];
   const reports=new Map(stock.reports.map(r=>[r.code,r]));
   const links=new Map();
   for(const [code,pos] of Object.entries(data?.positions||{})){
@@ -80,10 +87,52 @@ export function universe(stock,data,day=today()){
   return [...stock.library.cards,...extra].map(c=>{
     const original=!extra.includes(c);
     const result=evaluate(c,original?reports.get(c.code):c.current,stock.day,stock.library.period,
-      clear&&(original||!data.errors.some(e=>e.startsWith("extra/"))));
+      clear&&(original||!data.errors?.some(e=>e.startsWith("extra/"))));
     return {...result,original,links:links.get(c.code)||[],strict:!!(original&&clear&&stock.screen?.complete&&
       stock.screen.day===stock.day&&stock.screen.qualified?.includes(c.code))};
   });
+}
+
+// Both classes hold the same portfolio. NAVs, fees and distributor checks are class-specific.
+const relatedShare = {"110020":"007339","009051":"009052"};
+export function participation(company, funds, rows, data, day=today()) {
+  const routes=[];
+  for (const link of company.links) {
+    const portfolio=usable(data,"positions",link.code,day);
+    if(!portfolio||portfolio.day!==link.day||!(link.weight>0 && link.weight<=100))continue;
+    for(const code of [link.code,relatedShare[link.code]]) {
+      if(!code)continue;
+      const fund=funds.find(f=>f.code===code);
+      if(!fund)continue;
+      const i=rows.findIndex(r=>r.code===code),row=rows[i];
+      const exact=row&&!row.partial&&row.group===fund.group;
+      const status=exact?availability(row,day):"unknown";
+      const allowed=status==="open"||(status==="capped"&&Number.isSafeInteger(row.limit)&&row.limit>0);
+      const directory=directoryStatus(data,code,day);
+      const market=usable(data,"markets",research[link.code][0],day);
+      routes.push({fund,link,etf:portfolio.etf,market,directory,row,i,exact,status,allowed});
+    }
+  }
+  return routes.sort((a,b)=>Number(b.allowed)-Number(a.allowed)||
+    Number(a.status==="closed")-Number(b.status==="closed")||
+    Number(!!b.row)-Number(!!a.row)||b.link.weight-a.link.weight);
+}
+
+export function directoryStatus(data,code,day=today()) {
+  const entry=data?.channels?.[code];
+  if(!entry||!fresh(entry.day,day,1)||data.errors?.some(x=>x.startsWith("channels/"+code+"/")))return null;
+  return ["listed","remark"].includes(entry.state)?entry:null;
+}
+
+export function valuationReadout(c) {
+  const {pe,pb,close,multiples}=c.card;
+  if(!c.priceReady)return null;
+  const peMedian=multiples.pe.median,pbMedian=multiples.pb.median;
+  const peGap=(pe/peMedian-1)*100,pbGap=(pb/pbMedian-1)*100;
+  return {close,pe,pb,peMedian,pbMedian,peGap,pbGap,
+    label:c.cheap?"相对同行有折价":peGap>0&&pbGap>0?"两项均高于同行中位":
+      peGap<=0&&pbGap<=0?"均不高于中位，折价有限":"两项估值信号不一致",
+    stress:pe/.8};
 }
 
 export const dimensions=["估值","经营质量","盈利趋势","历史回撤","费用与跟踪","组合互补","今日可购"];

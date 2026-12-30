@@ -150,6 +150,7 @@ const prompts={
   gold:"看跟踪标的、汇率敞口和费率。黄金不产生利息。",
   cash:"核对取用时限和赎回规则。",other:"先确认完整基金名称和投资范围。"
 };
+let salesLinks = new Map();
 function products() {
   const rows=book.rows.map((r,i)=>({...r,idx:i})).concat(publicFunds.filter(r=>!book.rows.some(q=>q.code===r.code)));
   const results=rows.filter(r=>(!category||groups[r.group][1]===category) &&
@@ -164,6 +165,7 @@ function products() {
         <h3>${h(r.name)}</h3><small>${details(r)}</small>
         ${sample?`<div class="fd-fees"><span>管理 <b>${sample.management.toFixed(2)}%</b></span><span>托管 <b>${sample.custody.toFixed(2)}%</b></span><span>销售服务 <b>${sample.service==null?"待核对":sample.service.toFixed(2)+"%"}</b></span></div>`:""}
         <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${byCode(r.code)?`<a href="https://www.efunds.com.cn/fund/${r.code}_org.shtml" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
+        ${salesLinks.has(r.code)?`<small>${salesLinks.get(r.code)}</small>`:""}
         <div class="fx-product-actions"><strong>${statusText(r)}</strong>${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
           ${r.code?button("copy:"+r.code,icon("copy")+"复制代码","fx-copy"):""}</div>
       </article>`;
@@ -270,7 +272,7 @@ function editor(host,idx,seed) {
     <label>投资方向<select name="group">${opts(groups,row.group||"other")}</select></label>
     ${entry("amount","持有金额（元）",row.amount)}${entry("gain","持有收益（元）",row.gain,true)}
     ${entry("yesterday","昨日收益（元）",row.yesterday,true)}
-    <label>今日申购状态<select name="status">${opts(states,availability(row))}</select></label>
+    <label>支付宝今日申购状态<select name="status">${opts(states,availability(row))}</select></label>
     <div class="fd-span" data-limit>${entry("limit","今日剩余可申购金额（元）",availability(row)==="capped"?row.limit:null)}</div>
     <small class="fd-span">金额留空即列为候选。可购状态只按你今天在支付宝确认的结果记录，次日自动恢复待核对。${row.partial?"原始名称不完整，请核对份额后补充代码。":""}</small>
     ${profileInputs(row,catalog.find(p=>p.code===row.code&&p.name===row.name&&p.group===row.group))}
@@ -366,6 +368,7 @@ function paint(host) {
   if(!host.dataset.state)bindRings(host);
   host.dataset.day=today();
   host.dataset.state=String(revision);
+  if(host.id==="fund-list")salesLinks=new Map();
   const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
   host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+render();
   bindGuide(host,()=>book,save,review);
@@ -393,7 +396,10 @@ function paint(host) {
     const root=$(host,"[data-discovery]");
     host.dataset.batch=latest?.batch_id||"";
     const openDesk=()=>import("./discoveryView.js").then(({mount})=>{
-      if (root.isConnected) return mount(root,book,publicFunds,latest);
+      if (root.isConnected) return mount(root,book,publicFunds,latest,links=>{
+        salesLinks=links;
+        $(host,"[data-results]").innerHTML=products();
+      });
     }).catch(()=>{
       root.innerHTML='<button class="ctrl-btn" type="button">研究暂不可用，点此重试</button>';
       root.firstElementChild.onclick=openDesk;

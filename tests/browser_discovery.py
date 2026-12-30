@@ -28,12 +28,39 @@ def verify(browser, base, width, dest=None, private=False):
     try:
         loc("[data-company-list]").wait_for()
         check("companies")
+        select=loc("[data-choice]")
+        assert loc("[data-answer] h3").count()==3
+        if width<700 and loc(".dr-support").count():
+            extra=loc(".dr-support").first
+            extra.locator("summary").click()
+            assert extra.locator("small").is_visible()
+            extra.locator("summary").click()
+        first=select.input_value()
+        loc("[data-cycle]").click()
+        assert first!=select.input_value()
+        select.select_option(first)
+        loc('[data-answer="'+first+'"]').wait_for()
+        loc("[data-evidence]").click()
+        loc('[data-stock="'+first+'"][open] .dr-expand').wait_for()
+        loc("[data-filter-toggle]").click()
+        if not private:
+            loc("[data-only-open]").check()
+            assert loc("[data-answer]").count()==0
+            loc("[data-only-open]").uncheck()
         for key in ["quality","cheap","dividend"]:
             loc(f'[data-lens="{key}"]').click()
         check("rules")
         for key in ["quality","cheap","dividend"]:
             loc(f'[data-lens="{key}"]').click()
-        loc("[data-company-search]").fill("300750")
+        loc("[data-filter-toggle]").click()
+        search=loc("[data-company-search]")
+        if loc('[data-answer] [data-path]').count():
+            share=loc('[data-answer] [data-path]').first.get_attribute("data-path")
+            search.fill(share)
+            assert loc('[data-answer] [data-path]').count()==1
+            assert loc('[data-path="'+share+'"]').count()==1
+            check("via-fund")
+        search.fill("300750")
         company=loc('[data-stock="300750"]')
         company.locator("summary").first.click()
         company.locator("[data-financial] .dr-expand").wait_for()
