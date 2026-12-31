@@ -68,7 +68,11 @@ def check_investment(browser, base, width, dest=None):
         assert q("[name=status]").input_value()=="closed"
         q("[data-ic-go=compare]").click()
         loc(".fc-chart").wait_for()
-        assert loc('[data-line="0"]').input_value()=="110020"
+        if loc('[data-missing-series]').count():
+            assert "110020" in loc('[data-missing-series]').inner_text()
+            assert not loc('[data-line]').count()
+        else:
+            assert loc('[data-line="0"]').input_value()=="110020"
         loc('.fc-item [data-fund="check:110020"]').click()
         q(".ic-evidence").wait_for()
         q("[data-ic-go=inside]").click()

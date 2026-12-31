@@ -2218,7 +2218,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(9, 35, 31, 0.4); }
 }
 
 /* @endpanels */
-/* V23.4.0 Professional (23.4.0) · workspace shell, shared across all ten workspaces */
+/* V24.0.0 Professional (24.0.0) · workspace shell, shared across all ten workspaces */
 button,select,input,textarea {font-family:inherit;font-variant-numeric:inherit}
 button,summary {touch-action:manipulation}
 button {cursor:pointer}
@@ -5063,6 +5063,41 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 }
 /* @endpanels */
 
+
+/* @panels fundDesk */
+.fund-page .fd-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.fund-page .fd-task{display:grid;justify-items:start;align-content:center;gap:4px;min-width:0;background:var(--panel);padding:14px clamp(10px,2vw,24px);font:inherit;border:none;text-align:left;cursor:pointer;color:var(--accent)}
+.fund-page .fd-task:hover,.fund-page .fd-task:focus-visible{background:var(--accent-soft);outline-offset:-3px}
+.fund-page .fd-task span{font-size:15px;font-weight:650}
+.fund-page .fd-task small{font:inherit;font-size:12px;color:var(--text-sec);overflow-wrap:anywhere}
+.fund-page .fx-hero .fd-actions>button,.fund-page .fd-check-in .fd-actions>button{min-height:44px;padding-inline:15px}
+.fund-page .fx-hero .fd-actions>.btn-primary{background:#f2deb0;border-color:transparent;color:#103931}
+.fund-page .fd-receipt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:9px;padding:14px 16px;color:var(--text)}
+.fd-receipt small{display:block;color:var(--text-sec);margin-top:3px;font-size:12px}
+.fund-page .fd-receipt button{min-height:44px}
+.fund-page .fx-research{margin:0;padding:15px 19px;border-color:var(--border);background:var(--panel)}
+.fund-page .fx-research:hover{background:var(--panel-alt)}
+.fund-page .fx-research>span,.fund-page .fx-research>span small{color:var(--text-sec)}
+.fund-page .fx-research>span b{color:var(--text);font-size:18px}
+.fund-page .fx-research svg{color:var(--accent)}
+.fund-page .fd-check-in .fd-actions{margin:8px 0 0}
+.fd-trend{margin:12px 0 6px;border-radius:10px;padding:12px;background:var(--panel-alt)}
+.fd-trend header,.fd-trend footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;color:var(--text-sec);font-size:12px}
+.fd-trend b{font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
+.fd-trend svg{display:block;width:100%;height:98px;margin:10px 0;overflow:visible;color:var(--accent);user-select:none;touch-action:pan-y;cursor:crosshair}
+.fd-trend .fd-base{stroke:var(--text-sec);stroke-dasharray:5 4}
+.fd-trend line{stroke:var(--border-strong);stroke-width:1}
+.fd-trend input[type=range]{min-height:32px;width:100%;margin:0;accent-color:var(--accent);padding:0;box-shadow:none;border:0;cursor:pointer}
+.fd-trend [data-index-day]{font-variant-numeric:tabular-nums;color:var(--accent)}
+@media(max-width:620px){
+ .fund-page .fd-task{justify-items:center;text-align:center;padding:10px 4px;min-height:68px}
+ .fund-page .fd-task small{font-size:11px}
+ .fund-page .fd-task span{font-size:14px}
+ .fund-page .fx-hero p{font-size:14px;max-width:80%}
+ .fund-page .fx-hero .fd-actions>button,.fund-page .fd-check-in .fd-actions>button{padding-inline:10px}
+ .fund-page .fd-check-in{padding:14px}
+}
+/* @endpanels */
 /* @panels fundImportView */
 .fund-page .fi-import[open]{max-width:940px;margin-inline:auto;padding:clamp(12px,2vw,22px);background:var(--panel);color:var(--text);font-size:14px;line-height:1.65}
 .fi-import [hidden],.fi-import [role]:empty,.fi-import .fi-buttons:not(:has(button:not([hidden]))){display:none!important}
@@ -5102,6 +5137,33 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 .fi-problem-line span{flex:1 1 220px;min-width:0;font-size:13px}
 .fi-import :is([data-problems],.fi-tools) .ctrl-btn{white-space:normal;max-width:100%;height:auto;min-height:44px}
 .fi-import [data-separate-all]{color:var(--accent)}
+.fi-import .fi-search,.fi-import .fi-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fi-import .fi-search {margin-top:12px}
+.fi-import .fi-search select{width:auto;max-width:48%}
+.fi-import .fi-search input{flex:1 1 100px}
+.fi-import [data-recovery]{display:grid;gap:6px;margin:0 0 12px;padding:12px;background:var(--accent-soft);border-radius:10px}
+.fi-import :is(.fi-search input,[data-target]){background:var(--panel);color:var(--text);padding:8px 10px;min-height:44px;box-sizing:border-box;min-width:0;max-width:100%;font:inherit;font-size:16px;border:1px solid var(--border);border-radius:8px}
+.fi-import .fi-check{margin-top:12px;padding:12px 14px;background:var(--accent-soft);border-radius:10px;display:grid;gap:8px}
+.fi-import .fi-check>label:first-of-type{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fi-import .fi-check [data-target]{flex:1 1 154px}
+.fi-import .fi-check strong{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fi-import .fi-check [data-total]{margin:0}
+.fi-import .fi-check strong:empty{display:none}
+.fi-import .fi-warn,.fi-import .fi-tools .ctrl-btn.fi-warn{color:var(--st-warn)}
+.fi-import .fi-confirm{cursor:pointer}
+.fi-import [data-draft]{display:block;line-height:1.5;font-size:12px}
+.fi-import [data-review] .fi-list{scroll-snap-type:none;overscroll-behavior:auto}
+.fi-import .fi-list article{scroll-margin-top:72px}
+.fi-import .fi-footer button,.fi-import .fi-actions button{min-height:44px}
+.fi-import .fi-check+.fi-confirm,.fi-import [data-verified]{flex-shrink:0}
+.fi-import input:focus-visible,.fi-import select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(max-width:620px){
+ .fi-import .fi-check{padding:10px}
+ .fi-import .fi-footer button{flex:1}
+ .fi-import .fi-search{flex-wrap:nowrap}
+ .fi-import .fi-search :is(input,select){padding-inline:6px;font-size:16px}
+ .fi-import .fi-check [data-target]{flex-basis:100%}
+}
 .fi-import [data-save]:disabled{opacity:.5;cursor:default}
 @media(max-width:620px){
  .fi-import .fi-name{grid-column:1/-1}

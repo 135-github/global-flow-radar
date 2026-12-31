@@ -7,6 +7,7 @@ import {availability,buckets,groups,reference,splitBudget,states,sum,summary,tod
 import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,useRate,
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
 
+import {progress} from "../fundResearch.js";
 import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisuals.js";
 import {guideDefaults,guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
 
@@ -15,7 +16,14 @@ const localReview = localSeed && document.getElementById("local-fund-review")?.t
 const review=localReview?JSON.parse(localReview):null;
 const store=fundStore(localSeed);
 let revision=0, book, warning="", filter="", category="", availableOnly=false, query="";
-let latest, history, conflicted=false, toolIntent=0;
+let latest, history, conflicted=false, toolIntent=0, lastImport=null;
+function receipt(){
+  if(!lastImport||lastImport.after!==book)return "";
+  return `<section class="fd-receipt">
+    <div><strong>${h(lastImport.message)}</strong><small>本机持有合计 ${money(summary(book.rows).total)} 元 · 下次保存或刷新前可撤销</small></div>
+    ${button("undo","撤销导入")}
+  </section>`;
+}
 
 function showConflict(){
   conflicted=true;
@@ -33,6 +41,8 @@ function save(next,options) {
     if(error.conflict)showConflict();
     throw error;
   }
+  lastImport=null;
+  document.querySelector(".fd-receipt")?.remove();
   revision++;
   conflicted=false;
   warning="";
@@ -57,10 +67,10 @@ const publicFunds = catalog.concat(researchFunds,Object.values(paths).filter(f=>
 const fundView={key:"",expanded:false},impactView={key:"",expanded:false};
 const byCode=code=>publicFunds.find(x=>x.code===code);
 function actions() {
-  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}</div>`;
+  return `<div class="fd-actions">${button("import","导入清单","btn-primary")}${button("add","手动录入")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}</div>`;
 }
 function compoundLink(logged){
-  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.4　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V24.0　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
 }
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
@@ -119,14 +129,23 @@ function filterHoldings(host) {
   $(panel,"[data-found]").textContent=count?`${count} 条 · 合计 ${money(total)} 元`:"没有匹配的持仓，试试其他名称或方向。";
 }
 
+function dailyTools(s){
+  const {points,end,pending}=progress(book.events);
+  const note=!end?"填入期初市值":pending?pending+" 笔进出待结算":points.length===1?"补记下一次市值":"净收益 "+signed(end.profit)+" 元";
+  return `<div class="fd-quick">
+    ${button("record",`<span>记一笔</span><small>${note}</small>`,"fd-task")}
+    ${button(s.overlap.length?"compare:"+s.overlap[0].key:"compound:risk",`<span>精简持仓</span><small>${s.overlap.length?s.overlap.length+" 个重复方向":"查看持仓重叠"}</small>`,"fd-task")}
+    ${button("research",`<span>研究基金</span><small>持仓与估值</small>`,"fd-task")}
+  </div>`;
+}
 function nextSteps(s){
   const ready=book.rows.filter(r=>r.code&&!r.partial&&["open","capped"].includes(availability(r))&&(r.status==="open"||r.limit>0));
   const missing=s.held.filter(r=>!r.code||r.partial);
+  const skipped=s.held.filter(r=>r.code&&!r.partial&&availability(r)==="unknown");
   return `<section class="fd-card fx-today"><div class="fd-section-title"><h2>下一笔怎么投</h2>${button("check","定投前检查 →","btn-primary")}</div>
     <div class="fx-steps">
-      ${button("today",`<small>今天能买</small><b>${ready.length} 只已确认</b><span>${ready.length?"按今日剩余额度查看":"去核对申购状态"} →</span>`,"fx-step")}
-      ${button(s.overlap.length?"compare:"+s.overlap[0].key:"compound:risk",`<small>持仓重复</small><b>${s.overlap.length} 个指数方向</b><span>${s.overlap.length?"先比较"+groups[s.overlap[0].key][0]:"核对底层公司"} →</span>`,"fx-step")}
-      ${button("compound:plan",`<small>新增资金</small><b>每 100 元</b><span>比较分配方式 →</span>`,"fx-step")}
+      ${button("check:"+(skipped[0]?.code||ready[0]?.code||""),`<small>支付宝额度</small><b>${ready.length} 只已核可购</b><span>${skipped.length?skipped.length+" 只待核":"查看申购状态"} →</span>`,"fx-step")}
+      ${button("compound:plan",`<small>定投对照</small><b>每 100 元</b><span>比较分配方式 →</span>`,"fx-step")}
     </div>
     ${missing.length?`<div class="fd-pair"><span>${missing.length} 笔待确认份额，先核对代码再拆分。</span>${button("edit:"+book.rows.indexOf(missing[0]),"核对下一笔")}</div>`:""}</section>`;
 }
@@ -151,15 +170,18 @@ function dashboard() {
   return !s.held.length ? `<div class="fx-home">
       <div class="fx-launch">
         <section class="fd-card fd-total fx-hero">
-          <span class="fx-kicker">场外基金　·　长期投资</span>
-          <h2>下一笔怎么投</h2>
-          <p>看懂持仓和估值，再按支付宝今日额度试算。</p>
-          ${button("check","定投前检查 →","btn-primary ic-launch")}
+          <span class="fx-kicker">我的长期组合</span>
+          <h2>从手里的基金开始</h2>
+          <p>导入支付宝持仓截图，看看哪些基金买重了，下一笔钱可以怎么分。</p>
           <div class="fd-heading">${actions()}<small>${storage}</small></div>
         </section>
-        ${compoundLink(false)}
+        <section class="fd-card fd-check-in">
+          <div class="fd-section-title"><h2>下一笔怎么投</h2><small>先试算，不下单</small></div>
+          <div class="fd-actions">${button("check","定投前检查 →","btn-primary")}${button("research","查看持仓与估值")}</div>
+        </section>
         <div class="fd-section-title"><h2>按类别选基金</h2>${link("list","企业与估值研究 →")}</div>
         <div class="fx-directions">${directions.map(([k,t,d])=>button("category:"+k,`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`,"fx-dir fx-"+k)).join("")}</div>
+        ${compoundLink(false)}
         <div class="fx-links">${growthButton()}${link("impact","查看市场影响 →")}</div>
       </div>
       ${guideView(book,null)}
@@ -167,6 +189,7 @@ function dashboard() {
     ${progressPanel(book,0)}
     <p class="fd-note">${book.rows.length} 条候选未计入持有金额。${link("list","研究企业与基金")}　<a href="#/tab/calc">打开资产账本 →</a></p>`:
     `<div class="fd-heading">${actions()}<span>${storage}</span></div>
+    ${dailyTools(s)}
     <div class="fd-grid fx-portfolio"><section class="fd-card fd-total"><span class="fx-kicker">持有合计（元）</span><h2>${money(s.total)}</h2>
       <div class="fd-facts"><div><small>持有收益</small>${signed(s.gain)}</div><div><small>${snap?"昨日收益 · 顶部":"昨日收益"}</small>${signed(snap?.yesterday??s.yesterday)}</div><div><small>${snap?"累计收益":"持有条数"}</small>${snap?signed(snap.lifetime):s.held.length}</div></div>
       <small>${snap?"截图记录 · 买入待确认 "+money(snap.pending)+" 元，未另计入合计。":"按手填的持有金额汇总，未接入实时净值。"} </small>
@@ -515,7 +538,7 @@ function paint(host) {
   const home=host.id==="fund-book";
   const savedSearch=$(host,".fs-find input")?.value;
   host.innerHTML=`<div role="status" class="fd-error">${conflicted||warning?conflictMessage():""}</div>`+
-    (home?homeFinder():"")+(host.id==="fund-list"?"":"<div data-tool-slot></div>")+render();
+    (home?(conflicted||warning?"":receipt())+homeFinder():"")+(host.id==="fund-list"?"":"<div data-tool-slot></div>")+render();
   if(tool)$(host,"[data-tool-slot]").append(tool);
   if(home){
     bindFinder(host);
@@ -601,8 +624,31 @@ function paint(host) {
     const intent=++toolIntent, route=location.hash;
     const current=()=>intent===toolIntent&&route===location.hash&&host.isConnected&&
       !host.classList.contains("off-topic")&&host.closest(".active");
+    if(act==="undo"){
+      if(!lastImport||lastImport.after!==book||conflicted||!confirm("恢复导入前的清单、配置和复利记录？"))return;
+      try{
+        save(lastImport.before);
+        closeTool();
+        paint(host);
+        const note=$(host,".fd-error");
+        note.classList.add("fi-saved");
+        note.textContent="已撤销导入，恢复到原清单。";
+        note.scrollIntoView({block:"nearest"});
+      }catch(error){if(!conflicted)$(host,".fd-error").textContent=error.message;}
+      return;
+    }
+    if(act==="record"){
+      const panel=$(host,".fd-tracking details"),form=$(panel,"form");
+      panel.open=true;
+      const date=form.elements.date;
+      if(!date.value&&!book.events?.some(e=>e.kind==="value"&&e.date===today()))date.value=today();
+      if(!form.elements.eventAmount.value&&form.elements.kind.value==="value")$(form,"[data-fund=use-total]")?.click();
+      panel.scrollIntoView({block:"center",behavior:"instant"});
+      date.focus({preventScroll:true});
+    }
     if(act==="reread"){
       if(!confirm("读取本机最新清单会放弃当前页未保存的输入。继续吗？"))return;
+      lastImport=null;
       closeTool();
       ({book,warning}=store.read());
       conflicted=false;
@@ -611,12 +657,12 @@ function paint(host) {
       return;
     }
     if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k),trigger);
-    if(act==="check"){
+    if(act==="check"||act==="research"){
       trigger.disabled=true;
       import("./fundCheckView.js").then(({openCheck})=>{
         if(!current())return;
         let original=book;
-        openCheck({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k,
+        openCheck({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k,research:act==="research",
           commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
@@ -735,12 +781,10 @@ function paint(host) {
         openImport(host,trigger,book,publicFunds,(next,restore,message)=>{
           if(original!==book)throw Error("清单已变化，请重新导入。");
           save(next,{importing:restore});
+          lastImport={before:original,after:book,message};
           closeTool();
           paint(host);
-          const note=$(host,".fd-error");
-          note.classList.add("fi-saved");
-          note.textContent=message;
-          note.scrollIntoView({block:"nearest"});
+          $(host,".fd-receipt").scrollIntoView({block:"center",behavior:"instant"});
         });
       }).catch(()=>{
         if(current())$(host,".fd-error").textContent="暂时无法打开导入工具，请重试。";

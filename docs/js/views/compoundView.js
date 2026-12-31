@@ -210,7 +210,7 @@ export async function openCompound(book,catalog,latest,go,tab="inside",host,trig
   const modal=document.createElement("dialog");
   modal.className="cr-desk";
   modal.setAttribute("aria-label","长期复利研究");
-  modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V23.4</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
+  modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V24.0</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
     <div class="cr-nav">${Object.entries(tabs).map(([k,t])=>`<button type="button" data-cr="${k}">${t}</button>`).join("")}</div>
     <div class="cr-body" data-cr-body><p role="status">正在核对基金季报与净值…</p></div><button type="button" class="fs-return" data-cr="return">收起并返回</button>`;
   const q=sel=>modal.querySelector(sel),body=q("[data-cr-body]");

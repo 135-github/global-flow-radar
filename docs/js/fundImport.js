@@ -196,6 +196,31 @@ export function applyReview(book,{issues,entries}){
   return {next:readBook(JSON.stringify({...book,rows,snapshot:null})),added,updated,total};
 }
 
+// A total on a list screenshot describes that list, never the entire saved book.
+export function reconcileBalance(value,total){
+  if(!clean(value))return null;
+  const expected=cents(value);
+  if(expected==null)throw Error("请填入清单总额，或留空跳过对账。");
+  return {expected,difference:total-expected};
+}
+
+export function pictureTotal({words,width}){
+  const lines=[];
+  for(const {text,rect:r} of words){
+    const y=(r.top+r.bottom)/2;
+    if(y>width*.95||Math.abs((r.left+r.right)/2-width/2)>width*.26)continue;
+    let line=lines.find(l=>Math.abs(l.y-y)<width*.022);
+    if(!line){line={y,cells:[]};lines.push(line);}
+    line.cells.push({left:r.left,text});
+  }
+  const value=l=>l.cells.sort((a,b)=>a.left-b.left).map(c=>clean(c.text)).join("").replace(/\s/g,"");
+  lines.sort((a,b)=>a.y-b.y);
+  const header=lines.findIndex(l=>/^(?:总金额|总资产)(?:\(元\))?$/.test(value(l)));
+  const next=lines[header+1];
+  if(header<0||!next||next.y-lines[header].y>width*.2)return "";
+  return pictureAmount(value(next));
+}
+
 // Screenshots use yuan; never infer a decimal point or a share class from a clipped name.
 function pictureAmount(s,signed=false){
   const text=clean(s).replace(/[¥元\s]/g,"").replace(/^−/,"-");

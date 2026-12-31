@@ -57,7 +57,7 @@ function researchPanel(fund,r){
       <label>从本季披露的持仓中选择<select data-ic-company>${r.evidence.map(s=>choice(s.code,s.name+" · "+pct(s.weight),false)).join("")}</select></label>
       <div data-ic-routes></div></details>`:""}</section>
     <section><h3><i>02</i> 现在价格如何</h3>${valuation(fund,r)}</section>
-    <section><h3><i>03</i> 这只适合放在哪里</h3>
+    <section><h3><i>03</i> 通过哪只基金参与</h3><p>搜索 <b>${h(fund.code)}</b>，核对${h(fund.name)}的份额和今日可购额度。</p>
       <p>${groups[fund.group][0]} · ${r.same.length?`已持有 ${r.same.length} 只，共 ${yuan(r.sameAmount)}。`:"清单里还没有这个方向的持仓。"}${overlap}</p>
       <small>${note} · ${r.nav?"净值日期 "+h(r.nav):"净值待核"}。渠道名录${r.channel?.state==="listed"?"有记录":"待核对"}，实际可购状态与费率以当日交易页为准。</small>
       <div class="ic-jumps"><button type="button" data-ic-go="compare">同类费用与回撤 →</button>
@@ -82,7 +82,7 @@ function allocation(plan,guide,active){
 
 import {placeTool} from "./fundShelf.js";
 
-export function openCheck({host,trigger,book,guide,catalog,getLatest,initial,commit,jump}){
+export function openCheck({host,trigger,book,guide,catalog,getLatest,initial,research=false,commit,jump}){
   const dialog=document.createElement("dialog");
   dialog.className="ic-desk";
   dialog.setAttribute("aria-label","定投前检查");
@@ -286,7 +286,10 @@ export function openCheck({host,trigger,book,guide,catalog,getLatest,initial,com
   const first=lines.filter(l=>l.left).sort((a,b)=>b.left-a.left)[0]||lines.find(l=>l.add)||lines[1];
   show(items.find(f=>initial&&f.code===initial)||(book.rows.length?pickLane(first):items.find(f=>f.code==="110020")));
   placeTool(dialog,host,trigger);
-  if(initial&&dialog.clientWidth<=780)q(".ic-main").scrollIntoView({block:"start",behavior:"instant"});
+  if(research||initial&&dialog.clientWidth<=780){
+    q(".ic-main").scrollIntoView({block:"start",behavior:"instant"});
+    select.focus({preventScroll:true});
+  }
   timer=setInterval(rollover,30000);
   document.addEventListener("visibilitychange",rollover);
   load();

@@ -27,7 +27,7 @@ export function evidence(data,group,ranked,catalog,years,day=today()){
     const statsOK=measured(stats,dates?.length);
     const te=ok&&Number.isFinite(info.te)&&info.te>=0&&info.te<=100?info.te:null;
     const fee=ref&&Number.isFinite(ref.service)?+(ref.management+ref.custody+ref.service).toFixed(4):null;
-    return {...item,te,fee,stamp:ok?info.day:null,stats:statsOK?stats:null,
+    return {...item,listed:!!ref,te,fee,stamp:ok?info.day:null,stats:statsOK?stats:null,
       complete:!!(item.eligible&&indexed.includes(group)&&statsOK&&te!==null)};
   });
   const verified=entries.filter(t=>t.complete);
@@ -126,7 +126,7 @@ function renderRows(entries,book,comparable){
       ${line("年化跟踪误差",pct(te))}${line(Number.isFinite(personal.annual)?"自填年费":"公开年费",pct(personal.annual??fee))}${line("预计总费用",cost)}</div>
       <small>${e.eligible?(r.status==="capped"?"今日限额 "+yuan(r.limit)+" · ":"今日已核实可购 · "):""}${s?"":"区间数据不足或待核。"}${e.reasons.length?e.reasons.join(" · "):"费用资料已核对"}${Number.isFinite(personal.error)?" · 自填误差 "+pct(personal.error):""}${Number.isFinite(personal.scale)?" · 规模 "+personal.scale+" 亿":""}</small>
       <div class="fc-foot">${code?`<a href="https://fund.eastmoney.com/${code}.html" target="_blank" rel="noopener noreferrer">核对资料 ↗</a>`:""}
-        ${e.stamp?htmlButton("check:"+code,"定投前检查")+htmlButton("compound:"+code,"看持仓"):""}${htmlButton(idx<0?"sample:"+code:"edit:"+idx,idx<0?"加入核对":"核对申购与费用")}</div>
+        ${e.listed?htmlButton("check:"+code,"定投前检查")+htmlButton("compound:"+code,"看持仓"):""}${htmlButton(idx<0?"sample:"+code:"edit:"+idx,idx<0?"加入核对":"核对申购与费用")}</div>
     </article>`;
   }).join("");
 }
@@ -150,6 +150,7 @@ export function drawComparison(root,data,ranked,group,catalog,book,state){
     const score=e=>sortKey==="te"?(Number.isFinite(e.te)?-e.te:-Infinity):e.stats?.[sortKey]??-Infinity;
     rows.sort((a,b)=>score(b)-score(a));
   }
+  const unavailable=[state.a,state.b].filter(code=>code&&rows.some(e=>e.row.code===code&&!e.stats));
   const description=dates.length?`${dates[0]} 至 ${dates.at(-1)} · ${withStats.length} 只区间可比`:
     "这一时段暂无完整数据，可切换年限或核对来源。";
   root.innerHTML=`<div class="fc-horizon">${[1,3,5].map(n=>selector(String(n),n+" 年",n===years)).join("")}</div>
@@ -159,13 +160,18 @@ export function drawComparison(root,data,ranked,group,catalog,book,state){
     <p>${info}${feeGap}</p></div>
     <div class="fc-tools"><div class="fc-horizon">${selector("all","全部",state.filter==="all")}${selector("held","持有 "+held.length,state.filter==="held")}${selector("ready","已核 "+verified.length,state.filter==="ready")}</div>
     <select aria-label="比较顺序" data-fc-sort>${[["cost","费用优先"],["total","回报较高"],["drawdown","回撤较小"],["te","跟踪误差较小"]].map(([v,t])=>option(v,t,state.sort)).join("")}</select></div>
-    ${rows.some(e=>e.stats)?'<div class="fc-chart"><b>同一天投入 100 元</b><div data-fc-chart></div></div>':""}
+    ${unavailable.length?`<div class="fc-chart" data-missing-series><strong>${unavailable.map(h).join("、")} 暂无完整的 ${years} 年走势</strong>
+      <p>切换年限或核对下方资料。数据补齐前不显示这组对比。</p>
+      ${rows.some(e=>e.stats)?'<button type="button" data-other-series class="ctrl-btn">看其他有数据的份额</button>':""}</div>`:
+      rows.some(e=>e.stats)?'<div class="fc-chart"><b>同一天投入 100 元</b><div data-fc-chart></div></div>':""}
     <div class="fc-cards">${renderRows(rows,book,verified.length>1)||'<p>没有匹配的份额。切回“全部”可核对申购状态与资料。</p>'}</div>
     <div class="fc-method"><small>数据来自天天基金净值与份额资料。按人民币净值计算，分红再投入，回撤用每日数据，图表取各月共同净值日。历史回报已计运作费，未扣个人申赎费。跟踪误差为来源列示的年化值，统计区间未明，切换年限时保持不变。</small>
     <small>初筛只含今日核实可购、额度足够、费用和指标齐全的同指数份额。若另一份额的预计费用、回撤和跟踪误差都不高，回报不低，并且至少一项更好，会标出对照代码。差异可能很小，历史优势不代表未来收益。</small></div>`;
   const chart=root.querySelector("[data-fc-chart]");
   if(chart)graph(chart,dates,rows,state);
   const redraw=()=>drawComparison(root,data,ranked,group,catalog,book,state);
+  const other=root.querySelector("[data-other-series]");
+  if(other)other.onclick=()=>{state.a=state.b=null;redraw();root.querySelector("[data-line]")?.focus();};
   root.querySelectorAll("[data-fc]").forEach(b=>b.onclick=()=>{
     const key=b.dataset.fc;
     if(+key)state.years=+key;
@@ -174,7 +180,7 @@ export function drawComparison(root,data,ranked,group,catalog,book,state){
     root.querySelector('[data-fc="'+key+'"]').focus({preventScroll:true});
   });
   root.querySelector("[data-fc-sort]").onchange=e=>{
-    state.sort=e.target.value;state.a=state.b=null;redraw();
+    state.sort=e.target.value;redraw();
     root.querySelector("[data-fc-sort]").focus({preventScroll:true});
   };
 }

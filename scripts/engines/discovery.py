@@ -23,8 +23,12 @@ RULE = "value-v1"
 
 def fetch(url):
     import requests
+    source = "https://" + url.split("/")[2] + "/"
+    announcement = re.match(r"https://api\.fund\.eastmoney\.com/f10/JJGG\?fundcode=(\d{6})&", url)
+    if announcement:
+        source = "https://fundf10.eastmoney.com/jjgg_" + announcement[1] + "_3.html"
     response = requests.get(url, headers={"User-Agent": "Mozilla/5.0",
-                            "Referer": "https://" + url.split("/")[2] + "/"}, timeout=(4, 10))
+                            "Referer": source}, timeout=(4, 10))
     response.raise_for_status()
     if url.endswith("/saleschannel.xlsx"):
         if response.url != url:

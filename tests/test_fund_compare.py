@@ -61,6 +61,24 @@ class ShareCompare(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(html.replace(phrase,"different"))
 
+    def test_publication_gap_uses_the_last_common_date_only(self):
+        html=("<title>基金(000051)基金净值</title> 单位净值 (2027-01-04) 1.3500 "
+              "跟踪标的：沪深300指数 | 年化跟踪误差：0.45% 近1年：-4.01%"
+              "<table>日期 单位净值 累计净值 日增长率 01-04 1.3500 1.3510 0.30% "
+              "12-31 1.3456 1.3466 -0.42%</table>")
+        def read(text, day="2027-01-04"):
+            return fc.snapshot(text,"000051","2026-12-31",1.3456,day=day)
+        self.assertEqual(read(html),(.45,None))
+        for bad in [html.replace("1.3456","1.3457"),html.replace("12-31","12-30"),
+                    html.replace("01-04 1.3500","01-04 1.3400"),html.replace("单位净值 累计","收益率 累计"),
+                    html.replace("000051","110020"),html.replace("2027-01-04","2027-02-04")]:
+            with self.assertRaises(ValueError):
+                read(bad)
+        with self.assertRaises(ValueError):
+            read(html,"2026-12-31")
+        with self.assertRaises(ValueError):
+            read(html.replace("2027-01-04","2026-12-31"))
+
     def test_isolated_failure_and_reuse(self):
         from unittest.mock import Mock
         day="2026-12-30"

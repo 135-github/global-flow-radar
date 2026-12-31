@@ -66,14 +66,38 @@ def nav_history(script, code, day):
     return series, last[1]
 
 
-def snapshot(html, code, stamp, nav):
+def previous_unit_matches(html, latest, price, stamp, nav):
+    """Only the immediately preceding observation is eligible in a publication gap."""
+    from engines.discovery import plain
+    if not 0 < (date.fromisoformat(latest)-date.fromisoformat(stamp)).days <= 7:
+        return False
+    tables = [plain(t) for t in re.findall(r"<table\b[^>]*>(.*?)</table>",html,re.S)]
+    tables = [t for t in tables if t.startswith("日期 单位净值 累计净值 日增长率 ")]
+    if len(tables) != 1:
+        return False
+    values = tables[0].split()[4:]
+    if len(values)<8 or values[0]!=latest[5:] or values[4]!=stamp[5:]:
+        return False
+    if not all(re.fullmatch(r"\d+\.\d+",value) for value in (values[1],values[2],values[5],values[6])):
+        return False
+    return (abs(float(values[1])-price)<=.000051 and abs(float(values[5])-nav)<=.000051
+            and bool(re.fullmatch(r"[-+]?\d+(?:\.\d+)?%",values[3])))
+
+
+def snapshot(html, code, stamp, nav, *, day=None):
     from engines.discovery import plain
     if not re.search(r"<title>[^<]*\("+code+r"\)基金净值",html):
         raise ValueError("foreign share")
     text = plain(html)
     unit = re.search(r"单位净值\s*\(\s*(\d{4}-\d\d-\d\d)\)\s*([\d.]+)",text)
-    if not unit or unit[1]!=stamp or abs(float(unit[2])-nav)>.000051:
-        raise ValueError("NAV disagreement")
+    if not unit or (day and unit[1]>day):
+        raise ValueError("invalid NAV date")
+    aligned = unit[1]==stamp
+    if aligned:
+        if abs(float(unit[2])-nav)>.000051:
+            raise ValueError("NAV disagreement")
+    elif not previous_unit_matches(html,unit[1],float(unit[2]),stamp,nav):
+        raise ValueError("missing matching NAV on the history date")
     mark = re.search(r"跟踪标的：\s*([^|]+)\|\s*年化跟踪误差：\s*(--|[\d.]+%)",text)
     if not mark or mark[1].strip()!=GROUPS[CODES[code]][0]:
         raise ValueError("unexpected benchmark")
@@ -81,7 +105,8 @@ def snapshot(html, code, stamp, nav):
     if te is not None and not 0 <= te <= 100:
         raise ValueError("invalid tracking error")
     published = re.search(r"近1年[：:]\s*([-+\d.]+)%",text)
-    return te, float(published[1]) if published else None
+    # The headline return belongs to the new date. Never compare it to the older curve.
+    return te, float(published[1]) if published and aligned else None
 
 
 def anniversary(end, years):
@@ -165,7 +190,7 @@ def attach(result, previous, get, histories):
                 raise ValueError("NAV date went backwards")
             if not 0 <= (date.fromisoformat(day)-series[-1][0]).days <= 7:
                 raise ValueError("stale NAV")
-            error, published = snapshot(get("https://fund.eastmoney.com/"+code+".html"),code,stamp,nav)
+            error, published = snapshot(get("https://fund.eastmoney.com/"+code+".html"),code,stamp,nav,day=day)
             year = performance(series,365)
             if year and published is not None and year["start"]==anniversary(series[-1][0],1).isoformat():
                 if abs(year["total"]-published)>.05:

@@ -28,7 +28,10 @@ FORMATS = {"us": r"[A-Z][A-Z.-]{0,8}", "cn": r"\d{5,6}", "bond": r"\d{6,10}(?:\.
 
 def filing(code, day, get):
     url = "https://api.fund.eastmoney.com/f10/JJGG?fundcode="+code+"&pageIndex=1&pageSize=6&type=3"
-    entries = json.loads(get(url))["Data"]
+    response = json.loads(get(url))
+    entries = response.get("Data")
+    if response.get("ErrCode", 0) or not isinstance(entries, list):
+        raise ValueError("quarterly announcements unavailable")
     for entry in entries:
         match = re.search(r"(\d{4})年第([1-4])季度报告$", entry["TITLE"].strip())
         pub = entry["PUBLISHDATEDesc"]

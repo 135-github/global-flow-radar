@@ -67,6 +67,10 @@ class PublicDisclosures(unittest.TestCase):
         codes = [k for v in rows for k in v[3:5] if k]
         self.assertEqual(len(codes),len(set(codes)))
 
+    def test_reject_unavailable_announcements(self):
+        with self.assertRaisesRegex(ValueError,"announcements unavailable"):
+            paths.filing("000051","2026-12-31",lambda url:'{"ErrCode":-999,"Data":"unavailable"}')
+
     def test_filing_target_and_conflicts(self):
         names = {"000051","005658"}
         head = "基金主代码000051 基金主代码510330 "

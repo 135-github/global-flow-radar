@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V23\.4\.0/);
+  assert.match(shell,/V24\.0\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.4\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v23\.4\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 24\.0\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v24\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V23\.4\.0/);
+  assert.match(annualSrc, /Global Flow Radar V24\.0\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"23\.4\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"24\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4766,4 +4766,41 @@ test("Conflicts point to original positions and only confirmed distinct unknown 
   assert.equal(inspect().issues[0].field,"amount");
   assert.deepEqual([...inspect().blocked],[4]);
   assert.equal(book.rows.length,0);
+});
+
+import {importSession} from "../docs/js/storage/importSession.js";
+import {reconcileBalance,pictureTotal} from "../docs/js/fundImport.js";
+
+test("Review totals compare integer cents and never silently accept missing or invalid numbers",()=>{
+  assert.equal(reconcileBalance("",0),null);
+  assert.deepEqual(reconcileBalance("1,000.01",100000),{expected:100001,difference:-1});
+  assert.equal(reconcileBalance("０.００",100).difference,100);
+  for(const value of ["-12.23","3.001","--","12%"])assert.throws(()=>reconcileBalance(value,1));
+  const header={text:"总金额",rect:{top:32,bottom:62,left:420,right:580}};
+  const total={text:"1,234.56",rect:{top:92,bottom:132,left:400,right:600}};
+  assert.equal(pictureTotal({words:[total],width:1000}),"");
+  assert.equal(pictureTotal({words:[header,total],width:1000}),"1234.56");
+  const labels=[{rect:{...header.rect,left:510},text:"金额"},{rect:{...header.rect,left:430},text:"总"}];
+  assert.equal(pictureTotal({words:[total,...labels],width:1000}),"1234.56");
+  assert.equal(pictureTotal({words:[header,{...total,text:"123456"}],width:1000}),"");
+});
+
+test("A review can resume in this tab without retaining files, confirmations or another book's draft",()=>{
+  let clock=1;
+  const data=new Map(),storage=()=>({setItem:(k,v)=>data.set(k,v),getItem:k=>data.get(k)??null,removeItem:k=>data.delete(k)});
+  const draft=importSession(false,storage,()=>clock);
+  const other=importSession(true,storage,()=>clock);
+  const [item]=chosenRows([{name:"沪深300…",amount:"30.53"}]);
+  Object.assign(item,{use:true,separate:true,verified:true,image:"raw pixels"});
+  assert.ok(draft.write([item],true,"30.53",0));
+  assert.equal(other.read(),null);
+  const row=draft.read().rows[0];
+  assert.equal(row.amount,"30.53");
+  assert.ok(row.use&&!row.verified&&!row.separate&&!row.image);
+  clock+=6*60*60*1000;
+  assert.equal(draft.read(),null);
+  assert.equal(data.size,0);
+  const blocked=importSession(false,()=>{throw Error("storage disabled");});
+  assert.equal(blocked.read(),null);
+  assert.equal(blocked.write([item],false,"",0),false);
 });

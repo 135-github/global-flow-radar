@@ -139,6 +139,61 @@ function bindComparison(form,book,catalog,latest) {
   load();
 }
 
+function trend(points){
+  const first=points[0].date,last=points.at(-1).date;
+  const stamp=Date.parse(first),span=Date.parse(last)-stamp;
+  const values=points.flatMap(p=>[p.amount,p.basis]);
+  const low=Math.min(...values),high=Math.max(...values);
+  const x=p=>(Date.parse(p.date)-stamp)/span*400;
+  const y=v=>high===low?50:94-(v-low)*88/(high-low);
+  const line=field=>points.map(p=>x(p).toFixed(2)+","+y(p[field]).toFixed(2)).join(" ");
+  return `<div class="fd-trend">
+    <header><span data-index-day></span><b data-net></b></header>
+    <svg viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true">
+      <polyline fill="none" class="fd-base" stroke-width="1.5" vector-effect="non-scaling-stroke" points="${line("basis")}"/>
+      <polyline fill="none" stroke="currentColor" stroke-width="2.2" vector-effect="non-scaling-stroke" points="${line("amount")}"/>
+      <line data-cursor y1="0" y2="100"/>
+    </svg>
+    <footer><span data-balance></span><span data-basis></span></footer>
+    <input type="range" aria-label="逐笔查看持仓市值和净投入" min="0" max="${points.length-1}" value="${points.length-1}">
+    <footer><span>${first}</span><span>${last}</span></footer>
+    <small>按记录日期连线。净投入含期初，扣除取款和转出的分红。</small>
+  </div>`;
+}
+function bindTrend(root,events){
+  if(!root)return;
+  const points=progress(events).points;
+  const start=Date.parse(points[0].date),duration=Date.parse(points.at(-1).date)-start;
+  const stamps=points.map(p=>(Date.parse(p.date)-start)/duration);
+  const slider=$(root,"input"),chart=$(root,"svg"),cursor=$(root,"line");
+  function update(i){
+    const point=points[i];
+    slider.value=String(i);
+    slider.setAttribute("aria-valuetext",point.date+"，市值 "+money(point.amount)+"，净收益 "+signed(point.profit));
+    $(root,"[data-index-day]").textContent=point.date;
+    $(root,"[data-net]").textContent="净收益 "+signed(point.profit)+" 元";
+    $(root,"[data-balance]").textContent="实线  市值 "+money(point.amount);
+    $(root,"[data-basis]").textContent="虚线  净投入 "+money(point.basis);
+    cursor.setAttribute("x1",stamps[i]*400);
+    cursor.setAttribute("x2",stamps[i]*400);
+  }
+  function move(e){
+    const rect=chart.getBoundingClientRect();
+    const x=(e.clientX-rect.left)/rect.width;
+    let l=0,r=points.length-1;
+    while(l<r){
+      const m=(l+r)>>1;
+      if(x>(stamps[m]+stamps[m+1])/2)l=m+1;
+      else r=m;
+    }
+    if(l!==slider.valueAsNumber)update(l);
+  }
+  chart.onpointerdown=e=>{chart.setPointerCapture(e.pointerId);move(e);};
+  chart.onpointermove=move;
+  slider.oninput=()=>update(slider.valueAsNumber);
+  update(points.length-1);
+}
+
 let trackingOpen=false;
 export function progressPanel(book,total) {
   const events=book.events||[], {points,end,days,pending,rate,reason}=progress(events);
@@ -148,6 +203,7 @@ export function progressPanel(book,total) {
     ${measured?`<div class="fd-facts"><span><small>期末市值</small>${money(end.amount)}</span><span><small>期间净收益</small>${signed(end.profit)}</span><span><small>资金加权年化</small>${rate==null?"—":rate.toFixed(2)+"%"}</span></div>
     <small>${days} 天 · 期初 ${money(points[0].amount)} 元，追加 ${money(end.paid)} 元，取出 ${money(end.drawn)} 元，分红转出 ${money(end.dividends)} 元。${reason}</small>`:
     `<p>${started?"期初 "+money(end.amount)+" 元。记下之后的资金进出，再记一次市值就能看到期间净收益。":"选定日期，确认当天总市值。之后把新投入的钱和赚到的钱分开看。"}</p>`}
+    ${measured?trend(points):""}
     ${pending?`<p class="fd-warn">期末之后还有 ${pending} 笔进出，补记日终市值后才计入收益。</p>`:""}
     <details ${trackingOpen?"open":""}><summary>${started?"记一笔 / 看历史（"+events.length+"）":"记录期初市值"}</summary>
       <form data-events class="fd-form fd-three">
@@ -170,6 +226,7 @@ function bindTracking(form,getBook,save,repaint) {
   const panel=form.closest("details"),amount=form.elements.eventAmount;
   const fill=$(form,"[data-fund=use-total]");
   const note=$(form,"[role=status]");
+  bindTrend($(panel.parentElement,".fd-trend"),getBook().events);
   panel.ontoggle=()=>{trackingOpen=panel.open;};
   if(fill) {
     fill.onclick=()=>{amount.value=summary(getBook().rows).total/100;};
