@@ -80,7 +80,9 @@ function allocation(plan,guide,active){
     <small>金额单位为元。先扣除计划扣款和在途款。示例假设资产同时下跌时，目标组合变化 ${pct(plan.decline)}，不代表最大亏损。</small>`;
 }
 
-export function openCheck({book,guide,catalog,latest,initial,commit,jump}){
+import {placeTool} from "./fundShelf.js";
+
+export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit,jump}){
   const dialog=document.createElement("dialog");
   dialog.className="ic-desk";
   dialog.setAttribute("aria-label","定投前检查");
@@ -93,11 +95,16 @@ export function openCheck({book,guide,catalog,latest,initial,commit,jump}){
       <div data-ic-summary aria-live="polite"></div>
       <details><summary>如何计算</summary><small>沿用首页三档目标，按五类缺口比例分配到整元，五类以外的持仓会暂停补差。下跌情景假设债券、境内权益、标普、纳指与黄金同时下跌 3%、30%、30%、40%、10%。研究资料不自动改变目标比例。</small></details>
     </aside>
-    <section class="ic-main"><label>选择基金或份额<select data-ic-fund></select></label>
+    <section class="ic-main">
+      <div class="ic-pick-head"><span>选择基金或份额</span>
+        <small data-ic-position></small>
+        <button type="button" data-ic-step="-1" aria-label="上一只基金">‹</button>
+        <button type="button" data-ic-step="1" aria-label="下一只基金">›</button>
+      </div><select data-ic-fund aria-label="选择基金或份额"></select>
       <div data-ic-detail></div>
       <form data-ic-form></form>
+      <div class="ic-jumps"><button type="button" data-scroll="aside">↑ 预算分配</button><button type="button" data-ic-return>收起并返回</button></div>
     </section></div></div>`;
-  document.body.append(dialog);
   const q=s=>dialog.querySelector(s),budget=q("[data-ic-budget]"),profile=q("[data-ic-profile]");
   const select=q("[data-ic-fund]"),form=q("form"),out=q("[data-ic-summary]"),detail=q("[data-ic-detail]");
   let day=today(),context=null,selected,items,loading=false,timer;
@@ -159,7 +166,11 @@ export function openCheck({book,guide,catalog,latest,initial,commit,jump}){
   }
   function show(fund){
     selected=fund;
-    select.value=String(items.indexOf(fund));
+    const index=items.indexOf(fund);
+    select.value=String(index);
+    q("[data-ic-position]").textContent=(index+1)+" / "+items.length;
+    q('[data-ic-step="-1"]').disabled=index<=0;
+    q('[data-ic-step="1"]').disabled=index>=items.length-1;
     drawEvidence();
     const row=owned(),flag=row?availability(row,day):"unknown";
     const lane=(plan()?.lines||sleeves).find(l=>l.key===sleeve(fund));
@@ -217,7 +228,11 @@ export function openCheck({book,guide,catalog,latest,initial,commit,jump}){
       const other=items.find(f=>f.code===b.dataset.icOther);
       if(other){show(other);q(".ic-main").scrollIntoView({block:"start"});select.focus({preventScroll:true});}
     }
-    if(b.hasAttribute("data-ic-close"))dialog.close();
+    if(b.dataset.icStep){
+      const next=items[select.selectedIndex+Number(b.dataset.icStep)];
+      if(next)show(next);
+    }
+    if(b.hasAttribute("data-ic-close")||b.hasAttribute("data-ic-return"))dialog.close();
     if(b.hasAttribute("data-reload"))load();
     if(b.dataset.icGo){
       const row=owned();
@@ -254,8 +269,8 @@ export function openCheck({book,guide,catalog,latest,initial,commit,jump}){
   const lines=plan().lines;
   const first=lines.filter(l=>l.left).sort((a,b)=>b.left-a.left)[0]||lines.find(l=>l.add)||lines[1];
   show(items.find(f=>initial&&f.code===initial)||(book.rows.length?pickLane(first):items.find(f=>f.code==="110020")));
-  dialog.showModal();
-  if(initial&&dialog.clientWidth<=780)q(".ic-main").scrollIntoView({block:"start"});
+  placeTool(dialog,host,trigger);
+  if(initial&&dialog.clientWidth<=780)q(".ic-main").scrollIntoView({block:"start",behavior:"instant"});
   timer=setInterval(rollover,30000);
   document.addEventListener("visibilitychange",rollover);
   load();

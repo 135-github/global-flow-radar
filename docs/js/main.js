@@ -2,6 +2,7 @@ import { shareRoute, currentSection, displaySection, spaces, openSection } from 
 import { createDetailNavigation } from "./detailNavigation.js";
 import { validatePriceAlert } from "./priceAlerts.js";
 import { initWorkspace } from "./workspace.js";
+import { startUpdates } from "./autoUpdate.js";
 import { takeOpening } from "./opening.js";
 import { mountMarkets, updateMarkets } from "./markets.js";
 import { createDesk } from "./desk.js";
@@ -580,7 +581,7 @@ function handleRoute(event) {
   explorerView?.classList.add("hidden");
   const tab = tabMatch ? tabMatch[1] : "overview";
   state.pendingRadarSym = tab === "radar" ? params.get("sym") : null;
-  switchTabUI(tab,params,event?.type==="hashchange" || params.has("section"),restore);
+  switchTabUI(tab,params,!event?.background&&(event?.type==="hashchange" || params.has("section")),restore);
   if (tab === "etf" && params.has("flow")) desk?.setFlow(params.get("flow"),params.get("sector"));
 }
 
@@ -1277,7 +1278,7 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   state.overviewDataDirty = true;
   refreshTicker();
   desk?.render();
-  handleRoute();
+  handleRoute({background:preserveIfSameBatch});
   evaluateAlerts();
 }
 
@@ -1287,9 +1288,11 @@ function refreshSnapshot(opts = {}) {
   return refreshRun;
 }
 
-async function applySnapshot({ background = false } = {}) {
-  const res = await loadMarketData();
+async function applySnapshot({ background = false, canApply } = {}) {
+  const res = await loadMarketData(canApply);
+  if(!res)return false;
   commitSnapshotToUI(res, { preserveIfSameBatch: background });
+  return !!res.latest&&!res.error;
 }
 
 function initWorkerConfigPanel() {
@@ -1409,11 +1412,9 @@ async function bootApp() {
   setTimeout(() => initRealtimePoller(), 350);
   scheduleIdbColdRecovery();
 
-  window.addEventListener("online", () => {
-    if (window.location.protocol !== "file:" &&
-        (state.isOfflineBundle || !state.latest || document.querySelector(".tab-panel.active [data-retry-chapter]"))) {
-      refreshSnapshot({background:true});
-    }
+  startUpdates({
+    latest:()=>state.snapshotError?null:state.latest?.batch_id,
+    refresh:canApply=>refreshSnapshot({background:true,canApply})
   });
 }
 

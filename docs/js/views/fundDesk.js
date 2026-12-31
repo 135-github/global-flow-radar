@@ -1,3 +1,4 @@
+import {bindShelf,matchesFund,pager,placeTool,closeTool} from "./fundShelf.js";
 import {paths} from "../fundPaths.js";
 import {escHtml as h} from "../format.js";
 import {availability,buckets,emptyBook,groups,readBook,reference,splitBudget,states,sum,summary,today} from "../fundBook.js";
@@ -39,7 +40,7 @@ const researchFunds = [
   ["nas","纳斯达克100ETF联接（QDII-LOF）A（人民币）","161130"]
 ].map(([group,title,code])=>({group,name:"易方达"+title,code}));
 const publicFunds = catalog.concat(researchFunds,Object.values(paths).filter(f=>!catalog.some(c=>c.code===f.code)));
-let expanded=false;
+const fundView={key:"",expanded:false},impactView={key:"",expanded:false};
 const byCode=code=>publicFunds.find(x=>x.code===code);
 function actions() {
   return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}
@@ -185,34 +186,96 @@ function products() {
   const results=rows.filter(r=>(!category||groups[r.group][1]===category) &&
     (!filter || (filter==="mine"?r.idx!=null:r.name.endsWith(filter)||r.name.includes(filter+"（人民币）"))) &&
     (!availableOnly || (r.code&&!r.partial&&["open","capped"].includes(availability(r))&&(r.status==="open"||r.limit>0))) &&
-    (r.name+r.code+groups[r.group][0]).normalize("NFKC").toLowerCase().includes(query.normalize("NFKC").trim().toLowerCase()));
-  return `<div class="fd-section-title"><h2>${results.length} 条匹配</h2>${button("reset","清除筛选")}</div>
-    <div class="fd-grid fx-results">${results.map((r,index)=>{
+    matchesFund(r,query));
+  return `<div class="fs-head">
+    ${results.length>1?pager("基金",results.length,fundView.expanded):`<strong role="status">${results.length} 条匹配</strong>`}
+    ${button("add","＋ 录入","fs-clear")}</div>
+    <div class="fs-strip" data-strip tabindex="0" role="region" aria-label="基金结果，左右键逐只切换">${results.map((r,index)=>{
       const known=byCode(r.code),sample=known?.group===r.group&&Number.isFinite(known.management)?known:null,mine=r.idx!=null;
-      return `<article class="fd-card fd-product fx-${groups[r.group][1]}" ${!expanded&&index>=6?"hidden":""}>
+      return `<article class="fd-card fd-product fx-${groups[r.group][1]}" data-item="${r.code||"local-"+r.idx}" aria-label="${index+1} / ${results.length}">
         <div class="fd-pair"><span class="fx-style">${groups[r.group][0]}</span><span>${mine?r.amount?"已持有":"我的候选":"公开样本"}</span></div>
-        <h3>${h(r.name)}</h3><small>${details(r)}</small>
+        <h3>${h(r.name)}</h3><div class="fs-id"><small>${details(r)}</small><strong>${statusText(r)}</strong></div>
         ${sample?`<div class="fd-fees"><span>管理 <b>${sample.management.toFixed(2)}%</b></span><span>托管 <b>${sample.custody.toFixed(2)}%</b></span><span>销售服务 <b>${sample.service==null?"待核对":sample.service.toFixed(2)+"%"}</b></span></div>`:""}
         <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${known?`<a href="https://fundf10.eastmoney.com/jjfl_${r.code}.html" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
-        ${salesLinks.has(r.code)?`<small>${salesLinks.get(r.code)}</small>`:""}
-        <div class="fx-product-actions"><strong>${statusText(r)}</strong>${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
-          ${known&&!r.partial&&known.group===r.group?button("check:"+r.code,"定投前检查")+button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
+        <small data-sales="${r.code}">${salesLinks.get(r.code)||""}</small>
+        <div class="fx-product-actions">${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
+          ${known&&!r.partial&&known.group===r.group?button("check:"+r.code,"定投前检查","btn-primary")+button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
           ${r.code?button("copy:"+r.code,icon("copy")+"复制代码","fx-copy"):""}</div>
       </article>`;
     }).join("")}</div>
-    ${results.length>6?button("expand",expanded?"收起清单":"展开其余 "+(results.length-6)+" 条","ctrl-btn fx-more"):""}
-    ${results.length?"":`<div class="fd-card">暂无匹配。可从支付宝基金详情页核实代码、份额和申购状态后录入。${button("add","录入一只")}</div>`}`;
+    ${results.length?"":`<div class="fd-card">暂无匹配。可从支付宝基金详情页核实代码、份额和申购状态后录入。</div>`}`;
 }
 function library() {
-  return `<section class="fd-card fx-library"><div class="fd-section-title"><h2>场外基金清单</h2>${button("add","＋ 录入","btn-primary")}</div>
-    <p>${publicFunds.length} 个公开样本，按基金代码或指数查找。可购状态以你今天在支付宝核对的结果为准。</p>
-    <div class="fd-actions">${button("check","定投前检查","btn-primary")}${button("compare","同指数比一比")}${button("study","查企业与估值 ↓")}${button("compound:risk","查持仓重叠")}${button("compound:plan","分配每 100 元")}</div>
-    <div class="fd-filters"><input type="search" aria-label="搜索基金" placeholder="基金名、代码或指数" value="${h(query)}">
-    <select aria-label="投资方向" data-filter="category">${opts({"":"全部方向",...buckets},category)}</select>
-    <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>
-    <label><input type="checkbox" data-filter="only" ${availableOnly?"checked":""}> 仅今日核实可购</label></div>
-    <details><summary>A 和 C 怎么比？</summary><p>先比同一基金的不同份额。把渠道折扣后的申购费、预计持有期内的销售服务费和赎回费一起看。列示年费率摘自公开资料，新增样本核对于 2026-12-31。申赎费和渠道折扣另计，联接基金需核对目标 ETF 的费用计提规则。C 份额并不意味着没有费用。</p></details>
-    </section>${comparePanel(book,publicFunds)}<div data-results>${products()}</div><div data-discovery><section class="fd-card" role="status">正在核对财报、估值和基金披露…</section></div>`;
+  return `<section class="fd-card fx-library">
+    <div class="fd-filters">
+      <input type="search" aria-label="搜索基金" placeholder="搜代码、基金名或指数" value="${h(query)}">
+      <select aria-label="投资方向" data-filter="category">${opts({"":"全部方向",...buckets},category)}</select>
+      <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>
+      <label><input type="checkbox" data-filter="only" ${availableOnly?"checked":""}> 今日已核可购</label>
+      ${button("reset","清空筛选","fs-clear")}</div>
+    <nav class="fs-nav" aria-label="基金工具">
+      ${button("compare","同指数")}${button("study","企业估值")}${button("compound:risk","持仓重叠")}${button("compound:plan","资金分配")}
+    </nav>
+    </section><div data-results>${products()}</div><div data-tool-slot></div>
+    ${comparePanel(book,publicFunds)}
+    <details class="fs-explain"><summary>样本来源与 A、C 份额费用</summary>
+    <p>${publicFunds.length} 个公开样本。请在支付宝核对当天能否申购、最低金额和费率。比较同一基金时，把折后申购费、持有期间的销售服务费和赎回费一起看。公开年费核对于 2026-12-31。联接基金还要核对目标 ETF 的费用计提规则。</p></details>
+    <div data-discovery><section class="fd-card" role="status">正在核对财报、估值和基金披露…</section></div>`;
+}
+
+function refreshResults(host){
+  const result=$(host,"[data-results]");
+  result.innerHTML=products();
+  bindShelf(result,fundView);
+}
+
+// The global finder uses the public directory only. Local searches stay in the current tab.
+export function directoryMatches(term){
+  return publicFunds.filter(f=>matchesFund(f,term)).slice(0,6).map(f=>({
+    id:f.code,name:f.name,region:"场外基金 · "+groups[f.group][0],_fund:true
+  }));
+}
+export function revealFund(code){
+  if(!byCode(code))return;
+  searchPublic(code);
+  const host=document.getElementById("fund-list");
+  if(host?.closest(".active")&&!host.classList.contains("off-topic")){
+    closeTool();
+    paint(host);
+    host.querySelector(".fx-library").scrollIntoView({block:"start",behavior:"instant"});
+  }else location.hash="#/tab/funds?section=fund-list";
+}
+function searchPublic(code){
+  query=code;category=filter="";availableOnly=false;
+  fundView.key=code;revision++;
+}
+
+function homeFinder(){
+  return `<form class="fs-find" role="search">
+    <input type="search" aria-label="查找场外基金" placeholder="搜基金名、代码、纳指或红利" autocomplete="off" maxlength="60">
+    <button type="submit">找基金</button>
+    <div hidden data-suggestions></div>
+  </form>`;
+}
+
+function bindFinder(host){
+  const form=$(host,".fs-find"),input=$(form,"input"),tips=$(form,"[data-suggestions]");
+  const rows=book.rows.map((r,idx)=>({...r,idx})).concat(publicFunds.filter(f=>!book.rows.some(r=>r.code===f.code)));
+  input.oninput=()=>{
+    const value=input.value.trim();
+    tips.hidden=!value;
+    if(!value){tips.replaceChildren();return;}
+    const hits=rows.filter(r=>matchesFund(r,value));
+    tips.innerHTML=hits.slice(0,4).map(r=>`<button type="button" data-fund="${r.idx!=null&&(!r.code||r.partial||!byCode(r.code))?"edit:"+r.idx:"check:"+r.code}">
+      <span>${h(r.name)}</span><small>${r.code||"待核对"} →</small></button>`).join("")||
+      '<small role="status">暂无匹配。试试指数简称或六位代码。</small>';
+    if(hits.length>4)tips.insertAdjacentHTML("beforeend",`<button type="submit">查看全部 ${hits.length} 只 →</button>`);
+  };
+  form.onsubmit=e=>{
+    e.preventDefault();
+    searchPublic(input.value.trim());
+    location.hash="#/tab/funds?section=fund-list";
+  };
 }
 
 function planOutput(rows,budget) {
@@ -228,7 +291,7 @@ function planOutput(rows,budget) {
 }
 function plan() {
   const s=summary(book.rows);
-  return `${guideView(book,review,true)}${allocationPanel(book,s)}<section class="fd-card"><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
+  return `${guideView(book,review,true)}${allocationPanel(book,s)}<section class="fd-card" data-monthly><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
     <p>只选这次要投入的几只，再填比例。比例只用于新增资金，不会改动持仓或发起交易。</p>
     ${!book.rows.length?link("list","挑选基金后再分配 →","btn-primary"):`<form data-plan>
       <label>本月预算（元）<input type="number" step=".01" min="0" max="1000000000" name="budget" value="${book.budget/100||""}" placeholder="填写金额"></label>
@@ -277,10 +340,11 @@ function impact() {
   return `<section class="fd-card"><h2>${s.total?"按持有金额看影响":"从市场变化看基金"}</h2>
     <p>数字为参考行情与单日变化，曲线展示最近 21 个有效观测值。数据来自站内采集，未逐项复核，不能代替基金净值或持仓收益。</p>
     <a href="#/tab/method?section=trust-center">检查数据缺口 →</a></section>${stressPanel(s)}
-    <div class="fd-grid">${keys.map(k=>{
+    ${keys.length>1?pager("方向",keys.length,impactView.expanded):""}
+    <div class="fs-strip" data-strip tabindex="0" role="region" aria-label="各方向影响，左右键逐项切换">${keys.map(k=>{
       const [title,ids,scenario,route,more]=scenarios[k];
       const local=s.held.filter(r=>groups[r.group][1]===k);
-      return `<section class="fd-card fx-impact fx-${k}">
+      return `<section class="fd-card fx-impact fx-${k}" data-item="${k}">
         <div class="fd-pair"><strong><i class="fd-${k}"></i>${buckets[k]}</strong><b>${local.length?percent(s.byBucket[k],s.total):""}</b></div>
         <h2>${title}</h2>${local.length?`<details><summary>相关持仓 · ${local.length} 条</summary>${local.map(x=>`<p>${h(x.name)}　${money(x.amount)} 元</p>`).join("")}</details>`:""}
         ${ids.map(indicator).join("")}
@@ -292,7 +356,7 @@ function impact() {
 }
 
 const entry=(name,label,n,negative=false)=>`<label>${label}<input name="${name}" type="number" step=".01" min="${negative?-1e9:0}" max="1000000000" value="${n==null?"":n/100}"></label>`;
-function editor(host,idx,seed) {
+function editor(host,idx,seed,trigger) {
   const row=book.rows[idx] || seed || {};
   const dialog=document.createElement("dialog");
   dialog.className="fd-dialog";
@@ -311,7 +375,6 @@ function editor(host,idx,seed) {
     ${profileInputs(row,publicFunds.find(p=>p.code===row.code&&p.group===row.group))}
     <p class="fd-span" role="alert"></p><button class="btn-primary">保存到本机</button>${idx>=0?button("delete","删除此条"):""}
   </form>`;
-  document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   const form=$(dialog,"form");
   useRate(form);
@@ -365,7 +428,7 @@ function editor(host,idx,seed) {
     const changed=next.amount!==(row.amount||0)||next.gain!==(row.gain??null)||next.yesterday!==(row.yesterday??null);
     update({...book,rows,snapshot:changed?null:book.snapshot});
   };
-  dialog.showModal();
+  placeTool(dialog,host,trigger);
 }
 function bindPlan(host) {
   const form=$(host,"[data-plan]");
@@ -413,15 +476,46 @@ function paint(host) {
   host.dataset.state=String(revision);
   if(host.id==="fund-list")salesLinks=new Map();
   const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
-  host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+render();
+  const drafts=new Map([...host.querySelectorAll("[data-shock]")].map(el=>[el.dataset.shock,el.value]));
+  const tool=$(host,"[data-tool-slot] dialog[open]");
+  const home=host.id==="fund-book";
+  const savedSearch=$(host,".fs-find input")?.value;
+  host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+
+    (home?homeFinder():"")+(host.id==="fund-list"?"":"<div data-tool-slot></div>")+render();
+  if(tool)$(host,"[data-tool-slot]").append(tool);
+  if(home){
+    bindFinder(host);
+    const input=$(host,".fs-find input");
+    if(savedSearch){input.value=savedSearch;input.oninput();}
+  }
   bindGuide(host,()=>book,save,review);
   bindResearch(host,()=>book,save,()=>paint(host),publicFunds,latest);
-  if(host.id==="fund-plan")bindPlan(host);
+  if(host.id==="fund-plan"){
+    bindPlan(host);
+    const parts=[["资产配置",".fg-card"],["比例补差","[data-targets]"],["每月新增","[data-monthly]"],["复利试算","[data-curve]"]];
+    const nav=document.createElement("nav");
+    nav.className="fs-nav fs-parts";
+    nav.setAttribute("aria-label","组合工具");
+    for(const [name,selector] of parts){
+      const node=$(host,selector)?.closest(".fd-card");
+      if(!node)continue;
+      const b=document.createElement("button");
+      b.type="button";b.className="ctrl-btn";b.textContent=name;
+      b.onclick=()=>{
+        const fold=node.querySelector(":scope>details");
+        if(fold)fold.open=true;
+        node.scrollIntoView({block:"start",behavior:"instant"});
+      };
+      nav.append(b);
+    }
+    host.prepend(nav);
+  }
   if(host.id==="fund-book"){
     const panel=$(host,"[data-holdings]");
     if(panel)panel.oninput=()=>filterHoldings(host);
   }
   if(host.id==="fund-impact") {
+    bindShelf(host,impactView);
     const {byBucket,total}=summary(book.rows);
     for(const input of host.querySelectorAll("[data-shock]")) {
       input.oninput=()=>{
@@ -433,15 +527,21 @@ function paint(host) {
           !Number.isFinite(rate)?`按已记录的 ${money(base)} 元试算，其他资产不变。`:
           `假设其他资产不变，组合变化 ${signed(diff)} 元（${percent(diff,total)}），总额 ${money(total+diff)} 元。`;
       };
+      if(drafts.has(input.dataset.shock)){
+        input.value=drafts.get(input.dataset.shock);
+        input.oninput();
+      }
     }
   }
   if(host.id==="fund-list") {
+    bindShelf($(host,"[data-results]"),fundView);
     const root=$(host,"[data-discovery]");
     host.dataset.batch=latest?.batch_id||"";
     const openDesk=()=>import("./discoveryView.js").then(({mount})=>{
       if (root.isConnected) return mount(root,book,publicFunds,latest,links=>{
+        if(!root.isConnected)return;
         salesLinks=links;
-        $(host,"[data-results]").innerHTML=products();
+        host.querySelectorAll("[data-sales]").forEach(el=>{el.innerHTML=links.get(el.dataset.sales)||"";});
       });
     }).catch(()=>{
       root.innerHTML='<button class="ctrl-btn" type="button">研究暂不可用，点此重试</button>';
@@ -450,12 +550,12 @@ function paint(host) {
     openDesk();
     $(host,".fd-filters").oninput=e=>{
       const el=e.target;
-      expanded=false;
+      fundView.key="";
       if(el.type==="search")query=el.value;
       if(el.dataset.filter==="filter")filter=el.value;
       if(el.dataset.filter==="category")category=el.value;
       if(el.dataset.filter==="only")availableOnly=el.checked;
-      $(host,"[data-results]").innerHTML=products();
+      refreshResults(host);
     };
   }
   const input=$(host,"[type=file]");
@@ -475,19 +575,19 @@ function paint(host) {
   function action(cmd,trigger){
     if(!cmd)return;
     const [act,k,shareCode]=cmd.split(":");
-    if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k));
+    if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k),trigger);
     if(act==="check"){
       trigger.disabled=true;
       import("./fundCheckView.js").then(({openCheck})=>{
         if(!host.isConnected||!host.closest(".active"))return;
         let original=book;
-        openCheck({book,guide:guideDefaults(book),catalog:publicFunds,latest,initial:k,
+        openCheck({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,latest,initial:k,
           commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
           },
           jump:(mode,fund,idx)=>{
-            if(mode==="edit")editor(host,idx);
+            if(mode==="edit")editor(host,idx,null,trigger);
             else action(mode==="inside"?"compound:"+fund.code:"compare:"+fund.group+":"+fund.code,trigger);
           }});
       }).catch(()=>{
@@ -510,7 +610,7 @@ function paint(host) {
         if(!host.isConnected||!host.closest(".active"))return;
         return openCompound(book,publicFunds,latest,(action,code)=>{
           if(action==="verify"){
-            editor(host,book.rows.findIndex(r=>r.code===code),byCode(code));
+            editor(host,book.rows.findIndex(r=>r.code===code),byCode(code),trigger);
           }else{
             location.hash="#/tab/funds?section=fund-book";
             const reveal=()=>{
@@ -519,13 +619,13 @@ function paint(host) {
             };
             setTimeout(reveal,200);
           }
-        },k);
+        },k,host,trigger);
       }).catch(()=>{
         document.querySelector("dialog.cr-desk")?.close();
         trigger.textContent="研究暂不可用，点此重试";
       }).finally(()=>{trigger.disabled=false;});
     }
-    if(act==="growth")openGrowth(book,summary(book.rows).total);
+    if(act==="growth")openGrowth(book,summary(book.rows).total,host,trigger);
     if(act==="holdings"){
       const panel=$(host,"[data-holdings]");
       condensed=false;
@@ -552,35 +652,43 @@ function paint(host) {
         if(group)group.open=true;
       }catch(err){$(host,".fd-error").textContent=err.message;}
     }
-    if(act==="expand"){
-      expanded=!expanded;
-      $(host,"[data-results]").innerHTML=products();
-      if(!expanded)$(host,".fx-library").scrollIntoView({block:"start"});
+    if(act==="study"){
+      const root=$(host,"[data-discovery]");
+      $(root,"[data-section-dr=companies]")?.click();
+      root.scrollIntoView({block:"start"});
     }
-    if(act==="study")$(host,"[data-discovery]").scrollIntoView({block:"start"});
     if(act==="today"){
-      query=category="";filter="mine";expanded=false;
+      query=category="";filter="mine";fundView.key="";
       availableOnly=book.rows.some(r=>r.code&&!r.partial&&["open","capped"].includes(availability(r))&&(r.status==="open"||r.limit>0));
       revision++;
       location.hash="#/tab/funds?section=fund-list";
     }
     if(act==="compare") {
-      setComparison(k,shareCode);
+      closeTool();
+      const current=$(host,"[data-current-card]")?.dataset.item;
+      const chosen=!k&&byCode(current);
+      if(chosen){setComparison(chosen.group,current);}else setComparison(k,shareCode);
       if(host.id==="fund-list"){
         const form=$(host,"[data-compare]");
         form.closest("details").open=true;
-        if(k)form.elements.benchmark.value=k;
+        if(k||chosen)form.elements.benchmark.value=k||chosen.group;
         form.oninput();
         form.closest("section").scrollIntoView({block:"start"});
         return;
       }
-      query=filter=category="";availableOnly=expanded=false;
+      query=filter=category="";availableOnly=false;fundView.key="";
       revision++;
       location.hash="#/tab/funds?section=fund-list";
     }
     if(act==="reset"||act==="category") {
-      query=filter="";category=k||"";availableOnly=expanded=false;
-      if(act==="category") {revision++;location.hash="#/tab/funds?section=fund-list";}else paint(host);
+      query=filter="";category=k||"";availableOnly=false;fundView.key="";
+      if(act==="category") {revision++;location.hash="#/tab/funds?section=fund-list";}else{
+        const form=$(host,".fd-filters");
+        form.querySelector("input[type=search]").value="";
+        form.querySelectorAll("select").forEach(el=>el.value="");
+        form.querySelector("[data-filter=only]").checked=false;
+        refreshResults(host);
+      }
     }
     if(act==="import")input.click();
     if(act==="export") {

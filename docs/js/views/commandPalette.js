@@ -19,8 +19,10 @@ export function initCommandPalette({ getCatalog } = {}) {
   let openerEl = null;
   const shell = document.querySelector(".terminal-shell");
 
-  const navigateTo = ({id,_explore:isExplore,_tool,study}) => {
+  let funds;
+  const navigateTo = ({id,_explore:isExplore,_tool,study,_fund}) => {
     close();
+    if (_fund) return funds.revealFund(id);
     if (_tool) return openSection(id,study);
     const prefix = isExplore ? "#/explore/" : "#/symbol/";
     window.location.hash = `${prefix}${encodeURIComponent(id)}`;
@@ -53,9 +55,12 @@ export function initCommandPalette({ getCatalog } = {}) {
     const tools = findTools(needle);
     if (/[\u4e00-\u9fff]/.test(needle)) currentMatches.unshift(...tools);
     else currentMatches.push(...tools);
+    const shares=needle&&funds?funds.directoryMatches(needle):[];
+    if(!exact)currentMatches.unshift(...shares);
+    else currentMatches.push(...shares);
     const adhoc = needle ? parseAdhocSymbol(needle) : null;
     const exactInCatalog = adhoc && catalog.has(adhoc.id);
-    if (adhoc && !exactInCatalog) {
+    if (adhoc && !exactInCatalog && !shares.some(f=>f.id===needle)) {
       currentMatches.push({
         id: adhoc.symbol,
         name: `即时探索：${adhoc.symbol}`,
@@ -81,6 +86,10 @@ export function initCommandPalette({ getCatalog } = {}) {
     openerEl = document.activeElement;
     if (shell && !shell.contains(modal)) shell.inert = true;
     modal.classList.remove("hidden");
+    if(!funds)import("./fundDesk.js").then(module=>{
+      funds=module;
+      if(!modal.classList.contains("hidden")&&input.value&&selIdx===0)renderMatches(input.value);
+    }).catch(()=>{});
     input.value = "";
     renderMatches("");
     input.focus();

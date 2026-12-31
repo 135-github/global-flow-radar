@@ -204,20 +204,20 @@ function weights(rows,example){
   return [...amounts.keys()].map((group,i)=>({group,pct:shares[i]}));
 }
 
-export async function openCompound(book,catalog,latest,go,tab="inside"){
-  if(document.querySelector("dialog.cr-desk"))return;
+import {placeTool} from "./fundShelf.js";
+
+export async function openCompound(book,catalog,latest,go,tab="inside",host,trigger){
   const modal=document.createElement("dialog");
   modal.className="cr-desk";
   modal.setAttribute("aria-label","长期复利研究");
   modal.innerHTML=`<div class="cr-head"><div><small>长期复利研究　/　V23.4</small><h2>我的投资研究</h2></div><button type="button" class="cr-close" data-cr="close">关闭</button></div>
     <div class="cr-nav">${Object.entries(tabs).map(([k,t])=>`<button type="button" data-cr="${k}">${t}</button>`).join("")}</div>
-    <div class="cr-body" data-cr-body><p role="status">正在核对基金季报与净值…</p></div>`;
-  document.body.append(modal);
+    <div class="cr-body" data-cr-body><p role="status">正在核对基金季报与净值…</p></div><button type="button" class="fs-return" data-cr="return">收起并返回</button>`;
   const q=sel=>modal.querySelector(sel),body=q("[data-cr-body]");
   let timer;
   modal.onclose=()=>{clearInterval(timer);modal.remove();};
   modal.onclick=e=>{if(e.target.closest("[data-cr=close]"))modal.close();};
-  modal.showModal();
+  placeTool(modal,host,trigger);
   const [desk,stock]=await Promise.all([loadDiscovery().catch(()=>null),loadDailyStock().catch(()=>null)]);
   if(!modal.open)return;
   const data=desk?.batch_id&&desk.batch_id===latest?.batch_id?desk:null;
@@ -270,7 +270,7 @@ export async function openCompound(book,catalog,latest,go,tab="inside"){
   modal.onclick=e=>{
     const act=e.target.closest("[data-cr]")?.dataset.cr;
     if(!act)return;
-    if(act==="close")return modal.close();
+    if(act==="close"||act==="return")return modal.close();
     if(act==="us"){usComparison();draw();q("[data-cr-compare]").scrollIntoView({block:"start"});return;}
     if(act==="legA"||act==="legB"){
       state.code=act==="legA"?state.a:state.b;state.tab="inside";draw();return;

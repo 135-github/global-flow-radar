@@ -70,8 +70,9 @@ def check_funds(browser, base, width, shots=None):
     loc('[data-fund="category:bond"]').click()
     verify('list')
     assert loc(".fd-product").count()==2
+    assert not loc(".fd-product:not(.fx-bond)").count()
     loc("[data-fund=reset]").click()
-    assert loc(".fd-product").count()==12
+    assert loc(".fd-product").count()==35
     for code,amount in [("110020","20"),("007364","50")]:
         loc(f'.fd-product [data-fund="sample:{code}"]').click()
         loc(".fd-dialog [name=amount]").fill(amount)

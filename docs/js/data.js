@@ -118,7 +118,7 @@ export function loadCachedMarketData() {
   };
 }
 
-export async function loadMarketData() {
+export async function loadMarketData(canApply) {
   const stamp = Date.now();
   const previous = current || savedPack();
   try {
@@ -168,8 +168,10 @@ export async function loadMarketData() {
     if (last && Date.parse(latest.meta.generated_at) < Date.parse(last.latest.meta.generated_at)) {
       throw new Error("新快照早于上一次记录");
     }
+    if(canApply&&!canApply())return null;
     return accept(next);
   } catch (err) {
+    if(canApply&&!canApply())return null;
     const reason = err?.message || "数据请求失败";
     if (current || previous) return accept(current || previous, reason);
     const bundle = await loadOfflineBundleFallback();

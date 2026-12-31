@@ -130,14 +130,15 @@ export function bindGrowth(root) {
   render();
 }
 
-export function openGrowth(book,total){
+import {placeTool} from "./fundShelf.js";
+
+export function openGrowth(book,total,host,trigger){
   const dialog=document.createElement("dialog");
   dialog.className="fd-dialog fx-pop";
   dialog.setAttribute("aria-label","复利试算");
   dialog.innerHTML=`<div class="fd-section-title"><h2>复利试算</h2><button class="ctrl-btn" type="button" data-close>关闭</button></div>${growthForm(book,total)}`;
-  document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   dialog.querySelector("[data-close]").onclick=()=>dialog.close();
   bindGrowth(dialog);
-  dialog.showModal();
+  placeTool(dialog,host,trigger);
 }

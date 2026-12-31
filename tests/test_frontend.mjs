@@ -4617,3 +4617,14 @@ test("Fund alternatives match the same company and quarter and never infer subsc
   assert.equal(links().length,1);
   assert.equal(links()[0].flag,"unknown");
 });
+
+test("Fund search accepts aliases, multiple terms and leading zeroes",async()=>{
+  const {matchesFund}=await import("../docs/js/views/fundShelf.js");
+  const f={name:"示例纳斯达克100（QDII）C",group:"nas",code:"000123"};
+  assert.ok(matchesFund(f,"纳指 １００"));
+  assert.ok(matchesFund(f,"０００１２３"));
+  assert.ok(matchesFund(f,"qdii 纳指"));
+  assert.ok(!matchesFund(f,"标普"));
+  assert.ok(!matchesFund(f,"纳指 000124"));
+  assert.ok(matchesFund({...f,group:"sp"},"S&P500"));
+});

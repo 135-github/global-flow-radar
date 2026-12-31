@@ -52,7 +52,8 @@ def check(browser, url, width, height):
         page.locator("[data-company-list]").wait_for(timeout=16000)
         assert page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('discovery.json'))")
         assert page.locator(".fd-product").count() == 35
-        assert page.locator(".fd-product:visible").count() == 6
+        assert page.locator("[data-strip] .fd-product").count() == 35
+        assert page.locator("[data-strip]").evaluate("el=>el.scrollWidth>el.clientWidth")
         page.locator(".fd-filters input[type=search]").fill("QDII")
         assert page.locator(".fd-product").count() == 14
         page.locator(".fd-filters input[type=search]").fill("")
@@ -553,10 +554,13 @@ elif __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
         from browser_workspace import check_workspace
+        from browser_shelf import check_shelf, check_updates
         from browser_discovery import verify as check_discovery
         from browser_compound import check_compound
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
+            check_updates(browser, f"http://127.0.0.1:{server.server_port}/")
+            check_shelf(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             check_workspace(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             check_discovery(browser, f"http://127.0.0.1:{server.server_port}/", 390)
             check_compound(browser, f"http://127.0.0.1:{server.server_port}/", 390)
