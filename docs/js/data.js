@@ -168,7 +168,7 @@ export async function loadMarketData(canApply) {
     if (last && Date.parse(latest.meta.generated_at) < Date.parse(last.latest.meta.generated_at)) {
       throw new Error("新快照早于上一次记录");
     }
-    if(canApply&&!canApply())return null;
+    if(canApply&&!canApply(latest.batch_id))return null;
     return accept(next);
   } catch (err) {
     if(canApply&&!canApply())return null;

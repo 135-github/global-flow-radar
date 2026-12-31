@@ -1,7 +1,8 @@
-import {bindShelf,matchesFund,pager,placeTool,closeTool} from "./fundShelf.js";
+import {bindShelf,fundFilter,shareClass,pager,placeTool,closeTool} from "./fundShelf.js";
 import {paths} from "../fundPaths.js";
 import {escHtml as h} from "../format.js";
-import {availability,buckets,emptyBook,groups,readBook,reference,splitBudget,states,sum,summary,today} from "../fundBook.js";
+import {fundStore} from "../storage/fundStore.js";
+import {availability,buckets,groups,readBook,reference,splitBudget,states,sum,summary,today} from "../fundBook.js";
 
 import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,useRate,
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
@@ -12,15 +13,27 @@ import {guideDefaults,guideView,bindGuide,reviewNotes,reviewMatch} from "./fundG
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
 const localReview = localSeed && document.getElementById("local-fund-review")?.textContent;
 const review=localReview?JSON.parse(localReview):null;
-const storageKey = "gfr_fund_book_v1"+(localSeed?"_personal":"");
+const store=fundStore(localSeed);
 let revision=0, book, warning="", filter="", category="", availableOnly=false, query="";
-let latest, history;
-function save(next) {
-  const checked=readBook(JSON.stringify(next));
-  try { localStorage.setItem(storageKey,JSON.stringify(checked)); }
-  catch {throw Error("本机保存失败，原清单未变。请检查浏览器的存储权限。");}
-  book=checked;
+let latest, history, conflicted=false, toolIntent=0;
+
+function showConflict(){
+  conflicted=true;
+  for(const note of document.querySelectorAll(".fund-page>.fd-error")){
+    note.innerHTML=conflictMessage();
+  }
+}
+function conflictMessage(){
+  return `${h(warning||"另一页面已更新清单，当前显示的是旧内容。")}${button("reread","重新读取")}`;
+}
+function save(next,options) {
+  try {book=store.write(next,options);}
+  catch(error){
+    if(error.conflict)showConflict();
+    throw error;
+  }
   revision++;
+  conflicted=false;
   warning="";
 }
 
@@ -84,8 +97,7 @@ function holdings(s) {
 function filterHoldings(host) {
   const panel=$(host,"[data-holdings]");
   const rows=summary(book.rows).held;
-  const text=v=>v.normalize("NFKC").trim().toLowerCase();
-  const term=text($(panel,"[data-find]").value);
+  const matches=fundFilter($(panel,"[data-find]").value);
   const bucket=$(panel,"[data-bucket]").value,order=$(panel,"[data-order]").value;
   const field=order==="amount"?"amount":"gain";
   const list=$(panel,"[data-found-rows]");
@@ -100,7 +112,7 @@ function filterHoldings(host) {
   });
   for(const node of nodes){
     const r=rows[node.dataset.held];
-    node.hidden=Boolean((bucket&&groups[r.group][1]!==bucket)||!text([r.name,r.code,groups[r.group][0]].join(" ")).includes(term));
+    node.hidden=Boolean((bucket&&groups[r.group][1]!==bucket)||!matches(r));
     if(!node.hidden){count++;total+=r.amount;}
   }
   list.replaceChildren(...nodes);
@@ -183,10 +195,11 @@ const prompts={
 let salesLinks = new Map();
 function products() {
   const rows=book.rows.map((r,i)=>({...r,idx:i})).concat(publicFunds.filter(r=>!book.rows.some(q=>q.code===r.code)));
+  const matches=fundFilter(query);
   const results=rows.filter(r=>(!category||groups[r.group][1]===category) &&
-    (!filter || (filter==="mine"?r.idx!=null:r.name.endsWith(filter)||r.name.includes(filter+"（人民币）"))) &&
+    (!filter || (filter==="mine"?r.idx!=null:shareClass(r)===filter)) &&
     (!availableOnly || (r.code&&!r.partial&&["open","capped"].includes(availability(r))&&(r.status==="open"||r.limit>0))) &&
-    matchesFund(r,query));
+    matches(r));
   return `<div class="fs-head">
     ${results.length>1?pager("基金",results.length,fundView.expanded):`<strong role="status">${results.length} 条匹配</strong>`}
     ${button("add","＋ 录入","fs-clear")}</div>
@@ -231,7 +244,7 @@ function refreshResults(host){
 
 // The global finder uses the public directory only. Local searches stay in the current tab.
 export function directoryMatches(term){
-  return publicFunds.filter(f=>matchesFund(f,term)).slice(0,6).map(f=>({
+  return publicFunds.filter(fundFilter(term)).slice(0,6).map(f=>({
     id:f.code,name:f.name,region:"场外基金 · "+groups[f.group][0],_fund:true
   }));
 }
@@ -265,7 +278,7 @@ function bindFinder(host){
     const value=input.value.trim();
     tips.hidden=!value;
     if(!value){tips.replaceChildren();return;}
-    const hits=rows.filter(r=>matchesFund(r,value));
+    const hits=rows.filter(fundFilter(value));
     tips.innerHTML=hits.slice(0,4).map(r=>`<button type="button" data-fund="${r.idx!=null&&(!r.code||r.partial||!byCode(r.code))?"edit:"+r.idx:"check:"+r.code}">
       <span>${h(r.name)}</span><small>${r.code||"待核对"} →</small></button>`).join("")||
       '<small role="status">暂无匹配。试试指数简称或六位代码。</small>';
@@ -358,6 +371,7 @@ function impact() {
 const entry=(name,label,n,negative=false)=>`<label>${label}<input name="${name}" type="number" step=".01" min="${negative?-1e9:0}" max="1000000000" value="${n==null?"":n/100}"></label>`;
 function editor(host,idx,seed,trigger) {
   const row=book.rows[idx] || seed || {};
+  const opened=book;
   const dialog=document.createElement("dialog");
   dialog.className="fd-dialog";
   dialog.setAttribute("aria-label","基金记录");
@@ -382,19 +396,30 @@ function editor(host,idx,seed,trigger) {
   if(share)share.onchange=()=>{
     const selected=byCode(share.value)||row;
     for(const key of ["name","code","group"])form.elements.namedItem(key).value=selected[key]||"";
-    flag.value="unknown";
-    flag.onchange();
+    form.elements.namedItem("code").dispatchEvent(new Event("input"));
   };
   form.dataset.day=today();
   form.addEventListener("invalid",e=>{
     if(e.target.closest("details"))e.target.closest("details").open=true;
   },true);
   const flag=form.elements.namedItem("status");
-  flag.onchange=()=>{$(dialog,"[data-limit]").hidden=flag.value!=="capped";};
+  flag.onchange=()=>{
+    const off=flag.value!=="capped",limit=form.elements.namedItem("limit");
+    $(dialog,"[data-limit]").hidden=off;
+    limit.disabled=off;
+    limit.required=!off;
+    limit.min=".01";
+  };
   flag.onchange();
+  form.elements.namedItem("code").addEventListener("input",()=>{
+    flag.value="unknown";flag.onchange();
+    form.elements.namedItem("limit").value="";
+    form.querySelectorAll(".fd-profile input").forEach(field=>field.value="");
+  });
   const fail=err=>$(dialog,"[role=alert]").textContent=err.message;
   function update(next) {
     try {
+      if(opened!==book)throw Error("清单已变化，请重新打开这条记录。");
       save(next);
       dialog.close();
       paint(host);
@@ -421,7 +446,7 @@ function editor(host,idx,seed,trigger) {
     const next={guidePick:same&&row.guidePick,focus:same&&row.focus,route:same&&row.route,profile:profileData(f),
       name:f.name,code,group:f.group,amount:cents(f.amount)??0,gain:cents(f.gain),
       yesterday:cents(f.yesterday),weight:row.weight||0,regular:!!row.regular,partial:row.partial&&!code,
-      status:f.status,limit:cents(f.limit),checked:f.status==="unknown"?"":today()};
+      status:f.status,limit:f.status==="capped"?cents(f.limit):null,checked:f.status==="unknown"?"":today()};
     if(idx>=0&&!same)Object.assign(next,{profile:{},status:"unknown",checked:"",limit:null,weight:0});
     const rows=book.rows.slice();
     rows[idx>=0?idx:rows.length]=next;
@@ -464,7 +489,7 @@ function bindPlan(host) {
       form.oninput();
       const next=draft(), note=$(form,"[role=status]");
       if(!splitBudget(next.rows,next.budget)) {note.textContent="请填写预算并将比例合计调到 100%。";return;}
-      try {save(next);note.textContent="已保存到本机";$(host,"[name=add]").value=book.budget/100;$(host,"[data-scenario]").refreshCurve();}
+      try {save(next);host.dataset.state=String(revision);note.textContent="已保存到本机";$(host,"[name=add]").value=book.budget/100;$(host,"[data-scenario]").refreshCurve();}
       catch(error){note.textContent=error.message;}
     };
   }
@@ -480,7 +505,7 @@ function paint(host) {
   const tool=$(host,"[data-tool-slot] dialog[open]");
   const home=host.id==="fund-book";
   const savedSearch=$(host,".fs-find input")?.value;
-  host.innerHTML=`<div role="status" class="fd-error">${h(warning)}</div>`+
+  host.innerHTML=`<div role="status" class="fd-error">${conflicted||warning?conflictMessage():""}</div>`+
     (home?homeFinder():"")+(host.id==="fund-list"?"":"<div data-tool-slot></div>")+render();
   if(tool)$(host,"[data-tool-slot]").append(tool);
   if(home){
@@ -488,8 +513,9 @@ function paint(host) {
     const input=$(host,".fs-find input");
     if(savedSearch){input.value=savedSearch;input.oninput();}
   }
-  bindGuide(host,()=>book,save,review);
-  bindResearch(host,()=>book,save,()=>paint(host),publicFunds,latest);
+  const saveHere=next=>{save(next);host.dataset.state=String(revision);};
+  bindGuide(host,()=>book,saveHere,review);
+  bindResearch(host,()=>book,saveHere,()=>paint(host),publicFunds,latest);
   if(host.id==="fund-plan"){
     bindPlan(host);
     const parts=[["资产配置",".fg-card"],["比例补差","[data-targets]"],["每月新增","[data-monthly]"],["复利试算","[data-curve]"]];
@@ -547,7 +573,8 @@ function paint(host) {
       root.innerHTML='<button class="ctrl-btn" type="button">研究暂不可用，点此重试</button>';
       root.firstElementChild.onclick=openDesk;
     });
-    openDesk();
+    if(latest)openDesk();
+    else root.textContent="等待公开数据，基金清单仍可使用。";
     $(host,".fd-filters").oninput=e=>{
       const el=e.target;
       fundView.key="";
@@ -566,22 +593,37 @@ function paint(host) {
       if(file.size>512000)throw Error("文件过大，请选择基金清单备份。");
       const next=readBook(await file.text());
       if(!confirm(`导入 ${next.rows.length} 条记录，将替换本机的场外基金清单、配置和复利记录。继续吗？`))return;
-      save(next);
+      save(next,{importing:true});
+      closeTool();
       paint(host);
-    }catch(err){$(host,".fd-error").textContent="未导入。请检查清单格式或浏览器存储空间。";}
+    }catch(err){
+      if(!conflicted)$(host,".fd-error").textContent="未导入。请检查清单格式或浏览器存储空间。";
+    }
     finally{input.value="";}
   };
   host.onclick=e=>action(e.target.closest("[data-fund]")?.dataset.fund,e.target.closest("button"));
   function action(cmd,trigger){
     if(!cmd)return;
     const [act,k,shareCode]=cmd.split(":");
+    const intent=++toolIntent, route=location.hash;
+    const current=()=>intent===toolIntent&&route===location.hash&&host.isConnected&&
+      !host.classList.contains("off-topic")&&host.closest(".active");
+    if(act==="reread"){
+      if(!confirm("读取本机最新清单会放弃当前页未保存的输入。继续吗？"))return;
+      closeTool();
+      ({book,warning}=store.read());
+      conflicted=false;
+      revision++;
+      paint(host);
+      return;
+    }
     if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k),trigger);
     if(act==="check"){
       trigger.disabled=true;
       import("./fundCheckView.js").then(({openCheck})=>{
-        if(!host.isConnected||!host.closest(".active"))return;
+        if(!current())return;
         let original=book;
-        openCheck({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,latest,initial:k,
+        openCheck({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k,
           commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
@@ -591,7 +633,8 @@ function paint(host) {
             else action(mode==="inside"?"compound:"+fund.code:"compare:"+fund.group+":"+fund.code,trigger);
           }});
       }).catch(()=>{
-        document.querySelector("dialog.ic-desk")?.close();
+        if(!current())return;
+        host.querySelector("dialog.ic-desk")?.close();
         trigger.textContent="定投检查暂不可用，重试";
       }).finally(()=>{trigger.disabled=false;});
     }
@@ -607,7 +650,7 @@ function paint(host) {
     if(act==="compound"){
       trigger.disabled=true;
       import("./compoundView.js").then(({openCompound})=>{
-        if(!host.isConnected||!host.closest(".active"))return;
+        if(!current())return;
         return openCompound(book,publicFunds,latest,(action,code)=>{
           if(action==="verify"){
             editor(host,book.rows.findIndex(r=>r.code===code),byCode(code),trigger);
@@ -621,7 +664,8 @@ function paint(host) {
           }
         },k,host,trigger);
       }).catch(()=>{
-        document.querySelector("dialog.cr-desk")?.close();
+        if(!current())return;
+        host.querySelector("dialog.cr-desk")?.close();
         trigger.textContent="研究暂不可用，点此重试";
       }).finally(()=>{trigger.disabled=false;});
     }
@@ -723,13 +767,10 @@ export function showFunds(host,snapshot,series) {
     };
     document.addEventListener("visibilitychange",rollover);
     setInterval(rollover,30000);
-    try {
-      const raw=localStorage.getItem(storageKey)||localSeed;
-      book=raw?readBook(raw):emptyBook();
-    }catch {
-      book=localSeed?readBook(localSeed):emptyBook();
-      warning="本机存储暂不可读。请先检查浏览器权限或导入备份。";
-    }
+    ({book,warning}=store.read());
+    window.addEventListener("storage",e=>{
+      if((e.key===store.key&&store.changed(e.newValue))||e.key===null)showConflict();
+    });
   }
   if(host.id!=="fund-impact" && (host.id!=="fund-list"||host.dataset.batch===(latest?.batch_id||"")) && host.dataset.day===today() && host.dataset.state===String(revision)) {
     $(host,"[data-guide]")?.syncGuide?.();

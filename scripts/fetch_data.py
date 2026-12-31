@@ -1075,7 +1075,8 @@ def fetch_cn_etfs_live(
     if not cache_only:
         nav_codes = sorted({m["code"] for m in CORE_CN_ETFS} | {q["id"] for q in QDII_CODES})
         nav_cache, nav_fetched_codes = fetch_eastmoney_etf_nav_history(
-            nav_codes, nav_cache, oldest_needed_by_code=oldest_needed_by_code, recovery=recovery)
+            nav_codes, nav_cache, oldest_needed_by_code=oldest_needed_by_code, recovery=recovery,
+            through=through, origins=nav_origins)
         if recovery:
             recovery.repair_nav(nav_cache, nav_origins)
             recovery.nav_origins = nav_origins

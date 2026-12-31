@@ -33,6 +33,28 @@ def missing(days, rows, code):
     return [d for d in days if not positive(rows.get(d, {}).get(code))]
 
 
+def nav_row(row, code, *, sina=False):
+    """Validate identity, date and absolute unit NAV before comparing feeds."""
+    if not isinstance(row, dict):
+        raise ValueError("Malformed NAV record")
+    for field in ("FCODE", "fundCode", "fundcode"):
+        if row.get(field) not in (None, "", code):
+            raise ValueError("Foreign fund in NAV data")
+    raw_day = row["fbrq" if sina else "FSRQ"]
+    if not isinstance(raw_day, str) or (len(raw_day) != 10 and raw_day[10:11] not in ("T", " ")):
+        raise ValueError("Invalid NAV date")
+    day = date.fromisoformat(raw_day[:10]).isoformat()
+    if day != raw_day[:10]:
+        raise ValueError("Unexpected NAV date format")
+    raw = row["jjjz" if sina else "DWJZ"]
+    if isinstance(raw, bool):
+        raise ValueError("Invalid NAV type")
+    value = round(float(raw), 4)
+    if not positive(value):
+        raise ValueError("Invalid unit NAV")
+    return day, value
+
+
 def em_history(code, start, end, get):
     result = {}
     for page in range(1, 8):
@@ -40,9 +62,8 @@ def em_history(code, start, end, get):
         items = json.loads(get("https://api.fund.eastmoney.com/f10/lsjz?" + query,
                                headers={"Referer": "https://fundf10.eastmoney.com/"}, timeout=8))["Data"]["LSJZList"]
         for row in items:
-            d = date.fromisoformat(row["FSRQ"]).isoformat()
-            value = round(float(row["DWJZ"]), 4)
-            if start <= d <= end and positive(value) and result.setdefault(d, value) != value:
+            d, value = nav_row(row, code)
+            if start <= d <= end and result.setdefault(d, value) != value:
                 raise ValueError("Conflicting NAV")
         if len(items) < 20 or start in result:
             break
@@ -57,9 +78,8 @@ def sina_nav(code, start, end, get):
         raise ValueError("NAV feed rejected request")
     values = {}
     for row in result["data"]["data"]:
-        day = date.fromisoformat(row["fbrq"][:10]).isoformat()
-        value = round(float(row["jjjz"]), 4)
-        if start <= day <= end and positive(value):
+        day, value = nav_row(row, code, sina=True)
+        if start <= day <= end:
             if values.setdefault(day, value) != value:
                 raise ValueError("Conflicting NAV")
     return values
@@ -73,6 +93,7 @@ class Recovery:
         self.counts = Counter()
         self.days = {}
         self.nav_origins = {}
+        self.nav_conflicts = defaultdict(set)
         self.attempts = 0
 
     def note(self, kind, key, source, count=1):
@@ -122,7 +143,7 @@ class Recovery:
                     continue
                 filled = 0
                 for code, value in values.items():
-                    if code in codes and positive(value) and code not in cache.get(day, {}):
+                    if code in codes and positive(value) and not positive(cache.get(day, {}).get(code)):
                         cache.setdefault(day, {})[code] = value
                         origins.setdefault(day, {})[code] = "上交所 · 基金规模"
                         filled += 1
@@ -137,7 +158,10 @@ class Recovery:
         primary = primary or (lambda c, start, end: em_history(c, start, end, _http_get_text))
         stop = self.clock() + 130
         for code, days in self.days.items():
-            gaps = missing(days, cache, code)
+            # Keep quarantined dates out of both repairs and their reference sample.
+            blocked = self.nav_conflicts.get(code, ())
+            eligible = [d for d in days if d not in blocked]
+            gaps = missing(eligible, cache, code)
             if not gaps or self.clock() >= stop:
                 continue
             # The regular warm fetch only sees the last 20 entries.
@@ -149,12 +173,13 @@ class Recovery:
                     earlier = {}
                 count = 0
                 for d in older:
-                    if positive(earlier.get(d)) and code not in cache.get(d, {}):
+                    if positive(earlier.get(d)) and not positive(cache.get(d, {}).get(code)):
                         cache.setdefault(d, {})[code] = earlier[d]
+                        origins.get(d, {}).pop(code, None)
                         count += 1
                 if count:
                     self.note("nav", code, "东方财富", count)
-                    gaps = missing(days, cache, code)
+                    gaps = missing(eligible, cache, code)
                 if not gaps:
                     continue
             try:
@@ -163,7 +188,8 @@ class Recovery:
                 self.probes["新浪基金 · 净值复核", code] = "failed"
                 continue
             # Compare overlapping sessions before accepting a second provider.
-            common = [d for d in days if d in series and positive(cache.get(d, {}).get(code))]
+            common = [d for d in eligible if positive(series.get(d)) and positive(cache.get(d, {}).get(code))
+                      and origins.get(d, {}).get(code) != "新浪基金"]
             comparison = nav_comparison([(cache[d][code], series[d]) for d in common])
             if comparison != "matched":
                 self.note(comparison, code, "新浪基金")
@@ -172,7 +198,7 @@ class Recovery:
             self.probes["新浪基金 · 净值复核", code] = "ok" if any(positive(series.get(d)) for d in gaps) else "pending"
             count = 0
             for d in gaps:
-                if positive(series.get(d)) and code not in cache.get(d, {}):
+                if positive(series.get(d)) and not positive(cache.get(d, {}).get(code)):
                     cache.setdefault(d, {})[code] = series[d]
                     origins.setdefault(d, {})[code] = "新浪基金"
                     count += 1

@@ -166,30 +166,31 @@ function eventList(events,points) {
     <span>${money(e.amount)}${i&&e.kind==="value"?`<small>累计净收益 ${signed(byDay.get(e.date))}</small>`:""}</span>
     ${button("remove-event:"+i,"删除")}</div>`).reverse().join("");
 }
-function bindTracking(form,book,save,repaint) {
+function bindTracking(form,getBook,save,repaint) {
   const panel=form.closest("details"),amount=form.elements.eventAmount;
   const fill=$(form,"[data-fund=use-total]");
   const note=$(form,"[role=status]");
   panel.ontoggle=()=>{trackingOpen=panel.open;};
   if(fill) {
-    fill.onclick=()=>{amount.value=summary(book.rows).total/100;};
+    fill.onclick=()=>{amount.value=summary(getBook().rows).total/100;};
     form.elements.kind.onchange=()=>{amount.value="";fill.disabled=form.elements.kind.value!=="value";};
   }
   function record(events) {
-    try {save({...book,events});trackingOpen=true;repaint();}
+    try {save({...getBook(),events});trackingOpen=true;repaint();}
     catch(e){note.textContent=e.message;}
   }
   form.onsubmit=e=>{
     e.preventDefault();
-    const f=formValues(form), amount=cents(f.eventAmount), events=book.events||[];
+    const f=formValues(form), amount=cents(f.eventAmount), events=getBook().events||[];
     if(f.kind!=="value"&&events.some(x=>x.date===f.date&&x.kind===f.kind&&x.amount===amount)&&
       !confirm("同一天已有相同记录，确定再记一笔？"))return;
     record([...events,{date:f.date,kind:f.kind,amount}]);
   };
   for(const btn of panel.querySelectorAll("[data-fund^=remove-event]"))btn.onclick=()=>{
     const i=Number(btn.dataset.fund.split(":")[1]);
-    if(!i&&book.events.length>1){note.textContent="请先删除后续记录，再删除期初。";note.scrollIntoView({block:"center"});return;}
-    if(confirm("删除这一笔本机记录并重算收益？"))record(book.events.filter((_,j)=>i!==j));
+    const events=getBook().events;
+    if(!i&&events.length>1){note.textContent="请先删除后续记录，再删除期初。";note.scrollIntoView({block:"center"});return;}
+    if(confirm("删除这一笔本机记录并重算收益？"))record(events.filter((_,j)=>i!==j));
   };
 }
 
@@ -291,7 +292,7 @@ export function bindResearch(host,getBook,save,repaint,catalog,latest) {
   const bindings={
     compare:form=>bindComparison(form,getBook(),catalog,latest),
     targets:form=>bindAllocation(form,getBook,save),
-    events:form=>bindTracking(form,getBook(),save,repaint),
+    events:form=>bindTracking(form,getBook,save,repaint),
     stress:form=>bindStress(form,getBook())
   };
   for(const [key,bind] of Object.entries(bindings)){

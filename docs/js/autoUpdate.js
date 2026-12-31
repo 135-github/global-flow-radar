@@ -33,7 +33,8 @@ export function startUpdates({latest,refresh}){
         location.reload();
         return;
       }
-      if(!waiting){
+      if(waiting&&!canApply())return defer();
+      if(!waiting||Date.now()-lastCheck>=period){
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),10000);
         try{
@@ -48,7 +49,7 @@ export function startUpdates({latest,refresh}){
       }
       if(waiting){
         if(!canApply())return defer();
-        const updated=await refresh(canApply);
+        const updated=await refresh(id=>canApply()&&(!id||id===expected));
         if(!updated||expected&&latest()!==expected){
           if(!canApply())return defer();
           throw Error("retry");
@@ -75,7 +76,7 @@ export function startUpdates({latest,refresh}){
   }
   document.addEventListener("visibilitychange",resume);
   window.addEventListener("pageshow",e=>{if(e.persisted)resume();});
-  window.addEventListener("online",()=>{expected=null;waiting=true;resume();});
+  window.addEventListener("online",()=>{lastCheck=0;resume();});
   window.addEventListener("offline",()=>{clearTimeout(timer);mark("retry","网络断开，重连后自动同步");});
   document.addEventListener("input",e=>{
     const el=e.target;

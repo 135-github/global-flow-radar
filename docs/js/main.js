@@ -915,19 +915,19 @@ function initControls() {
   });
 
   bindQuoteTables(state,redrawTables);
-
   document.getElementById("btn-refresh")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
     const label = btn.querySelector("span") || btn;
     label.textContent = "同步中...";
     try {
-      await refreshSnapshot();
+      const ok = await refreshSnapshot({background:true});
       await state.poller?.triggerNow(true);
-      label.textContent = state.poller?.quoteState === "live" ? "已同步" : "已检查";
-      btn.title = label.textContent;
-      setTimeout(() => { label.textContent = btn.title = "刷新"; }, 1200);
+      label.textContent = ok ? "已同步" : "同步未完成";
+      btn.dataset.sync = ok ? "ready" : "retry";
+      btn.setAttribute("aria-label",btn.title = ok ? "数据已同步，点击刷新" : "同步未完成，点击重试");
     } finally {
+      setTimeout(() => { label.textContent = "刷新"; }, 1200);
       btn.disabled = false;
     }
   });
@@ -1281,7 +1281,6 @@ function commitSnapshotToUI(res, { preserveIfSameBatch = false } = {}) {
   handleRoute({background:preserveIfSameBatch});
   evaluateAlerts();
 }
-
 let refreshRun = null;
 function refreshSnapshot(opts = {}) {
   if (!refreshRun) refreshRun = applySnapshot(opts).finally(() => { refreshRun = null; });

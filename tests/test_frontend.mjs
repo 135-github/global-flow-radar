@@ -3928,6 +3928,15 @@ test("A valid preloaded chapter is consumed once and a broken disk cache is igno
   assert.deepEqual(requests,["decision"]);
 });
 
+test("An unexpected batch cannot update the active snapshot or cache",async t=>{
+  const {loader,files}=await isolatedSnapshot(t);
+  const before=(await loader.loadMarketData()).latest.batch_id;
+  for(const k of ["latest","history","analytics"])files[k]={...files[k],batch_id:"intermediate"};
+  assert.equal(await loader.loadMarketData(id=>id==="expected"),null);
+  assert.equal(loader.loadCachedMarketData().latest.batch_id,before);
+  assert.equal((await loader.loadMarketData(id=>id==="intermediate")).latest.batch_id,"intermediate");
+});
+
 test("A late old refresh cannot roll a newer snapshot backwards",async t=>{
   const {loader,files}=await isolatedSnapshot(t);
   let release;
@@ -4619,7 +4628,8 @@ test("Fund alternatives match the same company and quarter and never infer subsc
 });
 
 test("Fund search accepts aliases, multiple terms and leading zeroes",async()=>{
-  const {matchesFund}=await import("../docs/js/views/fundShelf.js");
+  const {fundFilter}=await import("../docs/js/views/fundShelf.js");
+  const matchesFund=(row,text)=>fundFilter(text)(row);
   const f={name:"示例纳斯达克100（QDII）C",group:"nas",code:"000123"};
   assert.ok(matchesFund(f,"纳指 １００"));
   assert.ok(matchesFund(f,"０００１２３"));
@@ -4627,4 +4637,49 @@ test("Fund search accepts aliases, multiple terms and leading zeroes",async()=>{
   assert.ok(!matchesFund(f,"标普"));
   assert.ok(!matchesFund(f,"纳指 000124"));
   assert.ok(matchesFund({...f,group:"sp"},"S&P500"));
+  assert.ok(!matchesFund(f,"纳指 A"));
+  assert.ok(matchesFund(f,"纳指C类"));
+  assert.ok(!matchesFund({name:"中证A500联接C",group:"broad"},"A类"));
+  assert.ok(matchesFund({name:"中证A500联接A（人民币）",group:"broad"},"a500 Ａ"));
+  assert.ok(!matchesFund(f,"123示例"));
+  assert.ok(!matchesFund(f,"C A"));
+});
+
+test("Fund store rejects stale windows, preserves broken data and isolates private seeds",async()=>{
+  const {fundStore}=await import("../docs/js/storage/fundStore.js");
+  const entries=new Map(), storage=()=>({
+    getItem:k=>entries.get(k)??null, setItem:(k,v)=>entries.set(k,v)
+  });
+  const a=fundStore(null,storage), b=fundStore(null,storage);
+  const original=a.read().book, old=b.read().book;
+  a.write({...original,budget:123});
+  assert.ok(b.changed(entries.get(a.key)));
+  assert.throws(()=>b.write(old),e=>e.conflict===true);
+  assert.equal(b.read().book.budget,123);
+  const local=fundStore(JSON.stringify(original),storage);
+  assert.notEqual(local.key,a.key);
+  assert.equal(local.read().book.budget,0);
+  entries.set(a.key,"broken");
+  assert.ok(a.read().warning);
+  assert.throws(()=>a.write(original));
+  a.write(original,{importing:true});
+  assert.ok([...entries].some(([key,value])=>key.startsWith(a.key+"_recovery_")&&value==="broken"));
+  entries.delete(a.key);
+  assert.throws(()=>a.write(original),e=>e.conflict===true);
+});
+
+test("Fund store never overwrites a list it could not read",async()=>{
+  const {fundStore}=await import("../docs/js/storage/fundStore.js");
+  let blocked=true, writes=0;
+  const store=fundStore(null,()=>{if(blocked)throw Error("denied");
+    return {getItem:()=>null,setItem:()=>{writes++;throw Error("quota");}};});
+  const {book,warning}=store.read();
+  assert.ok(warning);
+  blocked=false;
+  assert.throws(()=>store.write(book));
+  assert.equal(writes,0);
+  store.read();
+  assert.throws(()=>store.write(book));
+  assert.equal(writes,1);
+  assert.equal(store.changed(null),false);
 });

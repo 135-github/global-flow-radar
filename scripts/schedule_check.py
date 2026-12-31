@@ -88,7 +88,8 @@ def published_nav_gaps(snapshot, target, trust=None):
             print(f"[nav] {code} {target} probe unavailable ({type(exc).__name__})")
         # With no overlap, the full collector cannot safely accept the secondary feed.
         anchors = {d: group[code]["nav"] for d, group in recent.items()
-                   if d <= target and positive(group.get(code, {}).get("nav"))}
+                   if d <= target and positive(group.get(code, {}).get("nav"))
+                   and group[code].get("source") != "新浪基金"}
         if anchors:
             try:
                 other = sina_nav(code, min(min(anchors), min(days)), target, _http_get_text)

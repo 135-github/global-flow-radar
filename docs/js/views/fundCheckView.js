@@ -82,7 +82,7 @@ function allocation(plan,guide,active){
 
 import {placeTool} from "./fundShelf.js";
 
-export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit,jump}){
+export function openCheck({host,trigger,book,guide,catalog,getLatest,initial,commit,jump}){
   const dialog=document.createElement("dialog");
   dialog.className="ic-desk";
   dialog.setAttribute("aria-label","定投前检查");
@@ -107,6 +107,7 @@ export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit
     </section></div></div>`;
   const q=s=>dialog.querySelector(s),budget=q("[data-ic-budget]"),profile=q("[data-ic-profile]");
   const select=q("[data-ic-fund]"),form=q("form"),out=q("[data-ic-summary]"),detail=q("[data-ic-detail]");
+  const drafts=new Map();
   let day=today(),context=null,selected,items,loading=false,timer;
   const options=()=>({choice:+profile.value,budget:budget.valueAsNumber});
   const plan=()=>checkPlan(book,options(),day);
@@ -189,6 +190,14 @@ export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit
       <p data-ic-result aria-live="polite"></p>
       <small>保存预算、档位和这只的核对结果。${row?"持有金额不变。":"将作为零持仓候选加入清单。"}不会下单。</small>
       <button type="submit" class="btn-primary">保存到本机</button><div role="status"></div>`;
+    const draft=drafts.get(fund.code);
+    if(draft){
+      q("[name=status]").value=draft.status;
+      q("[name=limit]").value=draft.limit;
+      const pick=q("[name=pick]");
+      if(pick)pick.checked=draft.pick;
+      q("[role=status]").textContent="已恢复这只基金的未保存输入。";
+    }
     limitMode();totals();
   }
   function limitMode(){
@@ -206,13 +215,13 @@ export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit
     drawEvidence();
     try{
       const [data,stock]=await Promise.all([loadDiscovery().catch(()=>null),loadDailyStock().catch(()=>null)]);
-      if(dialog.open)context=researchContext(latest,data,stock,day);
+      if(dialog.open)context=researchContext(getLatest(),data,stock,day);
     }catch{context=null;}
     finally{loading=false;if(dialog.open)drawEvidence();}
   }
   function rollover(){
     if(day===today())return false;
-    day=today();context=null;
+    drafts.clear();day=today();context=null;
     show(selected);load();
     if(q("[role=status]"))q("[role=status]").textContent="已跨日，请重新核对。";
     return true;
@@ -252,7 +261,9 @@ export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit
     totals();
   };
   form.oninput=()=>{
-    if(q("[role=status]"))q("[role=status]").textContent="";
+    if(rollover())return;
+    drafts.set(selected.code,{...fields(),limit:q("[name=limit]").value,lane:sleeve(selected)});
+    q("[role=status]").textContent="这只基金的核对结果尚未保存。";
     limitMode();totals();
   };
   form.onsubmit=e=>{
@@ -260,7 +271,12 @@ export function openCheck({host,trigger,book,guide,catalog,latest,initial,commit
     if(rollover()||!form.checkValidity()||!budget.reportValidity()||!q("[name=status]"))return;
     try{
       const code=selected.code;
-      book=commit(recordCheck(book,options(),selected,fields(),day));
+      const values=fields();
+      book=commit(recordCheck(book,options(),selected,values,day));
+      drafts.delete(code);
+      if(values.pick)for(const draft of drafts.values()){
+        if(draft.lane===sleeve(selected))draft.pick=false;
+      }
       list();show(items.find(f=>f.code===code));
       q("[role=status]").textContent="已保存，未发起交易。";
     }catch(err){q("[role=status]").textContent=err.message;}

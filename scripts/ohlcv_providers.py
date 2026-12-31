@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sessions import DATES, OVERNIGHT, overnight_session
+from engines.recovery import nav_row, positive
 
 BJT = timezone(timedelta(hours=8))
 BROWSER_UA = (
@@ -652,6 +653,8 @@ def fetch_eastmoney_etf_nav_history(
     timeout: int = 10,
     http_get: Callable[..., str] = _http_get_text,
     recovery=None,
+    through: Optional[str] = None,
+    origins=None,
 ) -> Tuple[Dict[str, Dict[str, float]], int]:
     """
     Fetch official daily unit NAV (DWJZ) from Eastmoney fundf10 lsjz API (capped at 20 rows/page).
@@ -663,11 +666,16 @@ def fetch_eastmoney_etf_nav_history(
     headers = {"Referer": "https://fundf10.eastmoney.com/"}
     fetched_codes = 0
 
-    for code in codes:
-        existing_count = sum(1 for day_map in nav_cache.values() if code in day_map)
+    counts = {}
+    for values in nav_cache.values():
+        for code, value in values.items():
+            if positive(value):
+                counts[code] = counts.get(code, 0) + 1
+    for code in dict.fromkeys(codes):
+        existing_count = counts.get(code, 0)
         max_pages = 1 if existing_count >= 60 else max_pages_cold
         oldest_needed = oldest_needed_by_code.get(code)
-        code_ok = False
+        candidate, conflicts = {}, set()
 
         for page in range(1, max_pages + 1):
             url = f"https://api.fund.eastmoney.com/f10/lsjz?fundCode={urllib.parse.quote(code)}&pageIndex={page}&pageSize=20"
@@ -675,7 +683,9 @@ def fetch_eastmoney_etf_nav_history(
             for attempt in range(2):
                 try:
                     payload = json.loads(http_get(url, headers=headers, timeout=timeout))
-                    rows = (payload.get("Data") or {}).get("LSJZList") or []
+                    rows = (payload.get("Data") or {}).get("LSJZList")
+                    if not isinstance(rows, list):
+                        raise ValueError("Malformed NAV page")
                     break
                 except Exception as exc:
                     if attempt == 0:
@@ -686,28 +696,41 @@ def fetch_eastmoney_etf_nav_history(
                         if recovery:
                             recovery.note("failed", code, "东方财富净值")
                         print(f"[warn] EM NAV {code} p{page} failed: {exc}", file=sys.stderr)
-            if not rows:
+            if not isinstance(rows, list) or not rows:
                 break
 
             page_oldest: Optional[str] = None
             for r in rows:
-                dt = str(r.get("FSRQ") or "").strip()[:10]
-                dwjz = _safe_float(r.get("DWJZ"))
-                if len(dt) == 10 and dwjz is not None and dwjz > 0:
-                    if recovery and code in nav_cache.get(dt, {}) and nav_cache[dt][code] != round(dwjz, 4):
-                        recovery.note("conflict", code, "东方财富净值 " + dt)
-                        continue
-                    nav_cache.setdefault(dt, {})[code] = round(dwjz, 4)
-                    code_ok = True
-                    if page_oldest is None or dt < page_oldest:
-                        page_oldest = dt
+                try:
+                    dt, value = nav_row(r, code)
+                except (ValueError, TypeError, KeyError, OverflowError):
+                    continue
+                if through and dt > through:
+                    continue
+                if page_oldest is None or dt < page_oldest:
+                    page_oldest = dt
+                old = nav_cache.get(dt, {}).get(code)
+                if (positive(old) and old != value) or candidate.setdefault(dt, value) != value:
+                    conflicts.add(dt)
 
             if len(rows) < 20:
                 break
             if oldest_needed and page_oldest and page_oldest <= oldest_needed:
                 break
 
-        if code_ok:
+        # A conflict on the next page must not publish the first observation.
+        for dt in conflicts:
+            candidate.pop(dt, None)
+            if recovery:
+                recovery.nav_conflicts[code].add(dt)
+                recovery.note("conflict", code, "东方财富净值 " + dt)
+        for dt, value in candidate.items():
+            if not positive(nav_cache.get(dt, {}).get(code)):
+                nav_cache.setdefault(dt, {})[code] = value
+            # A matching primary observation can now serve as an independent anchor.
+            if origins is not None and origins.get(dt, {}).get(code) == "新浪基金":
+                origins[dt].pop(code)
+        if candidate:
             fetched_codes += 1
 
     return nav_cache, fetched_codes

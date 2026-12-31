@@ -84,6 +84,9 @@ class WindowChecks(unittest.TestCase):
             self.assertEqual(probe(), [])
         sina.return_value = {day:1.87, prev:1.8681}
         self.assertEqual(probe(), ["513100"])
+        report["recent"][prev]["513100"]["source"] = "新浪基金"
+        self.assertEqual(probe(), [])
+        report["recent"][prev]["513100"].pop("source")
         report["batch_id"] = "older"
         self.assertEqual(probe(), [])
         self.assertEqual(sina.call_count,5)

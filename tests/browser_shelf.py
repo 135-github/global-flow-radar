@@ -134,6 +134,8 @@ def check_updates(browser, base):
         q("[data-company-list]").wait_for()
         with p.expect_request("**/data/sentinel.json*"):pass
         core.clear()
+        with p.expect_request("**/data/sentinel.json*"):
+            p.evaluate("window.dispatchEvent(new Event('online'))")
         with p.expect_request("**/data/sentinel.json*"):pass
         assert not core
         q(".fd-filters [type=search]").fill("007339")
@@ -148,5 +150,53 @@ def check_updates(browser, base):
         assert q(".fd-product").count()==1
         assert sorted(k for k in core if k in ("latest.json","history.json","analytics.json"))==["analytics.json","history.json","latest.json"]
         print("Auto refresh OK: unchanged batch skipped, edit protected, new batch applied once",flush=True)
+    finally:
+        ctx.close()
+
+def check_storage(browser, base):
+    """Two tabs use one synthetic list, never a user's browser profile."""
+    assert base.startswith("http://127.0.0.1:")
+    ctx=browser.new_context(viewport={"width":390,"height":844},service_workers="block")
+    ctx.add_init_script("localStorage.setItem('gfr_v3_disclaimer_ok','1');localStorage.setItem('gfr_v4_poll_ms','0')")
+    ctx.set_default_timeout(6500)
+    a,b=ctx.new_page(),ctx.new_page()
+    def saved():
+        return a.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1'))")
+    def entry(page,code):
+        page.locator(".fs-find input").fill(code)
+        page.locator(f'[data-suggestions] [data-fund="check:{code}"]').click()
+        return page.locator("[data-ic-form]")
+    try:
+        for p in (a,b):
+            p.goto(base,wait_until="domcontentloaded")
+            p.locator(".fs-find input").wait_for()
+        first=entry(a,"007339")
+        second=entry(b,"007364")
+        first.locator("[name=status]").select_option("capped")
+        first.locator("[name=limit]").fill("12.34")
+        a.locator('[data-ic-step="-1"]').click()
+        assert first.locator("[name=limit]").input_value()==""
+        a.locator('[data-ic-step="1"]').click()
+        assert first.locator("[name=limit]").input_value()=="12.34"
+        first.locator("[type=submit]").click()
+        b.locator('[data-fund="reread"]').wait_for()
+        second.locator("[type=submit]").click()
+        assert "没有覆盖" in second.locator("[role=status]").inner_text()
+        assert [row["code"] for row in saved()["rows"]]==["007339"]
+        b.once("dialog",lambda dialog:dialog.accept())
+        b.locator('[data-fund="reread"]').click()
+        second=entry(b,"007364")
+        second.locator("[type=submit]").click()
+        assert [row["code"] for row in saved()["rows"]]==["007339","007364"]
+        b.locator("[data-ic-close]").click()
+        b.locator("#fund-book [name=incoming]").fill("235")
+        b.locator("#fund-book [data-guide] .fd-actions button").click()
+        assert saved()["guide"]["budget"]==235
+        b.locator(".fd-tracking summary").click()
+        b.locator("[data-events] [name=date]").fill("2025-01-02")
+        b.locator("[name=eventAmount]").fill("83")
+        b.locator("[data-events] .btn-primary").click()
+        assert saved()["guide"]["budget"]==235 and len(saved()["events"])==1
+        print("Fund storage OK: draft isolation, stale write blocked, reload, cash flow and budget",flush=True)
     finally:
         ctx.close()

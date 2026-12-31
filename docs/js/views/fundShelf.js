@@ -3,10 +3,26 @@ import {escHtml as h} from "../format.js";
 
 const aliases={large:"沪深300 hs300",broad:"中证a500",nas:"纳指 纳斯达克100 nasdaq ndx",
   sp:"标普500 sp500 s&p500",short:"政金债 政策性金融债",bank:"国开债",gold:"黄金 gold"};
-const normalize=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[\s·（）()\-]/g,"");
-export function matchesFund(row,query){
-  const text=normalize([row.code,row.name,groups[row.group]?.[0],aliases[row.group]].join(" "));
-  return query.normalize("NFKC").trim().split(/\s+/).every(term=>text.includes(normalize(term)));
+const normalize=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[\s·()\-]/g,"");
+export const shareClass=row=>normalize(row.name).match(/([ac])类?(?:人民币)?$/)?.[1].toUpperCase()||"";
+
+export function fundFilter(query){
+  const terms=[],classes=new Set();
+  for(const word of String(query??"").normalize("NFKC").trim().split(/\s+/)){
+    const term=normalize(word);
+    // A500, Nasdaq and company names can contain A or C without identifying a share class.
+    const parts=term.match(/^(.*?)([ac])类?$/);
+    if(parts&&(!parts[1]||/[\u3400-\u9fff\d]$|etf$|qdii$|lof$|nasdaq$/.test(parts[1]))){
+      classes.add(parts[2].toUpperCase());
+      if(parts[1])terms.push(parts[1]);
+    }else if(term)terms.push(term);
+  }
+  if(!terms.length&&!classes.size)return ()=>true;
+  return row=>{
+    if(classes.size&&(classes.size!==1||!classes.has(shareClass(row))))return false;
+    const fields=[row.code,row.name,groups[row.group]?.[0],...(aliases[row.group]||"").split(" ")].map(normalize);
+    return terms.every(term=>fields.some(field=>field.includes(term)));
+  };
 }
 
 // Horizontal drags and buttons move a single card. Vertical page scroll and pinch stay native.
