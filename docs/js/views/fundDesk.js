@@ -622,7 +622,7 @@ function paint(host) {
     };
   }
   host.onclick=e=>action(e.target.closest("[data-fund]")?.dataset.fund,e.target.closest("button"));
-  function action(cmd,trigger){
+  function action(cmd,trigger,trial){
     if(!cmd)return;
     const [act,k,shareCode]=cmd.split(":");
     const intent=++toolIntent, route=location.hash;
@@ -666,7 +666,7 @@ function paint(host) {
       import("./fundCheckView.js").then(({openCheck})=>{
         if(!current())return;
         let original=book;
-        openCheck({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k,research:act==="research",
+        openCheck({host,trigger,book,guide:trial||guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k,research:act==="research",
           commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
@@ -699,9 +699,9 @@ function paint(host) {
           latest:()=>latest,commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
-          },go:cmd=>{
+          },go:(cmd,trial)=>{
             closeTool();
-            action(cmd,host.querySelector("[data-fund=journey]")||trigger);
+            action(cmd,host.querySelector("[data-fund=journey]")||trigger,trial);
           }});
       }).catch(()=>{
         if(!current())return;

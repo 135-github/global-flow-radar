@@ -226,7 +226,13 @@ export async function openJourney({host,trigger,book,guide,catalog,latest,commit
     const a=button.dataset;
     message.textContent="";
     if("fjClose" in a)return panel.close();
-    if(a.fjGo)return go(a.fjGo);
+    if(a.fjGo){
+      if(a.fjGo.startsWith("check")&&!checkPlan(state.book,state.guide)){
+        message.textContent="请先填写有效的整元预算。";
+        q("[data-fj-budget]")?.focus();return;
+      }
+      return go(a.fjGo,{...state.guide});
+    }
     if("fjSync" in a){
       button.disabled=true;
       message.textContent="只读取通用公开资料，不上传清单。";

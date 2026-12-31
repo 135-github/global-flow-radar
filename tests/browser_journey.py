@@ -57,7 +57,13 @@ def check_journey(browser, url, width, dest=None):
         p.once("dialog",lambda d:d.accept())
         q("[data-fj-delete]").click()
         assert q("[data-fj-delete]").count()==0
-        q("[data-fj-close]").click()
+        tab(2)
+        q("[data-fj-budget]").fill("456")
+        q("[data-fj-choice='0']").click()
+        q("[data-fj-go=check]").click()
+        assert q("[data-ic-budget]").input_value()=="456"
+        assert q("[data-ic-profile]").input_value()=="0"
+        assert not p.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1')).guide")
         assert all(r.method=="GET" and "sample-note-private" not in r.url for r in calls)
         assert not errors,errors
         print("Journey verified",width)
