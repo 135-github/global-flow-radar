@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V30\.0\.0/);
+  assert.match(shell,/V30\.1\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 30\.0\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v30\.0\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 30\.1\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v30\.1\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V30\.0\.0/);
+  assert.match(annualSrc, /Global Flow Radar V30\.1\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"30\.0\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"30\.1\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4880,4 +4880,49 @@ test("Stress shocks cannot spend cash beyond the user-confirmed cap",()=>{
   assert.deepEqual(journey.stressPlan(plan,[0,-50,0,0,0]),{now:-50,after:-100,total:10100});
   assert.equal(journey.stressPlan(plan,[0,-101,0,0,0]),null);
   assert.equal(journey.stressPlan({...plan,outside:50},[0,-50,0,0,0]),null);
+});
+
+import {inspectPath,rollingYear,commonDays} from "../docs/js/fundPair.js";
+
+test("Pair recovery uses the deepest episode, not an earlier dip or pre-window return",()=>{
+  const days=[1,2,3,4,5,8].map(n=>"2024-01-0"+n);
+  const path=[.4,-.04,.25,-.2,0,.25].map((x,i)=>[days[i],x]);
+  const stats={curve:[100,120],total:20,drawdown:-20};
+  const dates=[days[0],days.at(-1)];
+  const history=inspectPath(path,dates,stats);
+  assert.equal(history.deepest.peak,days[2]);
+  assert.equal(history.deepest.low,days[3]);
+  assert.equal(history.deepest.days,4);
+  assert.equal(history.deepest.recovered,days[5]);
+  assert.deepEqual(inspectPath(path.slice(1),dates,stats),history);
+  assert.equal(inspectPath(path.slice(2),dates,stats),null);
+  const pending=inspectPath(path.slice(0,-1),[days[0],days[4]],{curve:[100,96],total:-4,drawdown:-20});
+  assert.equal(pending.deepest.days,null);
+  assert.equal(commonDays([history,pending]).length,5);
+  assert.equal(commonDays([null,history])[0][0].growth,0);
+  assert.deepEqual(commonDays([null,null]),[]);
+});
+
+test("Pair history rejects gaps, unexpected changes, unordered paths and incompatible checkpoints",()=>{
+  const dates=["2025-01-01","2025-01-02","2025-01-03"];
+  const path=dates.map(d=>[d,0]);
+  const stats={curve:[100,100,100],total:0,drawdown:0};
+  assert.equal(inspectPath(path,dates,stats).deepest,null);
+  for(const broken of [[...path,path[1]],[path[0],path[2]],[...path].reverse(),
+    [[dates[0],null],...path.slice(1)],[[dates[0],.8],...path.slice(1)]]){
+    assert.equal(inspectPath(broken,dates,stats),null);
+  }
+  for(const unexpected of [{total:1},{drawdown:-2},{curve:[100,109,100]}])
+    assert.equal(inspectPath(path,dates,{...stats,...unexpected}),null);
+  const gap=[...dates,"2025-02-03"];
+  assert.equal(inspectPath(gap.map(d=>[d,0]),gap,{...stats,curve:[100,100,100,100]}),null);
+});
+
+test("Rolling returns match month ends, skip short windows, and never count missing observations",()=>{
+  const dates=["2024-01-02","2024-01-31","2024-02-29","2025-01-31","2025-02-28"];
+  const result=rollingYear(dates,[10,80,100,100,75]);
+  assert.deepEqual(result,{low:-25,high:25,positive:1,count:2});
+  assert.equal(rollingYear([dates[0],dates[3]],[10,100]),null);
+  assert.equal(rollingYear([dates[1],dates[3]],[10,0]),null);
+  assert.equal(rollingYear([dates[1],dates[3]],[10]),null);
 });

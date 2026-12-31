@@ -79,6 +79,21 @@ class ShareCompare(unittest.TestCase):
         with self.assertRaises(ValueError):
             read(html.replace("2027-01-04","2026-12-31"))
 
+    def test_daily_includes_common_five_year_anchor_when_peer_lags(self):
+        start = date(2021, 12, 30)
+        end = date(2026, 12, 31)
+        path = [(start+timedelta(days=i),0.) for i in range((end-start).days+1)]
+        histories = {"000051": (path,1), "110020": (path[:-1],1)}
+        result = dict(day=end.isoformat(),errors=[])
+        with patch.object(fc,"GROUPS",{"large":("沪深300指数","000051 110020")}), patch.object(
+                fc,"CODES",{"000051":"large","110020":"large"}), patch.object(fc,"snapshot",return_value=(1,None)):
+            fc.attach(result,{},lambda url:"",histories)
+            fc.validate(result)
+            block=result["comparison"]
+            self.assertEqual(block["groups"]["large"]["5"]["dates"][0],start.isoformat())
+            self.assertEqual(block["daily"]["000051"][0][0],start.isoformat())
+            self.assertEqual(block["daily"]["000051"][-1][0],end.isoformat())
+
     def test_isolated_failure_and_reuse(self):
         from unittest.mock import Mock
         day="2026-12-30"

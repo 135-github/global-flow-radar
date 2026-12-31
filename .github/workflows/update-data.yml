@@ -95,13 +95,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run v30.0.0 unit test suite
+      - name: Run v30.1.0 unit test suite
         if: steps.plan.outputs.collect == 'true'
         run: |
           pytest tests/ -v
           node --test tests/test_frontend.mjs
 
-      - name: Fetch verified v30.0.0 market, macro liquidity, CFTC COT, official shares & yield data
+      - name: Fetch verified v30.1.0 market, macro liquidity, CFTC COT, official shares & yield data
         if: steps.plan.outputs.collect == 'true'
         env:
           REFRESH_RESEARCH: ${{ github.event_name != 'schedule' && inputs.clock != 'external' }}
@@ -133,7 +133,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
-            git commit -m "chore(data): update v30.0.0 verified snapshots, 15Y lake, SEC 13F & 5Y histories"
+            git commit -m "chore(data): update v30.1.0 verified snapshots, 15Y lake, SEC 13F & 5Y histories"
             git push
           fi
 

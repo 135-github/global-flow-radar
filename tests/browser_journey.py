@@ -32,13 +32,56 @@ def check_journey(browser, url, width, dest=None):
         tab(1)
         q("[data-fj-years='3']").click()
         assert "007339" in q("[data-fj-body]").inner_text()
+        q("[data-fj-side='1']").select_option("110020")
+        assert q("[data-fj-side='0']").input_value()=="007339"
+        q("[data-fj-swap]").click()
+        assert q("[data-fj-side='0']").input_value()=="110020"
+        assert q("[data-fj-side='1']").input_value()=="007339"
+        q("[data-fj-side='1']").select_option("110020")
+        assert q("[data-fj-side='0']").input_value()=="007339"
         layout("compare")
+        # A stale or offline research feed can legitimately suppress the chart.
+        if q("[data-fp-seek]").count():
+            seek=q("[data-fp-seek]")
+            seek.press("Home")
+            first=q("[data-fp-date]").inner_text()
+            q("[data-fp-step='1']").click()
+            assert first<q("[data-fp-date]").inner_text()
+            seek.press("End")
+            last=q("[data-fp-date]").inner_text()
+            q("[data-fj-mode=depth]").click()
+            assert q("[data-fp-date]").inner_text()==last
+            plot=q("[data-fp-plot]")
+            plot.scroll_into_view_if_needed()
+            rect=plot.bounding_box()
+            p.mouse.move(rect["x"]+1,rect["y"]+12)
+            p.mouse.down()
+            p.mouse.move(rect["x"]+rect["width"]*.5,rect["y"]+6,steps=5)
+            p.mouse.up()
+            assert first<q("[data-fp-date]").inner_text()<last
+            assert not p.evaluate("window.getSelection().toString()")
+            if q("[data-fj-mode=diff]").count():
+                q("[data-fj-mode=diff]").click()
+                assert "元" in q("[data-fp-value]").inner_text()
+                layout("difference")
+        q("[data-fj-group]").select_option("gem")
+        assert q("[data-fj-side]").count()==1
+        assert not q("[data-fj-swap]").count()
+        q("[data-fj-group]").select_option("large")
+        q("[data-fj-side='0']").select_option("007339")
         tab(2)
         q("[data-fj-budget]").fill("0")
         assert "整数" in q("[data-fj-money]").inner_text()
         q("[data-fj-budget]").fill("320")
         q("[data-fj-choice='2']").click()
         assert "320.00" in q("[data-fj-money]").inner_text()
+        assert q(".fj-weights").count()==1
+        q(".fj-desk details summary").click()
+        shock=q("[data-fj-change='0']")
+        before=shock.input_value()
+        shock.fill("-11")
+        q("[data-fj-reset]").click()
+        assert shock.input_value()==before
         layout("plan")
         tab(3)
         q("[data-fj-note=reason]").fill("sample-note-private")
@@ -64,6 +107,11 @@ def check_journey(browser, url, width, dest=None):
         assert q("[data-ic-budget]").input_value()=="456"
         assert q("[data-ic-profile]").input_value()=="0"
         assert not p.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1')).guide")
+        p.reload(wait_until="domcontentloaded")
+        for i in [2,3,1]:
+            q(f"[data-fund='journey:{i}']").click()
+            assert q(".fj-tabs [aria-pressed=true]").get_attribute("data-fj-tab")==str(i)
+            q("[data-fj-close]").click()
         assert all(r.method=="GET" and "sample-note-private" not in r.url for r in calls)
         assert not errors,errors
         print("Journey verified",width)

@@ -5,10 +5,10 @@ import {loadDiscovery,loadDailyStock} from "../data.js";
 import {research,valuationReadout} from "../discovery.js";
 import {researchContext,indexPosition,reviewFund,checkPlan} from "../fundCheck.js";
 import {ledger} from "../compound.js";
-import {replay,stressPlan,observe,checkpoints} from "../journey.js";
+import {stressPlan,observe,checkpoints} from "../journey.js";
 import {placeTool} from "./fundShelf.js";
 import {money,signed,percent} from "./fundResearchView.js";
-import {evidence} from "./shareCompare.js";
+import {compare,bindTrace} from "./pairView.js";
 
 const tabs=["看方向","比基金","算投入","做复盘"];
 const pct=n=>Number.isFinite(n)?n.toFixed(2)+"%":"待核";
@@ -66,25 +66,16 @@ function selector(catalog,book,fund){
     <small>销售平台当日状态 · ${flag(fund,book)}。请在交易页按代码核实限购、费率与可售状态。</small>`;
 }
 
-function compare({catalog,book,ctx,fund,years,guide}){
-  const {group,code}=fund;
-  const samples=catalog.filter(f=>f.group===group).map(row=>({row}));
-  const {entries,dates}=evidence(ctx.data,group,samples,catalog,years,ctx.day);
-  const examples=entries.map(e=>({...e,sim:replay(dates,e.stats?.curve,guide.budget)}));
-  const held=new Set(book.rows.filter(r=>r.amount>0).map(r=>r.code));
-  examples.sort((a,b)=>Number(held.has(b.row.code))-Number(held.has(a.row.code)));
-  const first=examples.find(e=>e.sim)?.sim;
-  return `<h3>${groups[group][0]} · 同期对照</h3>
-    <div class="fj-actions">${nav(0,"换方向")}${[1,3,5].map(y=>`<button data-fj-years="${y}" aria-pressed="${years===y}">${y} 年</button>`).join("")}</div>
-    <p>${first?`${h(dates[0])} 至 ${h(dates.at(-1))} · 每月 ${guide.budget} 元，共 ${first.count} 次，合计 ¥${money(first.paid)}。`:"暂无可比区间。可缩短年限或切换方向。"} 先列持有份额，不按收益排名。</p>
-    <div class="fj-actions">${jump("check:"+code,"核对 "+code+" 当日额度")}${nav(2,"算下一笔")}</div>
-    <div class="fj-cards">${examples.map(({row:r,te,fee,stats,sim})=>`
-      <button data-fj-pick="${r.code}" aria-pressed="${r.code===code}">
-      <small>${r.code} · ${held.has(r.code)?"已持有 · ":""}${flag(r,book)}</small><b>${h(r.name)}</b>
-      <div class="fj-stats">${metric("年运作费",pct(fee))}${metric("跟踪误差",pct(te))}${metric("最大回撤",pct(stats?.drawdown))}
-      ${metric("总回报",pct(stats?.total))}${metric("年化",pct(stats?.annual))}${metric("月投盈亏",sim?signed(sim.profit):"—")}</div></button>`).join("")}</div>
-    <p>净值回报已计入运作费用。按每月最后一个共同样本点等额投入，终月只估值，采用分红再投资口径的抽样曲线估算。未扣申赎费，未模拟限购。缺少数据会留空。</p>
-    <div class="fj-actions">${nav(0,"返回方向")}${nav(3,"记录观察")}</div>`;
+function allocationDrift(plan){
+  const after=plan.total+plan.placed+plan.held;
+  return `<div class="fj-weights">
+    <div><b>资金占比</b><span>现在</span><b>投后</b><span>目标</span></div>
+    ${[...plan.lines,{label:"本次暂留",value:0,today:plan.held,weight:0}].map(l=>{
+      const v=l.value+l.today;
+      return `<div><span>${l.label}</span><span>${percent(l.value,plan.total)}</span><b>${percent(v,after)}</b><span>${l.weight}%</span>
+      <i><i style="width:${100*v/after}%"></i><em style="left:${l.weight}%"></em></i></div>`;
+    }).join("")}
+    <small>色条按已核可投金额计算，竖线为目标。投后总额 ¥${money(after)}，含本次暂留。各项独立四舍五入。</small></div>`;
 }
 
 function allocation(state){
@@ -96,7 +87,7 @@ function allocation(state){
     <div data-fj-money aria-live="polite">${calculation(state)}</div>
     <details><summary>调整压力测试 · 各方向涨跌幅</summary>
     <div class="fj-cards">${sleeves.map((s,i)=>`<label>${s.label}（%）<input data-fj-change="${i}" type="number" min="-100" max="100" step="any" value="${shocks[i]}"></label>`).join("")}</div>
-    <small>可在 −100 至 100 之间调整。假设各类资产同时变化，暂留资金按不涨不跌处理。</small></details>
+    <button data-fj-reset>恢复默认情景</button><small>可在 −100 至 100 之间调整。假设各类资产同时变化，暂留资金按不涨不跌处理。</small></details>
     <div class="fj-actions">${jump("check","选择份额与核对额度")}${nav(3,"记录观察")}</div>`;
 }
 
@@ -106,7 +97,8 @@ function calculation({book,guide,shocks}){
   if(plan.outside)return `<p>有 ¥${money(plan.outside)} 不属于这五个方向，先核对分类，再分配。</p>${jump("growth","复利试算")}`;
   const stress=stressPlan(plan,shocks);
   return `<div class="fj-stats fj-summary">${metric("本次预算","¥"+money(guide.budget*100))}${metric("已核可投","¥"+money(plan.placed))}${metric("暂留","¥"+money(plan.held))}</div>
-    ${plan.lines.map(l=>`<div class="fj-line"><b>${l.label}<small>${percent(l.value,plan.total)} → 目标 ${l.weight}%</small></b>
+    ${allocationDrift(plan)}
+    ${plan.lines.map(l=>`<div class="fj-line"><b>${l.label}<small>待补 ¥${money(l.left)}</small></b>
     <span>计划 ¥${l.add}<small>可投 ¥${money(l.today)}</small></span>
     <span>${l.reason}<small>${l.row?.code||""}</small></span></div>`).join("")}
     <small>试算只用已设置的份额。未核实或超过当日额度的资金暂留。试算不会修改已保存的方案或下单。</small>
@@ -156,7 +148,7 @@ async function publicSnapshot(){
   }finally{clearTimeout(timer);}
 }
 
-export async function openJourney({host,trigger,book,guide,catalog,latest,commit,go}){
+export async function openJourney({host,trigger,book,initial=0,guide,catalog,latest,commit,go}){
   const panel=document.createElement("dialog");
   panel.className="fj-desk";
   panel.setAttribute("aria-label","长期投资工作台");
@@ -166,41 +158,81 @@ export async function openJourney({host,trigger,book,guide,catalog,latest,commit
     <div class="fj-header"><small data-fj-source>正在核对公开资料…</small>${offline?'<button data-fj-sync title="只获取公开资料，持仓不上传">联网更新本面板</button>':""}</div>
     <p role="status" data-fj-message></p><div data-fj-body></div>`;
   const q=s=>panel.querySelector(s),body=q("[data-fj-body]"),message=q("[data-fj-message]");
-  let timer;
+  let timer,started=false;
+  async function loadResearch(){
+    if(started||!state.loading)return;
+    started=true;
+    const [data,stock]=await Promise.all([loadDiscovery().catch(()=>null),loadDailyStock().catch(()=>null)]);
+    if(!panel.open||!state.loading)return;
+    state.loading=false;
+    state.ctx=researchContext(latest(),data,stock);
+    source();
+    if(state.tab===2)return;
+    if(state.tab===3){
+      const temp=document.createElement("div");
+      temp.innerHTML=journal(state);
+      body.querySelector("section:last-child").replaceWith(temp.querySelector("section:last-child"));
+      return;
+    }
+    const active=document.activeElement;
+    const lane=q(".fj-lanes")?.scrollLeft,chips=q(".fp-chips")?.scrollLeft;
+    const focus=body.contains(active)&&[...active.attributes].find(a=>a.name.startsWith("data-fj-"));
+    const expanded=[...body.querySelectorAll("details[open]")].map(el=>el.querySelector("summary").textContent);
+    draw();
+    if(lane&&q(".fj-lanes"))q(".fj-lanes").scrollLeft=lane;
+    if(chips&&q(".fp-chips"))q(".fp-chips").scrollLeft=chips;
+    for(const el of body.querySelectorAll("details"))el.open=expanded.includes(el.querySelector("summary").textContent);
+    if(focus)body.querySelector("["+focus.name+"="+JSON.stringify(focus.value)+"]")?.focus({preventScroll:true});
+  }
   panel.onclose=()=>{clearInterval(timer);panel.remove();};
   panel.onclick=e=>{if(e.target.closest("[data-fj-close]"))panel.close();};
   placeTool(panel,host,trigger);
-  const preferred=g=>catalog.find(f=>f.group===g&&book.rows.some(r=>r.code===f.code&&r.group===g&&r.amount&&!r.partial))||catalog.find(f=>f.group===g);
+  const preferred=g=>{
+    const held=book.rows.filter(r=>r.group===g&&r.amount&&!r.partial).sort((a,b)=>b.amount-a.amount);
+    for(const r of held){
+      const match=catalog.find(f=>f.group===g&&f.code===r.code);
+      if(match)return match;
+    }
+    return catalog.find(f=>f.group===g);
+  };
   const {overlap}=summary(book.rows);
-  const state={book,guide:{...guide},catalog,ctx:researchContext(null,null,null),tab:0,years:1,
+  const state={book,guide:{...guide},catalog,ctx:researchContext(null,null,null),tab:tabs[initial]?initial:0,years:1,mode:"growth",loading:true,
     fund:preferred(overlap[0]?.key)||catalog.find(f=>book.rows.some(r=>r.amount&&r.code===f.code))||catalog[0],
     shocks:sleeves.map(s=>s.shock),reason:"",risk:""};
   const drafts=new Map();
   function setFund(fund){
     if(!fund||fund===state.fund)return;
     drafts.set(state.fund.code,[state.reason,state.risk]);
+    if(fund.group!==state.fund.group){state.peer=null;state.cursor=null;}
+    if(fund.code===state.peer)state.peer=state.fund.code;
     state.fund=fund;
     [state.reason,state.risk]=drafts.get(fund.code)||["",""];
+  }
+  function source(){
+    const {data}=state.ctx;
+    q("[data-fj-source]").textContent=(data?"研究数据 "+data.day:state.loading&&state.tab===2?"按本机清单试算":state.loading?"正在核对公开资料…":"公开资料待更新")+
+      (offline?" · 个人记录仅在本机":" · "+state.fund.code);
   }
   function draw(tab=state.tab){
     state.tab=tab;
     panel.querySelectorAll(".fj-tabs button").forEach((el,i)=>el.setAttribute("aria-pressed",String(i===tab)));
-    const {data}=state.ctx;
-    q("[data-fj-source]").textContent=(data?"研究数据 "+data.day:"公开资料待更新")+(offline?" · 个人记录仅在本机":" · "+state.fund.code);
+    source();
+    state.trace=null;
     body.innerHTML=[directions,compare,allocation,journal][tab](state);
+    if(tab===1)bindTrace(body,state);
+    if(tab!==2)loadResearch();
   }
   function selectTab(n){
     draw(n);
     panel.scrollIntoView({block:"start",behavior:"instant"});
     q(".fj-tabs [aria-pressed=true]").focus({preventScroll:true});
   }
-  const [data,stock]=await Promise.all([loadDiscovery().catch(()=>null),loadDailyStock().catch(()=>null)]);
-  if(!panel.open)return;
-  state.ctx=researchContext(latest(),data,stock);
   draw();
   const refreshDay=()=>{
     if(state.ctx.day===today())return;
     state.ctx=researchContext(null,null,null);
+    started=false;
+    state.loading=true;
     draw();
     message.textContent="已跨日。请重新核对额度并刷新研究资料。";
   };
@@ -215,14 +247,18 @@ export async function openJourney({host,trigger,book,guide,catalog,latest,commit
     }
   };
   panel.onchange=e=>{
-    if(!e.target.matches("[data-fj-code]"))return;
-    setFund(catalog.find(f=>f.code===e.target.value));
+    const el=e.target;
+    if(!el.matches("[data-fj-code],[data-fj-side],[data-fj-group]"))return;
+    const side=el.dataset.fjSide;
+    if(el.hasAttribute("data-fj-group"))setFund(preferred(el.value));
+    else if(side==="1"&&el.value!==state.fund.code)state.peer=el.value;
+    else setFund(catalog.find(f=>f.code===(side==="1"?state.peer:el.value)));
     draw();
-    q("[data-fj-code]").focus({preventScroll:true});
+    q(side!==undefined?`[data-fj-side="${side}"]`:el.hasAttribute("data-fj-group")?"[data-fj-group]":"[data-fj-code]").focus({preventScroll:true});
   };
   panel.onclick=async e=>{
     const button=e.target.closest("button");
-    if(!button||!panel.open)return;
+    if(!button||!panel.open||button.hasAttribute("data-fp-step"))return;
     const a=button.dataset;
     message.textContent="";
     if("fjClose" in a)return panel.close();
@@ -241,6 +277,7 @@ export async function openJourney({host,trigger,book,guide,catalog,latest,commit
         if(!panel.open)return;
         if(!checkPlan(state.book,state.guide)){message.textContent="请先填写有效的整元预算。";return;}
         if(state.ctx.data?.day>newer.data.day)throw Error();
+        state.loading=false;
         state.ctx=newer;
         draw();
         message.textContent="本面板已更新。重新打开文件时仍使用内置快照。";
@@ -256,14 +293,22 @@ export async function openJourney({host,trigger,book,guide,catalog,latest,commit
       }
       selectTab(Number(a.fjTab));return;
     }
-    if(a.fjLane)setFund(preferred(a.fjLane));
+    if("fjReset" in a){
+      state.shocks=sleeves.map(s=>s.shock);
+      panel.querySelectorAll("[data-fj-change]").forEach((el,i)=>el.value=state.shocks[i]);
+      q("[data-fj-money]").innerHTML=calculation(state);
+      return;
+    }
+    if(a.fjLane||a.fjGroupJump)setFund(preferred(a.fjLane||a.fjGroupJump));
+    if("fjSwap" in a)setFund(catalog.find(f=>f.code===state.peer));
+    if(a.fjMode)state.mode=a.fjMode;
     if(a.fjPick||a.fjRevisit){
       const selected=catalog.find(f=>f.code===(a.fjPick||a.fjRevisit));
       if(!selected){message.textContent="此份额已不在当前样本内。";return;}
       setFund(selected);
       if(a.fjRevisit){selectTab(0);return;}
     }
-    if(a.fjYears)state.years=Number(a.fjYears);
+    if(a.fjYears){state.years=Number(a.fjYears);state.cursor=null;}
     if(a.fjChoice!==undefined){
       if(!checkPlan(state.book,state.guide)){
         message.textContent="请先填写有效的整元预算。";
@@ -284,9 +329,13 @@ export async function openJourney({host,trigger,book,guide,catalog,latest,commit
         message.textContent="已删除这条观察记录。";
       }
     }catch(error){message.textContent=error.message;return;}
+    const offset=q(".fp-chips")?.scrollLeft;
     const scroll=q(".fj-lanes")?.scrollLeft;
     draw();
+    if(offset&&q(".fp-chips"))q(".fp-chips").scrollLeft=offset;
+    if(a.fjPick){selectTab(1);return;}
+    if(a.fjMode||"fjSwap" in a||a.fjGroupJump)q(a.fjMode?"[data-fj-mode][aria-pressed=true]":a.fjGroupJump?"[data-fj-group-jump][aria-pressed=true]":"[data-fj-swap]")?.focus({preventScroll:true});
     if(a.fjLane&&scroll)q(".fj-lanes").scrollLeft=scroll;
-    if(a.fjLane||a.fjYears||a.fjPick||a.fjChoice!==undefined)q("[aria-pressed=true]"+(a.fjLane?"[data-fj-lane]":a.fjYears?"[data-fj-years]":a.fjPick?"[data-fj-pick]":"[data-fj-choice]"))?.focus({preventScroll:true});
+    if(a.fjLane||a.fjYears||a.fjChoice!==undefined)q("[aria-pressed=true]"+(a.fjLane?"[data-fj-lane]":a.fjYears?"[data-fj-years]":"[data-fj-choice]"))?.focus({preventScroll:true});
   };
 }

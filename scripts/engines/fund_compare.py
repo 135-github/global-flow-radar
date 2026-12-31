@@ -166,6 +166,21 @@ def periods(items):
     return result
 
 
+def path_start(groups, code, latest):
+    """A peer may publish a week later. Preserve the earlier common baseline."""
+    floor = anniversary(latest, 5)
+    window = groups.get(CODES[code], {}).get("5", {})
+    if code in window.get("rows", {}):
+        dates = window["dates"]
+        if not dates:
+            raise ValueError("missing aligned baseline")
+        aligned = date.fromisoformat(dates[0])
+        if aligned < floor - timedelta(days=18):
+            raise ValueError("invalid aligned baseline")
+        floor = min(floor, aligned)
+    return floor
+
+
 def attach(result, previous, get, histories):
     from engines.discovery import performance
     day = result["day"]
@@ -218,7 +233,7 @@ def attach(result, previous, get, histories):
     # Keep trading dates (including gaps) so reviews never substitute a monthly price.
     daily = {k: old["daily"][k] for k in info if CODES[k] in reuse}
     for k, path in series.items():
-        start = anniversary(path[-1][0],5)
+        start = path_start(groups,k,path[-1][0])
         daily[k] = [[t.isoformat(),round(change,8)] for t,change in path if t>=start]
     result["comparison"] = dict(info=info,groups=groups,daily=daily)
 
@@ -231,9 +246,9 @@ def validate(result):
     if "daily" in block:
         assert set(block["daily"]) == set(block["info"])
         for code, path in block["daily"].items():
-            assert isinstance(path,list) and 0 < len(path) <= 1828
+            assert isinstance(path,list) and 0 < len(path) <= 1828+18
             assert path[-1][0] == block["info"][code]["day"]
-            floor = anniversary(date.fromisoformat(path[-1][0]),5)
+            floor = path_start(block["groups"],code,date.fromisoformat(path[-1][0]))
             previous = None
             for stamp,change in path:
                 d = date.fromisoformat(stamp)

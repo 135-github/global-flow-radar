@@ -71,10 +71,14 @@ function actions() {
 }
 function journeyLink(){
   const n=book.journal?.length||0;
-  return button("journey",`<span><small>长期投资　 /　 V30</small><b>从好公司找到合适的基金</b></span><span>看估值　选支付宝基金　${n?n+" 条观察":"做复盘"}</span>${icon("arrow")}`,"fj-entry");
+  const count=summary(book.rows).overlap.length;
+  const tasks=[["compass","看方向","企业与估值"],["pair","比基金",count?count+" 组同指数":"费用与回撤"],
+    ["weights","算投入","分配与限额"],["journal","做复盘",n?n+" 条观察":"观察与收益"]];
+  return `<nav class="fj-entry" aria-label="长期投资工作台">${tasks.map(([key,title,hint],i)=>
+    button("journey"+(i?":"+i:""),icon(key)+`<span>${title}<small>${hint}</small></span>`,"fj-task")).join("")}</nav>`;
 }
 function compoundLink(logged){
-  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V30.0　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V30.1　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
 }
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
@@ -695,7 +699,7 @@ function paint(host) {
       import("./journeyView.js").then(({openJourney})=>{
         if(!current())return;
         let original=book;
-        return openJourney({host,trigger,book,guide:guideDefaults(book),catalog:publicFunds,
+        return openJourney({host,trigger,book,initial:Number(k)||0,guide:guideDefaults(book),catalog:publicFunds,
           latest:()=>latest,commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
