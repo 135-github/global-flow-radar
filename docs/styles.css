@@ -4953,6 +4953,9 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 .fund-page .fs-find input{flex:1;min-width:0;padding-inline:10px;background:none;border:none;box-shadow:none}
 .fs-find>button,.fs-find [data-suggestions] button,.fs-clear,.fs-pager button{font:inherit;color:var(--accent);background:none;border:0;border-radius:8px;cursor:pointer;min-height:40px;font-weight:600}
 .fs-find>button{color:var(--panel);background:var(--accent);padding:0 18px}
+.fs-find>button[type=reset]{background:none;color:var(--text-sec);font-size:21px;line-height:1;padding:0;width:40px}
+.fs-find>button[type=reset]:hover{background:var(--panel-alt);color:var(--accent)}
+.fs-find input::-webkit-search-cancel-button{display:none}
 .fs-find [data-suggestions]{width:100%}
 .fs-find [data-suggestions] button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;width:100%;text-align:left;border-top:1px solid var(--border);border-radius:0}
 .fs-find [data-suggestions] small{white-space:nowrap}

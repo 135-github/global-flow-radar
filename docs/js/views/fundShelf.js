@@ -37,8 +37,13 @@ export function pager(label,count,expanded=false){
 
 export function bindShelf(root,view){
   const strip=root.querySelector("[data-strip]"),bar=root.querySelector("[data-pager]");
-  if(!strip||!bar)return;
+  if(!strip)return;
   const cards=Array.from(strip.children);
+  if(cards.length===1){
+    cards[0].toggleAttribute("data-current-card",true);
+    return;
+  }
+  if(!bar||!cards.length)return;
   const prev=bar.querySelector('[data-step="-1"]'),next=bar.querySelector('[data-step="1"]');
   const layout=bar.querySelector("[data-layout]");
   const current=bar.querySelector("[data-current]");
@@ -157,6 +162,9 @@ export function placeTool(panel,host,trigger){
     window.removeEventListener("hashchange",leave);
     if(active===entry)active=null;
     if(active||!entry.restore||!host.closest(".active")||host.classList.contains("off-topic"))return;
+    // A delayed close event must not steal focus from someone already typing.
+    const focused=document.activeElement;
+    if(focused&&focused!==document.body&&!panel.contains(focused)&&focused!==trigger)return;
     const source=trigger?.isConnected?trigger:Array.from(host.querySelectorAll("[data-fund]")).find(el=>el.dataset.fund===cmd);
     const target=source||host.querySelector("[data-current-card] button")||host.querySelector("button");
     target?.focus({preventScroll:true});

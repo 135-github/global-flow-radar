@@ -30,11 +30,14 @@ def check_shelf(browser, base, width, dest=None):
         assert "110020" in q("[data-ic-fund] option:checked").inner_text()
         q("[data-ic-return]").click()
         panel.wait_for(state="detached")
-        finder.fill("")
+        q(".fs-find button[type=reset]").click()
+        assert finder.input_value()=="" and finder.evaluate("el=>el===document.activeElement")
+        assert not q("[data-suggestions] button").count()
         finder.press("Enter")
         strip=q("#fund-list [data-strip]")
         strip.wait_for()
         q("[data-company-list]").wait_for()
+        assert q(".fd-product").count()==35 and q(".fd-filters [type=search]").input_value()==""
         active=q("#fund-list [data-current-card]")
         assert active.get_attribute("data-item")=="110020"
         shot("browse")
@@ -91,6 +94,7 @@ def check_shelf(browser, base, width, dest=None):
         q("#cmd-input").press("Enter")
         assert find.input_value()=="007339"
         assert q(".fd-product").count()==1
+        assert active.get_attribute("data-item")=="007339"
         q('[data-fund="check:007339"]').click()
         panel.locator(".ic-evidence").wait_for()
         assert "007339" in q("[data-ic-fund] option:checked").inner_text()

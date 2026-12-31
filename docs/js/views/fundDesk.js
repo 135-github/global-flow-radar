@@ -266,6 +266,7 @@ function searchPublic(code){
 function homeFinder(){
   return `<form class="fs-find" role="search">
     <input type="search" aria-label="查找场外基金" placeholder="搜基金名、代码、纳指或红利" autocomplete="off" maxlength="60">
+    <button type="reset" aria-label="清空搜索" hidden>×</button>
     <button type="submit">找基金</button>
     <div hidden data-suggestions></div>
   </form>`;
@@ -274,7 +275,15 @@ function homeFinder(){
 function bindFinder(host){
   const form=$(host,".fs-find"),input=$(form,"input"),tips=$(form,"[data-suggestions]");
   const rows=book.rows.map((r,idx)=>({...r,idx})).concat(publicFunds.filter(f=>!book.rows.some(r=>r.code===f.code)));
+  const clear=$(form,"[type=reset]");
+  form.onreset=e=>{
+    e.preventDefault();
+    input.value="";
+    input.oninput();
+    input.focus({preventScroll:true});
+  };
   input.oninput=()=>{
+    clear.hidden=!input.value;
     const value=input.value.trim();
     tips.hidden=!value;
     if(!value){tips.replaceChildren();return;}
