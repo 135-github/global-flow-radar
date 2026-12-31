@@ -86,3 +86,53 @@ class PublicDisclosures(unittest.TestCase):
                         dict(etf="000001"),dict(ref="not a filing"),dict(kind="cn")]:
             with self.assertRaises(AssertionError):
                 paths.check("008701",dict(row,**changes),row["checked"])
+
+class HongKongContinuation(unittest.TestCase):
+    day = "2026-12-31"
+
+    def setUp(self):
+        from datetime import datetime
+        self.old = [[f"2026-12-{d}",10,11,9,10,100] for d in (21,22,23,24,28,29,30)]
+        stamp = lambda d: int(datetime.fromisoformat(d+"T12:08:28+08:00").timestamp())
+        self.meta = dict(symbol="3033.HK",currency="HKD",exchangeTimezoneName="Asia/Hong_Kong",
+                         chartPreviousClose=10,regularMarketPrice=10,regularMarketTime=stamp(self.day))
+        self.times = [stamp(b[0]) for b in self.old[:-1]]+[stamp(self.day)]
+        self.row = [10,11,9,10,100]
+
+    def get(self,url,timeout):
+        one = url.endswith("=1d")
+        times = self.times[-1:] if one else self.times
+        quotes = {k:[v]*len(times) for k,v in zip(("open","high","low","close","volume"),self.row)}
+        if not one:
+            quotes["volume"][-1] = getattr(self,"other",100)
+        data = dict(meta=self.meta,timestamp=times,indicators=dict(quote=[quotes]))
+        return json.dumps({"chart":{"result":[data]}})
+
+    def run_check(self):
+        return hk.supplement("3033",self.day,self.old,self.get)
+
+    def test_holiday_close_keeps_prior_even_if_provider_lost_yesterday(self):
+        self.assertEqual(self.run_check(),self.old+[[self.day]+self.row])
+        self.assertEqual(len(self.old),7)
+        self.old.pop()
+        self.assertIsNone(self.run_check())
+
+    def test_inconsistent_data_never_overwrites_history(self):
+        for changes in (dict(currency="USD"),dict(symbol="2828.HK"),
+                        dict(regularMarketTime=self.times[-1]-3600)):
+            saved = dict(self.meta)
+            self.meta.update(changes)
+            with self.assertRaises(ValueError):
+                self.run_check()
+            self.meta = saved
+        self.other = 10000
+        self.assertIsNone(self.run_check())
+        self.other = 100
+        self.meta["chartPreviousClose"] = 10.1
+        self.assertIsNone(self.run_check())
+        self.meta["chartPreviousClose"] = 10
+        self.old[-2][4] = 11
+        self.assertIsNone(self.run_check())
+        self.old[-2][4] = 10
+        self.row[4] = 0
+        self.assertIsNone(self.run_check())

@@ -79,3 +79,81 @@ def confirm(key, through, bars, quote, recent):
             all(abs(a-b)<=.00051 for a,b in zip(row[2:5],(high,low,close)))):
         return None
     return base+[[through,row[1],high,low,close,volume]]
+
+DAILY = "Yahoo Finance 单日与近月日线复核"
+
+
+def next_session(bars, through):
+    """Only append to an existing history, never skip an exchange session."""
+    target=date.fromisoformat(through)
+    if len(bars)<2 or target.weekday()>=5 or through in DATES["HK"]:
+        return False
+    prev=target-timedelta(days=1)
+    while prev.weekday()>=5 or prev.isoformat() in DATES["HK"]:
+        prev-=timedelta(days=1)
+    return bars[-1][0]==prev.isoformat() and bars[-1][5]>0
+
+
+def supplement(key, through, bars, get=None):
+    """A 1d chart has the previous close even if the range feed omits yesterday.
+
+    This is one provider, not two independent confirmations. Never replace old
+    bars or generate missing OHLC values from the closing price.
+    """
+    import json
+    from math import isfinite
+    from datetime import datetime, timezone
+    if key not in NAMES or not next_session(bars,through):
+        return None
+    if get is None:
+        from ohlcv_providers import _http_get_text as get
+    symbol=key+".HK"
+    zone=timezone(timedelta(hours=8))
+    def read(span):
+        url=f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range={span}"
+        payload=json.loads(get(url,timeout=7))["chart"]
+        if payload.get("error") or len(payload["result"])!=1:
+            raise ValueError("invalid range")
+        chart=payload["result"][0]
+        meta=chart["meta"]
+        if (meta["symbol"],meta["currency"],meta["exchangeTimezoneName"])!=(symbol,"HKD","Asia/Hong_Kong"):
+            raise ValueError("instrument mismatch")
+        stamp=datetime.fromtimestamp(meta["regularMarketTime"],zone)
+        if stamp.date().isoformat()!=through or stamp.hour<(12 if through in DATES["HK_EARLY"] else 16):
+            raise ValueError("not a closing session")
+        times=chart["timestamp"]
+        quote=chart["indicators"]["quote"][0]
+        keys=("open","high","low","close","volume")
+        if not times or any(len(quote[k])!=len(times) for k in keys):
+            raise ValueError("incomplete quote")
+        days=[datetime.fromtimestamp(t,zone).date().isoformat() for t in times]
+        if days[-1]!=through or days!=sorted(set(days)):
+            raise ValueError("stale or duplicate candle")
+        return meta,{d:[quote[k][i] for k in keys] for i,d in enumerate(days)}
+
+    meta,daily=read("1d")
+    if len(daily)!=1 or not isfinite(meta["chartPreviousClose"]) or abs(meta["chartPreviousClose"]-bars[-1][4])>.00051:
+        return None
+    _,month=read("1mo")
+    raw=daily[through]
+    if not all(type(n) in (int,float) and isfinite(n) and n>0 for n in raw+month[through]):
+        return None
+    op,hi,lo,close,volume=raw
+    if (not lo<=min(op,close)<=max(op,close)<=hi or type(volume) is not int or
+            not .7<close/bars[-1][4]<1.3 or not isfinite(meta["regularMarketPrice"]) or abs(meta["regularMarketPrice"]-close)>.00051 or
+            any(abs(a-b)>.00051 for a,b in zip(raw[:4],month[through][:4])) or
+            abs(volume-month[through][4])>.01*volume):
+        return None
+    # Check a second time window against recent actual trading sessions.
+    matches=0
+    for old in bars[-7:]:
+        other=month.get(old[0])
+        if not old[5] or not other or not other[4]:
+            continue
+        if (not other[3] or not isfinite(other[3]) or not isfinite(other[4]) or abs(old[4]-other[3])>.00051 or
+                abs(old[5]-other[4])>.05*old[5]):
+            return None
+        matches+=1
+    if matches<3:
+        return None
+    return bars+[[through,*(round(n,3) for n in raw[:4]),volume]]

@@ -1477,6 +1477,16 @@ def fetch_global_markets_live(
             recovery.probes[hk_quotes.SOURCE, sid] = "ok" if checked else "failed"
             if checked:
                 bars, src_label, used_fb, is_cached = checked, hk_quotes.SOURCE, True, False
+            elif not official.get(through, {}).get(sid) and bars[-1][0] < through:
+                # Never overrule a conflicting quote from the exchange.
+                try:
+                    checked = hk_quotes.supplement(sid, through, bars)
+                except Exception as exc:
+                    print(f"[warn] HK daily {through} {sid}: {type(exc).__name__}")
+                recovery.probes[hk_quotes.DAILY, sid] = "ok" if checked else "failed"
+                if checked:
+                    bars, src_label, used_fb, is_cached = checked, hk_quotes.DAILY, True, False
+                    print(f"[close] {sid} expected={through} actual={bars[-1][0]} provider={src_label}")
 
         volume_unit = "shares" if meta.get("has_volume") else None
         if sid in INDEX_UNITS:
