@@ -6,7 +6,7 @@ import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,pr
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
 
 import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisuals.js";
-import {guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
+import {guideDefaults,guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
 
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
 const localReview = localSeed && document.getElementById("local-fund-review")?.textContent;
@@ -46,7 +46,7 @@ function actions() {
     <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
 }
 function compoundLink(logged){
-  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.3　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.4　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
 }
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
 const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
@@ -109,7 +109,7 @@ function filterHoldings(host) {
 function nextSteps(s){
   const ready=book.rows.filter(r=>r.code&&!r.partial&&["open","capped"].includes(availability(r))&&(r.status==="open"||r.limit>0));
   const missing=s.held.filter(r=>!r.code||r.partial);
-  return `<section class="fd-card fx-today"><div class="fd-section-title"><h2>下一笔怎么投</h2><small>支付宝 · 仅本机核对</small></div>
+  return `<section class="fd-card fx-today"><div class="fd-section-title"><h2>下一笔怎么投</h2>${button("check","定投前检查 →","btn-primary")}</div>
     <div class="fx-steps">
       ${button("today",`<small>今天能买</small><b>${ready.length} 只已确认</b><span>${ready.length?"按今日剩余额度查看":"去核对申购状态"} →</span>`,"fx-step")}
       ${button(s.overlap.length?"compare:"+s.overlap[0].key:"compound:risk",`<small>持仓重复</small><b>${s.overlap.length} 个指数方向</b><span>${s.overlap.length?"先比较"+groups[s.overlap[0].key][0]:"核对底层公司"} →</span>`,"fx-step")}
@@ -139,8 +139,9 @@ function dashboard() {
       <div class="fx-launch">
         <section class="fd-card fd-total fx-hero">
           <span class="fx-kicker">场外基金　·　长期投资</span>
-          <h2>建立基金组合</h2>
-          <p>录入支付宝持仓，按指数看占比。<br>A、C 份额分别记账。</p>
+          <h2>下一笔怎么投</h2>
+          <p>看懂持仓和估值，再按支付宝今日额度试算。</p>
+          ${button("check","定投前检查 →","btn-primary ic-launch")}
           <div class="fd-heading">${actions()}<small>${storage}</small></div>
         </section>
         ${compoundLink(false)}
@@ -195,7 +196,7 @@ function products() {
         <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${known?`<a href="https://fundf10.eastmoney.com/jjfl_${r.code}.html" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
         ${salesLinks.has(r.code)?`<small>${salesLinks.get(r.code)}</small>`:""}
         <div class="fx-product-actions"><strong>${statusText(r)}</strong>${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
-          ${known&&!r.partial&&known.group===r.group?button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
+          ${known&&!r.partial&&known.group===r.group?button("check:"+r.code,"定投前检查")+button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
           ${r.code?button("copy:"+r.code,icon("copy")+"复制代码","fx-copy"):""}</div>
       </article>`;
     }).join("")}</div>
@@ -205,7 +206,7 @@ function products() {
 function library() {
   return `<section class="fd-card fx-library"><div class="fd-section-title"><h2>场外基金清单</h2>${button("add","＋ 录入","btn-primary")}</div>
     <p>${publicFunds.length} 个公开样本，按基金代码或指数查找。可购状态以你今天在支付宝核对的结果为准。</p>
-    <div class="fd-actions">${button("compare","同指数比一比","btn-primary")}${button("study","查企业与估值 ↓")}${button("compound:risk","查持仓重叠")}${button("compound:plan","分配每 100 元")}</div>
+    <div class="fd-actions">${button("check","定投前检查","btn-primary")}${button("compare","同指数比一比")}${button("study","查企业与估值 ↓")}${button("compound:risk","查持仓重叠")}${button("compound:plan","分配每 100 元")}</div>
     <div class="fd-filters"><input type="search" aria-label="搜索基金" placeholder="基金名、代码或指数" value="${h(query)}">
     <select aria-label="投资方向" data-filter="category">${opts({"":"全部方向",...buckets},category)}</select>
     <select aria-label="范围与份额" data-filter="filter">${opts({"":"全部份额",mine:"我的清单",A:"A 类",C:"C 类"},filter)}</select>
@@ -470,13 +471,32 @@ function paint(host) {
     }catch(err){$(host,".fd-error").textContent="未导入。请检查清单格式或浏览器存储空间。";}
     finally{input.value="";}
   };
-  host.onclick=e=>{
-    const cmd=e.target.closest("[data-fund]")?.dataset.fund;
+  host.onclick=e=>action(e.target.closest("[data-fund]")?.dataset.fund,e.target.closest("button"));
+  function action(cmd,trigger){
     if(!cmd)return;
     const [act,k,shareCode]=cmd.split(":");
     if(act==="add"||act==="edit"||act==="sample")editor(host,act==="edit"?Number(k):-1,byCode(k));
+    if(act==="check"){
+      trigger.disabled=true;
+      import("./fundCheckView.js").then(({openCheck})=>{
+        if(!host.isConnected||!host.closest(".active"))return;
+        let original=book;
+        openCheck({book,guide:guideDefaults(book),catalog:publicFunds,latest,initial:k,
+          commit:next=>{
+            if(original!==book)throw Error("清单已更新，请重新打开。");
+            save(next);original=book;paint(host);return book;
+          },
+          jump:(mode,fund,idx)=>{
+            if(mode==="edit")editor(host,idx);
+            else action(mode==="inside"?"compound:"+fund.code:"compare:"+fund.group+":"+fund.code,trigger);
+          }});
+      }).catch(()=>{
+        document.querySelector("dialog.ic-desk")?.close();
+        trigger.textContent="定投检查暂不可用，重试";
+      }).finally(()=>{trigger.disabled=false;});
+    }
     if(act==="copy"){
-      const btn=e.target.closest("button");
+      const btn=trigger;
       const message=ok=>{
         btn.innerHTML=ok?icon("check")+"已复制":"请长按 "+h(k);
         setTimeout(()=>{btn.innerHTML=icon("copy")+"复制代码";},2000);
@@ -485,7 +505,6 @@ function paint(host) {
       else navigator.clipboard.writeText(k).then(()=>message(true),()=>message(false));
     }
     if(act==="compound"){
-      const trigger=e.target.closest("button");
       trigger.disabled=true;
       import("./compoundView.js").then(({openCompound})=>{
         if(!host.isConnected||!host.closest(".active"))return;
@@ -569,7 +588,7 @@ function paint(host) {
       a.href=URL.createObjectURL(new Blob([JSON.stringify(book)],{type:"application/json"}));
       a.download="我的基金-"+today()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
-  };
+  }
 }
 export function showFunds(host,snapshot,series) {
   latest=snapshot;

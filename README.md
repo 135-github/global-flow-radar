@@ -1,6 +1,15 @@
-# 全球资金雷达 V23.3.0 Professional（23.3.0）
+# 全球资金雷达 V23.4.0 Professional（23.4.0）
 
 [打开场外基金工作台](https://135-github.github.io/global-flow-radar/#/tab/funds) · [旧版市场总览](https://135-github.github.io/global-flow-radar/#/tab/overview) · [数据与设置](https://135-github.github.io/global-flow-radar/#/tab/method)
+
+## V23.4.0 · 定投前检查
+
+在「我的基金」点「定投前检查」，也可以从一只具体基金或同指数比较进入。手机上可直接跳到预算、研究、额度。数据在打开时按需加载。
+
+- 三档配置与首页共用同一套预算和方向。按新增后的持仓缺口补差，今日额度内的金额按分计算。未选、未核实、暂停、超限或代码不完整的部分暂留。若有五类之外的资产，暂停整笔补差。未匹配到公开份额时先核实本机记录。
+- 季报穿透、经营及分红筛选只覆盖已披露且有资料的部分。在「同一家公司」里可反查同季持有它的其他基金。展示顺序优先当天核实可购和已持有的份额，权重按披露计算，未披露部分不推断。
+- 只对照同一指数的历史市盈率、市净率分位，缺资料时留空。估值不改写目标比例。某只份额的实际额度需要用户当天手动确认。保存会更新本机预算、档位和这条核对记录，新增样本作为零持仓候选，不会发起交易。
+- 从最新快照构建离线包后，可运行 `python tests/browser_investment.py Global-Flow-Radar-23.4.0.html` 检查移动端、跨基金查询、限购与暂停、保存和复查。
 
 ## V23.3.0 · 同指数基金比较
 
@@ -85,7 +94,7 @@
 
 ### 全球资产决策研究平台
 
-从「宏观与政策」进入[资产决策](https://135-github.github.io/global-flow-radar/?gfr=23.3.0#/tab/macro?section=decision-center)。先选历史月份，点击「在压力测试中回放」查看损益，调整权重后可以带回历史对照。公开数据每次成功采集时写入 `docs/data/decision.json`，与行情和研究库核对批次。首页按需加载。
+从「宏观与政策」进入[资产决策](https://135-github.github.io/global-flow-radar/?gfr=23.4.0#/tab/macro?section=decision-center)。先选历史月份，点击「在压力测试中回放」查看损益，调整权重后可以带回历史对照。公开数据每次成功采集时写入 `docs/data/decision.json`，与行情和研究库核对批次。首页按需加载。
 
 - **历史相似时期**以最近可用的完整月份为参照。四项输入为十年期实际利率水平，以及三个月内盈亏平衡通胀率变化、HYG/IEF 价格比涨跌和 SPY 涨跌。各维度按候选期的总体标准差缩放，再计算标准化差值的均方根。按距离由小到大选取最多五段后续互不重叠的 1、3 或 6 个月区间，期末至多到参照月。全部滚动区间作为对照，可能重叠。历史序列可能修订。2026 年前的月末允许至多三个日历日的假日缺口。
 - **组合压力测试**包含三组示例权重、三种可调整冲击和历史回放。买入持有，以人民币计算。美元资产按美元兑人民币折算，港币资产按美元兑人民币与美元兑港币的交叉汇率折算。未分配权重计作现金，收益为零。历史价格不含分红、票息、税费和原油期货换月成本。冲击预设是示例参数，境内扩展品种用相近资产近似，可在表中逐项更改。只在用户点击时读取本机持仓，无法估值或未覆盖则保留当前组合。
@@ -187,7 +196,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 入口模板在 `src/index.html`，可维护脚本和样式在 `docs/js/`、`docs/styles.css`。首次执行 `npm ci`，修改前端后执行 `npm run build`。构建同时生成独立的 `dist/` 以及 GitHub Pages 发布所需的 `docs/index.html` 和 `docs/assets/`，请将发布文件与源码一同提交。数据快照仍由采集任务独立更新，无需每次重新打包。部署时保留原有的 GitHub Pages 目录和 Cloudflare Worker 配置。
 
-提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-23.3.0.html` 检查模拟缺失、慢请求和周期切换。使用新采集的快照时，运行 `python tests/browser_compare.py Global-Flow-Radar-23.3.0.html` 可在隔离环境中验证同指数比较、差额图与本机费用筛选。
+提交前运行 `python -m unittest discover -s tests -q`、`npm test`、`python scripts/verify_repo.py` 和 `python scripts/build_preview.py`，再运行 `node --experimental-vm-modules tests/check_preview.mjs` 检查离线快照。安装 Playwright 后可运行 `python tests/browser_smoke.py`，以及 `python tests/browser_recovery.py --site docs --channel chrome --offline Global-Flow-Radar-23.4.0.html` 检查模拟缺失、慢请求和周期切换。使用新采集的快照时，运行 `python tests/browser_compare.py Global-Flow-Radar-23.4.0.html` 可在隔离环境中验证同指数比较、差额图与本机费用筛选。
 
 ## V19.4.0 更新说明（前瞻研判体系：回测范式失真度审计、2027 政策罗盘、经典名著透镜、Black-Litterman 有界权重再分析与商务视觉升级）
 
@@ -341,7 +350,7 @@ GitHub Actions 将新增、变化和恢复写入采集摘要，失败时保留�
 
 ## 打开网页
 
-下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-23.3.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
+下载离线包解压，或先在项目根目录执行 `python scripts/build_preview.py`，再双击 `Global-Flow-Radar-23.4.0.html`，使用支持 import map 与 `DecompressionStream` 的现代浏览器。该文件内置 gzip 压缩的 52 份日线历史、宏观流动性、2027 政策罗盘、CFTC 持仓与四象限快照、主动哨兵、周报索引、30日 SLA 台账、全套离线量化与前瞻研判引擎、本地财富 OS 与零 Key 可核验副驾驶。点击顶部状态查看缺失原因，进入 ETF 页展开六类资产，点击成分查看详情。总览和研究页的“显示缺口”按钮切换显示模式。
 
 联网版继续使用 `docs` 目录。安装 Python 后，Windows 可直接双击 `Start-Radar.cmd`，或在项目根目录执行 `python start_radar.py`（自动选择 `127.0.0.1:8788` 可用端口并打开浏览器，完整启用 Web Crypto 加密保险箱与 Web Worker）。GitHub Pages 可沿用原来的 `docs` 发布目录。压缩包不包含原仓库的 `.git` 目录。
 

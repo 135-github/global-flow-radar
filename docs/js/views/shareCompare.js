@@ -126,7 +126,7 @@ function renderRows(entries,book,comparable){
       ${line("年化跟踪误差",pct(te))}${line(Number.isFinite(personal.annual)?"自填年费":"公开年费",pct(personal.annual??fee))}${line("预计总费用",cost)}</div>
       <small>${e.eligible?(r.status==="capped"?"今日限额 "+yuan(r.limit)+" · ":"今日已核实可购 · "):""}${s?"":"区间数据不足或待核。"}${e.reasons.length?e.reasons.join(" · "):"费用资料已核对"}${Number.isFinite(personal.error)?" · 自填误差 "+pct(personal.error):""}${Number.isFinite(personal.scale)?" · 规模 "+personal.scale+" 亿":""}</small>
       <div class="fc-foot">${code?`<a href="https://fund.eastmoney.com/${code}.html" target="_blank" rel="noopener noreferrer">核对资料 ↗</a>`:""}
-        ${e.stamp?htmlButton("compound:"+code,"看持仓"):""}${htmlButton(idx<0?"sample:"+code:"edit:"+idx,idx<0?"加入核对":"核对申购与费用")}</div>
+        ${e.stamp?htmlButton("check:"+code,"定投前检查")+htmlButton("compound:"+code,"看持仓"):""}${htmlButton(idx<0?"sample:"+code:"edit:"+idx,idx<0?"加入核对":"核对申购与费用")}</div>
     </article>`;
   }).join("");
 }

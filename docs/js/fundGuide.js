@@ -1,4 +1,4 @@
-import {apportion,availability,groups,sum} from "./fundBook.js";
+import {allowed,apportion,availability,groups,sum} from "./fundBook.js";
 
 // Weights are in whole percent. Budgets are in whole yuan, balances in fen.
 export const strategies=[
@@ -34,7 +34,7 @@ export function contribution(rows,choice,budget,day) {
     const {row}=line;
     line.add=shares[i];
     line.status=row?availability(row,day):"unknown";
-    line.today=line.status==="open"?shares[i]*100:line.status==="capped"?Math.min(shares[i]*100,row.limit):0;
+    line.today=allowed(row,shares[i]*100,day);
     line.days=line.status==="capped"&&row.limit?Math.ceil(shares[i]*100/row.limit):null;
     delete line.gap;
   }

@@ -17,6 +17,7 @@ export const indexed=["large","broad","dividend","lowvol","sp","nas","gem","valu
 export const states = {unknown:"待核对", open:"可申购", capped:"限额", closed:"暂停申购"};
 export const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 export function availability(row, day=today()) {
+  if(row.partial||!/^\d{6}$/.test(row.code))return "unknown";
   return row.checked===day && Object.hasOwn(states,row.status) ? row.status : "unknown";
 }
 export const emptyBook = () => ({version:1,rows:[],budget:0});

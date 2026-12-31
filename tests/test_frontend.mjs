@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V23\.3\.0/);
+  assert.match(shell,/V23\.4\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.3\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v23\.3\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 23\.4\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v23\.4\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V23\.3\.0/);
+  assert.match(annualSrc, /Global Flow Radar V23\.4\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"23\.3\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"23\.4\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4065,7 +4065,7 @@ test("Fund book combines matching benchmarks but keeps candidates and pending pu
   assert.equal(fundSummary([trialFund({group:"pure"}),trialFund({group:"pure"})]).overlap.length,0);
 });
 test("Channel checks expire on Beijing calendar days and caps never shift to other funds",()=>{
-  const one=trialFund(),two=trialFund({status:"capped",limit:20});
+  const one=trialFund({code:"000123"}),two=trialFund({code:"000124",status:"capped",limit:20});
   assert.equal(availability(one,"2024-03-01"),"unknown");
   assert.equal(availability(two,"2024-02-29"),"capped");
   const plan=splitBudget([one,two],101,"2024-02-29");
@@ -4125,7 +4125,7 @@ test("Book round-trips typed research data and rejects duplicated focus and inva
 });
 test("New deposits fill positive deficits without moving or double counting blocked orders",()=>{
   const rows=[trialFund({amount:1000,route:true}),trialFund({amount:500}),
-    trialFund({group:"pure",amount:0,status:"capped",limit:50,route:true})];
+    trialFund({code:"000125",group:"pure",amount:0,status:"capped",limit:50,route:true})];
   const r=rebalance(rows,{cn:5000,bond:3000,gold:2000},501,rows[0].checked);
   assert.deepEqual(r.lines.map(x=>x.target),[0,0,301,200,0,0,0]);
   assert.equal(r.after,1550);
@@ -4136,7 +4136,7 @@ test("New deposits fill positive deficits without moving or double counting bloc
 });
 test("Rounded targets and deposit allocations conserve cents across portfolios",()=>{
   for(let n=1;n<=100;n++){
-    const rows=["sp","bank","large","cash","other","gold"].map((group,i)=>trialFund({group,amount:((n+17)*i+1)**2,route:true}));
+    const rows=["sp","bank","large","cash","other","gold"].map((group,i)=>trialFund({group,code:String(100000+i),amount:((n+17)*i+1)**2,route:true}));
     const targets=currentTargets(rows);
     assert.equal(Object.values(targets).reduce((a,b)=>a+b),10000);
     const plan=rebalance(rows,targets,n*23,rows[0].checked);
@@ -4200,7 +4200,7 @@ test("Every scenario allocates only new cash by positive gap and conserves whole
   assert.equal(contribution([],0,1.2),null);
 });
 test("Other assets suspend five-way allocation and expired purchase checks cannot be used",()=>{
-  const pick=trialFund({group:"sp",amount:0,guidePick:true,status:"capped",limit:150});
+  const pick=trialFund({code:"161125",group:"sp",amount:0,guidePick:true,status:"capped",limit:150});
   assert.equal(contribution([pick],1,100,pick.checked).lines[2].today,150);
   assert.equal(contribution([pick],1,100,"2024-03-01").lines[2].today,0);
   for(const group of ["other","overseas","cash"]){
@@ -4544,4 +4544,76 @@ test("Wrong windows, future dates and incomplete curves never count as measured 
   assert.equal(render().verified.length,0);
   year.dates=["2026-01-01","2027-01-01"];
   assert.equal(render().verified.length,0);
+});
+
+import * as ic from "../docs/js/fundCheck.js";
+const checkDay="2026-12-30";
+const checkGuide={choice:1,budget:100};
+const firstFund={group:"large",name:"指数联接A",code:"110020"};
+const checkedFund={day:checkDay,status:"capped",limit:150,pick:true};
+test("A saved check is never an order, and the whole budget reconciles without rerouting",()=>{
+  const old=bookRead({rows:[]});
+  const saved=bookRead(ic.recordCheck(old,checkGuide,firstFund,checkedFund,checkDay));
+  assert.equal(old.rows.length,0);
+  assert.equal(saved.rows[0].amount,0);
+  assert.deepEqual(saved.events,[]);
+  const result=ic.checkPlan(saved,checkGuide,checkDay);
+  assert.equal(result.placed,150);
+  assert.equal(result.held,9850);
+  assert.equal(result.lines[1].left,2350);
+  assert.equal(result.lines[1].reason,"超出限额");
+  assert.equal(result.lines[2].add,15);
+  assert.equal(ic.checkPlan(saved,checkGuide,"2026-12-31").placed,0);
+  assert.equal(ic.checkPlan(saved,{choice:2,budget:0},checkDay),null);
+});
+test("Only one sleeve is replaced, retaining past holdings, focus, transactions and budget weights",()=>{
+  const saved=bookRead({rows:[trialFund({...firstFund,guidePick:true,focus:true}),trialFund({code:"161125",group:"sp",guidePick:true})],events:[event("2024-01-01","value",20)]});
+  const updated=bookRead(ic.recordCheck(saved,checkGuide,{...firstFund,code:"000051"},checkedFund,checkDay));
+  assert.deepEqual(updated.rows.map(r=>r.guidePick),[false,true,true]);
+  assert.deepEqual(updated.rows[0],{...saved.rows[0],guidePick:false});
+  assert.deepEqual(updated.events,saved.events);
+  assert.equal(saved.rows[0].guidePick,true);
+  for(const patch of [{day:"2026-12-29"},{limit:0},{limit:2.5},{status:"unexpected"}])
+    assert.throws(()=>ic.recordCheck(saved,checkGuide,firstFund,{...checkedFund,...patch},checkDay));
+  assert.throws(()=>ic.recordCheck(saved,checkGuide,{...firstFund,group:"nas"},checkedFund,checkDay));
+  assert.throws(()=>ic.recordCheck(saved,checkGuide,{...firstFund,partial:true},checkedFund,checkDay));
+});
+test("Imported unidentified or partial shares cannot consume a budget in any allocation mode",()=>{
+  for(const props of [{code:""},{code:"110020",partial:true}]){
+    const row=trialFund({...props,amount:0,weight:10000,route:true,guidePick:true});
+    assert.equal(availability(row,row.checked),"unknown");
+    assert.equal(contribution([row],1,100,row.checked).held,10000);
+    assert.equal(rebalance([row],{cn:10000},10000,row.checked).heldBack,10000);
+    assert.equal(splitBudget([row],10000,row.checked).heldBack,10000);
+  }
+});
+test("Check requires matching data batches and an exact, timely index to discuss price",()=>{
+  const m={code:"000300",day:checkDay,start:"2019-12-01",end:checkDay,pe:11,pb:1,peRank:10,pbRank:11,samples:60};
+  const data={day:checkDay,batch_id:"r1",markets:{hs300:m},errors:[]};
+  assert.equal(ic.indexPosition(data,"large",checkDay).level,"两项偏低");
+  for(const key of ["broad","sp","nas","gold","short"])assert.equal(ic.indexPosition(data,key,checkDay),null);
+  const wrong=ic.researchContext({batch_id:"r2"},data,null,checkDay);
+  assert.equal(ic.reviewFund(firstFund,[],wrong).market,null);
+  for(const p of [{code:"000905"},{end:"2025-10-01"},{end:"2026-12-31"},{peRank:110},{pb:-1}])
+    assert.equal(ic.indexPosition({...data,markets:{hs300:{...m,...p}}},"large",checkDay),null);
+  data.errors.push("markets/hs300/Unavailable");
+  assert.equal(ic.indexPosition(data,"large",checkDay),null);
+});
+test("Fund alternatives match the same company and quarter and never infer subscription access",()=>{
+  const data={day:checkDay,batch_id:"r",errors:[],feeders:{},positions:{}};
+  for(const code of ["110020","022459"]){
+    const day="2026-09-30",etf="510310";
+    data.feeders[code]={day,etf,weight:90,direct:[]};
+    data.positions[code]={day,etf,top:[{code:"600000",weight:5,name:"样本企业"}]};
+  }
+  const ctx=ic.researchContext(data,data,null,checkDay);
+  const {pos}=ic.reviewFund(firstFund,[],ctx);
+  const funds=[firstFund,{code:"007339",group:"large"},{code:"022459",group:"broad"}];
+  const rows=[trialFund({...funds[2],checked:checkDay})];
+  const links=()=>ic.alternatives(funds,rows,ctx,pos,"600000");
+  assert.deepEqual(links().map(x=>[x.fund.code,x.weight,x.open]),[["022459",4.5,true],["007339",4.5,false]]);
+  assert.deepEqual(ic.alternatives(funds,rows,ctx,pos,"000001"),[]);
+  data.feeders["022459"].day=data.positions["022459"].day="2026-09-29";
+  assert.equal(links().length,1);
+  assert.equal(links()[0].flag,"unknown");
 });

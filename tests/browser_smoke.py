@@ -31,7 +31,7 @@ def check(browser, url, width, height):
         page.locator("#fund-book .fd-heading").first.wait_for(timeout=15000)
         assert not page.locator("#v5-brief .benchmarks").count()
         assert "场外基金与长期组合" in page.title(), "Old dashboard still served"
-        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "23.3.0"
+        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "23.4.0"
         assert "好公司研究库" in page.locator("#tab-company").text_content()
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():

@@ -5,14 +5,14 @@ import {contribution,sleeve,strategies} from "../fundGuide.js";
 
 const yuan=n=>(n/100).toLocaleString("zh-CN",{maximumFractionDigits:2});
 let pending;
-const defaults=book=>pending?.book===book?pending.guide:book.guide||{choice:1,budget:100};
+export const guideDefaults=book=>pending?.book===book?pending.guide:book.guide||{choice:1,budget:100};
 const planLink='<a href="#/tab/funds?section=fund-plan">选择基金与核对限额 →</a>';
 export function reviewMatch(row,review) {
   return review?.items?.find(x=>x.group===row.group&&x.name===row.name&&(!x.code||x.code===row.code));
 }
 
 export function guideView(book,review,full=false) {
-  const {choice,budget}=defaults(book);
+  const {choice,budget}=guideDefaults(book);
   const logged=book.rows.some(r=>r.amount);
   return `<section class="fd-card fg-card">
     <div class="fd-section-title"><h2>${logged?"新增资金分配":"资产配置试算"}</h2><small>${logged?"按本机持仓试算":"示例组合"}</small></div>
@@ -68,7 +68,7 @@ export function bindGuide(host,getBook,save,review) {
   if(!form)return;
   const full=host.id==="fund-plan",note=form.querySelector("[role=status]"),output=form.querySelector("[data-show-guide]");
   const buttons=[...form.querySelectorAll("button[data-choice]")];
-  let {choice}=defaults(getBook());
+  let {choice}=guideDefaults(getBook());
   const routes=new Map();
   const draft=()=>{
     const book=getBook();
@@ -84,7 +84,7 @@ export function bindGuide(host,getBook,save,review) {
     output.innerHTML=plan?display(plan,strategies[choice],next,full,review):"请输入 1 至 1 亿之间的整数。";
   };
   form.syncGuide=()=>{
-    const next=defaults(getBook());
+    const next=guideDefaults(getBook());
     if(choice===next.choice&&form.elements.incoming.valueAsNumber===next.budget)return;
     choice=next.choice;
     form.elements.incoming.value=String(next.budget);

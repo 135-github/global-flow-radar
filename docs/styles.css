@@ -2218,7 +2218,7 @@ html[data-theme="light"] .modal-backdrop { background: rgba(9, 35, 31, 0.4); }
 }
 
 /* @endpanels */
-/* V23.3.0 Professional (23.3.0) · workspace shell, shared across all ten workspaces */
+/* V23.4.0 Professional (23.4.0) · workspace shell, shared across all ten workspaces */
 button,select,input,textarea {font-family:inherit;font-variant-numeric:inherit}
 button,summary {touch-action:manipulation}
 button {cursor:pointer}
@@ -4855,4 +4855,81 @@ html:has(.cr-desk[open]){overflow:hidden}
 .cr-pair b {overflow-wrap:anywhere}
 .cr-pair span {font-variant-numeric:tabular-nums}
 .cr-controls[data-cr-compare] {scroll-margin-top:10px}
+/* @endpanels */
+
+/* @panels fundDesk */
+.fund-page .fx-hero .ic-launch{background:#ecd9af;color:#103931;border-color:transparent;position:relative;margin:4px 0 10px}
+.fund-page .fx-hero .ic-launch:hover{background:#fff1ca;color:#103931}
+/* @endpanels */
+/* @panels fundCheckView */
+html:has(.ic-desk[open]){overflow:hidden}
+.ic-desk{padding:0;color:var(--text);background:var(--panel);border-radius:18px;border:1px solid var(--border);width:min(1030px,95vw);max-width:100vw;height:min(880px,93dvh);max-height:none;overflow:hidden;margin:auto;line-height:1.65;font-size:14px;font-variant-numeric:tabular-nums;box-shadow:0 30px 120px #021d2266}
+.ic-desk[open]{display:flex;flex-direction:column}
+.ic-desk *{box-sizing:border-box;min-width:0}
+.ic-desk::backdrop{background:#031a22ad;backdrop-filter:blur(4px)}
+.ic-desk header,.ic-total,.ic-controls,.ic-jumps{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ic-desk header{padding:12px 25px;background:#103e38;color:#fff9e9;flex:none;position:static}
+.ic-desk h2,.ic-desk h3{font:650 23px/1.5 var(--display);margin:0;letter-spacing:.03em;color:inherit}
+.ic-desk h3{font-size:18px}
+.ic-desk button,.ic-desk select,.ic-desk input{font:inherit;color:inherit}
+.ic-desk button,.ic-desk summary{cursor:pointer}
+.ic-desk header button{color:#ffefcd;border:1px solid #ffffff50;background:transparent;padding:5px 16px;border-radius:8px;min-height:40px}
+.ic-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;flex:1}
+.ic-layout{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);align-items:start}
+.ic-layout aside,.ic-main{padding:24px}
+.ic-layout aside{background:var(--panel-alt);border-right:1px solid var(--border);position:sticky;top:0}
+.ic-main{overflow-wrap:anywhere}
+.ic-desk label,.ic-desk small,.ic-label{display:block;font-size:13px;color:var(--text-sec);line-height:1.7}
+.ic-desk select,.ic-desk input:not([type=checkbox]){width:100%;padding:8px 10px;min-height:44px;border:1px solid var(--border-strong);border-radius:9px;background:var(--panel);color:var(--text);margin-top:4px;font-size:16px}
+.ic-controls{align-items:flex-end;margin:14px 0}
+.ic-controls label{flex:1}
+.ic-desk [hidden]{display:none!important}
+.ic-total{margin-top:18px;flex-wrap:wrap;gap:6px}
+.ic-total b{font-size:18px;font-weight:650;color:var(--accent);white-space:nowrap}
+.ic-meter{display:block;background:var(--border);border-radius:8px;overflow:hidden;height:7px;margin:8px 0}
+.ic-meter i{display:block;height:100%;background:var(--accent);border-radius:8px}
+.ic-desk .ic-grid{display:grid;grid-template-columns:minmax(0,1.9fr) .7fr .85fr .94fr;gap:4px;text-align:right;align-items:center;padding:10px;width:100%;border:0;border-bottom:1px solid var(--border);background:transparent;overflow-wrap:anywhere}
+.ic-grid>:first-child{text-align:left}
+.ic-grid small{font-size:12px}
+.ic-grid strong{color:var(--accent)}
+.ic-label{margin-top:13px}
+.ic-desk button.ic-grid[aria-pressed=true],.ic-desk button.ic-grid:hover{background:var(--panel);box-shadow:inset 3px 0 var(--accent);border-radius:5px}
+.ic-grid:last-of-type{margin-bottom:14px}
+.ic-desk p{margin:7px 0;line-height:1.8}
+.ic-nav{display:none}
+.ic-main details[open]{padding:0 10px 8px;background:var(--panel-alt);border-radius:8px}
+.ic-desk [data-ic-other]{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;width:100%;border:0;border-bottom:1px solid var(--border);background:none;padding:10px 0}
+.ic-desk [data-ic-other] b{white-space:nowrap;color:var(--accent);flex:none}
+.ic-desk [data-ic-other]:hover{text-decoration:underline}
+.ic-desk [data-ic-routes]{margin-top:10px}
+.ic-evidence section,.ic-desk form{border-top:1px solid var(--border);margin:18px 0;padding-top:17px}
+.ic-evidence i{font:500 14px Georgia,serif;color:var(--text-sec);margin-right:12px}
+.ic-stock,.ic-factor{display:grid;grid-template-columns:1.4fr .75fr 1.25fr;align-items:center;gap:8px;padding:5px 0}
+.ic-factor{grid-template-columns:120px 1fr 60px;margin-bottom:2px}
+.ic-factor b,.ic-stock small{text-align:right}
+.ic-desk details{margin:8px 0}
+.ic-desk summary,.ic-jumps button,.ic-desk [data-reload]{background:transparent;color:var(--accent);font-weight:600;padding:9px 0;border:0}
+.ic-jumps{justify-content:flex-start;gap:16px;margin-top:5px}
+.ic-desk form label.ic-pick{display:flex;align-items:center;gap:10px;min-height:42px;color:var(--text);font-size:14px}
+.ic-pick input{width:18px;height:18px;accent-color:var(--accent)}
+.ic-desk [data-ic-result]{border-radius:8px;background:var(--panel-alt);padding:10px}
+.ic-desk form button.btn-primary{margin:12px 0;color:#fff;background:#14594f;border-radius:8px;padding:10px 18px;min-height:44px}
+.ic-desk button:disabled{opacity:.55;cursor:default}
+@media(max-width:780px),(max-height:760px){.ic-layout aside{position:static}}
+@media(max-width:780px){
+ .ic-desk{width:100vw;height:100dvh;border:0;border-radius:0}
+ .ic-nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-bottom:1px solid var(--border);flex:none}
+ .ic-nav button{background:none;border:0;color:var(--accent);padding:10px 0;min-height:44px;font-weight:600}
+ .ic-nav button:active{background:var(--panel-alt)}
+ .ic-desk header{padding:10px 16px}
+ .ic-desk h2{font-size:20px}
+ .ic-layout{display:block}
+ .ic-layout aside,.ic-main{padding:16px;border-right:0}
+ .ic-main{padding-bottom:calc(env(safe-area-inset-bottom) + 30px)}
+ .ic-grid small{font-size:11.5px}
+ .ic-desk .ic-grid{padding:9px 6px}
+ .ic-total b{font-size:16px}
+ .ic-desk form button.btn-primary{width:100%}
+ .ic-scroll{scrollbar-gutter:auto}
+}
 /* @endpanels */
