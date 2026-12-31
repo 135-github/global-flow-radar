@@ -5092,6 +5092,16 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
 .fi-buttons{margin-top:12px;justify-content:flex-end}
 .fi-import [data-total],.fi-import [data-progress],.fund-page .fi-saved{font-weight:600;color:var(--accent)}
 .fi-import [data-error]{color:var(--st-err);overflow-wrap:anywhere}
+.fi-import .fi-list [data-fi-row][data-invalid]{border-color:var(--st-warn)}
+.fi-import [data-problems]{margin:12px 0;padding:12px;border:1px solid var(--border);border-left:3px solid var(--st-warn);border-radius:10px;background:var(--panel-alt);overflow-wrap:anywhere}
+.fi-import [data-problem]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.fi-import [data-problem] strong{color:var(--st-warn)}
+.fi-problem-title{font-size:13px;color:var(--text-sec);margin-bottom:4px}
+.fi-problem-line,.fi-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.fi-problem-line{padding-top:8px;border-top:1px solid var(--border)}
+.fi-problem-line span{flex:1 1 220px;min-width:0;font-size:13px}
+.fi-import :is([data-problems],.fi-tools) .ctrl-btn{white-space:normal;max-width:100%;height:auto;min-height:44px}
+.fi-import [data-separate-all]{color:var(--accent)}
 .fi-import [data-save]:disabled{opacity:.5;cursor:default}
 @media(max-width:620px){
  .fi-import .fi-name{grid-column:1/-1}
@@ -5099,6 +5109,8 @@ html[data-color-scheme=intl] .fund-page .fx-portfolio .fd-total .fd-facts {--up:
  .fi-import .fi-group{grid-column:span 4}
  .fi-import :is(.fi-cells input,select,textarea){font-size:16px;padding-inline:5px}
  .fi-import .fi-list{max-height:50vh}
+ .fi-import .fi-problem-line span{flex-basis:100%}
+ .fi-import .fi-problem-line button{flex:1 1 auto}
 }
 @media(max-width:380px){
  .fi-import :is(.fi-amount,.fi-gain,.fi-yesterday,.fi-code,.fi-group){grid-column:span 3}

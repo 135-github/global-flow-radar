@@ -1,6 +1,6 @@
 import {escHtml as h} from "../format.js";
 import {groups,readBook} from "../fundBook.js";
-import {decodeList,splitList,tableDrafts,pictureDrafts,prepareDraft,mergeDrafts} from "../fundImport.js";
+import {decodeList,splitList,tableDrafts,pictureDrafts,prepareDraft,inspectDrafts,applyReview,mergeDrafts} from "../fundImport.js";
 import {placeTool} from "./fundShelf.js";
 
 const accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp,.xlsx,.csv,.tsv,.txt,.json";
@@ -10,7 +10,7 @@ const picture=f=>/\.(png|jpe?g|webp)$/i.test(f.name)||/^image\/(jpeg|png|webp)$/
 const field=(key,label,d,attrs="")=>`<label class="fi-${key}">${label}<input data-key="${key}" value="${h(d[key])}" ${attrs}></label>`;
 
 function card(d,i,book,catalog){
-  const matches=!d.code&&d.name.length>=2?catalog.filter(r=>r.group===d.group&&r.name.startsWith(d.name.slice(0,2))):[];
+  const matches=d.name.length>=2?catalog.filter(r=>r.group===d.group&&r.name.startsWith(d.name.slice(0,2))):[];
   const existing=book.rows.find(r=>d.code?r.code===d.code:r.name===d.name);
   const uncertain=!d.code||!d.amount||d.group==="other"||/[.…]{2}/.test(d.name);
   return `<article data-fi-row>
@@ -80,24 +80,73 @@ export function openImport(host,trigger,book,catalog,commit){
     start.hidden=false;save.hidden=back.hidden=review.hidden=true;
     progress.textContent=error.textContent=review.textContent="";
   }
-  function chosen(){
+  function selectedRows(){
     const list=[];
     review.querySelectorAll("[data-fi-row]").forEach((el,index)=>{
       if(!el.querySelector("[data-use]").checked)return;
       const draft=Object.fromEntries([...el.querySelectorAll("[data-key]")].map(node=>[node.dataset.key,node.value.trim()]));
-      if(isImage&&!draft.amount)throw Error("第 "+(index+1)+" 条未识别到金额，请对照原图补填或取消勾选。");
-      list.push({index,draft});
+      list.push({index,draft,separate:el.hasAttribute("data-separate")});
     });
-    return mergeDrafts(book,list,catalog);
+    return list;
+  }
+  const rowAt=index=>q(".fi-list").children[index];
+  const unverify=()=>{if(isImage)q("[data-verified]").checked=false;};
+  function issueCard(issue,items){
+    const {indices,message,kind,field}=issue;
+    const numbers=indices.map(i=>i+1).join("、");
+    const lines=indices.map(index=>{
+      const d=items.get(index).draft;
+      const amount=d.amount?h(d.amount)+" 元":"金额待核对";
+      const actions=indices.length<2?"":`<button class="ctrl-btn" data-only="${index}">只留第 ${index+1} 条</button>`;
+      return `<div class="fi-problem-line">
+        <span>第 ${index+1} 条 · ${h(d.name||"未填名称")}${d.code?" "+h(d.code):""} · ${amount}</span>
+        <button class="ctrl-btn" data-jump="${index}" data-field="${field}">去核对</button>${actions}</div>`;
+    }).join("");
+    return `<div data-problem="${indices.join(",")}">
+      <strong>第 ${numbers} 条 · ${h(message)}</strong>${lines}
+      ${kind==="unnamed"?'<button class="ctrl-btn" data-separate-all>确为不同持仓，分别保留待核对</button>':""}
+      </div>`;
   }
   function totals(){
     error.textContent="";
     const out=q("[data-total]");
     if(!out)return;
+    const selected=selectedRows(),items=new Map(selected.map(item=>[item.index,item]));
+    const result=inspectDrafts(book,selected,catalog,{image:isImage});
+    const {issues,blocked}=result;
+    const problems=q("[data-problems]");
+    const skip=q("[data-skip]");
+    const rows=review.querySelectorAll("[data-fi-row]");
+    rows.forEach((el,i)=>{
+      el.toggleAttribute("data-invalid",blocked.has(i));
+      const d=items.get(i)?.draft;
+      const code=el.querySelector("[data-key=code]").value.trim();
+      const found=code&&book.rows.find(r=>r.code===code);
+      const info=el.querySelector("[data-info]");
+      info.textContent=!d?(found?"已有记录 · 已跳过，勾选可更新":"已跳过"):blocked.has(i)?"请处理":found?"原有 "+yuan(found.amount)+" 元 · 更新":
+        el.hasAttribute("data-separate")?"单独保留 · 份额待核对":
+        !d.code||d.group==="other"?"待核对":"新增";
+    });
+    problems.hidden=!issues.length;
+    skip.hidden=!issues.length||blocked.size>=selected.length;
+    if(issues.length){
+      const ready=selected.length-blocked.size;
+      const first=issues[0];
+      problems.innerHTML=`<div class="fi-problem-title">需核对 ${blocked.size} 条 · 可导入 ${ready} 条</div>`+
+        issueCard(first,items)+(issues.length>1?`<small>另有 ${issues.length-1} 处，处理后继续显示。</small>`:"");
+      skip.textContent="跳过有问题的 "+blocked.size+" 条";
+      out.textContent=ready?"跳过仅取消勾选，确认导入前可重新勾选。":"请先处理上方提示。";
+      save.disabled=true;
+      return;
+    }
+    problems.replaceChildren();
     try{
-      const {added,updated,total}=chosen();
-      out.textContent="新增 "+added+" 条 · 更新 "+updated+" 条 · 已选 "+yuan(total)+" 元";
+      const {added,updated,total}=applyReview(book,result);
+      const skipped=rows.length-selected.length;
+      out.textContent="新增 "+added+" 条 · 更新 "+updated+" 条 · 已选 "+yuan(total)+" 元"+
+        (skipped?" · 跳过 "+skipped+" 条":"");
       save.disabled=isImage&&!q("[data-verified]").checked;
+      if(save.disabled)out.textContent+="。请核对后勾选下方确认框。";
     }catch(e){
       out.textContent=e.message;
       save.disabled=true;
@@ -125,14 +174,19 @@ export function openImport(host,trigger,book,catalog,commit){
       <details class="fi-images"><summary>查看原图 · ${urls.length} 张</summary>${urls.map((url,i)=>`<img src="${url}" alt="第 ${i+1} 张待核对截图">`).join("")}</details>`:
       "<p>新记录金额留空时，仅作为候选。已有记录金额变化时，未填写的收益会清空。</p>"}
       <div class="fi-list">${data.map((d,i)=>card(d,i,book,catalog)).join("")}</div>
-      <button data-add class="ctrl-btn">＋ 补一条</button>
+      <div data-problems hidden aria-live="polite"></div>
+      <div class="fi-tools"><button data-add class="ctrl-btn">＋ 补一条</button>
+        <button data-skip class="ctrl-btn" hidden></button></div>
       <p role="status" data-total></p>
       ${isImage?'<label class="fi-confirm"><input data-verified type="checkbox">已核对所选基金、份额和金额</label>':""}`;
     q("[data-add]").onclick=()=>{
       const list=q(".fi-list");
       if(list.children.length>=200)return;
       list.insertAdjacentHTML("beforeend",card(prepareDraft({},catalog),list.children.length,book,catalog));
-      list.lastElementChild.querySelector("[data-key]").focus();
+      const blank=list.lastElementChild;
+      blank.setAttribute("data-empty","");
+      blank.querySelector("[data-use]").checked=false;
+      blank.querySelector("[data-key]").focus();
       if(isImage)q("[data-verified]").checked=false;
       totals();
     };
@@ -185,21 +239,62 @@ export function openImport(host,trigger,book,catalog,commit){
     if(!dialog.open||start.hidden||!e.clipboardData.files.length||!dialog.contains(e.target))return;
     e.preventDefault();load(Array.from(e.clipboardData.files));
   },{signal:controller.signal});
+  function locate(row,field){
+    const share=field==="share"?row.querySelector(".fi-match"):null;
+    if(share)share.open=true;
+    const target=share?.querySelector("summary")||row.querySelector(`[data-key="${field}"]`)||row.querySelector("[data-key=name]");
+    target.scrollIntoView({block:"center",behavior:"instant"});
+    target.focus({preventScroll:true});
+  }
   review.onclick=e=>{
+    const action=e.target.closest("[data-jump],[data-only],[data-separate-all],[data-skip]");
+    if(action){
+      if(action.hasAttribute("data-jump")){
+        const row=rowAt(Number(action.dataset.jump));
+        locate(row,action.dataset.field);
+        return;
+      }
+      if(action.hasAttribute("data-skip")){
+        review.querySelectorAll("[data-invalid] [data-use]").forEach(input=>{input.checked=false;});
+      }else{
+        const indices=action.closest("[data-problem]").dataset.problem.split(",").map(Number);
+        const separate=action.hasAttribute("data-separate-all");
+        if(separate&&!confirm("这 "+indices.length+" 条将分别计入持有金额，份额标为待核对。请确认原图中确实是不同的持仓，避免重复统计。"))return;
+        for(const i of indices){
+          const row=rowAt(i);
+          if(separate)row.setAttribute("data-separate","");
+          else row.querySelector("[data-use]").checked=i===Number(action.dataset.only);
+        }
+      }
+      unverify();
+      totals();
+      q("[data-total]").scrollIntoView({block:"nearest"});
+      return;
+    }
     const button=e.target.closest("[data-match]");
     if(!button)return;
     const row=button.closest("[data-fi-row]");
+    const pending=q("[data-problem]")?.dataset.problem.split(",").map(i=>rowAt(Number(i)))||[];
+    const peer=pending.includes(row)&&pending.find(el=>el!==row&&!el.querySelector("[data-key=code]").value);
     const match=catalog.find(r=>r.code===button.dataset.match);
     for(const k of ["code","name","group"])row.querySelector('[data-key="'+k+'"]').value=match[k];
     button.closest("details").open=false;
-    row.querySelector('[data-key="code"]').dispatchEvent(new Event("input",{bubbles:true}));
+    // An explicit share selection keeps the checkbox as set. Updates still require confirmation.
+    row.removeAttribute("data-separate");
+    unverify();
+    totals();
+    if(peer&&!row.hasAttribute("data-invalid"))locate(peer,"share");
   };
   review.oninput=e=>{
     const row=e.target.closest("[data-fi-row]");
     if(row){
       const code=row.querySelector('[data-key="code"]').value.trim();
       const found=code&&book.rows.find(r=>r.code===code);
-      row.querySelector("[data-info]").textContent=found?"已有 "+yuan(found.amount)+" 元 · 勾选更新":"待核对";
+      if(row.hasAttribute("data-empty")){
+        if(e.target.dataset.key)row.querySelector("[data-use]").checked=true;
+        row.removeAttribute("data-empty");
+      }
+      row.removeAttribute("data-separate");
       if(e.target.dataset.key==="code"&&found)row.querySelector("[data-use]").checked=false;
       if(isImage)q("[data-verified]").checked=false;
     }
@@ -212,9 +307,12 @@ export function openImport(host,trigger,book,catalog,commit){
       if(backup){
         if(confirm("恢复将替换当前清单、配置和复利记录。确认继续？"))commit(backup,true,"已恢复 "+backup.rows.length+" 条基金记录。");
       }else{
-        const {next,added,updated}=chosen();
-        if(updated&&!confirm("确认按新金额更新 "+updated+" 条已有记录？"))return;
-        commit(next,false,"已新增 "+added+" 条，更新 "+updated+" 条。");
+        if(isImage&&!q("[data-verified]").checked)return;
+        const selected=selectedRows();
+        const {next,added,updated}=mergeDrafts(book,selected,catalog,{image:isImage});
+        if(updated&&!confirm("确认按新金额更新 "+updated+" 条已有记录？原金额将被替换，不会累加。"))return;
+        const skipped=review.querySelectorAll("[data-fi-row]").length-selected.length;
+        commit(next,false,"已新增 "+added+" 条，更新 "+updated+" 条"+(skipped?"，跳过 "+skipped+" 条":"")+"。");
       }
     }catch(e){error.textContent=e.message;}
   };

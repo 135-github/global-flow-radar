@@ -109,39 +109,89 @@ function cents(value,signed=false){
   return n;
 }
 
-// A partial import changes holdings only. Keep allocations, cash flows and fee research.
-export function mergeDrafts(book,selected,catalog){
-  const rows=book.rows.slice(), seen=new Set();
-  let added=0,updated=0,total=0;
-  if(!selected.length)throw Error("请选择至少一条记录。");
-  for(const {draft,index} of selected){
+// Compare every checked entry before changing the book. A repeated six-digit code
+// must resolve to one entry. Clipped names alone cannot identify a share class.
+export function inspectDrafts(book,selected,catalog,{image=false}={}){
+  const issues=[],entries=[],byCode=new Map(),byName=new Map();
+  const directory=new Map(catalog.map(f=>[f.code,f]));
+  const names=new Map(catalog.map(f=>[identity(f.name),f]));
+  const held=new Map(book.rows.flatMap((r,i)=>r.code?[[r.code,i]]:[]));
+  const savedNames=new Map();
+  function groupBy(map,key,item){
+    if(!map.has(key))map.set(key,[]);
+    map.get(key).push(item);
+  }
+  for(const row of book.rows)groupBy(savedNames,identity(row.name),row);
+  const report=(items,message,kind="invalid",field="share")=>issues.push({indices:items.map(x=>x.index),message,kind,field});
+  for(const item of selected){
+    const {draft,index,separate}=item;
+    const name=clean(draft.name),code=clean(draft.code),group=draft.group;
+    const key=identity(name).replace(/\.{2,}$/,"…");
+    if(/^\d{6}$/.test(code))groupBy(byCode,code,item);
+    let field="name";
+    if(key)groupBy(byName,key,item);
     try{
-      const name=clean(draft.name),code=clean(draft.code),group=draft.group;
       if(!name||name.length>80)throw Error("请补充基金名称，最多 80 字。");
-      if(code&&!/^\d{6}$/.test(code))throw Error("基金代码应为六位数字，未确认请留空。");
+      field="code";
+      if(code&&!/^\d{6}$/.test(code))throw Error("代码应为六位数字，未确认请留空。");
       if(!Object.hasOwn(groups,group))throw Error("请核对投资方向。");
-      const key=code||identity(name);
-      if(seen.has(key))throw Error("本次已选相同代码或未区分份额的名称，请只选一条。");
-      seen.add(key);
-      const oldIndex=code?book.rows.findIndex(r=>r.code===code):-1,old=book.rows[oldIndex];
-      const known=code&&catalog.find(r=>r.code===code);
-      const registered=catalog.find(r=>identity(r.name)===identity(name));
-      if(code&&registered&&registered.code!==code&&!old)throw Error("名称对应 "+registered.code+"，请核对六位代码。");
+      field="share";
+      const oldIndex=held.get(code),old=book.rows[oldIndex];
+      const known=directory.get(code),registered=names.get(identity(name));
+      if(code&&registered&&registered.code!==code&&!old)throw Error("名称对应 "+registered.code+"，请核对份额。");
       if(known&&(known.group!==group||identity(known.name)!==identity(name))&&
         !(old&&old.name===name&&old.group===group))throw Error("代码对应"+known.name+"，请核对名称、方向与份额。");
       if(old&&(identity(old.name)!==identity(name)||old.group!==group))throw Error("同代码原记录为"+old.name+"，请先核对。");
-      if(!old&&rows.some(r=>identity(r.name)===identity(name)&&(!code||!r.code)))
-        throw Error("已有同名记录，请核对六位代码或份额，避免重复计算。");
-      const amount=cents(draft.amount),gain=cents(draft.gain,true),yesterday=cents(draft.yesterday,true);
+      if(!old&&savedNames.get(identity(name))?.some(r=>!code||!r.code))
+        throw Error("清单中已有同名记录。请核对原记录的代码，或跳过本条。");
+      field="amount";
+      const amount=cents(draft.amount);
+      if(image&&amount==null)throw Error("截图金额未读清，请补填或跳过。");
       if(old&&amount==null)throw Error("更新已有记录需要填写持有金额。");
+      field="gain";
+      const gain=cents(draft.gain,true);
+      field="yesterday";
+      const yesterday=cents(draft.yesterday,true);
       const changed=old&&amount!==old.amount;
       const next={weight:0,status:"unknown",...old,code,name,group,amount:amount??0,
         gain:gain??(changed?null:old?.gain??null),yesterday:yesterday??(changed?null:old?.yesterday??null),
-        partial:!code&&/…|\.{2,}/.test(name)};
-      total+=next.amount;
-      if(old){rows[oldIndex]=next;updated++;}
-      else{rows.push(next);added++;}
-    }catch(error){throw Error("第 "+(index+1)+" 条 · "+error.message);}
+        partial:!code&&(!!separate||/…|\.{2,}/.test(name))};
+      entries.push({index,next,oldIndex});
+    }catch(error){report([item],error.message,"invalid",field);}
+  }
+  for(const [code,items] of byCode){
+    if(items.length>1)report(items,"代码 "+code+" 重复。请保留一条，或核对各自的份额。","code");
+  }
+  for(const items of byName.values()){
+    if(items.length<2||items.every(item=>clean(item.draft.code)))continue;
+    if(items.every(item=>item.separate&&!clean(item.draft.code)))continue;
+    const allBlank=items.every(item=>!clean(item.draft.code));
+    report(items,allBlank?"同名且缺少代码，可能是不同份额。":"名称相同，有记录缺少代码。请核对份额。",
+      allBlank?"unnamed":"mixed");
+  }
+  // Show the full conflict before any single-row errors in that group.
+  issues.sort((a,b)=>Number(a.kind==="invalid")-Number(b.kind==="invalid"));
+  const blocked=new Set(issues.flatMap(issue=>issue.indices));
+  return {issues,blocked,entries};
+}
+
+// Only commit a completely reviewed selection. Skipping rows is an explicit user action.
+export function mergeDrafts(book,selected,catalog,options){
+  return applyReview(book,inspectDrafts(book,selected,catalog,options));
+}
+
+export function applyReview(book,{issues,entries}){
+  if(issues.length){
+    const first=issues[0];
+    throw Error("第 "+first.indices.map(i=>i+1).join("、")+" 条 · "+first.message);
+  }
+  if(!entries.length)throw Error("请选择至少一条记录。");
+  const rows=book.rows.slice();
+  let added=0,updated=0,total=0;
+  for(const {next,oldIndex} of entries){
+    total+=next.amount;
+    if(oldIndex!==undefined){rows[oldIndex]=next;updated++;}
+    else{rows.push(next);added++;}
   }
   return {next:readBook(JSON.stringify({...book,rows,snapshot:null})),added,updated,total};
 }

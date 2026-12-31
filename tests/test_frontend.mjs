@@ -4684,7 +4684,7 @@ test("Fund store never overwrites a list it could not read",async()=>{
   assert.equal(store.changed(null),false);
 });
 
-import {tableDrafts,splitList,decodeList,prepareDraft,mergeDrafts,pictureDrafts} from "../docs/js/fundImport.js";
+import {tableDrafts,splitList,decodeList,prepareDraft,inspectDrafts,mergeDrafts,pictureDrafts} from "../docs/js/fundImport.js";
 const importCatalog=[{code:"007339",name:"示例沪深300C",group:"large"},{code:"110020",name:"示例沪深300A",group:"large"}];
 const chosenRows=drafts=>drafts.map((r,index)=>({draft:prepareDraft(r,importCatalog),index}));
 
@@ -4738,4 +4738,32 @@ test("Screenshot parsing pairs wrapped rows, separates returns, ignores totals a
   assert.equal(rows[1].amount,"");
   const detail=[word("示例沪深300C",30,55),word("007339",40,110),word("金额(元)",440,240),word("123.45",470,325)];
   assert.deepEqual(pictureDrafts({words:detail,width:1000})[0],{name:"示例沪深300C",code:"007339",amount:"123.45",gain:""});
+});
+
+test("Conflicts point to original positions and only confirmed distinct unknown shares can both be kept",()=>{
+  const book={version:1,rows:[],budget:0};
+  const pair=chosenRows([{name:"示例沪深300…",amount:"12.34"},{name:"示例沪深300...",amount:"23.45"}]);
+  pair.forEach((item,i)=>item.index=i+3);
+  const inspect=()=>inspectDrafts(book,pair,importCatalog,{image:true});
+  assert.deepEqual(inspect().issues[0].indices,[3,4]);
+  assert.equal(inspect().issues[0].kind,"unnamed");
+  assert.throws(()=>mergeDrafts(book,pair,importCatalog),/第 4、5 条/);
+  pair[0].separate=true;
+  assert.throws(()=>mergeDrafts(book,pair,importCatalog));
+  pair[1].separate=true;
+  const {next,total}=mergeDrafts(book,pair,importCatalog,{image:true});
+  assert.equal(total,3579);
+  assert.ok(next.rows.every(r=>r.partial&&!r.code&&r.status==="unknown"));
+  assert.throws(()=>mergeDrafts(next,pair,importCatalog));
+  pair[0].draft.code="123456";
+  assert.equal(inspect().issues[0].kind,"mixed");
+  pair[1].draft.code="123456";
+  assert.equal(inspect().issues[0].kind,"code");
+  assert.throws(()=>mergeDrafts(book,pair,importCatalog));
+  pair[1].draft.code="123457";
+  assert.equal(inspect().issues.length,0);
+  pair[1].draft.amount="";
+  assert.equal(inspect().issues[0].field,"amount");
+  assert.deepEqual([...inspect().blocked],[4]);
+  assert.equal(book.rows.length,0);
 });

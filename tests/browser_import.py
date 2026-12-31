@@ -72,6 +72,42 @@ def check_import(browser,base):
         p.once("dialog",lambda d:d.accept())
         q('[data-save]').click()
         assert saved()==first
+        show()
+        records=[f"{100000+i}\t样本{i}号\t1.00" for i in range(1,22)]
+        records[3:5]=["\t华夏沪深300ETF联接…\t12.34","\t华夏沪深300ETF联接…\t23.45"]
+        upload("list.tsv",("基金代码\t基金名称\t持有金额\n"+"\n".join(records)).encode())
+        q('[data-problem]').wait_for()
+        q('[data-add]').click()
+        assert q('[data-use]').count()==22 and not q('[data-use]').last.is_checked()
+        assert q('[data-problem]').get_attribute('data-problem')=='3,4' and q('[data-save]').is_disabled()
+        assert q('.fi-import').evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+        q('[data-skip]').click()
+        assert q('[data-save]').is_enabled() and q('[data-use]:checked').count()==19
+        for i in (3,4):
+            q('[data-use]').nth(i).check()
+        q('[data-only="4"]').click()
+        assert not q('[data-use]').nth(3).is_checked() and q('[data-use]').nth(4).is_checked()
+        assert q('[data-save]').is_enabled() and saved()==first
+        q('[data-use]').nth(3).check()
+        q('[data-jump="3"]').click()
+        q('[data-fi-row]').nth(3).locator('[data-match="005658"]').click()
+        assert q('[data-fi-row]').nth(4).locator('details').evaluate("el=>el.open")
+        q('[data-fi-row]').nth(4).locator('[data-match="000051"]').click()
+        assert q('[data-save]').is_enabled()
+        q('[data-save]').click()
+        assert [(r["code"],r["amount"]) for r in saved()["rows"][4:6]]==[("005658",1234),("000051",2345)]
+        assert len(saved()["rows"])==22
+        show()
+        upload("current.tsv","基金名称\t持有金额\n华夏沪深300ETF联接…\t18.76".encode())
+        q('[data-fi-row] summary').click()
+        q('[data-match="005658"]').click()
+        assert q('[data-use]').is_checked() and "更新 1 条" in q('[data-total]').text_content()
+        p.once("dialog",lambda d:d.dismiss())
+        q('[data-save]').click()
+        assert saved()["rows"][4]["amount"]==1234
+        p.once("dialog",lambda d:d.accept())
+        q('[data-save]').click()
+        assert len(saved()["rows"])==22 and saved()["rows"][4]["amount"]==1876
         assert not ocr
         print("Import OK: XLSX, CSV, paste, JSON, duplicates and no eager OCR",flush=True)
     finally:
