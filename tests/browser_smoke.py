@@ -555,10 +555,12 @@ elif __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         from browser_workspace import check_workspace
         from browser_shelf import check_shelf, check_updates, check_storage
+        from browser_import import check_import
         from browser_discovery import verify as check_discovery
         from browser_compound import check_compound
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
+            check_import(browser, f"http://127.0.0.1:{server.server_port}/")
             check_storage(browser, f"http://127.0.0.1:{server.server_port}/")
             check_updates(browser, f"http://127.0.0.1:{server.server_port}/")
             check_shelf(browser, f"http://127.0.0.1:{server.server_port}/", 390)

@@ -165,7 +165,7 @@ write("assets/main.js",fallback);
 write("assets/app.css", css);
 write("index.html", shell);
 write("sw.js", worker);
-for (const path of ["favicon.svg", "manifest.json", "art", "briefs", "data"]) {
+for (const path of ["favicon.svg", "manifest.json", "art", "briefs", "data", "ocr"]) {
   cpSync("docs/" + path, "dist/" + path, {recursive:true});
 }
 

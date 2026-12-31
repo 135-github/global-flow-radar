@@ -4683,3 +4683,59 @@ test("Fund store never overwrites a list it could not read",async()=>{
   assert.equal(writes,1);
   assert.equal(store.changed(null),false);
 });
+
+import {tableDrafts,splitList,decodeList,prepareDraft,mergeDrafts,pictureDrafts} from "../docs/js/fundImport.js";
+const importCatalog=[{code:"007339",name:"示例沪深300C",group:"large"},{code:"110020",name:"示例沪深300A",group:"large"}];
+const chosenRows=drafts=>drafts.map((r,index)=>({draft:prepareDraft(r,importCatalog),index}));
+
+test("Import accepts Chinese CSV, spreadsheet leading zeroes, TSV and yuan without guessing decimals",()=>{
+  const input='\ufeff基金代码,基金名称,持有金额（元）,持有收益,昨日收益\r\n7339,示例沪深300C,"1,203.45",−6.14,+0.04';
+  const csv=tableDrafts(splitList(decodeList(new TextEncoder().encode(input))));
+  const saved=mergeDrafts({version:1,rows:[],budget:0},chosenRows(csv),importCatalog);
+  const [row]=saved.next.rows;
+  assert.deepEqual([row.code,row.amount,row.gain,row.yesterday,row.status],["007339",120345,-614,4,"unknown"]);
+  assert.equal(prepareDraft({name:"示例沪深300C"},importCatalog).code,"007339");
+  assert.equal(prepareDraft({name:"示例沪深300…"},importCatalog).code,"");
+  assert.equal(tableDrafts(splitList("代码\t持有金额\n007339\t18.80"))[0].amount,"18.80");
+  assert.equal(tableDrafts(splitList("007339 18.80"))[0].amount,"18.80");
+  assert.throws(()=>tableDrafts(splitList("基金名称,金额,金额\n甲,3,4")));
+  assert.throws(()=>tableDrafts(splitList("基金代码,金额\n007339,1,234.56")));
+  assert.throws(()=>splitList('基金名称,金额\n"未闭合,20'));
+});
+
+test("A partial merge is atomic and keeps fee research, configuration, verification and cash flows",()=>{
+  const book={version:1,rows:[{...importCatalog[0],weight:2000,amount:4200,gain:71,guidePick:true,
+    profile:{annual:.21},checked:"2024-04-02",status:"capped",limit:300}],budget:123,
+    guide:{choice:1,budget:180},events:[{date:"2024-01-01",kind:"value",amount:2222}]};
+  const update=chosenRows([{code:"007339",amount:"56.24"},{code:"110020",amount:"0.01"}]);
+  const {next,total,added,updated}=mergeDrafts(book,update,importCatalog);
+  assert.deepEqual([total,added,updated],[5625,1,1]);
+  assert.deepEqual(next.guide,book.guide);
+  assert.deepEqual(next.events,book.events);
+  assert.equal(next.budget,123);
+  assert.equal(next.rows[0].gain,null);
+  assert.equal(next.rows[0].limit,300);
+  assert.equal(next.rows[0].profile.annual,.21);
+  assert.ok(next.rows[0].guidePick);
+  assert.equal(next.rows[0].weight,2000);
+  for(const bad of [{code:"110020",amount:"1.203"},{code:"007339",amount:""},{code:"110020",amount:"-1"},
+    {code:"110020",amount:"7%"},{code:"110020",name:"示例沪深300C",amount:"8"},{code:"120023",name:"示例沪深300A",amount:"8"}]){
+    assert.throws(()=>mergeDrafts(book,chosenRows([bad]),importCatalog));
+  }
+  assert.throws(()=>mergeDrafts(book,[...update,...update],importCatalog));
+  assert.equal(book.rows.length,1);
+  assert.equal(book.rows[0].amount,4200);
+});
+
+test("Screenshot parsing pairs wrapped rows, separates returns, ignores totals and isolates invalid money",()=>{
+  const word=(text,x,y)=>({text,rect:{left:x,top:y,right:x+60,bottom:y+30}});
+  const list=[word("总金额",400,50),word("235.00",520,115),word("示例沪深",45,230),
+    word("300C",45,285),word("123.45",500,230),word("+5.62",824,230),word("-0.45",548,285),
+    word("4.77%",840,285),word("示例纳斯达克…",45,420),word("123.425",500,420)];
+  const rows=pictureDrafts({words:list,width:1000});
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows[0],{name:"示例沪深300C",code:"",amount:"123.45",gain:"+5.62",yesterday:"-0.45"});
+  assert.equal(rows[1].amount,"");
+  const detail=[word("示例沪深300C",30,55),word("007339",40,110),word("金额(元)",440,240),word("123.45",470,325)];
+  assert.deepEqual(pictureDrafts({words:detail,width:1000})[0],{name:"示例沪深300C",code:"007339",amount:"123.45",gain:""});
+});

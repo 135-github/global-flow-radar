@@ -2,7 +2,7 @@ import {bindShelf,fundFilter,shareClass,pager,placeTool,closeTool} from "./fundS
 import {paths} from "../fundPaths.js";
 import {escHtml as h} from "../format.js";
 import {fundStore} from "../storage/fundStore.js";
-import {availability,buckets,groups,readBook,reference,splitBudget,states,sum,summary,today} from "../fundBook.js";
+import {availability,buckets,groups,reference,splitBudget,states,sum,summary,today} from "../fundBook.js";
 
 import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,profileInputs,profileData,useRate,
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
@@ -20,6 +20,7 @@ let latest, history, conflicted=false, toolIntent=0;
 function showConflict(){
   conflicted=true;
   for(const note of document.querySelectorAll(".fund-page>.fd-error")){
+    note.classList.remove("fi-saved");
     note.innerHTML=conflictMessage();
   }
 }
@@ -56,8 +57,7 @@ const publicFunds = catalog.concat(researchFunds,Object.values(paths).filter(f=>
 const fundView={key:"",expanded:false},impactView={key:"",expanded:false};
 const byCode=code=>publicFunds.find(x=>x.code===code);
 function actions() {
-  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}
-    <input hidden type="file" accept=".json,application/json" aria-label="选择基金清单"></div>`;
+  return `<div class="fd-actions">${button("add","＋ 录入基金","btn-primary")}${button("import","导入清单")}${book.rows.length||book.events?.length||book.targets||book.guide?button("export","备份"):""}</div>`;
 }
 function compoundLink(logged){
   return `<button type="button" class="fx-research" data-fund="compound"><span><small>V23.4　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
@@ -594,22 +594,6 @@ function paint(host) {
       refreshResults(host);
     };
   }
-  const input=$(host,"[type=file]");
-  if(input) input.onchange=async()=>{
-    const file=input.files[0];
-    if(!file)return;
-    try {
-      if(file.size>512000)throw Error("文件过大，请选择基金清单备份。");
-      const next=readBook(await file.text());
-      if(!confirm(`导入 ${next.rows.length} 条记录，将替换本机的场外基金清单、配置和复利记录。继续吗？`))return;
-      save(next,{importing:true});
-      closeTool();
-      paint(host);
-    }catch(err){
-      if(!conflicted)$(host,".fd-error").textContent="未导入。请检查清单格式或浏览器存储空间。";
-    }
-    finally{input.value="";}
-  };
   host.onclick=e=>action(e.target.closest("[data-fund]")?.dataset.fund,e.target.closest("button"));
   function action(cmd,trigger){
     if(!cmd)return;
@@ -743,7 +727,25 @@ function paint(host) {
         refreshResults(host);
       }
     }
-    if(act==="import")input.click();
+    if(act==="import"){
+      trigger.disabled=true;
+      import("./fundImportView.js").then(({openImport})=>{
+        if(!current())return;
+        const original=book;
+        openImport(host,trigger,book,publicFunds,(next,restore,message)=>{
+          if(original!==book)throw Error("清单已变化，请重新导入。");
+          save(next,{importing:restore});
+          closeTool();
+          paint(host);
+          const note=$(host,".fd-error");
+          note.classList.add("fi-saved");
+          note.textContent=message;
+          note.scrollIntoView({block:"nearest"});
+        });
+      }).catch(()=>{
+        if(current())$(host,".fd-error").textContent="暂时无法打开导入工具，请重试。";
+      }).finally(()=>{trigger.disabled=false;});
+    }
     if(act==="export") {
       const a=document.createElement("a");
       a.href=URL.createObjectURL(new Blob([JSON.stringify(book)],{type:"application/json"}));

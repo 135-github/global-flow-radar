@@ -118,7 +118,10 @@ export async function loadPolicyCompassData() { return window.snapshot.policy_co
     payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
     gz_b64 = base64.b64encode(gzip.compress(payload.encode("utf-8"), compresslevel=9)).decode("ascii")
 
+    ocr = base64.b64encode((DOCS / "ocr" / "reader.bin").read_bytes()).decode("ascii")
     bootstrap = (
+        '<script type="application/octet-stream" id="fund-ocr-data">' + ocr + '</script>'
+        '<script type="text/plain" id="fund-ocr-license">' + read(DOCS / "ocr" / "NOTICES.txt") + '</script>'
         '<script>window.__SNAP_GZ__="' + gz_b64 + '";</script>'
         '<script type="importmap">' + json.dumps({"imports": imports}, separators=(",", ":")) + "</script>"
         '<script type="module">'
