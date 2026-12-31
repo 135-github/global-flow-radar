@@ -177,7 +177,7 @@ def attach(result, previous, get, histories):
     except (AssertionError, KeyError, ValueError, TypeError):
         old = {}
     saved = old.get("info",{}) if previous.get("day")==day else {}
-    reuse = {g for g,(_,codes) in GROUPS.items() if g in old.get("groups",{})
+    reuse = {g for g,(_,codes) in GROUPS.items() if g in old.get("groups",{}) and all(k in old.get("daily",{}) for k in codes.split())
              and all(saved.get(k,{}).get("day")==day for k in codes.split())}
     missing = [k for k,g in CODES.items() if g not in reuse]
 
@@ -214,14 +214,32 @@ def attach(result, previous, get, histories):
         windows = periods({k:series[k] for k in codes.split() if k in series})
         if windows:
             groups[group] = windows
-    result["comparison"] = dict(info=info,groups=groups)
+    # Public return paths only. All investors receive the same universe.
+    # Keep trading dates (including gaps) so reviews never substitute a monthly price.
+    daily = {k: old["daily"][k] for k in info if CODES[k] in reuse}
+    for k, path in series.items():
+        start = anniversary(path[-1][0],5)
+        daily[k] = [[t.isoformat(),round(change,8)] for t,change in path if t>=start]
+    result["comparison"] = dict(info=info,groups=groups,daily=daily)
 
 
 def validate(result):
     if "comparison" not in result:
         return
     block = result["comparison"]
-    assert set(block)=={"info","groups"}
+    assert set(block) in ({"info","groups"},{"info","groups","daily"})
+    if "daily" in block:
+        assert set(block["daily"]) == set(block["info"])
+        for code, path in block["daily"].items():
+            assert isinstance(path,list) and 0 < len(path) <= 1828
+            assert path[-1][0] == block["info"][code]["day"]
+            floor = anniversary(date.fromisoformat(path[-1][0]),5)
+            previous = None
+            for stamp,change in path:
+                d = date.fromisoformat(stamp)
+                assert floor<=d and (previous is None or previous<d)
+                assert type(change) in (float,int) and isfinite(change) and -.6<=change<=.6
+                previous = d
     info = block["info"]
     for code,item in info.items():
         assert code in CODES and set(item)=={"day","te"}

@@ -2,8 +2,8 @@ import {emptyBook,readBook} from "../fundBook.js";
 
 // Keep the exact bytes we read: a second window may have saved a newer list.
 // The personal file and public page must never read one another's key.
-export function fundStore(seed,getStorage=()=>localStorage) {
-  const key="gfr_fund_book_v1"+(seed?"_personal":"");
+export function fundStore(seed,getStorage=()=>localStorage,edition="") {
+  const key="gfr_fund_book_v1"+(seed?"_personal"+(edition==="v30"?"_v30":""):"");
   let loaded=false, invalid=false, original;
   const fallback=()=>seed?readBook(seed):emptyBook();
   function read(){

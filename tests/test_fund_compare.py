@@ -101,6 +101,12 @@ class ShareCompare(unittest.TestCase):
                 fc.attach(other,result,get,{})
                 get.assert_not_called()
                 self.assertEqual(result["comparison"],other["comparison"])
+                path = result["comparison"]["daily"]["000051"]
+                self.assertEqual(path[-1][0],day)
+                path.append(path[-1])
+                with self.assertRaises(AssertionError):
+                    fc.validate(result)
+                path.pop()
                 result["comparison"]["info"]["000051"]["amount"]=1
                 with self.assertRaises(AssertionError):
                     fc.validate(result)

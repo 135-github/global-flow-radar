@@ -59,7 +59,8 @@ export async function scanFiles(files,signal,report){
       const img=await createImageBitmap(file);
       try{
         if(img.width*img.height>26000000||img.width<80||img.height<40)throw Error("图片尺寸不适合识别，请裁剪后重试。");
-        const scale=Math.min(960/img.width,2.5,13000/img.height);
+        const long=img.height>img.width*2.8;
+        const scale=Math.min((long?1260:960)/img.width,2.5,13000/img.height);
         const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});
         canvas.width=Math.round(img.width*scale);
         canvas.height=Math.round(img.height*scale);
@@ -72,14 +73,39 @@ export async function scanFiles(files,signal,report){
           signal.throwIfAborted();
           const start=Math.max(0,top-180),end=Math.min(height,top+2180);
           report("正在识别第 "+(results.length+1)+" / "+files.length+" 张 · "+Math.round(top/height*100)+"%");
-          const block=await worker.scan(ctx.getImageData(0,start,width,end-start));
+          const image=ctx.getImageData(0,start,width,end-start);
+          if(long){
+            // Keep faint red/green signs separate from light separators. Detect a blue header
+            // from the background, so a cropped list never loses its first rows.
+            const d=image.data;
+            const header=!start&&d[2]>160&&d[2]-d[0]>80?Math.round(width*.5):0;
+            for(let i=0;i<d.length;i+=4){
+              const v=i<header*width*4?255-Math.max(0,Math.min(255,(d[i]-60)*2)):
+                Math.min(d[i],d[i+1],d[i+2])<172?0:255;
+              d[i]=d[i+1]=d[i+2]=v;
+            }
+          }
+          const block=await worker.scan(image);
           for(const word of block.words){
             word.rect.top+=start;word.rect.bottom+=start;
             const y=(word.rect.top+word.rect.bottom)/2;
             if(y>=top&&y<top+2000)words.push(word);
           }
         }
-        results.push({words,width,height});
+        // A separate smaller pass prevents large, white-on-blue balances from
+        // swallowing the thousands separator. Never use it to change a holding.
+        let headerWords;
+        if(long&&words.some(w=>w.rect.top<width*.4&&/总|金额/.test(w.text))&&
+           ctx.getImageData(0,0,1,1).data[2]-ctx.getImageData(0,0,1,1).data[0]>80){
+          const top=document.createElement("canvas");
+          top.width=1080;top.height=Math.round(top.width*.48);
+          const c=top.getContext("2d");
+          c.drawImage(img,0,0,top.width,top.width*img.height/img.width);
+          const image=c.getImageData(0,0,top.width,top.height),d=image.data;
+          for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=255-Math.max(0,Math.min(255,(d[i]-60)*2));
+          headerWords=(await worker.scan(image)).words;
+        }
+        results.push({words,width,height,headerWords});
         canvas.width=1;
       }finally{img.close();}
     }

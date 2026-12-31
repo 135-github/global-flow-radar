@@ -18,7 +18,7 @@ def check_value(browser, url, width, shots=None, private=False):
     try:
         page.goto(url+"#/tab/funds?section=fund-list",wait_until="domcontentloaded")
         loc("[data-choice]").wait_for()
-        assert loc("meta[name=gfr-version]").get_attribute("content")=="24.0.0"
+        assert loc("meta[name=gfr-version]").get_attribute("content")=="30.0.0"
         if not private:
             assert not loc("#local-fund-book,#local-fund-review").count()
         loc("[data-choice]").select_option("600900")

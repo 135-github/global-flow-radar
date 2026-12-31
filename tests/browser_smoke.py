@@ -31,7 +31,7 @@ def check(browser, url, width, height):
         page.locator("#fund-book .fd-heading").first.wait_for(timeout=15000)
         assert not page.locator("#v5-brief .benchmarks").count()
         assert "场外基金与长期组合" in page.title(), "Old dashboard still served"
-        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "24.0.0"
+        assert page.locator('meta[name="gfr-version"]').get_attribute("content") == "30.0.0"
         assert "好公司研究库" in page.locator("#tab-company").text_content()
         consent = page.locator("#btn-accept-disclaimer")
         if consent.is_visible():
@@ -554,12 +554,14 @@ elif __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
         from browser_workspace import check_workspace
+        from browser_journey import check_journey
         from browser_shelf import check_shelf, check_updates, check_storage
         from browser_import import check_import, check_recovery
         from browser_discovery import verify as check_discovery
         from browser_compound import check_compound
         browser = pw.chromium.launch(channel="chrome", headless=True)
         try:
+            check_journey(browser, f"http://127.0.0.1:{server.server_port}/", 320)
             check_import(browser, f"http://127.0.0.1:{server.server_port}/")
             check_recovery(browser, f"http://127.0.0.1:{server.server_port}/")
             check_storage(browser, f"http://127.0.0.1:{server.server_port}/")

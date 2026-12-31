@@ -89,6 +89,25 @@ export function readBook(raw) {
       limit:r.status==="capped"?r.limit:null,regular:r.regular===true,partial:r.partial===true};
   });
   const next={version:1,rows,budget:x.budget,events:readEvents(x.events??[])};
+  if(x.journal!=null){
+    if(!Array.isArray(x.journal)||x.journal.length>150)throw Error("最多保留 150 条观察记录，请先备份。");
+    const keys=new Set();
+    next.journal=x.journal.map(r=>{
+      const key=r?.date+"-"+r?.code;
+      const note=s=>typeof s==="string"&&s.trim()&&s.length<=160;
+      const ratio=n=>n===null||Number.isFinite(n)&&n>=0&&n<=100;
+      if(!dayOK(r?.date)||r.date>today()||keys.has(key)||typeof r.code!=="string"||!/^\d{6}$/.test(r.code)||
+        !note(r.name)||!note(r.reason)||!note(r.risk)||!note(r.batch)||
+        ![0,1,2].includes(r.choice)||!money(r.budget)||!r.budget||r.budget>1e8||
+        !ratio(r.pe)||!ratio(r.pb)||!money(r.placed)||r.placed>r.budget*100||
+        !Object.hasOwn(states,r.status)||typeof r.status!=="string"||
+        (r.asOf!==null&&(!dayOK(r.asOf)||r.asOf>r.date)))
+        throw Error("单只基金每天只记一次，请检查观察记录、日期和预算。");
+      keys.add(key);
+      const {date,code,name,reason,risk,batch,choice,budget,pe,pb,placed,status,asOf}=r;
+      return {date,code,name,reason,risk,batch,choice,budget,pe,pb,placed,status,asOf};
+    });
+  }
   if(x.guide!=null) {
     const {choice,budget}=x.guide;
     if(![0,1,2].includes(choice)||!Number.isInteger(budget)||budget<1||budget>1e8)
@@ -104,7 +123,7 @@ export function readBook(raw) {
   const snap=x.snapshot;
   if (snap && [snap.gain,snap.yesterday,snap.lifetime].every(n=>Number.isSafeInteger(n) && Math.abs(n)<=1e12) &&
       money(snap.total) && money(snap.pending)) next.snapshot={total:snap.total,gain:snap.gain,
-        yesterday:snap.yesterday,lifetime:snap.lifetime,pending:snap.pending};
+        yesterday:snap.yesterday,lifetime:snap.lifetime,pending:snap.pending,...(snap.pendingKnown===false?{pendingKnown:false}:{})};
   return next;
 }
 export const sum=(rows,key)=>rows.reduce((s,r)=>s+r[key],0);

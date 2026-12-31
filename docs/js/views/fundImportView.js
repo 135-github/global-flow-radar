@@ -11,13 +11,20 @@ const yuan=n=>(n/100).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFra
 const picture=f=>/\.(png|jpe?g|webp)$/i.test(f.name)||/^image\/(jpeg|png|webp)$/.test(f.type);
 const field=(key,label,d,attrs="")=>`<label class="fi-${key}">${label}<input data-key="${key}" value="${h(d[key])}" ${attrs}></label>`;
 
-function card(d,i,book,catalog){
+function card(d,i,book,catalog,strip=""){
+  const exact=book.rows.map((r,index)=>({r,index})).filter(({r})=>!d.code&&!r.code&&
+    r.group===d.group&&r.name.normalize("NFKC")===d.name.normalize("NFKC"));
+  const same=exact.length===1?exact[0].index:-1;
+  const related=book.rows.flatMap((r,idx)=>r.group===d.group&&(!d.code||d.code===r.code||r.name===d.name)?
+    [`<option value="${idx}" ${idx===same?"selected":""}>${h(r.name)} · ${r.code||"代码待核"} · 原 ${yuan(r.amount)} 元</option>`]:[]);
   const matches=d.name.length>=2?catalog.filter(r=>r.group===d.group&&r.name.startsWith(d.name.slice(0,2))):[];
-  const existing=book.rows.find(r=>d.code?r.code===d.code:r.name===d.name);
+  const existing=book.rows.find(r=>d.code?r.code===d.code:r.name.normalize("NFKC")===d.name.normalize("NFKC"));
   const uncertain=!d.code||!d.amount||d.group==="other"||/[.…]{2}/.test(d.name);
   return `<article data-fi-row>
     <div class="fi-rowhead"><label><input type="checkbox" data-use ${existing?"":"checked"}>第 ${i+1} 条</label>
     <small data-info>${existing?"已有记录 · 默认跳过":uncertain?"需补充核对":"新增"}</small></div>
+    ${strip}
+    ${related.length?`<label class="fi-existing">对应本机持仓<select data-map><option value="">按代码核对或新增</option>${related.join("")}</select></label>`:""}
     <div class="fi-cells">
       ${field("name","基金名称",d,'maxlength="80"')}
       ${field("code","六位代码",d,'inputmode="numeric" placeholder="待核对"')}
@@ -137,6 +144,7 @@ export function openImport(host,trigger,book,catalog,commit){
   function allRows(){
     return [...review.querySelectorAll("[data-fi-row]")].map((el,index)=>({
       draft:Object.fromEntries([...el.querySelectorAll("[data-key]")].map(node=>[node.dataset.key,node.value.trim()])),
+      matchIndex:el.querySelector("[data-map]")?.value?Number(el.querySelector("[data-map]").value):undefined,
       use:el.querySelector("[data-use]").checked,index,separate:el.hasAttribute("data-separate"),empty:el.hasAttribute("data-empty")
     }));
   }
@@ -189,7 +197,7 @@ export function openImport(host,trigger,book,catalog,commit){
       el.toggleAttribute("data-invalid",blocked.has(i));
       const d=items.get(i)?.draft;
       const code=el.querySelector("[data-key=code]").value.trim();
-      const found=code&&book.rows.find(r=>r.code===code);
+      const found=book.rows[all[i].matchIndex]||(code&&book.rows.find(r=>r.code===code));
       el.toggleAttribute("data-existing",Boolean(found));
       if(found&&!d)available++;
       const info=el.querySelector("[data-info]");
@@ -242,16 +250,21 @@ export function openImport(host,trigger,book,catalog,commit){
     save.disabled=false;
     if(restore){
       review.innerHTML=`<h3>恢复完整备份</h3>
-      <p>备份中有 ${restore.rows.length} 条基金、${restore.events.length} 条复利记录。恢复将替换当前 ${book.rows.length} 条基金、配置和复利记录。</p>
+      <p>备份中有 ${restore.rows.length} 条基金、${restore.events.length} 条复利记录、${restore.journal?.length||0} 条观察记录。恢复将替换当前 ${book.rows.length} 条基金、配置和复利记录。</p>
       <details><summary>核对备份明细</summary>${restore.rows.map(r=>`<p>${h(r.code)} ${h(r.name)} · ${yuan(r.amount)} 元</p>`).join("")}</details>`;
       save.textContent="恢复备份";
       return;
     }
     save.textContent="确认导入";
     const directory=catalog.concat(book.rows);
+    const strip=i=>{
+      const row=rows[i];
+      if(!isImage||resuming||!Number.isFinite(row.y)||!urls[row.image])return "";
+      return `<div class="fi-strip"><img alt="第 ${i+1} 条原图局部" src="${urls[row.image]}" style="margin-top:-${Math.max(0,row.y-.06)*100}%"></div>`;
+    };
     const data=resuming?rows:rows.map(r=>prepareDraft(r,r.code?directory:catalog));
     review.innerHTML=`<h3>${data.length?"核对 "+data.length+" 条记录":"未读到持仓，请裁剪到清单区域或手动补录"}</h3>
-      <p>同代码勾选后按新金额更新，不重复累加。其他持仓、配置与复利记录保留。</p>
+      <p>已有持仓默认跳过。代码一致或双方均无代码且同方向名称唯一匹配时，会列出原金额。核对后勾选更新。同名不同份额，可逐条指定原持仓。</p>
       ${isImage?`<p>请对照原图核实小数点、正负号和 A/C 份额。被截断的名称请补全。识别可能漏行，金额变化时未填写的收益会清空。${missed?"其中 "+missed+" 张未识别到持仓。":""}</p>
       ${resuming?"<p>已恢复文字草稿，请对照原图重新核对金额与代码。</p>":`<details class="fi-images"><summary>查看原图 · ${urls.length} 张</summary>${urls.map((url,i)=>`<img src="${url}" alt="第 ${i+1} 张待核对截图">`).join("")}</details>`}`:
       "<p>新记录金额留空时，仅作为候选。已有记录金额变化时，未填写的收益会清空。</p>"}
@@ -263,7 +276,7 @@ export function openImport(host,trigger,book,catalog,commit){
         </select>
       </div>
       <div class="fi-tools"><small data-count></small><button data-clear-filter class="ctrl-btn" hidden>清除筛选</button><button data-highlight class="ctrl-btn"></button></div>
-      <div class="fi-list">${data.map((d,i)=>card(d,i,book,catalog)).join("")}</div>
+      <div class="fi-list">${data.map((d,i)=>card(d,i,book,catalog,strip(i))).join("")}</div>
       <div data-problems hidden aria-live="polite"></div>
       <div class="fi-tools"><button data-add class="ctrl-btn">＋ 补一条</button>
         <button data-choose-existing class="ctrl-btn" hidden></button>
@@ -328,7 +341,7 @@ export function openImport(host,trigger,book,catalog,commit){
         signal.throwIfAborted();
         const scans=await scanFiles(files,signal,msg=>{if(!signal.aborted)progress.textContent=msg;});
         signal.throwIfAborted();
-        const images=scans.map(pictureDrafts);
+        const images=scans.map((s,image)=>pictureDrafts(s,true).map(row=>({...row,image})));
         for(const file of files)urls.push(URL.createObjectURL(file));
         const rows=images.flat();
         result={rows,target:scans.length===1?pictureTotal(scans[0]):"",missed:images.filter(p=>!p.length).length};
@@ -396,6 +409,8 @@ export function openImport(host,trigger,book,catalog,commit){
     const pending=q("[data-problem]")?.dataset.problem.split(",").map(i=>rowAt(Number(i)))||[];
     const peer=pending.includes(row)&&pending.find(el=>el!==row&&!el.querySelector("[data-key=code]").value);
     const match=catalog.find(r=>r.code===button.dataset.match);
+    const mapping=row.querySelector("[data-map]");
+    if(mapping){mapping.value="";delete mapping.previousDraft;}
     for(const k of ["code","name","group"])row.querySelector('[data-key="'+k+'"]').value=match[k];
     button.closest("details").open=false;
     // An explicit share selection keeps the checkbox as set. Updates still require confirmation.
@@ -409,6 +424,20 @@ export function openImport(host,trigger,book,catalog,commit){
     if(e.target.matches("[data-target]"))unverify();
     const row=e.target.closest("[data-fi-row]");
     if(row){
+      const mapping=row.querySelector("[data-map]");
+      if(e.target===mapping&&!mapping.value){
+        row.querySelector("[data-use]").checked=false;
+        if(mapping.previousDraft){
+          for(const [key,value] of Object.entries(mapping.previousDraft))row.querySelector('[data-key="'+key+'"]').value=value;
+          delete mapping.previousDraft;
+        }
+      }
+      if(e.target===mapping&&mapping.value){
+        mapping.previousDraft??=Object.fromEntries(["code","name","group"].map(k=>[k,row.querySelector('[data-key="'+k+'"]').value]));
+        const original=book.rows[Number(mapping.value)];
+        for(const k of ["code","name","group"])row.querySelector('[data-key="'+k+'"]').value=original[k];
+        row.querySelector("[data-use]").checked=true;
+      }else if(mapping&&["name","code","group"].includes(e.target.dataset.key)){mapping.value="";delete mapping.previousDraft;}
       const code=row.querySelector('[data-key="code"]').value.trim();
       const found=code&&book.rows.find(r=>r.code===code);
       if(row.hasAttribute("data-empty")){
@@ -426,7 +455,7 @@ export function openImport(host,trigger,book,catalog,commit){
     if(!dialog.open||save.disabled)return;
     try{
       if(backup){
-        if(confirm("恢复将替换当前清单、配置和复利记录。确认继续？"))commit(backup,true,"已恢复 "+backup.rows.length+" 条基金记录。");
+        if(confirm("恢复将替换当前清单、配置、观察和复利记录。确认继续？"))commit(backup,true,"已恢复 "+backup.rows.length+" 条基金记录。");
       }else{
         if(isImage&&!q("[data-verified]").checked)return;
         const selected=allRows().filter(item=>item.use);

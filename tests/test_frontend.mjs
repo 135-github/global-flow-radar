@@ -1780,7 +1780,7 @@ test("V20 Pages uses a single production entry shared by lazy views", () => {
   assert.ok(chunk("explorerView").includes("sec-explorer-chart"));
   assert.ok(!/studio-panel-styles/.test(chunk("dailyStockView")+chunk("trustView")));
   assert.ok(!sources.some(s=>s.includes("../main.js")));
-  assert.match(shell,/V24\.0\.0/);
+  assert.match(shell,/V30\.0\.0/);
   assert.ok(fs.existsSync(path.join(docs,"assets","workers","quant.worker.js")));
 });
 
@@ -3351,12 +3351,12 @@ test("V19.4 Black-Litterman Bounded Weight Rebalance Sandbox: exact zero-sum box
   assert.ok(briefIdx > 0 && kpiIdx > briefIdx && deskIdx > kpiIdx, "Overview #overview-kpis must sit directly below #v5-brief and above .v5-desk");
   assert.match(htmlSrc, /class="v19-rb-visual-split"/);
   assert.match(htmlSrc, /<title>全球资金雷达 · 场外基金与长期组合/);
-  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 24\.0\.0/);
-  assert.match(htmlSrc, /Global Flow Radar OS v24\.0\.0/);
+  assert.match(htmlSrc, /GLOBAL FLOW RADAR · 30\.0\.0/);
+  assert.match(htmlSrc, /Global Flow Radar OS v30\.0\.0/);
   const annualSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "annualReport.js"), "utf8");
-  assert.match(annualSrc, /Global Flow Radar V24\.0\.0/);
+  assert.match(annualSrc, /Global Flow Radar V30\.0\.0/);
   const previewPy = fs.readFileSync(path.join(rootDir, "scripts", "build_preview.py"), "utf8");
-  assert.match(previewPy, /RELEASE\s*=\s*"24\.0\.0"/);
+  assert.match(previewPy, /RELEASE\s*=\s*"30\.0\.0"/);
   const smokePy = fs.readFileSync(path.join(rootDir, "tests", "browser_smoke.py"), "utf8");
   assert.match(smokePy, /"场外基金与长期组合"\s+in\s+page\.title\(\)/);
 });
@@ -4803,4 +4803,81 @@ test("A review can resume in this tab without retaining files, confirmations or 
   const blocked=importSession(false,()=>{throw Error("storage disabled");});
   assert.equal(blocked.read(),null);
   assert.equal(blocked.write([item],false,"",0),false);
+});
+
+import * as journey from "../docs/js/journey.js";
+import * as journeyBooks from "../docs/js/fundBook.js";
+import {checkPlan as journeyPlan} from "../docs/js/fundCheck.js";
+
+test("Long screenshots pair unsigned zero returns with the previous wrapped name",()=>{
+  const w=(text,left,top)=>({text,rect:{top,bottom:top+25,left,right:left+50}});
+  const words=[w("易方达中债3-5",60,200),w("33.45",520,200),w("+0.08",820,200),
+    w("年国开行债券.",55,250),w("0.00",520,250),w("沪深300",50,400),w("29.88",515,400)];
+  const rows=pictureDrafts({words,width:1000},true);
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].yesterday,"0.00");
+  assert.equal(rows[0].name,"易方达中债3-5年国开行债券…");
+  assert.ok(rows[0].y>0);
+  assert.equal(pictureTotal({width:1000,words:[w("总金额(元)@",440,20),w("2.345.67",410,100)]}),"2345.67");
+});
+
+test("Explicit one-to-one matches update clipped names without creating duplicate funds",()=>{
+  const book={version:1,rows:[0,1].map(()=>({name:"示例债券…",code:"",group:"bonds",
+    amount:45,weight:0,status:"unknown",partial:true})),budget:0};
+  const edits=chosenRows([{name:"示例债券...",amount:"9.90"},{name:"示例债券...",amount:"8.10"}]);
+  assert.throws(()=>mergeDrafts(book,edits,importCatalog));
+  edits.forEach((e,i)=>e.matchIndex=i);
+  const result=mergeDrafts(book,edits,importCatalog);
+  assert.equal(result.updated,2);
+  assert.deepEqual(result.next.rows.map(r=>r.amount),[990,810]);
+  assert.equal(book.rows[0].amount,45);
+  edits[1].matchIndex=0;
+  assert.throws(()=>mergeDrafts(book,edits,importCatalog));
+  edits[1].matchIndex=3;
+  assert.throws(()=>mergeDrafts(book,edits,importCatalog));
+});
+
+test("Equal monthly simulations skip duplicate months, malformed values and gaps",()=>{
+  const dates=["2023-01-30","2023-01-31","2023-02-28","2023-03-20"];
+  assert.deepEqual(journey.replay(dates,[80,100,120,150],100),{count:2,paid:20000,end:27500,profit:7500});
+  assert.equal(journey.replay(dates,[80,100,0,150],100),null);
+  assert.equal(journey.replay(["2023-01-30","2023-04-28"],[100,150],100),null);
+  assert.equal(journey.replay(dates,[1,2],100),null);
+});
+
+test("Observation does not trade or assume availability. Backup and duplicate rules are enforced",()=>{
+  const day="2024-01-31",guide={choice:1,budget:100},ctx={day,data:{batch_id:"sample"}};
+  const book=journeyBooks.emptyBook();
+  const next=journey.observe(book,importCatalog[0],guide,ctx,null,"profit","debt",day);
+  assert.equal(next.journal[0].placed,0);
+  assert.equal(next.rows.length,0);
+  assert.equal(next.events,undefined);
+  const restored=journeyBooks.readBook(JSON.stringify(next));
+  assert.deepEqual(restored.journal,next.journal);
+  assert.throws(()=>journey.observe(restored,importCatalog[0],guide,ctx,null,"profit","debt",day));
+  assert.throws(()=>journey.observe(book,importCatalog[0],guide,ctx,null,"profit","",day));
+  next.journal[0].placed=100000000;
+  assert.throws(()=>journeyBooks.readBook(JSON.stringify(next)));
+});
+
+test("Review starts after the note, respects month ends, and never crosses a stale path",()=>{
+  const day="2024-03-01",note={code:"110020",date:"2024-01-31"};
+  const path=[["2024-01-31",0],["2024-02-01",.5],["2024-02-12",.1],["2024-02-23",-.2],["2024-03-01",.1]];
+  const data={day,comparison:{info:{110020:{day}},daily:{110020:path}}};
+  const read=()=>journey.checkpoints(note,data,day);
+  assert.equal(read()[0].date,"2024-02-29");
+  assert.equal(read()[1].state,"未到期");
+  assert.ok(Math.abs(read()[0].change+3.2)<.00001);
+  assert.equal(journey.checkpoints(note,data,"2024-04-15")[0].change,undefined);
+  path.splice(2,1);
+  assert.equal(read()[0].state,"数据断档");
+});
+
+test("Stress shocks cannot spend cash beyond the user-confirmed cap",()=>{
+  const d="2024-01-31",guide={choice:1,budget:100};
+  const row={...importCatalog[0],amount:100,guidePick:true,status:"capped",limit:100,checked:d};
+  const plan=journeyPlan({rows:[row]},guide,d);
+  assert.deepEqual(journey.stressPlan(plan,[0,-50,0,0,0]),{now:-50,after:-100,total:10100});
+  assert.equal(journey.stressPlan(plan,[0,-101,0,0,0]),null);
+  assert.equal(journey.stressPlan({...plan,outside:50},[0,-50,0,0,0]),null);
 });

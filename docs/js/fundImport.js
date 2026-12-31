@@ -1,7 +1,7 @@
 import {groups, readBook} from "./fundBook.js";
 
 const clean=s=>String(s??"").normalize("NFKC").trim();
-const identity=s=>clean(s).toUpperCase().replace(/人民币|[\s·()－\-–]/g,"");
+const identity=s=>clean(s).toUpperCase().replace(/纳斯达克/g,"纳指").replace(/人民币|[\s·()－\-–]/g,"");
 const headers={
   code:["基金代码","产品代码","代码","code"],
   name:["基金名称","基金简称","产品名称","名称","基金","name"],
@@ -136,14 +136,21 @@ export function inspectDrafts(book,selected,catalog,{image=false}={}){
       if(code&&!/^\d{6}$/.test(code))throw Error("代码应为六位数字，未确认请留空。");
       if(!Object.hasOwn(groups,group))throw Error("请核对投资方向。");
       field="share";
-      const oldIndex=held.get(code),old=book.rows[oldIndex];
+      let oldIndex=held.get(code);
+      if(item.matchIndex!==undefined){
+        const target=book.rows[item.matchIndex];
+        if(!Number.isInteger(item.matchIndex)||!target||target.code!==code||target.group!==group||
+           clean(target.name)!==name)throw Error("原记录已变化，请重新选择要更新的持仓。");
+        oldIndex=item.matchIndex;
+      }
+      const old=book.rows[oldIndex];
       const known=directory.get(code),registered=names.get(identity(name));
       if(code&&registered&&registered.code!==code&&!old)throw Error("名称对应 "+registered.code+"，请核对份额。");
       if(known&&(known.group!==group||identity(known.name)!==identity(name))&&
         !(old&&old.name===name&&old.group===group))throw Error("代码对应"+known.name+"，请核对名称、方向与份额。");
       if(old&&(identity(old.name)!==identity(name)||old.group!==group))throw Error("同代码原记录为"+old.name+"，请先核对。");
       if(!old&&savedNames.get(identity(name))?.some(r=>!code||!r.code))
-        throw Error("清单中已有同名记录。请核对原记录的代码，或跳过本条。");
+        throw Error("清单中已有同名记录。请选定对应的原持仓，或跳过本条。");
       field="amount";
       const amount=cents(draft.amount);
       if(image&&amount==null)throw Error("截图金额未读清，请补填或跳过。");
@@ -153,9 +160,9 @@ export function inspectDrafts(book,selected,catalog,{image=false}={}){
       field="yesterday";
       const yesterday=cents(draft.yesterday,true);
       const changed=old&&amount!==old.amount;
-      const next={weight:0,status:"unknown",...old,code,name,group,amount:amount??0,
+      const next={weight:0,status:"unknown",...old,code,name:old?.name??name,group,amount:amount??0,
         gain:gain??(changed?null:old?.gain??null),yesterday:yesterday??(changed?null:old?.yesterday??null),
-        partial:!code&&(!!separate||/…|\.{2,}/.test(name))};
+        partial:!code&&(!!old?.partial||!!separate||/…|\.{2,}/.test(name))};
       entries.push({index,next,oldIndex});
     }catch(error){report([item],error.message,"invalid",field);}
   }
@@ -164,7 +171,8 @@ export function inspectDrafts(book,selected,catalog,{image=false}={}){
   }
   for(const items of byName.values()){
     if(items.length<2||items.every(item=>clean(item.draft.code)))continue;
-    if(items.every(item=>item.separate&&!clean(item.draft.code)))continue;
+    if(items.every(item=>Number.isInteger(item.matchIndex))&&new Set(items.map(item=>item.matchIndex)).size===items.length)continue;
+    if(items.every(item=>item.matchIndex===undefined&&item.separate&&!clean(item.draft.code)))continue;
     const allBlank=items.every(item=>!clean(item.draft.code));
     report(items,allBlank?"同名且缺少代码，可能是不同份额。":"名称相同，有记录缺少代码。请核对份额。",
       allBlank?"unnamed":"mixed");
@@ -193,7 +201,9 @@ export function applyReview(book,{issues,entries}){
     if(oldIndex!==undefined){rows[oldIndex]=next;updated++;}
     else{rows.push(next);added++;}
   }
-  return {next:readBook(JSON.stringify({...book,rows,snapshot:null})),added,updated,total};
+  const unchanged=!added&&entries.every(({next,oldIndex})=>
+    ["amount","gain","yesterday"].every(k=>next[k]===book.rows[oldIndex][k]));
+  return {next:readBook(JSON.stringify({...book,rows,snapshot:unchanged?book.snapshot:null})),added,updated,total};
 }
 
 // A total on a list screenshot describes that list, never the entire saved book.
@@ -204,7 +214,11 @@ export function reconcileBalance(value,total){
   return {expected,difference:total-expected};
 }
 
-export function pictureTotal({words,width}){
+export function pictureTotal({words,width,headerWords}){
+  if(headerWords){
+    const balance=pictureTotal({words:headerWords,width:1080});
+    if(balance)return balance;
+  }
   const lines=[];
   for(const {text,rect:r} of words){
     const y=(r.top+r.bottom)/2;
@@ -215,10 +229,11 @@ export function pictureTotal({words,width}){
   }
   const value=l=>l.cells.sort((a,b)=>a.left-b.left).map(c=>clean(c.text)).join("").replace(/\s/g,"");
   lines.sort((a,b)=>a.y-b.y);
-  const header=lines.findIndex(l=>/^(?:总金额|总资产)(?:\(元\))?$/.test(value(l)));
+  const header=lines.findIndex(l=>/^(?:总金额|总资产)(?:\(元\))?[人@◎]*$/.test(value(l)));
   const next=lines[header+1];
   if(header<0||!next||next.y-lines[header].y>width*.2)return "";
-  return pictureAmount(value(next));
+  const s=value(next);
+  return pictureAmount(/^\d{1,3}(?:\.\d{3})+\.\d{2}$/.test(s)?s.slice(0,-3).replaceAll(".",",")+s.slice(-3):s);
 }
 
 // Screenshots use yuan; never infer a decimal point or a share class from a clipped name.
@@ -229,7 +244,7 @@ function pictureAmount(s,signed=false){
 }
 const fundLike=s=>/联接|联[接按]|ETF|指数|债券|纳斯|标普|政[策金]|国开|黄金|混合|货币|沪深|中证|QDII|创业板|红利|成长|纯债|易方达|华夏|广发|摩根|博时/i.test(s);
 
-export function pictureDrafts({words,width}){
+export function pictureDrafts({words,width},withPosition=false){
   const lines=[];
   for(const {text,rect:r} of words){
     if(!clean(text))continue;
@@ -264,15 +279,16 @@ export function pictureDrafts({words,width}){
     if(!l.name||/收益|金额|总资产|资产详情|定投|更新|名称|分布/.test(l.name))continue;
     if(!/^[¥\d,.]+元?$/.test(l.mid)||!l.mid.includes("."))continue;
     let name=l.name,yesterday="";
-    if(next&&next.y-l.y<.084&&(!next.mid||/^[+−-]/.test(next.mid)||next.last.includes("%"))){
+    if(next&&next.y-l.y<.084&&(!next.mid||next.mid==="0.00"&&!/^[+−-]/.test(next.last)||/^[+−-]/.test(next.mid)||next.last.includes("%"))){
       if(!/定投|收益|更新|金选/.test(next.name))name+=next.name;
       yesterday=pictureAmount(next.mid,true);
       i++;
     }
     const code=name.match(/^\d{6}(?!\d)/)?.[0]||"";
-    name=name.slice(code.length).replace(/\.{2,}$/,"…");
+    name=name.slice(code.length).replace(/[.,。]+$/,"…")
+      .replace(/指[玫数]\(QDI[IN]*D([AC])$/i,"指数(QDII)$1");
     if(!code&&!fundLike(name))continue;
-    result.push({name,code,amount:pictureAmount(l.mid),gain:pictureAmount(l.last,true),yesterday});
+    result.push({name,code,amount:pictureAmount(l.mid),gain:pictureAmount(l.last,true),yesterday,...(withPosition?{y:l.y}:{})});
   }
   return result;
 }
