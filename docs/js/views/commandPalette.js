@@ -19,7 +19,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   let openerEl = null;
   const shell = document.querySelector(".terminal-shell");
 
-  let funds;
+  let funds,waiting=false,lookupFailed=false,enterQuery=null;
   const navigateTo = ({id,_explore:isExplore,_tool,study,_fund}) => {
     close();
     if (_fund) return funds.revealFund(id);
@@ -42,6 +42,16 @@ export function initCommandPalette({ getCatalog } = {}) {
     const needle = (q || "").normalize("NFKC").trim().toLowerCase();
     const all = Array.from(catalog.values());
     const exact = catalog.get(needle.toUpperCase());
+    // A bare six-digit share code is ambiguous until the public fund directory is ready.
+    waiting=!exact&&!funds&&/^\d{6}$/.test(needle);
+    if(waiting){
+      currentMatches=[];
+      selIdx=0;
+      results.innerHTML=lookupFailed?
+        '<div role="status" style="padding:16px">基金目录暂时无法加载。请关闭搜索后重试，或添加市场后缀查行情。</div>':
+        '<div role="status" style="padding:16px">正在核对基金代码…</div>';
+      return;
+    }
     currentMatches = all
       .filter(
         (x) =>
@@ -82,20 +92,33 @@ export function initCommandPalette({ getCatalog } = {}) {
       : `<div class="muted" style="padding:16px;text-align:center">没有找到匹配项。试试基金代码或功能名称，如“账单”。</div>`;
   };
 
+  let opening=0;
   const open = () => {
+    const ticket=++opening;
+    enterQuery=null;
+    lookupFailed=false;
     openerEl = document.activeElement;
     if (shell && !shell.contains(modal)) shell.inert = true;
     modal.classList.remove("hidden");
     if(!funds)import("./fundDesk.js").then(module=>{
+      if(ticket!==opening||modal.classList.contains("hidden"))return;
       funds=module;
-      if(!modal.classList.contains("hidden")&&input.value&&selIdx===0)renderMatches(input.value);
-    }).catch(()=>{});
+      if(input.value&&selIdx===0)renderMatches(input.value);
+      if(enterQuery===input.value&&currentMatches[0])navigateTo(currentMatches[0]);
+      enterQuery=null;
+    }).catch(()=>{
+      if(ticket!==opening||modal.classList.contains("hidden"))return;
+      lookupFailed=true;enterQuery=null;
+      if(waiting)renderMatches(input.value);
+    });
     input.value = "";
     renderMatches("");
     input.focus();
   };
 
   const close = () => {
+    opening++;
+    enterQuery=null;
     modal.classList.add("hidden");
     if (shell && !shell.contains(modal)) shell.inert = false;
     if (openerEl && typeof openerEl.focus === "function") {
@@ -116,7 +139,7 @@ export function initCommandPalette({ getCatalog } = {}) {
   modal.addEventListener("click", (e) => {
     if (e.target === modal) close();
   });
-  input.addEventListener("input", () => renderMatches(input.value));
+  input.addEventListener("input", () => {enterQuery=null;renderMatches(input.value);});
   input.addEventListener("keydown", (e) => {
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape") {
@@ -129,6 +152,9 @@ export function initCommandPalette({ getCatalog } = {}) {
       e.preventDefault();
       selIdx = (selIdx - 1 + currentMatches.length) % currentMatches.length;
       syncSelection();
+    } else if (e.key === "Enter" && waiting) {
+      e.preventDefault();
+      if(!lookupFailed)enterQuery=input.value;
     } else if (e.key === "Enter" && currentMatches[selIdx]) {
       e.preventDefault();
       const target = currentMatches[selIdx];

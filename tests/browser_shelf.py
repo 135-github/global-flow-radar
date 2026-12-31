@@ -88,9 +88,24 @@ def check_shelf(browser, base, width, dest=None):
         assert not q(".fd-product").count()
         q("[data-fund=reset]").click()
         assert q(".fd-product").count()==35
+        # Open and submit within one JS task, before the lazy directory can resolve.
+        p.evaluate("""()=>{
+            const input=document.getElementById('cmd-input');
+            function submit(code){
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));
+                input.value=code;
+                input.dispatchEvent(new Event('input',{bubbles:true}));
+                input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+            }
+            submit('110020');
+            input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+            submit('００７３３９');
+        }""")
+        p.wait_for_function("document.querySelector('.fd-filters input[type=search]')?.value==='007339'")
+        assert "/explore/" not in p.url
         p.keyboard.press("Control+k")
         q("#cmd-input").fill("007339")
-        q(".cmd-item").first.get_by_text("007339").wait_for()
+        q(".cmd-item").first.get_by_text("007339",exact=True).wait_for()
         q("#cmd-input").press("Enter")
         assert find.input_value()=="007339"
         assert q(".fd-product").count()==1
