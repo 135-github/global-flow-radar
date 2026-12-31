@@ -8,6 +8,32 @@ from engines import discovery as d
 
 
 class Discovery(unittest.TestCase):
+    def test_timeout_retry_keeps_the_report_context_and_stops_after_one_retry(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        # The offline CI job runs without the optional collector dependencies.
+        requests = SimpleNamespace(exceptions=SimpleNamespace(Timeout=TimeoutError))
+        fake = patch.dict(sys.modules, {"requests": requests})
+        fake.start()
+        self.addCleanup(fake.stop)
+        url = "https://api.fund.eastmoney.com/f10/JJGG?fundcode=022430&pageIndex=1"
+        response = Mock(content=b'{"Data":[]}')
+        timeout = TimeoutError()
+        with patch.object(requests, "get", create=True, side_effect=[timeout, response]) as get:
+            self.assertEqual(d.fetch(url), '{"Data":[]}')
+            self.assertEqual(get.call_count, 2)
+            for call in get.call_args_list:
+                self.assertEqual(call.args[0], url)
+                self.assertEqual(call.kwargs["headers"]["Referer"], "https://fundf10.eastmoney.com/jjgg_022430_3.html")
+        with patch.object(requests, "get", create=True, side_effect=timeout) as get:
+            with self.assertRaises(TimeoutError):
+                d.fetch(url)
+            self.assertEqual(get.call_count, 2)
+        with patch.object(requests, "get", create=True, side_effect=ValueError()) as get:
+            with self.assertRaises(ValueError):
+                d.fetch(url)
+            self.assertEqual(get.call_count, 1)
+
     def test_reject_mixed_codes_and_future_dates(self):
         html = ("代码：399006 估值数据日：2026-12-29 选择历史区间2016-12-29 — 2026-12-29 · 501个数据点 "
                 "PE · 市盈率 极冷 23.45 近 10 年百分位 1.1% PB · 市净率 偏低 4.23 近 10 年百分位 15.6%")
