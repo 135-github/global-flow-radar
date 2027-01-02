@@ -5453,3 +5453,92 @@ test("shared names require a code and accept either matching share without relyi
     assert.equal(inspect([{index:0,draft:prepare({...catalog[0],code:"880004"})}]).issues.length,1);
   }
 });
+
+test("P0/P1: QDII multi-day cap split schedule, local backup freshness, V19 macro cues, lazy discovery_daily & Worker observability", async () => {
+  const { buildCapSchedule, depositPlan, settlementProfile } = await import("../docs/js/fundResearch.js");
+  const { fundStore } = await import("../docs/js/storage/fundStore.js");
+  const { fundMacroCue, renderMacroCue } = await import("../docs/js/fundMacroBrief.js");
+
+  // 1. Multi-day cap split schedule skips weekends & holidays, respects minimum tail, and tags T+2 for QDII vs T+1 for CN
+  assert.equal(settlementProfile("nas").confirmDays, 2);
+  assert.equal(settlementProfile("short").confirmDays, 1);
+  const items = [
+    {
+      group: "nas",
+      current: 0,
+      weight: 10000,
+      paid: 0,
+      code: "019172",
+      funds: [{
+        name: "摩根纳斯达克100指数A",
+        code: "019172",
+        group: "nas",
+        amount: 0,
+        status: "capped",
+        checked: "2027-01-04",
+        limit: 5000, // ¥50/day
+        minimum: 2000, // ¥20 min
+        method: "buy",
+      }],
+    },
+  ];
+  const plan = depositPlan(items, 11000, 0, "2027-01-04"); // ¥110 -> Day1 ¥50, Day2 ¥50, ¥10 tail < ¥20 min
+  assert.equal(plan.placed, 5000);
+  assert.equal(plan.held, 6000);
+  const sched = buildCapSchedule(plan);
+  assert.equal(sched.hasCappedSplit, true);
+  assert.equal(sched.totalDays, 2);
+  assert.equal(sched.items[0].batches.length, 2);
+  assert.equal(sched.items[0].batches[0].date, "2027-01-04");
+  assert.equal(sched.items[0].batches[0].confirmDate, "2027-01-06");
+  assert.equal(sched.items[0].batches[1].date, "2027-01-05");
+  assert.equal(sched.items[0].unbuyableTail, 1000);
+  // Weekend submissions roll Day 1 forward to the next open trading day (Sat 2027-01-02 -> Mon 2027-01-04)
+  const satPlan = depositPlan(items.map((it) => ({ ...it, funds: it.funds.map((f) => ({ ...f, checked: "2027-01-02" })) })), 10000, 0, "2027-01-02");
+  const satSched = buildCapSchedule(satPlan);
+  assert.equal(satSched.items[0].batches[0].date, "2027-01-04");
+  assert.equal(satSched.items[0].batches[0].rolled, true);
+  assert.equal(satSched.items[0].batches[0].confirmDate, "2027-01-06");
+  assert.equal(satSched.items[0].batches[1].date, "2027-01-05");
+
+  // 2. fundStore backup freshness metadata stays isolated from exported book JSON
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+  const st = fundStore("", () => fakeStorage);
+  const { book } = st.read();
+  assert.equal(st.backupStatus().lastBackupAt, null);
+  st.write({ ...book, budget: 50000 });
+  assert.equal(st.backupStatus().dirty, true);
+  const exported = JSON.parse(st.exportJSON());
+  assert.equal(exported.budget, 50000);
+  assert.equal("lastBackupAt" in exported, false);
+  const markTs = Date.now() + 1000;
+  st.markBackedUp(markTs, "2027-01-02");
+  const clean = st.backupStatus(markTs + 2 * 86400000);
+  assert.equal(clean.dirty, false);
+  assert.equal(clean.daysSince, 2);
+  assert.equal(clean.lastBackupDay, "2027-01-02");
+
+  // 3. V19 macro/policy cue bridge drives live QDII & CN low-rate cues cleanly & escapes XSS
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const latest = JSON.parse(fs.readFileSync(path.join(rootDir, "docs", "data", "latest.json"), "utf8"));
+  const nasCue = fundMacroCue("nas", latest);
+  assert.ok(nasCue && nasCue.tone === "warn" && nasCue.badge.includes("溢价"), "Live Nasdaq QDII premium should trigger warn cue");
+  const shortCue = fundMacroCue("short", latest);
+  assert.ok(shortCue && shortCue.text.includes("安全垫"), "Low CN 10Y should cue short bond safety pad");
+  const xssHtml = renderMacroCue("nas", { qdii_monitor: { items: [{ name: "纳指", premium_pct: 12.5 }] } });
+  assert.match(xssHtml, /fd-macro-cue is-warn/);
+  assert.doesNotMatch(xssHtml, /<script>/);
+
+  // 4. Lazy discovery_daily.json shard & Worker observability contract
+  const discBytes = fs.statSync(path.join(rootDir, "docs", "data", "discovery.json")).size;
+  const dailyBytes = fs.statSync(path.join(rootDir, "docs", "data", "discovery_daily.json")).size;
+  assert.ok(discBytes < 450 * 1024, `discovery.json must stay lean (<450KB), got ${discBytes}`);
+  assert.ok(dailyBytes > 100 * 1024, `discovery_daily.json shard must hold extracted daily series`);
+  const wranglerToml = fs.readFileSync(path.join(rootDir, "worker", "wrangler.toml"), "utf8");
+  assert.match(wranglerToml, /\[observability\]/);
+  assert.match(wranglerToml, /\[observability\.traces\]/);
+});

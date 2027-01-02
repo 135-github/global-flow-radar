@@ -1609,7 +1609,12 @@ def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str,
             worst = st
         if st != "ok":
             miss = s.get("missing_fields") or []
-            degraded.append(f"{title}（{'、'.join(miss)}）" if miss else f"{title}({st})")
+            if miss:
+                degraded.append(f"{title}（{'、'.join(miss)}）")
+            elif st == "fallback":
+                degraded.append(f"{title}（已用备用源）")
+            else:
+                degraded.append(f"{title}({st})")
     if worst == "ok":
         return "ok", "全部核心模块字段完整且同步正常", []
     cn = sources.get("cn_etf", {})
@@ -1625,6 +1630,13 @@ def compute_global_health(sources: Dict[str, Dict[str, Any]]) -> Tuple[str, str,
                                   for s in sources.values()):
         names = [labels[k] for k, s in sources.items() if s["status"] == "fallback"]
         return "degraded", "、".join(names) + "使用备用来源。可在数据健康中心核对日期与收盘价。", names
+    if (worst == "fallback"
+            and all((k == "macro" and s.get("status") == "stale")
+                    or (s.get("status") in ("ok", "fallback") and not s.get("missing_fields"))
+                    for k, s in sources.items())):
+        fb_names = [labels[k] for k, s in sources.items() if s.get("status") == "fallback"]
+        macro_miss = "、".join((sources.get("macro") or {}).get("missing_fields") or ["沿用缓存"])
+        return "degraded", f"{'、'.join(fb_names)}使用备用来源，全球宏观流动性{macro_miss}（核心收盘与申赎完整）。", degraded
     if all((sources.get(k) or {}).get("status") == "missing" for k in ("cn_etf", "bonds", "global")):
         return "missing", "全部核心上游数据源暂不可达", degraded
     return "degraded", f"部分字段降级：{'；'.join(degraded)}", degraded
@@ -1982,15 +1994,21 @@ def _collect(strict: bool) -> int:
     stock = update_daily_stock(latest, (merged_ohlcv.get("000001") or {}).get("bars", []))
     try:
         from engines.discovery import refresh
+        from engines import fund_compare
         path = DATA_DIR / "discovery.json"
-        desk = refresh(stock, load_json(path) or {})
+        daily_path = DATA_DIR / "discovery_daily.json"
+        prev_disc = fund_compare.merge_daily(load_json(path) or {}, load_json(daily_path) or {})
+        desk = refresh(stock, prev_disc)
+        daily_doc = fund_compare.split_daily(desk)
         print("[discovery]", desk["day"], "markets", len(desk["markets"]), "funds", len(desk["funds"]),
               "extra companies", len(desk.get("extra", [])), "sales directories", len(desk.get("channels", {})),
               "feeder reports", len(desk.get("feeders", {})), "benchmarks", len(desk.get("benchmarks", {})),
               "valuation months", len(desk.get("multiples", {}).get("dates", [])),
               "US disclosures", len(desk.get("overseas", {})),
               "share comparisons", len(desk.get("comparison", {}).get("info", {})), "gaps", desk["errors"])
-        save_json(path, desk)
+        save_json(path, desk, compact=True)
+        if daily_doc:
+            save_json(daily_path, daily_doc, compact=True)
     except Exception as exc:
         print("[discovery] unavailable:", type(exc).__name__)
     save_json(INDEX_CACHE_PATH, index_volume_cache(merged_ohlcv))

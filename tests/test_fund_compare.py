@@ -125,3 +125,25 @@ class ShareCompare(unittest.TestCase):
                 result["comparison"]["info"]["000051"]["amount"]=1
                 with self.assertRaises(AssertionError):
                     fc.validate(result)
+
+    def test_split_merge_and_validate_daily_shard(self):
+        day = "2026-12-30"
+        start = date(2025, 12, 30)
+        values = [(start + timedelta(days=i), 0.0) for i in range(366)]
+        html = "<title>基金(000051)基金净值</title>单位净值 (2026-12-30) 1.0000 跟踪标的：沪深300指数 | 年化跟踪误差：1.2%"
+        with patch.object(fc, "GROUPS", {"large": ("沪深300指数", "000051")}), patch.object(
+                fc, "CODES", {"000051": "large"}):
+            result = dict(schema=1, batch_id="b_shard", day=day, errors=[])
+            fc.attach(result, {}, lambda url: html, {"000051": (values, 1)})
+            daily_doc = fc.split_daily(result)
+            self.assertNotIn("daily", result["comparison"])
+            self.assertIsNotNone(daily_doc)
+            fc.validate(result)
+            fc.validate_daily(daily_doc, result)
+            # Tampered batch_id must be rejected
+            with self.assertRaises(AssertionError):
+                fc.validate_daily({**daily_doc, "batch_id": "wrong"}, result)
+            # Merge restores full daily path for incremental reuse
+            fc.merge_daily(result, daily_doc)
+            self.assertIn("daily", result["comparison"])
+            self.assertEqual(result["comparison"]["daily"]["000051"][-1][0], day)

@@ -2,7 +2,8 @@ import {watchFundDay} from "../fundDay.js";
 import {inputFen as read} from "../fundMath.js";
 import {escHtml as h} from "../format.js";
 import {availability,groups,today,sum} from "../fundBook.js";
-import {depositGroups,depositPlan} from "../fundResearch.js";
+import {depositGroups,depositPlan,buildCapSchedule} from "../fundResearch.js";
+import {renderMacroCue} from "../fundMacroBrief.js";
 import {money,percent} from "./fundResearchView.js";
 import {placeTool} from "./fundShelf.js";
 
@@ -23,7 +24,7 @@ function restrictions(row,day){
     <div data-limit-box ${flag==="capped"?"":"hidden"}>${amount("limit","剩余额度（元）",flag==="capped"?row.limit:null)}</div>
   </div>`;
 }
-function line(g,i,total){
+function line(g,i,total,latest){
   const list=g.funds.filter(f=>f.code&&!f.partial);
   return `<section class="dp-line" data-direction="${g.group}">
     <div class="dp-top">
@@ -32,6 +33,7 @@ function line(g,i,total){
     </div>
     <details><summary><span data-result></span></summary>
       <div class="dp-controls">
+        ${renderMacroCue(g.group,latest)}
         <button type="button" data-fill="${i}">把剩余比例填到这里</button>
         ${amount("paid","本笔已付且尚未计入持仓（元）",0)}
         <label>选择份额<select data-dp="code">
@@ -46,27 +48,57 @@ function line(g,i,total){
     </details></section>`;
 }
 function orderText(plan){
+  const sched=buildCapSchedule(plan);
   const lines=[plan.day+" · 本机投入试算（元）","仅供核对，未下单。金额未扣手续费。",
     "本次 "+money(plan.gross)+"　预留 "+money(plan.reserve)+"　已付 "+money(plan.paid),
     "额度内 "+money(plan.placed)+"　暂留 "+money(plan.held)];
   for(const l of plan.lines.filter(l=>l.target>0)){
     const fund=l.row?l.row.code+" "+l.row.name.replace(/[\r\n\t]/g," ")+" "+(methods[l.row.method]||""):"未选份额";
-    lines.push(groups[l.group][0]+" · "+fund,"计划 "+money(l.target)+"　额度内 "+money(l.amount)+"　暂留 "+money(l.held)+" · "+l.reason);
+    const sItem=sched.items.find(x=>x.group===l.group&&x.code===l.row?.code);
+    const confirmTxt=sItem?` · 预计 ${sItem.batches[0].confirmDate} 确认(${sItem.confirmTag})`:"";
+    lines.push(groups[l.group][0]+" · "+fund,"计划 "+money(l.target)+"　额度内 "+money(l.amount)+"　暂留 "+money(l.held)+" · "+l.reason+confirmTxt);
+    if(sItem?.isSplit){
+      lines.push("  限额多日排程（共 "+sItem.totalDays+" 个交易日，按当前日限额 ¥"+money(sItem.dailyCap)+" 推算）：");
+      for(const b of sItem.batches){
+        lines.push(`    第 ${b.step} 日 ${b.date}：¥${money(b.amount)}（预计 ${b.confirmDate} 确认）`);
+      }
+      if(sItem.truncatedDays>0)lines.push(`    …后续还有 ${sItem.truncatedDays} 个交易日`);
+      if(sItem.unbuyableTail>0)lines.push(`    尾差 ¥${money(sItem.unbuyableTail)} 低于起购额，暂留现金`);
+    }
   }
   return lines.join("\n");
 }
+function capScheduleHtml(plan){
+  const sched=buildCapSchedule(plan);
+  if(!sched.hasCappedSplit)return "";
+  const blocks=sched.items.filter(x=>x.isSplit).map(x=>`<div class="dp-sched-fund">
+    <div class="dp-sched-head"><strong>${h(x.name)} <small>${h(x.code)} · ${h(x.confirmTag)}</small></strong><span>共 ${x.totalDays} 个交易日 · 日限 ¥${money(x.dailyCap)}</span></div>
+    <div class="dp-sched-rows">${x.batches.map(b=>`<div><span>第 ${b.step} 日 · ${b.date}</span><b>¥${money(b.amount)}</b><small>预计 ${b.confirmDate} 确认</small></div>`).join("")}</div>
+    ${x.truncatedDays?`<small class="muted">其余 ${x.truncatedDays} 个交易日请按当日实际限额续排。</small>`:""}
+    ${x.unbuyableTail?`<small class="dp-sched-tail">尾差 ¥${money(x.unbuyableTail)} 低于起购额 ¥${money(x.minimum)}，建议暂留现金垫。</small>`:""}
+  </div>`).join("");
+  return `<details class="dp-schedule" open><summary>限额多日拆单排程（共 ${sched.totalDays} 个交易日 · 含 T+1/T+2 预计确认日）</summary>
+    ${blocks}
+    <small>按当前填写的日限额与 2026–2027 交易日历静态推算，实际每日额度、临时限购调整与费率请以交易页当日公告为准。</small></details>`;
+}
 function results(plan){
   if(plan.error)return `<p class="dp-error">${h(plan.error)}</p>`;
+  const sched=buildCapSchedule(plan);
+  const byLine=new Map(sched.items.map(x=>[x.group+":"+x.code,x]));
   const stats=[["额度内",plan.placed],["暂留",plan.held],["近期预留",plan.reserve],["已付",plan.paid]];
-  const ready=plan.lines.flatMap((l,i)=>l.amount>0?[
-    `<button class="dp-fund" data-review-line="${i}"><span>${h(l.row.name)}<small>${l.row.code} · ${methods[l.row.method]}</small></span><b>¥${money(l.amount)} ›</b></button>`
-  ]:[]);
+  const ready=plan.lines.flatMap((l,i)=>{
+    if(l.amount<=0)return [];
+    const sItem=byLine.get(l.group+":"+l.row.code);
+    const extra=sItem?` · ${sItem.confirmTag}(${sItem.batches[0].confirmDate.slice(5)})${sItem.isSplit?" · 拆 "+sItem.totalDays+" 日":""}`:"";
+    return [`<button class="dp-fund" data-review-line="${i}"><span>${h(l.row.name)}<small>${l.row.code} · ${methods[l.row.method]}${extra}</small></span><b>¥${money(l.amount)} ›</b></button>`];
+  });
   return `<div class="dp-money">${stats.map(([label,value])=>`<div><small>${label}（元）</small><b>${money(value)}</b></div>`).join("")}</div>
     ${ready.length?`<div class="dp-orders"><b>本次可安排 · ${ready.length} 只</b>${ready.join("")}</div>`:""}
+    ${capScheduleHtml(plan)}
     <p>${!plan.left?"这笔资金已全部预留或支付。":plan.held?"暂留部分不会自动转投其他方向。":"计划金额均在已核额度内。"} 不卖出、不下单，金额未扣交易费用。</p>`;
 }
 
-export function openDeposit(host,trigger,book,trial,commit,verifyExport){
+export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=null){
   const items=depositGroups(book.rows,book.directionPlan);
   const total=sum(items,"current");
   const panel=document.createElement("dialog");
@@ -92,7 +124,7 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport){
     <div class="dp-entries">
       <div class="dp-status"><b data-sum></b><button data-basis>按现有比例填入</button></div>
       <small data-intro>${book.directionPlan?"已载入保存的目标。":"默认沿用当前持仓比例，可逐项修改。"} 目标合计需为 100%。展开每项核对份额、额度和已付金额。</small>
-      <div data-lines>${items.map((g,i)=>line(g,i,total)).join("")}</div>
+      <div data-lines>${items.map((g,i)=>line(g,i,total,latest)).join("")}</div>
       <div class="dp-actions"><button data-save-goal>保存方向与份额</button><button data-result-top>看合计 ↑</button></div>
       <small>只保存比例和份额代码。金额与临时核对条件关闭后清空，不改持仓或定投。</small>
       <p data-note role="status"></p>

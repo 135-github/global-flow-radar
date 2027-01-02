@@ -2,6 +2,7 @@ import {gapShares} from "./fundMath.js";
 import {allowed,apportion,availability,buckets,datedEvents,groups,indexed,sum,summary,today} from "./fundBook.js";
 import {costInCents,illustration,publicTerms} from "./fundTerms.js";
 import {computeXirr} from "./wealthOs.js";
+import tradingDates from "./tradingDates.js";
 
 const amountOK=n=>Number.isSafeInteger(n)&&n>0&&n<=1e12;
 const keys=Object.keys(buckets);
@@ -165,4 +166,73 @@ export function depositPlan(items,gross,reserve,day=today()){
   });
   const placed=sum(lines,"amount");
   return {lines,day,gross,reserve,paid,left,placed,held:left-placed,total,after:total+paid+placed};
+}
+
+function stepIsoDay(iso, deltaDays=1){
+  const t=Date.parse(iso+"T00:00:00Z");
+  if(!Number.isFinite(t))return iso;
+  return new Date(t+deltaDays*86400000).toISOString().slice(0,10);
+}
+function isFundOpenDay(iso, market="CN"){
+  const d=new Date(iso+"T00:00:00Z");
+  const w=d.getUTCDay();
+  if(w===0||w===6)return false;
+  if(tradingDates.CN?.[iso])return false;
+  if(market==="US"&&tradingDates.US?.[iso])return false;
+  if(market==="HK"&&tradingDates.HK?.[iso])return false;
+  return true;
+}
+function addFundTradingDays(iso, count, market="CN"){
+  let cur=iso, left=Math.max(0,count), guard=0;
+  while(left>0&&guard<120){
+    cur=stepIsoDay(cur,1);
+    if(isFundOpenDay(cur,market))left--;
+    guard++;
+  }
+  return cur;
+}
+export function settlementProfile(group){
+  const bucket=groups[group]?.[1];
+  if(bucket==="us")return {confirmDays:2,market:"US",tag:"T+2 确认",note:"跨境 QDII，通常 T+2 交易日确认（遇美股休市顺延）"};
+  if(bucket==="hk")return {confirmDays:2,market:"HK",tag:"T+2 确认",note:"港股/跨境联接，通常 T+2 交易日确认（遇港股休市顺延）"};
+  return {confirmDays:1,market:"CN",tag:"T+1 确认",note:"境内基金，15:00 前按当日净值通常 T+1 确认"};
+}
+// Build a deterministic multi-day split schedule for capped subscriptions (e.g. QDII daily limits).
+// Never assumes unverified limits or creates orders below the user-confirmed minimum.
+export function buildCapSchedule(plan, {maxBatches=15}={}){
+  if(!plan||plan.error||!Array.isArray(plan.lines))return {items:[],totalDays:0,hasCappedSplit:false};
+  const items=[];
+  for(const l of plan.lines){
+    if(!l.row||l.target<=0||l.amount<=0)continue;
+    const prof=settlementProfile(l.group);
+    const firstExec=isFundOpenDay(plan.day,prof.market)?plan.day:addFundTradingDays(plan.day,1,prof.market);
+    const firstConfirm=addFundTradingDays(firstExec,prof.confirmDays,"CN");
+    const batches=[{step:1,date:firstExec,confirmDate:firstConfirm,amount:l.amount,rolled:firstExec!==plan.day}];
+    let totalDays=1, unbuyableTail=0, truncatedDays=0;
+    const cap=l.row.status==="capped"&&Number.isSafeInteger(l.row.limit)&&l.row.limit>0?l.row.limit:null;
+    const minBuy=Number.isSafeInteger(l.row.minimum)&&l.row.minimum>0?l.row.minimum:0;
+    if(l.held>0&&cap&&cap>=minBuy){
+      let rem=l.held, cursor=firstExec;
+      while(rem>0&&totalDays<90){
+        const chunk=Math.min(rem,cap);
+        if(chunk<minBuy){unbuyableTail=rem;break;}
+        cursor=addFundTradingDays(cursor,1,prof.market);
+        totalDays++;
+        if(batches.length<maxBatches){
+          batches.push({step:totalDays,date:cursor,confirmDate:addFundTradingDays(cursor,prof.confirmDays,"CN"),amount:chunk});
+        }else{
+          truncatedDays++;
+        }
+        rem-=chunk;
+      }
+    }
+    items.push({
+      group:l.group,code:l.row.code,name:l.row.name,method:l.row.method,
+      target:l.target,todayAmount:l.amount,held:l.held,dailyCap:cap,minimum:minBuy,
+      totalDays,truncatedDays,unbuyableTail,confirmDays:prof.confirmDays,
+      confirmTag:prof.tag,settlementNote:prof.note,batches,isSplit:totalDays>1
+    });
+  }
+  const totalDays=items.reduce((m,x)=>Math.max(m,x.totalDays),0);
+  return {items,totalDays,hasCappedSplit:items.some(x=>x.isSplit)};
 }

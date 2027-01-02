@@ -14,6 +14,7 @@ import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisual
 import {withTerms,publicTerms} from "../fundTerms.js";
 import {sourceSummary,termDetails} from "./fundTermsView.js";
 import {guideDefaults,guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
+import {renderMacroCue} from "../fundMacroBrief.js";
 
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
 const reading=localSeed&&document.getElementById("local-fund-reading");
@@ -126,7 +127,7 @@ function holdings(s) {
     <small>有公开资料的持仓 ${s.held.filter(publicTerms).length} / ${s.held.length} · 点每只下方的「查资料」查看费率、规模和回撤。持仓金额来自本机记录。</small>
     <small role="status" data-found>${s.held.length} 条 · 合计 ${money(s.total)} 元</small>
     <div class="fd-row fd-title"><span>名称 / 方向</span><span>金额 / 占比 / 持有收益</span><span>操作</span></div>
-    <div data-found-rows>${s.held.map((r,i)=>`<div class="fd-row" data-held="${i}"><div>${byCode(r.code)?.group===r.group&&!r.partial?button("journey:0:"+r.code,h(r.name),"rd-study"):`<strong>${h(r.name)}</strong>`}<small class="fx-tag fx-${groups[r.group][1]}">${groups[r.group][0]} · ${details(r)}</small>${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
+    <div data-found-rows>${s.held.map((r,i)=>`<div class="fd-row" data-held="${i}"><div>${byCode(r.code)?.group===r.group&&!r.partial?button("journey:0:"+r.code,h(r.name),"rd-study"):`<strong>${h(r.name)}</strong>`}<small class="fx-tag fx-${groups[r.group][1]}">${groups[r.group][0]} · ${details(r)}</small>${renderMacroCue(r.group,latest,{showLink:false})}${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
     <div><strong>${money(r.amount)}</strong><small>${percent(r.amount,s.total)}</small><small class="${r.gain>0?"val-up":r.gain<0?"val-down":""}">${signed(r.gain)}</small></div>${button("edit:"+book.rows.indexOf(r),"编辑")}${termDetails(r)}</div>`).join("")}
   </div></section>` : "";
 }
@@ -230,6 +231,28 @@ function suggestions(row){
   return `<label class="fd-span">对照支付宝详情页后选择份额<select data-confirm-share><option value="">保留原记录，暂不匹配</option>${items.map(f=>`<option value="${f.code}">${f.code} · ${h(f.name)}</option>`).join("")}</select></label>`;
 }
 
+function backupBanner(){
+  const hasData=book.rows.length||book.events?.length||book.journal?.length||book.targets||book.guide||book.directionPlan?.length;
+  if(!hasData)return "";
+  const st=store.backupStatus();
+  let tone="is-ok", text="", cta="";
+  if(!st.lastBackupAt){
+    tone="is-warn";
+    text="本机账本尚未备份 · 清理浏览器缓存会丢失本地记录";
+    cta=button("export","立即备份","btn-primary");
+  }else if(st.dirty){
+    tone="is-warn";
+    text=`上次备份 ${h(st.lastBackupDay||"")} · 账本有新改动待备份`;
+    cta=button("export","更新备份");
+  }else if(st.daysSince!=null&&st.daysSince>=14){
+    tone="is-warn";
+    text=`距上次备份已 ${st.daysSince} 天（${h(st.lastBackupDay||"")}）· 建议定期更新`;
+    cta=button("export","更新备份");
+  }else{
+    text=`已于 ${h(st.lastBackupDay||"")} 备份 · 与本机最新账本一致`;
+  }
+  return `<div class="fd-backup-bar ${tone}" data-backup-bar><span>${text}</span><div class="fd-actions">${cta}<a class="ctrl-btn" href="#/tab/calc?section=sec-v9-vault">加密保险箱 →</a></div></div>`;
+}
 function dashboard() {
   const s=summary(book.rows), snap=book.snapshot;
   const bucketsSorted=Object.entries(s.byBucket).sort((a,b)=>b[1]-a[1]);
@@ -275,7 +298,7 @@ function dashboard() {
       return k==="compass"?link("impact",label,"fx-dir fx-global"):button("category:"+k,label,"fx-dir fx-"+k);
     }).join("")}</div>`}
   </section>`;
-  return `${hero}
+  return `${hero}${backupBanner()}
     <div class="rd-layout">
       <div class="rd-stack">
         ${logged?`<div data-holdings>${holdings(s)}</div>${simplify(book,s)}`:finder}
@@ -665,6 +688,7 @@ function paint(host) {
   if(!host.dataset.state)bindRings(host);
   host.dataset.day=today();
   host.dataset.state=String(revision);
+  host.dataset.batch=latest?.batch_id||"";
   if(host.id==="fund-list")salesLinks=new Map();
   const examplesOpen=host.querySelector(".rd-examples")?.open;
   const savedBudget=host.querySelector("[data-next-money] input")?.value;
@@ -851,7 +875,7 @@ function paint(host) {
           save({...book,directionPlan});
           original=book;
           host.dataset.state=String(revision);
-        },()=>verifyExport(original));
+        },()=>verifyExport(original),latest);
       }).catch(()=>{
         if(current())$(host,".fd-error").textContent="本次投入清单暂时无法打开，请重试。";
       }).finally(()=>{trigger.disabled=false;});
@@ -1026,6 +1050,13 @@ function paint(host) {
       const a=document.createElement("a");
       a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));
       a.download="我的基金-"+today()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      store.markBackedUp();
+      const bar=host.querySelector("[data-backup-bar]");
+      if(bar){
+        const tmp=document.createElement("div");
+        tmp.innerHTML=backupBanner();
+        if(tmp.firstElementChild)bar.replaceWith(tmp.firstElementChild);
+      }
     }
   }
 }
@@ -1058,7 +1089,7 @@ export function showFunds(host,snapshot,series) {
       if((e.key===store.key&&store.changed(e.newValue))||e.key===null)showConflict();
     });
   }
-  if(host.id!=="fund-impact" && (host.id!=="fund-list"||host.dataset.batch===(latest?.batch_id||"")) && host.dataset.day===today() && host.dataset.state===String(revision)) {
+  if(host.id!=="fund-impact" && host.dataset.batch===(latest?.batch_id||"") && host.dataset.day===today() && host.dataset.state===String(revision)) {
     $(host,"[data-guide]")?.syncGuide?.();
   }else paint(host);
   const home=document.getElementById("fund-book");

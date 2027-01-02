@@ -239,6 +239,39 @@ def attach(result, previous, get, histories):
     result["comparison"] = dict(info=info,groups=groups,daily=daily)
 
 
+def split_daily(result):
+    """Extract the ~1 MB daily NAV series out of discovery.json into a lazy shard."""
+    block = result.get("comparison")
+    if not isinstance(block, dict) or "daily" not in block:
+        return None
+    daily = block.pop("daily")
+    return dict(schema=1, batch_id=result["batch_id"], day=result["day"], daily=daily)
+
+
+def merge_daily(result, daily_doc):
+    """Re-attach a matching daily shard so incremental collector reuse stays intact."""
+    if not isinstance(result, dict) or not isinstance(daily_doc, dict):
+        return result
+    block = result.get("comparison")
+    if (isinstance(block, dict) and "daily" not in block
+            and daily_doc.get("schema") == 1
+            and daily_doc.get("day") == result.get("day")
+            and daily_doc.get("batch_id") == result.get("batch_id")
+            and isinstance(daily_doc.get("daily"), dict)):
+        block["daily"] = daily_doc["daily"]
+    return result
+
+
+def validate_daily(daily_doc, result):
+    """Verify that the lazy daily NAV shard matches discovery.json batch/day and paths."""
+    assert isinstance(daily_doc, dict) and set(daily_doc) == {"schema", "batch_id", "day", "daily"}
+    assert daily_doc["schema"] == 1
+    assert daily_doc["batch_id"] == result["batch_id"] and daily_doc["day"] == result["day"]
+    assert isinstance(daily_doc["daily"], dict)
+    combined = dict(day=result["day"], comparison=dict(result["comparison"], daily=daily_doc["daily"]))
+    validate(combined)
+
+
 def validate(result):
     if "comparison" not in result:
         return

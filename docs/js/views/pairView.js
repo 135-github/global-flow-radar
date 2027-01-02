@@ -23,7 +23,7 @@ function chart(state,pair){
   const shared=commonDays(valid.map(e=>e.history));
   const diff=valid.length===2&&state.mode==="diff";
   const rows=diff?shared.map(([a,b])=>[{date:a.date,t:a.t,diff:a.growth-b.growth}]):shared;
-  if(rows.length<2)return `<p class="fj-risk">${state.loading?"正在核对每日净值…":"暂缺可核对的逐日净值。可缩短年限，或换一只基金。"}${pair.some(e=>e.stats)?"下表保留已核对的区间指标。":""}</p>`;
+  if(rows.length<2)return `<p class="fj-risk">${state.loading||state.dailyLoading?"正在核对每日净值…":"暂缺可核对的逐日净值。可缩短年限，或换一只基金。"}${pair.some(e=>e.stats)?"下表保留已核对的区间指标。":""}</p>`;
   const mode=diff?"diff":state.mode==="depth"?"depth":"growth";
   const unit=diff?"元":"%";
   const colors=diff?["fp-a"]:valid.map(e=>e===pair[0]?"fp-a":"fp-b");

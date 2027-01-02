@@ -3,7 +3,7 @@ import {inputFen} from "../fundMath.js";
 import {escHtml as h} from "../format.js";
 import {groups,availability,states,today,summary} from "../fundBook.js";
 import {riskSleeves,sleeves,strategies} from "../fundGuide.js";
-import {loadDiscovery,loadDailyStock} from "../data.js";
+import {loadDiscovery,loadDiscoveryDaily,loadDailyStock} from "../data.js";
 import {planView,ideaView,allocationIdeas,draftIdea,payoutInput,payoutDefaults} from "./investmentView.js";
 import {horizons} from "../investment.js";
 import {valuationReadout} from "../discovery.js";
@@ -14,6 +14,7 @@ import {longBudget,stressPlan,observe,reviewPeriods} from "../journey.js";
 import {placeTool} from "./fundShelf.js";
 import {money,signed,percent} from "./fundResearchView.js";
 import {compare,bindTrace} from "./pairView.js";
+import {renderMacroCue} from "../fundMacroBrief.js";
 
 const tabs=["看方向","比基金","算投入","做复盘"];
 const pct=n=>Number.isFinite(n)?n.toFixed(2)+"%":"无有效值";
@@ -47,6 +48,7 @@ function directions(state){
     ${s.overlap.length?`<p>${s.overlap.length} 个指数各持有多只基金。先比较同方向的份额。</p>${jump("compare:"+s.overlap[0].key,"核对重复持仓")}`:""}
     ${s.held.some(r=>!list.includes(r.group))?"<p>这里只列出有样本基金的方向，完整资产见持仓明细。</p>":""}</section>
     <section>${ideaView(state,info)}
+    ${renderMacroCue(group,state.latest)}
     <h4>估值与依据</h4>
     ${m?`${rank("市盈率分位",m.peRank)}${rank("市净率分位",m.pbRank)}
       <small>${h(m.start)} 至 ${h(m.end)} · ${m.samples} 次采样 · ${group==="lowvol"?"ETF.run 等权数据":"百分位网"}</small>`:
@@ -175,12 +177,18 @@ async function publicSnapshot(){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),15000);
   try{
-    const [latest,data,stock]=await Promise.all(["latest","discovery","daily_stock"].map(async key=>{
+    const fetchOne=async (key,optional=false)=>{
       const response=await fetch("https://135-github.github.io/global-flow-radar/data/"+key+".json",
         {signal:controller.signal,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",redirect:"error"});
-      if(!response.ok)throw Error();
+      if(!response.ok){if(optional)return null;throw Error();}
       return response.json();
-    }));
+    };
+    const [latest,data,stock,dailyDoc]=await Promise.all([
+      fetchOne("latest"),fetchOne("discovery"),fetchOne("daily_stock"),fetchOne("discovery_daily",true).catch(()=>null)
+    ]);
+    if(dailyDoc?.daily&&dailyDoc.batch_id===data?.batch_id&&dailyDoc.day===data?.day&&data?.comparison&&!data.comparison.daily){
+      data.comparison={...data.comparison,daily:dailyDoc.daily};
+    }
     const ctx=researchContext(latest,data,stock);
     if(!ctx.data||stock.batch_id!==data.batch_id||stock.day!==data.day)throw Error();
     return ctx;
@@ -197,12 +205,45 @@ export async function openJourney({host,trigger,book,initial=0,focusCode,guide,c
     <div class="fj-header"><small data-fj-source>正在核对公开资料…</small>${offline?'<button data-fj-sync title="只获取公开资料，持仓不上传">联网更新本面板</button>':""}</div>
     <p role="status" data-fj-message></p><div data-fj-body></div>`;
   const q=s=>panel.querySelector(s),body=q("[data-fj-body]"),message=q("[data-fj-message]");
-  let started=false;
+  let started=false, dailyStarted=false;
+  function attachDaily(data, dailyDoc){
+    if(!data?.comparison||data.comparison.daily)return data;
+    if(dailyDoc?.daily&&dailyDoc.batch_id===data.batch_id&&dailyDoc.day===data.day){
+      return {...data,comparison:{...data.comparison,daily:dailyDoc.daily}};
+    }
+    return data;
+  }
+  async function loadDailySeries(){
+    if(dailyStarted||!panel.open)return;
+    const d=state.ctx.data;
+    if(!d?.comparison||d.comparison.daily)return;
+    dailyStarted=true;
+    state.dailyLoading=true;
+    const dailyDoc=await loadDiscoveryDaily().catch(()=>null);
+    state.dailyLoading=false;
+    if(!panel.open||state.ctx.data!==d)return;
+    const merged=attachDaily(d,dailyDoc);
+    if(merged!==d)state.ctx={...state.ctx,data:merged};
+    if(state.tab===1){
+      draw(1);
+    }else if(state.tab===3){
+      const temp=document.createElement("div");
+      temp.innerHTML=journal(state);
+      body.querySelector("section:last-child")?.replaceWith(temp.querySelector("section:last-child"));
+    }
+  }
   async function loadResearch(){
     if(started||!state.loading)return;
     started=true;
-    const [data,stock]=await Promise.all([loadDiscovery().catch(()=>null),loadDailyStock().catch(()=>null)]);
+    const needDaily=state.tab===1||state.tab===3;
+    const [rawData,stock,dailyDoc]=await Promise.all([
+      loadDiscovery().catch(()=>null),
+      loadDailyStock().catch(()=>null),
+      needDaily?loadDiscoveryDaily().catch(()=>null):Promise.resolve(null),
+    ]);
     if(!panel.open||!state.loading)return;
+    const data=attachDaily(rawData,dailyDoc);
+    if(data?.comparison?.daily)dailyStarted=true;
     state.loading=false;
     state.ctx=researchContext(latest(),data,stock);
     source();
@@ -211,6 +252,7 @@ export async function openJourney({host,trigger,book,initial=0,focusCode,guide,c
       const temp=document.createElement("div");
       temp.innerHTML=journal(state);
       body.querySelector("section:last-child").replaceWith(temp.querySelector("section:last-child"));
+      if(!data?.comparison?.daily)loadDailySeries();
       return;
     }
     const active=document.activeElement;
@@ -236,7 +278,7 @@ export async function openJourney({host,trigger,book,initial=0,focusCode,guide,c
   };
   const payout=payoutDefaults();
   const risks=riskSleeves(book.rows);
-  const state={book,payout,horizon:"flex",ideaBudget:100,gross:guide.budget,reserve:0,guide:{...guide},catalog,ctx:researchContext(null,null,null),tab:tabs[initial]?initial:0,years:1,mode:"growth",loading:true,
+  const state={book,latest:latest(),payout,horizon:"flex",ideaBudget:100,gross:guide.budget,reserve:0,guide:{...guide},catalog,ctx:researchContext(null,null,null),tab:tabs[initial]?initial:0,years:1,mode:"growth",loading:true,dailyLoading:false,
     fund:catalog.find(f=>f.code===focusCode)||preferred("short")||catalog[0],
     risks,shocks:risks.map(s=>s.shock),paid:sleeves.map(()=>0),reason:"",risk:""};
   const drafts=new Map();
@@ -262,7 +304,10 @@ export async function openJourney({host,trigger,book,initial=0,focusCode,guide,c
     state.trace=null;
     body.innerHTML=[directions,compare,allocation,journal][tab](state);
     if(tab===1)bindTrace(body,state);
-    if(tab!==2)loadResearch();
+    if(tab!==2){
+      if(state.loading)loadResearch();
+      else if(tab===1||tab===3)loadDailySeries();
+    }
   }
   function selectTab(n){
     draw(n);
@@ -274,6 +319,7 @@ export async function openJourney({host,trigger,book,initial=0,focusCode,guide,c
     if(state.ctx.day===today())return;
     state.ctx=researchContext(null,null,null);
     started=false;
+    dailyStarted=false;
     state.loading=true;
     draw();
     message.textContent="已跨日。请重新核对额度并刷新研究资料。";

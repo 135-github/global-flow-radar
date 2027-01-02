@@ -518,13 +518,84 @@ def _parse_closes(payload, symbol):
     return out
 
 
+def _fetch_fred_usdjpy(http_get: Callable[..., str] = _http_get_text) -> Dict[str, float]:
+    """Fallback 1: Federal Reserve H.10 official USD/JPY daily noon buying rate via FRED DEXJPUS."""
+    url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS"
+    try:
+        text = http_get(url, timeout=15)
+    except Exception:
+        return {}
+    out: Dict[str, float] = {}
+    for line in (text or "").splitlines()[1:]:
+        parts = line.strip().split(",")
+        if len(parts) < 2:
+            continue
+        d, raw_v = parts[0].strip(), parts[1].strip()
+        val = _safe_float(raw_v)
+        if len(d) == 10 and d[4] == "-" and val is not None and 60.0 < val < 260.0:
+            out[d] = round(val, 4)
+    return out
+
+
+def _fetch_em_usdjpy(http_get: Callable[..., str] = _http_get_text) -> Dict[str, float]:
+    """Fallback 2: Eastmoney spot USD/JPY daily closes (secid=119.USDJPY)."""
+    url = (
+        "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+        "?secid=119.USDJPY&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
+        "&klt=101&fqt=0&end=20500101&lmt=1500"
+    )
+    try:
+        payload = json.loads(http_get(url, timeout=15))
+    except Exception:
+        return {}
+    klines = ((payload or {}).get("data") or {}).get("klines") or []
+    out: Dict[str, float] = {}
+    for line in klines:
+        parts = str(line).split(",")
+        if len(parts) < 3:
+            continue
+        d = parts[0][:10]
+        val = _safe_float(parts[2])
+        if len(d) == 10 and d[4] == "-" and val is not None and 60.0 < val < 260.0:
+            out[d] = round(val, 4)
+    return out
+
+
+def _fetch_usdjpy_with_fallback(
+    http_get: Callable[..., str] = _http_get_text,
+) -> Tuple[Dict[str, float], str]:
+    """Fetch USD/JPY with 3 independent channels: Yahoo JPY=X -> FRED DEXJPUS -> Eastmoney 119.USDJPY."""
+    best: Dict[str, float] = {}
+    best_src = "Yahoo Finance 外汇日线"
+    best_last = ""
+    candidates = [
+        ("Yahoo Finance 外汇日线", lambda: _fetch_yahoo_closes("JPY=X", http_get)),
+        ("美联储 H.10 (FRED DEXJPUS)", lambda: _fetch_fred_usdjpy(http_get)),
+        ("东方财富现汇日线 (USDJPY)", lambda: _fetch_em_usdjpy(http_get)),
+    ]
+    today_limit = (datetime.now(timezone.utc).date() - timedelta(days=5)).isoformat()
+    for label, fn in candidates:
+        try:
+            series = fn()
+        except Exception:
+            series = {}
+        if len(series) < 30:
+            continue
+        last_day = max(series.keys())
+        if not best or last_day > best_last:
+            best, best_src, best_last = series, label, last_day
+        if last_day >= today_limit:
+            break
+    return best, best_src
+
+
 def fetch_credit_and_carry(
     http_get: Callable[..., str] = _http_get_text,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
     with ThreadPoolExecutor(max_workers=3) as ex:
         f_hyg = ex.submit(_fetch_yahoo_closes, "HYG", http_get)
         f_ief = ex.submit(_fetch_yahoo_closes, "IEF", http_get)
-        f_jpy = ex.submit(_fetch_yahoo_closes, "JPY=X", http_get)
+        f_jpy = ex.submit(_fetch_usdjpy_with_fallback, http_get)
         try:
             hyg = f_hyg.result()
         except Exception:
@@ -534,9 +605,9 @@ def fetch_credit_and_carry(
         except Exception:
             ief = {}
         try:
-            jpy = f_jpy.result()
+            jpy, jpy_src = f_jpy.result()
         except Exception:
-            jpy = {}
+            jpy, jpy_src = {}, "Yahoo Finance 外汇日线"
 
     credit_out: Optional[Dict[str, Any]] = None
     common = sorted(d for d in hyg if d in ief and ief[d] > 0)
@@ -582,6 +653,7 @@ def fetch_credit_and_carry(
         carry_out = {
             "fields": ["date", "usdjpy", "vol_20d_pct"],
             "formula": "USD/JPY 现汇汇率与 20 日年化已实现波动率（日元急升叠加高波动通常对应套息平仓压力）",
+            "source_provider": jpy_src,
             "as_of": latest[0],
             "latest": {
                 "date": latest[0],

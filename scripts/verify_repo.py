@@ -172,7 +172,12 @@ def check_data_guard() -> None:
     assert profile["batch_id"] == d["batch_id"] and profile["day"] == d["meta"]["market_dates"]["CN"]
     discovery = json.loads((DOCS / "data" / "discovery.json").read_text(encoding="utf8"))
     from engines.discovery import validate as validate_discovery
+    from engines import fund_compare
     validate_discovery(discovery, profile)
+    daily_disc_path = DOCS / "data" / "discovery_daily.json"
+    if daily_disc_path.exists():
+        daily_disc = json.loads(daily_disc_path.read_text(encoding="utf8"))
+        fund_compare.validate_daily(daily_disc, discovery)
     if profile.get("screen"):
         from engines.compound import validate as validate_screen
         validate_screen(profile)
@@ -250,7 +255,7 @@ def check_http_serving() -> None:
     paths.extend("/" + p.relative_to(DOCS).as_posix() for p in (DOCS / "assets").rglob("*.js") if p.name != "main.js")
     for jf in sorted((DOCS / "js").rglob("*.js")):
         paths.append("/" + jf.relative_to(DOCS).as_posix())
-    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/daily_stock.json", "/data/discovery.json", "/data/trust.json", "/data/wealth.json", "/data/decision.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
+    for dp in ["/data/latest.json", "/data/analytics.json", "/data/history.json", "/data/macro.json", "/data/positioning.json", "/data/institutions.json", "/data/sentinel.json", "/data/audit_log.json", "/data/policy_compass.json", "/data/daily_stock.json", "/data/discovery.json", "/data/discovery_daily.json", "/data/trust.json", "/data/wealth.json", "/data/decision.json", "/data/history_long/manifest.json", "/data/bundle.js", "/briefs/index.json"]:
         if (DOCS / dp.lstrip("/")).exists():
             paths.append(dp)
     if (DOCS / "briefs").exists():

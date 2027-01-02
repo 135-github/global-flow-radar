@@ -78,6 +78,7 @@ export async function loadDecision() { return window.snapshot.decision || null; 
 export async function loadWealth() { return window.snapshot.wealth || null; }
 export async function loadTrust() { return window.snapshot.trust || null; }
 export async function loadDiscovery() { return window.snapshot.discovery || null; }
+export async function loadDiscoveryDaily() { return window.snapshot.discovery_daily || null; }
 export async function loadDailyStock() { return window.snapshot.daily_stock || null; }
 export async function loadPolicyCompassData() { return window.snapshot.policy_compass || null; }
 """
@@ -102,7 +103,7 @@ export async function loadPolicyCompassData() { return window.snapshot.policy_co
 
     data = DOCS / "data"
     snapshot = {key: json.loads(read(data / (key + ".json"))) for key in ("latest", "history", "analytics")}
-    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log", "policy_compass", "discovery", "daily_stock", "trust", "wealth", "decision"):
+    for extra in ("macro", "positioning", "institutions", "sentinel", "audit_log", "policy_compass", "discovery", "discovery_daily", "daily_stock", "trust", "wealth", "decision"):
         f = data / f"{extra}.json"
         if f.exists():
             snapshot[extra] = json.loads(read(f))

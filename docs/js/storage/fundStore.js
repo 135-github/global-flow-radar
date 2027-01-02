@@ -1,11 +1,51 @@
-import {emptyBook,normalizeBook,readBook,trackPositions} from "../fundBook.js";
+import {emptyBook,normalizeBook,readBook,today,trackPositions} from "../fundBook.js";
 
 // Keep the exact bytes we read: a second window may have saved a newer list.
 // The personal file and public page must never read one another's key.
 export function fundStore(seed,getStorage=()=>localStorage,edition="") {
   const key="gfr_fund_book_v1"+(seed?"_personal"+(edition==="v30"?"_v30":""):"");
+  const metaKey=key+"_backup_meta";
   let loaded=false, invalid=false, original;
   const fallback=()=>seed?readBook(seed):emptyBook();
+  function metaStorage(){
+    try{
+      const s=getStorage();
+      if(!s||typeof s.getItem!=="function"||typeof s.setItem!=="function")return null;
+      if(s.getItem("__gfr_meta_probe__")!==null)return null;
+      return s;
+    }catch{return null;}
+  }
+  function readMeta(){
+    const s=metaStorage();
+    if(!s)return {};
+    try{
+      const raw=s.getItem(metaKey);
+      const parsed=raw?JSON.parse(raw):null;
+      return parsed&&typeof parsed==="object"?parsed:{};
+    }catch{return {};}
+  }
+  function writeMeta(patch){
+    const s=metaStorage();
+    if(!s)return {};
+    try{
+      const next={...readMeta(),...patch};
+      s.setItem(metaKey,JSON.stringify(next));
+      return next;
+    }catch{return {};}
+  }
+  function backupStatus(now=Date.now()){
+    const m=readMeta();
+    const lastBackupAt=Number.isFinite(m.lastBackupAt)?m.lastBackupAt:null;
+    const lastBackupDay=typeof m.lastBackupDay==="string"?m.lastBackupDay:null;
+    const lastModifiedAt=Number.isFinite(m.lastModifiedAt)?m.lastModifiedAt:null;
+    const dirty=Boolean(lastModifiedAt&&(!lastBackupAt||lastModifiedAt>lastBackupAt));
+    const daysSince=lastBackupAt!=null?Math.max(0,Math.floor((now-lastBackupAt)/86400000)):null;
+    return {lastBackupAt,lastBackupDay,lastModifiedAt,dirty,daysSince};
+  }
+  function markBackedUp(at=Date.now(),day=today()){
+    writeMeta({lastBackupAt:at,lastBackupDay:day});
+    return backupStatus(at);
+  }
   // The rollback and the new ledger share one atomic localStorage write. Only
   // the canonical book is returned to export/snapshot callers. Never nest undo.
   function previous(){
@@ -62,6 +102,7 @@ export function fundStore(seed,getStorage=()=>localStorage,edition="") {
         if(storage.getItem(key)!==json)throw Object.assign(Error("保存后无法核对清单，请重新读取。"),{conflict:true});
         original=json;
         invalid=false;
+        writeMeta({lastModifiedAt:Date.now()});
       }
     } catch(error){
       if(error.conflict)throw error;
@@ -70,5 +111,5 @@ export function fundStore(seed,getStorage=()=>localStorage,edition="") {
     if(!same)throw Object.assign(Error("另一页面已更新清单。本次没有覆盖，请重新读取后再修改。"),{conflict:true});
     return checked;
   }
-  return {key,read,write,previous,assertCurrent,exportJSON,changed:raw=>!loaded||raw!==original};
+  return {key,read,write,previous,assertCurrent,exportJSON,backupStatus,markBackedUp,changed:raw=>!loaded||raw!==original};
 }

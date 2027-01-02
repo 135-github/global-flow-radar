@@ -133,6 +133,39 @@ class TestCreditCarryAndChinaMacro(unittest.TestCase):
         self.assertIsNotNone(carry["latest"]["vol_20d_pct"])
         self.assertGreater(carry["latest"]["vol_20d_pct"], 0)
 
+    def test_usdjpy_falls_back_to_fred_and_eastmoney(self):
+        # 1. Yahoo fails -> FRED DEXJPUS succeeds
+        fred_rows = ["observation_date,DEXJPUS"] + [
+            f"2026-11-{(i % 28) + 1:02d},{152.0 + i * 0.1:.2f}" if i < 28 else f"2026-12-{(i - 28) + 1:02d},{155.0 + (i - 28) * 0.1:.2f}"
+            for i in range(40)
+        ] + ["2026-12-31,."]
+
+        def fake_fred_only(url, **kw):
+            if "fredgraph.csv" in url and "DEXJPUS" in url:
+                return "\n".join(fred_rows)
+            raise OSError("yahoo down")
+
+        jpy_series, src = ml._fetch_usdjpy_with_fallback(http_get=fake_fred_only)
+        self.assertGreaterEqual(len(jpy_series), 35)
+        self.assertIn("FRED", src)
+
+        # 2. Both Yahoo & FRED fail -> Eastmoney 119.USDJPY succeeds
+        em_klines = [
+            f"2026-11-{(i % 28) + 1:02d},154.0,{154.0 + i * 0.05:.3f},155.0,153.5,0"
+            if i < 28
+            else f"2026-12-{(i - 28) + 1:02d},156.0,{156.0 + (i - 28) * 0.05:.3f},157.0,155.5,0"
+            for i in range(40)
+        ]
+
+        def fake_em_only(url, **kw):
+            if "119.USDJPY" in url:
+                return json.dumps({"data": {"klines": em_klines}})
+            raise OSError("upstream down")
+
+        jpy_em, src_em = ml._fetch_usdjpy_with_fallback(http_get=fake_em_only)
+        self.assertGreaterEqual(len(jpy_em), 35)
+        self.assertIn("东方财富", src_em)
+
     def test_cn_money_lpr_reserves_and_margin(self):
         months = [f"2026-{m:02d}-01 00:00:00" for m in range(1, 13)]
         ms_data = [{"REPORT_DATE": d, "BASIC_CURRENCY": 3500000 + i * 10000, "BASIC_CURRENCY_SAME": 7.5, "CURRENCY": 1100000, "CURRENCY_SAME": 4.0} for i, d in enumerate(months)]

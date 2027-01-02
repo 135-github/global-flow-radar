@@ -362,6 +362,13 @@ export function loadDiscovery() {
   });
 }
 
+export function loadDiscoveryDaily() {
+  return loadResource({
+    key:"discovery_daily",url:"./data/discovery_daily.json",offlineKey:"discovery_daily",
+    validate:d=>d.schema===1 && d.daily && typeof d.daily==="object" && !Array.isArray(d.daily),
+  });
+}
+
 export function loadDailyStock() {
   return loadResource({
     key: "daily_stock", url: "./data/daily_stock.json", offlineKey: "daily_stock",
