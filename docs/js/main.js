@@ -19,12 +19,9 @@ import { createDesk } from "./desk.js";
 
 import { loadTrust, loadAuditLog, loadCachedMarketData, loadDailyStock, loadMarketData, loadDecision, loadWealth, loadMacroData } from "./data.js";
 import { bindQuoteTables } from "./quoteTables.js";
-import { exportContainerSvgToPng, exportCsv } from "./exporter.js";
-import { renderSlaAuditMatrix } from "./quality.js";
 import { isValidNum, getCssVar, getShortName } from "./format.js";
 import { DEFAULT_IND_PARAMS } from "./indicators.js";
 import { getMarketSessions, getTradingStatus } from "./marketClock.js";
-import { mergeQuotes, RealtimePoller } from "./providers/realtime.js";
 import {
   DEFAULT_WORKER_URL,
   checkWorkerHealth,
@@ -363,7 +360,7 @@ function activateTabLazy(target,section,seq) {
     if (section.first==="sec-worker-config") state.runWorkerHealthCheck?.();
     if (section.first!=="trust-center") return;
     loadAuditLog().then((doc) => {
-      if (seq === routeSequence) renderSlaAuditMatrix(doc);
+      if (seq === routeSequence) import("./quality.js").then((m) => { if (seq === routeSequence) m.renderSlaAuditMatrix(doc); }).catch(() => {});
     }).catch(() => {});
     const host = document.getElementById("trust-center");
     const batch = state.latest.batch_id;
@@ -831,15 +828,15 @@ function initControls() {
     state.overviewChart.cycleGapMode(e.currentTarget);
   });
   document.getElementById("btn-ov-png")?.addEventListener("click", () => {
-    exportContainerSvgToPng(document.getElementById("chart-overview-norm"), `overview-compare-${new Date().toISOString().slice(0, 10)}.png`, {
+    import("./exporter.js").then((m) => m.exportContainerSvgToPng(document.getElementById("chart-overview-norm"), `overview-compare-${new Date().toISOString().slice(0, 10)}.png`, {
       title: "跨市场核心资产归一化对比（视口首日=100）",
-    });
+    })).catch(() => {});
   });
   document.getElementById("btn-ov-csv")?.addEventListener("click", () => {
     const recs = state.history?.records;
     if (!recs?.length) return;
     const cols = ["date", "etf_spy_close", "etf_qqq_close", "etf_510300_close", "etf_512890_close", "idx_hsi_close", "etf_gld_close", "etf_tlt_close", "cn_10y_yield", "us_10y_yield", "cn_etf_net_flow_yi"];
-    exportCsv(`cross-market-history-${new Date().toISOString().slice(0, 10)}.csv`, cols, recs.map((r) => cols.map((c) => r[c] ?? "")));
+    import("./exporter.js").then((m) => m.exportCsv(`cross-market-history-${new Date().toISOString().slice(0, 10)}.csv`, cols, recs.map((r) => cols.map((c) => r[c] ?? "")))).catch(() => {});
   });
   // Side panel tabs
   document.getElementById("side-tabs")?.addEventListener("click", (e) => {
@@ -922,7 +919,8 @@ function initControls() {
     label.textContent = "同步中...";
     try {
       const ok = await refreshSnapshot({background:true});
-      await state.poller?.triggerNow(true);
+      const poller = await ensureRealtimePoller(0);
+      await poller?.triggerNow(true);
       label.textContent = ok ? "已同步" : "同步未完成";
       btn.dataset.sync = ok ? "ready" : "retry";
       btn.setAttribute("aria-label",btn.title = ok ? "数据已同步，点击刷新" : "同步未完成，点击重试");
@@ -933,17 +931,24 @@ function initControls() {
   });
   document.getElementById("btn-alert-retry")?.addEventListener("click", refreshSnapshot);
 
-  // v4.1+: Poll cadence selector (5s / 10s / 30s / 1m / 5m / manual)
+  // v4.1+ / V31 Zen Mode: Default manual polling (0ms) to protect long-term focus
   const pollSel = document.getElementById("poll-interval-select");
   if (pollSel) {
     const saved = pref(KEYS.pollMs);
     if (saved !== null && VALID_POLL_OPTIONS.includes(saved)) {
       pollSel.value = saved;
+    } else {
+      pollSel.value = "0";
     }
-    pollSel.addEventListener("change", () => {
+    pollSel.addEventListener("change", async () => {
       const ms = Number(pollSel.value);
       try { localStorage.setItem(KEYS.pollMs, String(ms)); } catch (_) {}
-      state.poller?.setIntervalMs(ms);
+      if (ms > 0) {
+        const poller = await ensureRealtimePoller(ms);
+        poller?.setIntervalMs(ms);
+      } else {
+        state.poller?.setIntervalMs(0);
+      }
     });
   }
 }
@@ -958,111 +963,58 @@ function syncEtfView() {
   });
 }
 
-function fmtCountdown(sec) {
-  if (sec >= 60) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return s > 0 ? `${m}分${s}秒` : `${m}分钟`;
-  }
-  return `${sec}s`;
+let pollerPromise = null;
+async function ensureRealtimePoller(overrideMs = null) {
+  if (state.poller) return state.poller;
+  if (pollerPromise) return pollerPromise;
+  const pill = document.getElementById("rt-status-pill");
+  const savedPoll = pref(KEYS.pollMs);
+  const initialIntervalMs =
+    overrideMs != null
+      ? overrideMs
+      : savedPoll !== null && VALID_POLL_OPTIONS.includes(savedPoll)
+        ? Number(savedPoll)
+        : 0;
+
+  pollerPromise = import("./providers/realtimeBridge.js").then(({ startRealtimePoller }) => {
+    state.poller = startRealtimePoller({
+      intervalMs: initialIntervalMs,
+      pill,
+      state,
+      onQuotesMerge: (quotes, mergeQuotes) => {
+        state.rtQuotes = mergeQuotes(state.rtQuotes, quotes);
+        state.lastLiveSyncIso = new Date().toISOString();
+        updateMetaLine(state);
+        refreshTicker();
+        desk?.quotes();
+        refreshSidePanel();
+        redrawTables();
+        evaluateAlerts();
+      },
+      refreshSidePanel,
+      redrawVisuals,
+    });
+    return state.poller;
+  }).catch(() => {
+    pollerPromise = null;
+    return null;
+  });
+  return pollerPromise;
 }
 
 function initRealtimePoller() {
   const pill = document.getElementById("rt-status-pill");
   const savedPoll = pref(KEYS.pollMs);
-  const initialIntervalMs = savedPoll !== null && VALID_POLL_OPTIONS.includes(savedPoll) ? Number(savedPoll) : 10000;
-
-  state.poller = new RealtimePoller({
-    intervalMs: initialIntervalMs,
-    getTargets: () => Array.from(state.catalog.values()).map((x) => x.qt).filter(Boolean),
-    isTradingNow: () => getTradingStatus(new Date()).any,
-    getTradingStatus: () => getTradingStatus(new Date()),
-    onQuotes: (quotes) => {
-      // Snapshot previous prices for 350ms tick flash
-      state.prevPrices.clear();
-      for (const [id, item] of state.catalog.entries()) {
-        const cur = lookupRtQuote(item, state.rtQuotes)?.price ?? item.price;
-        if (isValidNum(cur)) state.prevPrices.set(id, cur);
-      }
-      // Preserve fresh cross-asset/equity quotes from the other channel during partial or cross-only ticks
-      state.rtQuotes = mergeQuotes(state.rtQuotes, quotes);
-      state.lastLiveSyncIso = new Date().toISOString();
-      updateMetaLine(state);
-      refreshTicker();
-      updateMarkets(state.latest, state.rtQuotes);
-      desk?.quotes();
-      refreshSidePanel();
-      redrawTables();
-      if (state.activeSymbol) {
-        const item = state.catalog.get(state.activeSymbol);
-        if (item) {
-          const rt = lookupRtQuote(item, state.rtQuotes);
-          state.symbolDetailCtrl?.renderDetailHeader(item, rt, state.watchlist.includes(item.id));
-          if (state.detailDailyBars) state.symbolDetailCtrl?.renderPeriodReturns(state.detailDailyBars, item, rt);
-          if ((state.detailGran.endsWith("m") || state.detailGran === "4H") && Date.now() - state.lastIntradaySyncAt >= 18000 && getMarketSessions(new Date()).some((s) => s.isTrading)) {
-            state.symbolDetailCtrl?.loadIntraday(item, state.detailGran);
-          }
-        }
-      }
-      evaluateAlerts();
-      if (state.activeSymbol || state.activeExplorer) return;
-      if (state.activeTab === "calc") {
-        state.portfolioCtrl?.refresh();
-        state.wealthOsCtrl?.redrawTheme();
-        state.cashflowCtrl?.refresh();
-        state.warRoomCtrl?.refresh();
-      }
-      if (state.activeTab === "sentinel") state.sentinelCtrl?.redrawTheme();
-      if (state.activeTab === "radar") state.radarCtrl?.refresh();
-    },
-    onStatus: (st) => {
-      if (!pill) return;
-      if (st.mode === "fallback" && state.lastLiveSyncIso) {
-        state.rtQuotes = {};
-        state.lastLiveSyncIso = null;
-        state.prevPrices.clear();
-        updateMetaLine(state);
-        redrawVisuals();
-        refreshSidePanel();
-        const item = state.catalog.get(state.activeSymbol);
-        if (item) {
-          state.symbolDetailCtrl?.renderDetailHeader(item, null, state.watchlist.includes(item.id));
-          if (state.detailDailyBars) state.symbolDetailCtrl?.renderPeriodReturns(state.detailDailyBars, item, null);
-        }
-      }
-      const qtHint = st.quoteTime ? ` · 行情时间 ${st.quoteTime}` : "";
-      if (st.mode === "countdown") {
-        const tag = st.crossOnly ? "跨资产实时" : "准实时";
-        pill.textContent = st.lastTs ? `${tag} ${st.lastTs} · ${fmtCountdown(st.sec)}` : `${tag} · ${fmtCountdown(st.sec)}后`;
-        pill.title = st.crossOnly
-          ? `股市休市，黄金/外汇/原油/美债 10Y 24小时连续交易轮询中（已同步 ${st.count || 0} 项${qtHint}）`
-          : `开盘自动轮询中（已同步 ${st.count || 0} 只标的${qtHint}）`;
-        pill.className = "rt-pill live";
-      } else if (st.mode === "live") {
-        const tag = st.crossOnly ? "跨资产实时" : "准实时";
-        pill.textContent = `${tag} ${st.ts}`;
-        pill.title = `刚刚同步 ${st.count || 0} 只盘中行情${qtHint}`;
-        pill.className = "rt-pill live";
-      } else if (st.mode === "checked_closed") {
-        pill.textContent = `休市已核对 ${st.ts}`;
-        pill.title = `当前全球休市，已核对最新收盘报价（${st.count || 0} 只${qtHint}）；开盘后将自动恢复每 ${fmtCountdown(st.intervalSec || 10)} 轮询`;
-        pill.className = "rt-pill";
-      } else if (st.mode === "closed") {
-        pill.textContent = "休市 · 自动监听开盘";
-        pill.title = `三大市场当前休市，已停止网络轮询节省流量；页面每30秒本地检测时钟，开盘瞬间自动启动每 ${fmtCountdown(st.intervalSec || 10)} 准实时同步`;
-        pill.className = "rt-pill";
-      } else if (st.mode === "manual") {
-        pill.textContent = st.lastTs ? `手动模式 · ${st.lastTs}` : "手动模式";
-        pill.title = `已设为手动刷新模式，点击右侧“刷新”随时拉取最新行情${qtHint}`;
-        pill.className = "rt-pill";
-      } else {
-        pill.textContent = st.text || "快照模式";
-        pill.title = st.text || "盘中准实时轮询状态";
-        pill.className = ["fallback", "partial"].includes(st.mode) ? "rt-pill delayed" : "rt-pill";
-      }
-    },
-  });
-  state.poller.start();
+  const initialIntervalMs = savedPoll !== null && VALID_POLL_OPTIONS.includes(savedPoll) ? Number(savedPoll) : 0;
+  if (initialIntervalMs === 0) {
+    if (pill) {
+      pill.textContent = "静心模式 · 手动刷新";
+      pill.title = "默认静心手动模式，不主动发起盘中高频轮询；点击刷新按钮或切换频率时自动启用。";
+      pill.className = "rt-pill";
+    }
+    return;
+  }
+  ensureRealtimePoller(initialIntervalMs);
 }
 
 function getOverviewSeriesConfig() {

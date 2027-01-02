@@ -10,6 +10,9 @@ import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,pr
   progressPanel,allocationPanel,stressPanel,bindResearch,setComparison,simplify} from "./fundResearchView.js";
 
 import {progress} from "../fundResearch.js";
+import {portfolioFeeDrag,localNavEstimate} from "../compound.js";
+import {auditConstitution,evaluateDisciplineTrigger} from "../constitution.js";
+import {loadDiscoveryDaily} from "../data.js";
 import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisuals.js";
 import {withTerms,publicTerms} from "../fundTerms.js";
 import {sourceSummary,termDetails} from "./fundTermsView.js";
@@ -203,15 +206,18 @@ function nextSteps(s){
 function reviewPage(){
   const s=summary(book.rows);
   const n=book.journal?.length||0;
-  return `<div class="rd-review">${progressPanel(book,s.total)}
-      <section class="fd-card rd-notes"><div class="rd-rule"><h2>判断与记录</h2></div>
+  const rCount=book.restraints?.length||0;
+  return `<div class="rd-review">${progressPanel(book,s.total,publicFunds)}
+      <section class="fd-card rd-notes"><div class="rd-rule"><h2>守正与复盘</h2></div>
         <p>${n?"已记 "+n+" 条观察，回看当时的理由和之后的表现。":"写下当时看好或担心的理由，再用后续净值检验。"}</p>
         ${button("journey:3","观察记录","btn-primary")}
+        ${button("constitution","个人投资宪法")}
+        ${button("restraints","守正克制本"+(rCount?"（"+rCount+"）":""))}
         ${button("compound:report","复利月报")}
         ${button("positions","调仓对账")}
         ${button("payout","分红再投试算")}
         ${growthButton()}
-        <a href="#/tab/calc">独立交易账本 →</a>
+        <a href="#/tab/calc?section=sec-v9-vault">加密保险箱 →</a>
       </section>
     </div>`;
 }
@@ -251,7 +257,7 @@ function backupBanner(){
   }else{
     text=`已于 ${h(st.lastBackupDay||"")} 备份 · 与本机最新账本一致`;
   }
-  return `<div class="fd-backup-bar ${tone}" data-backup-bar><span>${text}</span><div class="fd-actions">${cta}<a class="ctrl-btn" href="#/tab/calc?section=sec-v9-vault">加密保险箱 →</a></div></div>`;
+  return `<div class="fd-backup-bar ${tone}" data-backup-bar><span>${text}</span><div class="fd-actions">${cta}${button("vault","加密档案 (.gfrvault)")}<a class="ctrl-btn" href="#/tab/calc?section=sec-v9-vault">完整保险箱 →</a></div></div>`;
 }
 function dashboard() {
   const s=summary(book.rows), snap=book.snapshot;
@@ -270,8 +276,15 @@ function dashboard() {
   ];
   const logged=!!s.held.length;
   const candidates=book.rows.filter(r=>!r.amount);
+  const audit=auditConstitution(book,{latest});
+  const fee=logged?portfolioFeeDrag(book.rows,publicFunds):null;
+  const rCount=book.restraints?.length||0;
+  const ethosBar=`<div class="cs-ethos-bar ${audit.hasWarnings?"is-warn":"is-ok"}" data-ethos-bar>
+    <span><b>${h(audit.motto)}</b> · 守正宪法 ${audit.passedCount}/${audit.totalActive}${audit.hasWarnings?"（有提醒）":" 绿灯"}${fee?` · 加权年费 ${fee.weightedFeePct.toFixed(2)}%`:""}${rCount?` · 克制 ${rCount} 次`:""}</span>
+    <div class="fd-actions">${button("constitution","投资宪法")}${button("restraints","克制本")}${logged?button("nav-estimate","公开净值参考"):""}</div>
+  </div><div data-nav-est></div>`;
   const hero=!logged?`<section class="fd-card fd-total fx-hero">
-        <span class="fx-kicker">全球资金雷达</span>
+        <span class="fx-kicker">${h(audit.motto)}</span>
         <h2>我的长期组合</h2>
         <p>${storage} · 不会自动下单</p>
         <div class="fd-heading">${actions()}${manual}</div>
@@ -299,7 +312,7 @@ function dashboard() {
       return k==="compass"?link("impact",label,"fx-dir fx-global"):button("category:"+k,label,"fx-dir fx-"+k);
     }).join("")}</div>`}
   </section>`;
-  return `${hero}${backupBanner()}
+  return `${hero}${ethosBar}${backupBanner()}
     <div class="rd-layout">
       <div class="rd-stack">
         ${logged?`<div data-holdings>${holdings(s)}</div>${simplify(book,s)}`:finder}
@@ -357,7 +370,7 @@ function library() {
       <label><input type="checkbox" data-filter="only" ${availableOnly?"checked":""}> 今日已核可购</label>
       ${button("reset","清空筛选","fs-clear")}</div>
     <nav class="fs-nav" aria-label="基金工具">
-      ${button("compare","同指数")}${button("study","企业估值")}${button("compound:risk","持仓重叠")}${button("compound:plan","资金分配")}${link("impact","全球影响","ctrl-btn")}
+      ${button("compare","同指数")}${button("study","企业估值")}${button("compound:risk","持仓重叠")}${button("compound:plan","资金分配")}<a class="ctrl-btn" href="#/tab/overview?section=daily-stock">好公司品格库 →</a>${link("impact","全球影响","ctrl-btn")}
     </nav>
     ${sourceSummary(publicFunds)}
     </section><div data-results>${products()}</div><div data-tool-slot></div>
@@ -648,6 +661,23 @@ function editor(host,idx,seed,trigger) {
     const rows=book.rows.slice();
     rows[idx>=0?idx:rows.length]=next;
     const changed=next.amount!==(row.amount||0)||next.gain!==(row.gain??null)||next.yesterday!==(row.yesterday??null);
+    const sharpDrop=idx>=0&&row.amount>=10000&&next.amount<row.amount*0.7&&(row.amount-next.amount)>=10000;
+    if(sharpDrop&&!form.dataset.cooled){
+      const trig=evaluateDisciplineTrigger({actionKind:"reduce",group:row.group,name:row.name,book});
+      import("./disciplineView.js").then(({openCoolingGate})=>{
+        openCoolingGate(dialog,form.querySelector(".btn-primary"),trig,{
+          onRestrain:note=>{
+            const restraints=[...(book.restraints||[]),{date:today(),kind:"panic",group:row.group,code:row.code||"",name:row.name,amount:row.amount-next.amount,note}];
+            update({...book,restraints});
+          },
+          onProceed:()=>{
+            form.dataset.cooled="1";
+            update({...book,rows,snapshot:changed?null:book.snapshot});
+          }
+        });
+      });
+      return;
+    }
     update({...book,rows,snapshot:changed?null:book.snapshot});
   };
   placeTool(dialog,host,trigger);
@@ -873,6 +903,46 @@ function paint(host) {
       catch{$(host,".fd-error").textContent="投资手册读取失败，请重新打开完整的个人版文件。";}
       return;
     }
+    if(act==="constitution"||act==="restraints"){
+      trigger.disabled=true;
+      import("./disciplineView.js").then(({openConstitution,openRestraints})=>{
+        if(!current())return;
+        if(act==="constitution"){
+          let original=book;
+          openConstitution(host,trigger,book,latest,next=>{
+            if(original!==book||conflicted)throw Error("清单已变化，请重新打开。");
+            save(next);
+            original=book;
+            paint(host);
+          });
+        }else{
+          openRestraints(host,trigger,book,latest);
+        }
+      }).catch(()=>{
+        if(current())$(host,".fd-error").textContent="守正工具暂时无法打开，请重试。";
+      }).finally(()=>{trigger.disabled=false;});
+      return;
+    }
+    if(act==="nav-estimate"){
+      const slot=$(host,"[data-nav-est]");
+      if(!slot)return;
+      if(slot.dataset.open==="1"){slot.innerHTML="";delete slot.dataset.open;return;}
+      slot.dataset.open="1";
+      slot.innerHTML='<div class="cs-nav-est">正在读取公开净值估算参考变动…</div>';
+      loadDiscoveryDaily().then(daily=>{
+        if(!slot.isConnected)return;
+        const est=localNavEstimate(book.rows,daily);
+        if(!est){
+          slot.innerHTML='<div class="cs-nav-est">暂未匹配到核对日之后的公开净值变动（须具备完整六位代码与核对日期）。请以支付宝实盘为准。</div>';
+          return;
+        }
+        const pct=((est.totalEstimated/est.totalBase)-1)*100;
+        slot.innerHTML=`<div class="cs-nav-est"><b>参考净值估算（非实盘）</b>：已覆盖 ${est.coveredCount}/${est.totalHeld} 只持仓（截至 ${h(est.latestNavDay)} 公开净值），核对基数 ¥${money(est.totalBase)} → 推算约 ¥${money(est.totalEstimated)}（${signed(est.estimatedDelta)} 元 / ${pct>=0?"+":""}${pct.toFixed(2)}%）。<small>仅作平日本机参考，绝不覆盖实盘记录；月末或调仓后请点「调仓对账」。</small></div>`;
+      }).catch(()=>{
+        if(slot.isConnected)slot.innerHTML='<div class="cs-nav-est">公开净值分片暂时不可用，不影响本机实盘记录。</div>';
+      });
+      return;
+    }
     if(act==="deposit"){
       trigger.disabled=true;
       import("./depositView.js").then(({openDeposit})=>{
@@ -883,7 +953,13 @@ function paint(host) {
           save({...book,directionPlan});
           original=book;
           host.dataset.state=String(revision);
-        },()=>verifyExport(original),latest);
+        },()=>verifyExport(original),latest,restraint=>{
+          if(original!==book||conflicted)return;
+          const nextRestraints=[...(book.restraints||[]),restraint];
+          save({...book,restraints:nextRestraints});
+          original=book;
+          host.dataset.state=String(revision);
+        });
       }).catch(()=>{
         if(current())$(host,".fd-error").textContent="本次投入清单暂时无法打开，请重试。";
       }).finally(()=>{trigger.disabled=false;});
@@ -1045,6 +1121,30 @@ function paint(host) {
       }).catch(()=>{
         if(current())$(host,".fd-error").textContent="暂时无法打开导入工具，请重试。";
       }).finally(()=>{trigger.disabled=false;});
+    }
+    if(act==="vault"){
+      trigger.disabled=true;
+      import("./vaultDialog.js").then(({openVaultDialog})=>{
+        if(!current())return;
+        openVaultDialog(host,trigger,store,res=>{
+          if(res?.restored){
+            loadBook();
+            conflicted=false;
+            revision++;
+            paint(host);
+          }else if(res?.backedUpOnly){
+            const bar=host.querySelector("[data-backup-bar]");
+            if(bar){
+              const tmp=document.createElement("div");
+              tmp.innerHTML=backupBanner();
+              if(tmp.firstElementChild)bar.replaceWith(tmp.firstElementChild);
+            }
+          }
+        });
+      }).catch(()=>{
+        if(current())$(host,".fd-error").textContent="加密档案窗口暂时无法打开，请重试。";
+      }).finally(()=>{trigger.disabled=false;});
+      return;
     }
     if(act==="export") {
       let json;

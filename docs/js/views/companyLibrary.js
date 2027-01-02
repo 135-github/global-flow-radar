@@ -1,5 +1,6 @@
 import { escHtml as esc, fmtNum, fmtSigned } from "../format.js";
 import { screeningHTML, diligenceHTML, bindReview, planHTML, bindPlan } from "./compoundResearch.js";
+import { renderThreeSeals } from "../stewardship.js";
 
 const finite = Number.isFinite;
 const num = (n, digits=2, unit="") => finite(n) ? fmtNum(n, digits, unit) : "—";
@@ -108,6 +109,7 @@ export function companyHTML(c, lib, screen) {
     ${kpi("近五年盈利",stats.full?stats.profitable+" / 5 年":"资料不全",good)}
     ${kpi("近 12 月股息率",pct(c.dividends?.yield_pct),"税前现金分红")}
     ${kpi("销售毛利率",pct(c.quality.margin?.value),period(lib.period))}</dl>
+    ${renderThreeSeals(c)}
     ${diligenceHTML(c,screen)}
     <p class="cr-context">与「${esc(c.board || c.industry)}」其他 A 股公司比较。蓝点代表本公司，绿色线段是同行中间 50% 的范围。各项剔除缺失值。</p>
     <div class="cr-pair">${valuation(c)}${competition(c,lib.period)}</div>

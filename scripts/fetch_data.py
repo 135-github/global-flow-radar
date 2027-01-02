@@ -1999,6 +1999,13 @@ def _collect(strict: bool) -> int:
         daily_path = DATA_DIR / "discovery_daily.json"
         prev_disc = fund_compare.merge_daily(load_json(path) or {}, load_json(daily_path) or {})
         desk = refresh(stock, prev_disc)
+        try:
+            from engines import global_quality
+            desk["global_cards"] = global_quality.collect_global_quality(prev_disc, day=desk.get("day", ""))
+        except Exception as gq_exc:
+            print(f"[global-quality] skipped: {type(gq_exc).__name__}")
+            if isinstance(prev_disc.get("global_cards"), dict):
+                desk["global_cards"] = prev_disc["global_cards"]
         daily_doc = fund_compare.split_daily(desk)
         print("[discovery]", desk["day"], "markets", len(desk["markets"]), "funds", len(desk["funds"]),
               "extra companies", len(desk.get("extra", [])), "sales directories", len(desk.get("channels", {})),

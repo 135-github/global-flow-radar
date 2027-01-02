@@ -11,6 +11,8 @@ export const PBKDF2_ITERATIONS = 200000;
 export const VAULT_GIST_FILENAME = "gfr_vault.gfrvault.json";
 
 export const PERSONAL_STORAGE_KEYS = [
+  "gfr_fund_book_v1",
+  "gfr_fund_book_v1_backup_meta",
   "gfr_wealth_lots_v1",
   "gfr_wealth_ips_v1",
   "gfr_wealth_journal_v1",

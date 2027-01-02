@@ -4,6 +4,8 @@ import {escHtml as h} from "../format.js";
 import {availability,buckets,groups,indexed,kinds,states,sum,summary,today} from "../fundBook.js";
 import {feeNote} from "./fundTermsView.js";
 import {compareFunds,currentTargets,progress,rebalance,stress} from "../fundResearch.js";
+import {ledger,portfolioFeeDrag} from "../compound.js";
+import {effectiveConstitution} from "../constitution.js";
 
 export const $ = (root,sel)=>root.querySelector(sel);
 export const money = n=>n==null?"—":formatFen(n);
@@ -168,17 +170,36 @@ function bindTrend(root,events){
 }
 
 let trackingOpen=false;
-export function progressPanel(book,total) {
-  const events=book.events||[], {points,end,days,pending,rate,reason}=progress(events);
+export function progressPanel(book,total,catalog=[]) {
+  const events=book.events||[], r=ledger(events);
+  const {points,end,days,pending,rate,reason,twr,twrAnnual,behaviorAlpha}=r;
   const started=points.length>0, measured=points.length>1;
   const firstDay=started?new Date(Date.parse(points[0].date)+86400000).toISOString().slice(0,10):"1900-01-01";
   const day=today(),closed=firstDay>day;
+  const fee=catalog.length?portfolioFeeDrag(book.rows,catalog):null;
+  const c=effectiveConstitution(book);
+  const alphaBlock=behaviorAlpha!=null
+    ? `<div class="cp-alpha-pill ${behaviorAlpha>=0?"is-pos":"is-neg"}"><b>行为超额（XIRR − 年化 TWR）：${behaviorAlpha>=0?"+":""}${behaviorAlpha.toFixed(2)}%</b><small>${behaviorAlpha>=0?"你的分批与克制跑赢了基金自身净值走势":"高位追入偏多，后续坚守纪律补差可改善"}</small></div>`
+    : measured
+      ? `<div class="cp-alpha-pill is-wait"><b>复利成长进度：${Math.min(days,365)} / 365 天</b><small>满一年自动解锁 XIRR 真实年化与行为超额（短期区间不展示百分比收益率）</small></div>`
+      : "";
+  const feeBlock=fee?`<div class="cp-fee-card">
+    <div class="cp-fee-head"><strong>组合加权综合年费率 ${fee.weightedFeePct.toFixed(2)}%</strong><small>较主动基常见 ${fee.benchmarkFeePct.toFixed(2)}% 低 ${Math.max(0,fee.feeGapPct).toFixed(2)}%</small></div>
+    <p>按 7% 长期名义年化复利静态测算，低费率纪律在 10 年维度可为你多保留约 <b>¥${money(Math.max(0,fee.savedIn10Y))}</b>（20 年约 <b>¥${money(Math.max(0,fee.savedIn20Y))}</b>）复利底座。</p>
+  </div>`:"";
+  const purposeBlock=c.purposes?.length?`<div class="cp-purpose-bars">
+    <div class="cp-fee-head"><strong>复利安稳与善意用途锚</strong><small>${h(c.motto)}</small></div>
+    ${c.purposes.map(p=>`<div class="cp-p-row"><span>${h(p.label)}</span><i><i style="width:${p.pct}%"></i></i><b>${p.pct}%${total?` · ¥${money(Math.round(total*p.pct/100))}`:""}</b></div>`).join("")}
+  </div>`:"";
   return `<section class="fd-card fd-study fd-tracking">
-    <div class="fd-section-title"><h2>真实复利追踪</h2>${mark(started?points[0].date+" 至 "+end.date:"尚未建立期初")}</div>
+    <div class="fd-section-title"><h2>真实复利驾驶舱</h2>${mark(started?points[0].date+" 至 "+end.date:"尚未建立期初")}</div>
     ${measured?`<div class="fd-facts"><span><small>净投入含期初</small>${money(end.basis)}</span><span><small>期间净收益</small>${signed(end.profit)}</span><span><small>期末市值</small>${money(end.amount)}</span></div>
-    <small>已记录 ${days} 天 · 资金加权年化${rate==null?"（"+reason+"）":" "+rate.toFixed(2)+"%"}</small>`:
+    <small>已记录 ${days} 天 · 资金加权年化（XIRR）${rate==null?"（"+reason+"）":" "+rate.toFixed(2)+"%"}${twrAnnual!=null?" · 年化 TWR "+twrAnnual.toFixed(2)+"%":""}</small>`:
     `<p>${started?"期初 "+money(end.amount)+" 元。再记一次日终市值就能看到期间净收益。":"记下期初市值，再跟踪投入了多少、实际赚了多少。"}</p>`}
+    ${alphaBlock}
     ${measured?trend(points):""}
+    ${feeBlock}
+    ${purposeBlock}
     ${pending?`<p class="fd-warn">期末之后还有 ${pending} 笔进出，补记日终市值后才计入收益。</p>`:""}
     <details ${trackingOpen?"open":""}><summary>${started?"记一笔 / 看历史（"+events.length+"）":"记录期初市值"}</summary>
       <form data-events class="fd-form fd-three">

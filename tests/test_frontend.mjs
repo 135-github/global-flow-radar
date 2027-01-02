@@ -5551,3 +5551,88 @@ test("P0/P1: QDII multi-day cap split schedule, local backup freshness, V19 macr
   const verifySrc = fs.readFileSync(path.join(rootDir, "scripts", "verify_repo.py"), "utf8");
   assert.match(verifySrc, /ProxyHandler\(\{\}\)/);
 });
+
+test("V31-V34: Constitution, Cooling Gate, Behavior Alpha, Fee Drag, Three Seals & Unified Vault", async () => {
+  const {
+    DEFAULT_MOTTO,
+    defaultConstitution,
+    auditConstitution,
+    evaluateDisciplineTrigger,
+    verifyRestraints,
+  } = await import("../docs/js/constitution.js");
+  const { normalizeBook } = await import("../docs/js/fundBook.js");
+  const { ledger, portfolioFeeDrag, localNavEstimate, compoundingCurveSvg } = await import("../docs/js/compound.js");
+  const { assessStewardship, renderThreeSeals, assessGlobalCard } = await import("../docs/js/stewardship.js");
+  const { PERSONAL_STORAGE_KEYS, encryptVaultPayload, decryptVaultPayload } = await import("../docs/js/cryptoVault.js");
+
+  // 1. V31 Constitution schema, motto, satellite breach & cooling trigger
+  assert.equal(DEFAULT_MOTTO, "选好股 · 做好人 · 得好报");
+  const book = normalizeBook({
+    version: 1,
+    budget: 0,
+    rows: [
+      { name: "易方达恒生科技ETF联接A", code: "013308", group: "hktech", amount: 30000, weight: 0, status: "open", checked: "2026-12-30", limit: null, regular: false, partial: false },
+      { name: "易方达中债1-3年政金债指数A", code: "007364", group: "short", amount: 70000, weight: 0, status: "open", checked: "2026-12-30", limit: null, regular: false, partial: false },
+    ],
+    constitution: defaultConstitution(),
+    restraints: [{ date: "2026-12-01", kind: "fomo", group: "nas", code: "019172", name: "摩根纳指100A", amount: 5000, note: "忍住不追高" }],
+  });
+  assert.equal(book.constitution.motto, DEFAULT_MOTTO);
+  assert.equal(book.restraints.length, 1);
+  const audit = auditConstitution(book, { day: "2026-12-31" });
+  assert.equal(audit.hasWarnings, true, "30% hktech must trigger >15% satellite cap warning");
+  const trig = evaluateDisciplineTrigger({ actionKind: "deposit", group: "hktech", name: "恒生科技", projectedPct: 30, book });
+  assert.equal(trig.triggered, true);
+  assert.equal(trig.kind, "fomo");
+  assert.equal(trig.prompts.length, 3);
+  const verifiedR = verifyRestraints(book.restraints, { daily: { "019172": [["2026-12-02", -0.02], ["2026-12-03", -0.01], ["2026-12-04", -0.01], ["2026-12-05", -0.005], ["2026-12-06", -0.01]] } }, "2026-12-31");
+  assert.match(verifiedR[0].reviewStatus, /避开/);
+
+  // 2. V32 XIRR vs TWR Behavior Alpha, Fee Drag, Local NAV Estimate & Dual-Tone Curve SVG
+  const events = [
+    { date: "2025-01-02", kind: "value", amount: 100000 },
+    { date: "2025-07-01", kind: "in", amount: 100000 },
+    { date: "2025-07-01", kind: "value", amount: 190000 }, // down 10% before adding 100k
+    { date: "2026-01-05", kind: "value", amount: 247000 }, // then up 30% -> bought low, positive behavior alpha!
+  ];
+  const r = ledger(events);
+  assert.ok(Number.isFinite(r.twrAnnual), "Annualized TWR should compute for >=365d");
+  assert.ok(Number.isFinite(r.behaviorAlpha) && r.behaviorAlpha > 0, `Buying low must yield positive behavior alpha, got ${r.behaviorAlpha}`);
+  const svg = compoundingCurveSvg(r.points);
+  assert.match(svg, /cp-curve-svg/);
+  const fee = portfolioFeeDrag(book.rows, [
+    { code: "013308", management: 0.2, custody: 0.05, service: 0 },
+    { code: "007364", management: 0.15, custody: 0.05, service: 0 },
+  ]);
+  assert.ok(fee && fee.weightedFeePct < 0.3 && fee.savedIn10Y > 0);
+  const navEst = localNavEstimate(book.rows, { daily: { "007364": [["2026-12-30", 0.001], ["2026-12-31", 0.002]] } });
+  assert.ok(navEst && navEst.coveredCount === 1 && navEst.estimatedDelta > 0);
+
+  // 3. V33 Three Seals (Stewardship) & SEC Global Card Assessment
+  const sampleCard = {
+    code: "600519",
+    pe: 18,
+    pb: 6.5,
+    multiples: { pe: { n: 10, median: 24 }, pb: { n: 10, median: 7.0 } },
+    annual: [2021, 2022, 2023, 2024, 2025].map((y) => ({
+      year: y, profit: 5e10, core: 5e10, roe: 25, cash: 5.5e10, ratio: 1.1, capex: 5e9, distributions: 3e10,
+    })),
+    dividends: { comparable: true, yield_pct: 3.5, events: [2021, 2022, 2023, 2024, 2025].map((y) => ({ day: `${y}-06-20`, cash: 25 })) },
+    stewardship: { goodwill_pct: 0.2, dist_to_financing: 25.0 },
+  };
+  const sRes = assessStewardship(sampleCard);
+  assert.equal(sRes.allPass, true);
+  assert.match(renderThreeSeals(sampleCard), /厚道治理/);
+  const gRes = assessGlobalCard({ fcf_positive_years: 5, years_checked: 5, roe_pct: 120, fcf_margin_pct: 26.5, shareholder_return_b: 98.4, as_of_fy: "2026", sec_url: "https://www.sec.gov/edgar/browse/?CIK=0000320193" });
+  assert.equal(gRes.qualityPass, true);
+  assert.match(gRes.summary, /回购\+分红/);
+
+  // 4. V34 Unified Encrypted Vault includes gfr_fund_book_v1 & Zen Mode defaults to manual polling
+  assert.ok(PERSONAL_STORAGE_KEYS.includes("gfr_fund_book_v1"));
+  const env = await encryptVaultPayload({ kind: "gfr-fund-book-vault", book }, "good-person-2027", { iterations: 10000 });
+  const dec = await decryptVaultPayload(env, "good-person-2027");
+  assert.equal(dec.book.constitution.motto, DEFAULT_MOTTO);
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const srcHtml = fs.readFileSync(path.join(rootDir, "src", "index.html"), "utf8");
+  assert.match(srcHtml, /value="0" selected>手动（静心模式）/);
+});

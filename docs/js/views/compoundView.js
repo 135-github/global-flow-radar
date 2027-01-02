@@ -3,7 +3,8 @@ import {escHtml as h} from "../format.js";
 import {groups,states,today,apportion,summary,sum} from "../fundBook.js";
 import {loadDailyStock,loadDiscovery} from "../data.js";
 import {universe,usable,markets,research,directoryStatus} from "../discovery.js";
-import {lookThrough,exposure,overlap,depositOptions,marketLevel,ledger,benchmark,classGroup,defensive,historical,indexes} from "../compound.js";
+import {lookThrough,exposure,overlap,depositOptions,marketLevel,ledger,benchmark,classGroup,defensive,historical,indexes,compoundingCurveSvg} from "../compound.js";
+import {assessGlobalCard} from "../stewardship.js";
 import {paths} from "../fundPaths.js";
 import {money,signed} from "./fundResearchView.js";
 
@@ -29,17 +30,17 @@ function assets(row,other,total){
     ${source(row.code,"查看基金资料")}</details>`;
 }
 
-function stockTable(rows,companies,total,personal=false){
+function stockTable(rows,companies,total,personal=false,globalCards=null){
   const max=rows[0]?.amount||1;
   return rows.map(r=>{
-    const c=companies.get(r.code),weight=r.amount/total*100;
-    const quality=c?.qualityReady?(c.quality?"盈利质量达标":"经营未过筛"):"无同口径财报";
+    const c=companies.get(r.code),g=!c&&globalCards?assessGlobalCard(globalCards[r.code]):null,weight=r.amount/total*100;
+    const quality=c?.qualityReady?(c.quality?"盈利质量达标":"经营未过筛"):g?g.badge:"无同口径财报";
     const flags=[quality,c?.dividend?"派息达标":"",c?.cheap?"同行折价":""].filter(Boolean).join(" · ");
     return `<details class="cr-stock"><summary><span><b>${h(r.name)}</b><small>${h(r.code)} · ${flags}</small></span>
       <span class="cr-line">${bar(r.amount,max)}<small>${pct(weight)}</small></span><strong>${yuan(r.amount)}</strong></summary>
       <div class="cr-explain">${personal?r.legs.map(l=>`<p>${h(l.name)} · ${h(l.code)}　${yuan(l.amount)}</p>`).join(""):
         `<p>${[r.direct>0?"直接持有 "+pct(r.direct):"",r.via>0?"通过 ETF 间接持有 "+pct(r.via):""].filter(Boolean).join("　")}</p>`}
-      ${c?`<p>${h(c.card.risk||"未收录行业风险说明")} ${c.priceReady?"市盈率 "+c.card.pe.toFixed(1)+" 倍，同行中位 "+c.card.multiples.pe.median.toFixed(1)+" 倍。":""}</p>`:"暂缺可比公司财报，不参与质量判断。"}</div></details>`;
+      ${c?`<p>${h(c.card.risk||"未收录行业风险说明")} ${c.priceReady?"市盈率 "+c.card.pe.toFixed(1)+" 倍，同行中位 "+c.card.multiples.pe.median.toFixed(1)+" 倍。":""}</p>`:g?`<p>${h(g.summary)}${g.fy?"（SEC "+h(g.fy)+" 财年 10-K）":""}${g.url?` · <a href="${h(g.url)}" target="_blank" rel="noopener noreferrer">SEC 原始年报 ↗</a>`:""}</p>`:"暂缺可比公司财报，不参与质量判断。"}</div></details>`;
   }).join("");
 }
 
@@ -57,7 +58,8 @@ function inside(ctx){
   if(!mine&&(!Number.isFinite(s.amount)||s.amount<.01||s.amount>1e8))return selection+notice("请输入 0.01 至 1 亿之间的金额。");
   const total=mine?p.total:Math.round(s.amount*100);
   const rows=mine?p.stocks:f.stocks.map(r=>({...r,amount:total*r.weight/100}));
-  const known=sum(rows,"amount"),quality=sum(rows.filter(r=>companies.get(r.code)?.quality),"amount");
+  const known=sum(rows,"amount"),quality=sum(rows.filter(r=>companies.get(r.code)?.quality||assessGlobalCard(data?.global_cards?.[r.code])?.qualityPass),"amount");
+  const hasAnyQuality=rows.some(r=>companies.get(r.code)?.qualityReady||assessGlobalCard(data?.global_cards?.[r.code]));
   const coverage=100*known/total;
   const flag=directoryStatus(data,s.code);
   const local=book.rows.find(r=>r.code===s.code&&r.group===classGroup(s.code)&&!r.partial);
@@ -68,12 +70,12 @@ function inside(ctx){
     `${source(s.code,"联接基金")} 持有 <a target="_blank" rel="noopener noreferrer" href="https://fundf10.eastmoney.com/ccmx_${f.etf}.html">目标 ETF ${f.etf} ↗</a> 的比例为 ${pct(f.portion)}，再加直接持股。`;
   return selection+`<div class="cr-band"><div class="cr-title"><h3>能追溯到 ${rows.length} 家企业</h3><small>${h((mine?p.day:f.day)||"没有同季报告")}</small></div>
     <div class="cr-split"><i style="width:${coverage}%"></i></div>
-    <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",rows.some(r=>companies.get(r.code)?.qualityReady)?yuan(quality):"未覆盖")}${metric("其余未拆分",yuan(total-known))}</div></div>
+    <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",hasAnyQuality?yuan(quality):"未覆盖")}${metric("其余未拆分",yuan(total-known))}</div></div>
     <p>${description}仅汇总季报披露的部分，未拆分金额包括其他持仓。估算使用报告期权重，不代表今天的实际仓位。</p>
     ${mine?"":`<div class="cr-flex"><small>${flag?.state==="listed"?"蚂蚁基金在代销名录中":"未取得对应代销名录"} · ${states[confirmed]}${confirmed==="capped"?"，剩 "+yuan(local.limit):""}</small>${arrow("verify","核对申购")}</div>`}
     ${mine&&p.separate.length?title("债券与黄金","已含在其余未拆分中，不重复加总")+p.separate.map(({row,other})=>assets(row,other,row.amount)).join(""):""}
     ${mine&&p.unmatched.length?`<details class="cr-note"><summary>未纳入拆分的 ${p.unmatched.length} 笔</summary>${p.unmatched.map(r=>`<p>${h(r.name)} · ${!r.code||r.partial?"缺少完整的代码或份额":"暂无可匹配的同季报告"}　${yuan(r.amount)}</p>`).join("")}</details>`:""}
-    ${title("已披露的企业","点开核对计算依据")}${stockTable(rows,companies,total,mine)}
+    ${title("已披露的企业","点开核对计算依据")}${stockTable(rows,companies,total,mine,data?.global_cards)}
     <div class="cr-flex">${arrow("risk","比较两只基金")}${arrow("plan","查看新增资金")}</div>`;
 }
 
@@ -86,7 +88,7 @@ function risks(ctx){
     ${p.overlap.length?p.overlap.map(x=>`<details class="cr-note"><summary>${h(groups[x.key][0])} · ${x.items.length} 笔　${pct(100*x.amount/p.total)}</summary>
        ${x.items.map(r=>`<p>${h(r.name)}　${yuan(r.amount)}</p>`).join("")}</details>`).join(""):"<p>当前清单没有可确认的同指数重复记录。</p>"}
     ${p.held.length?`<p>穿透后有 ${exposures.length} 家企业通过多只基金持有，已识别金额共 ${yuan(sum(exposures,"amount"))}，不等于可以直接削减的金额。</p>
-       ${stockTable(exposures,companies,p.total,true)}`:""}
+       ${stockTable(exposures,companies,p.total,true,data?.global_cards)}`:""}
     ${title("两只基金买到了同一家公司吗","仅比较同一季报期")}
     ${s.a==="161125"&&s.b==="161130"?"":`<div class="cr-flex">${arrow("us","对照标普500与纳指100")}</div>`}
     <div class="cr-controls" data-cr-compare>${choices(funds,s.a,"第一只","a")}${choices(funds,s.b,"第二只","b")}</div>
@@ -179,7 +181,8 @@ function report(ctx){
   });
   return `<div data-cr-print>${title("真实投入与回报",r.points[0].date+" 至 "+r.end.date)}
     <div class="cr-band"><div class="cr-metrics">${metric("期初与净投入",yuan(r.end.basis))}${metric("累计盈亏",signed(r.end.profit))}${metric("期末市值",yuan(r.end.amount))}
-      ${metric("资金加权年化",pct(r.rate))}${metric("时间加权累计",pct(r.twr))}${metric("记录点最大回撤",pct(r.drawdown))}</div></div>
+      ${metric("资金加权年化 (XIRR)",pct(r.rate))}${metric("时间加权累计 (TWR)",pct(r.twr))}${metric("行为超额 (XIRR−TWR)",r.behaviorAlpha!=null?(r.behaviorAlpha>=0?"+":"")+r.behaviorAlpha.toFixed(2)+"%":"满一年计算")}${metric("记录点最大回撤",pct(r.drawdown))}</div></div>
+    ${compoundingCurveSvg(r.points)}
     ${r.pending?notice(r.pending+" 笔资金进出仍缺后续日终市值，尚未计入。"):""}
     ${r.notice?notice(h(r.notice)):""}
     <p>年化按资金发生日期计算，${r.reason?h(r.reason):"已验证现金流"}。时间加权逐段相乘，假设当日资金在收盘后进出。回撤只看已记录时点，可能漏掉期间低点。</p>

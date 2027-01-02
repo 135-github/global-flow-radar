@@ -98,8 +98,8 @@
         <button class="tab-btn" id="tab-fund-review" role="tab" aria-selected="false" aria-controls="panel-funds" tabindex="-1" title="复盘" data-tab="funds" data-chapter="fund-review" type="button"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 3v17h17M8 15l4-5 3 2 6-8M16 4h5v5"/></svg><span>复盘</span></button>
       </nav>
       <details id="rail-tools">
-        <summary title="更多工具" aria-label="更多工具"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>更多工具</span></summary>
-        <nav class="tab-bar" role="tablist" aria-label="更多工具" aria-orientation="vertical">
+        <summary title="市场观察室（宏观、行情与深度工具）" aria-label="市场观察室"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>市场观察室</span></summary>
+        <nav class="tab-bar" role="tablist" aria-label="市场观察室" aria-orientation="vertical">
         <button class="tab-btn" id="tab-overview" data-tab="overview" role="tab" aria-selected="false" aria-controls="panel-overview" tabindex="-1" title="市场总览"><svg class="ui-icon ui-home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4q0-1 1-1h5q1 0 1 1v6H3ZM14 3h6q1 0 1 1v3q0 1-1 1h-6ZM3 14h7v7H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z"/></svg><span>市场总览</span></button>
         <button class="tab-btn" id="tab-etf" data-tab="etf" role="tab" aria-selected="false" aria-controls="panel-etf" tabindex="-1" title="ETF 资金流"><svg class="ui-icon ui-etf" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg><span>ETF 资金流</span></button>
         <button class="tab-btn" id="tab-company" data-tab="overview" data-chapter="daily-stock" role="tab" aria-selected="false" aria-controls="panel-overview" tabindex="-1" title="好公司研究库"><svg class="ui-icon ui-company" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6C8.5 3.8 5 3.8 2 5v14c3-1.2 6.5-1.2 10 1 3.5-2.2 7-2.2 10-1V5c-3-1.2-6.5-1.2-10 1Zm0 0v14M5 9h4M5 13h3M15 9h4M15 13h3"/></svg><span>好公司研究库</span></button>
@@ -136,13 +136,13 @@
         </div>
         <div class="popover prefs" id="preferences" hidden>
           <b>显示与更新</b>
-          <label for="poll-interval-select">自动刷新<select class="ctrl-select" id="poll-interval-select" aria-label="盘中自动刷新频率" title="切换盘中准实时刷新频率（休市时自动停止网络轮询，开盘自动唤醒）">
+          <label for="poll-interval-select">自动刷新<select class="ctrl-select" id="poll-interval-select" aria-label="盘中自动刷新频率" title="默认静心模式（手动刷新），避免盯盘噪音；需要盘中观察时可按需开启">
+            <option value="0" selected>手动（静心模式）</option>
             <option value="5000">5秒</option>
-            <option value="10000" selected>10秒</option>
+            <option value="10000">10秒</option>
             <option value="30000">30秒</option>
             <option value="60000">1分钟</option>
             <option value="300000">5分钟</option>
-            <option value="0">手动</option>
           </select></label>
           <span class="rt-pill" id="rt-status-pill">等待检测</span>
           <label>涨跌配色<button class="ctrl-btn" id="btn-color-scheme" type="button"><span id="color-scheme-label">红涨绿跌</span></button></label>

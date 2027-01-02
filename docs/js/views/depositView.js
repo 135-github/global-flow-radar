@@ -4,6 +4,7 @@ import {escHtml as h} from "../format.js";
 import {availability,groups,today,sum} from "../fundBook.js";
 import {depositGroups,depositPlan,buildCapSchedule} from "../fundResearch.js";
 import {renderMacroCue} from "../fundMacroBrief.js";
+import {auditConstitution,evaluateDisciplineTrigger} from "../constitution.js";
 import {money,percent} from "./fundResearchView.js";
 import {placeTool} from "./fundShelf.js";
 
@@ -98,7 +99,7 @@ function results(plan){
     <p>${!plan.left?"这笔资金已全部预留或支付。":plan.held?"暂留部分不会自动转投其他方向。":"计划金额均在已核额度内。"} 不卖出、不下单，金额未扣交易费用。</p>`;
 }
 
-export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=null){
+export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=null,onRestrain=null){
   const items=depositGroups(book.rows,book.directionPlan);
   const total=sum(items,"current");
   const panel=document.createElement("dialog");
@@ -113,6 +114,7 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=n
       ${book.snapshot?"<small class=\"dp-seed\">按保存的持仓快照试算。已调仓请先导入新清单。</small>":""}
       <div class="dp-pair">${amount("gross","本次资金（元）",gross)}${amount("reserve","其中近期要用（元）",trial?.reserve)}</div>
       <div data-totals aria-live="polite"></div>
+      <div data-cs-audit></div>
       <div class="dp-actions dp-actions-tri"><button data-next>核对下一项</button><button type="button" data-copy>复制排程清单</button><button data-download>导出本次清单</button></div>
       <details class="dp-why"><summary>怎么算、怎么填</summary>
         <p>系统用加钱后的总资产算出各方向还差多少，只给低于目标的方向补差，按缺口大小分到分。持仓金额来自本机记录。</p>
@@ -153,6 +155,11 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=n
     plan=depositPlan(data,read(field("gross")),read(field("reserve")),day);
     q("[data-sum]").textContent=Number.isFinite(weight)?"目标合计 "+money(weight)+"%":"请核对目标比例";
     q("[data-totals]").innerHTML=results(plan);
+    const audit=auditConstitution(book,{plan,latest,day});
+    const warnItem=audit.checks.find(x=>x.status==="warn");
+    q("[data-cs-audit]").innerHTML=warnItem
+      ? `<div class="cs-dep-bar is-warn"><span><b>宪法提醒 · ${h(warnItem.title)}</b> ${h(warnItem.detail)}</span><button type="button" class="ctrl-btn" data-cooling-gate>冷静三问</button></div>`
+      : `<div class="cs-dep-bar is-ok"><span><b>守正宪法 ${audit.passedCount}/${audit.totalActive}</b> · ${h(audit.motto)}</span></div>`;
     const blocked=!!plan.error||!plan.left;
     q("[data-copy]").disabled=blocked;
     q("[data-download]").disabled=blocked;
@@ -254,6 +261,22 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=n
         q("[data-note]").textContent="已在本机保存方向与份额。";
         q("[data-intro]").textContent="已保存目标。金额和申购条件仅用于本次试算。";
       }catch(error){q("[data-note]").textContent=error.message;}
+    }
+    if(button.hasAttribute("data-cooling-gate")){
+      const topLine=(plan?.lines||[]).filter(l=>l.amount>0).sort((a,b)=>b.after-a.after)[0];
+      const pct=topLine&&plan.after?(topLine.after/plan.after)*100:null;
+      const trig=evaluateDisciplineTrigger({actionKind:"deposit",group:topLine?.group||"",name:topLine?groups[topLine.group][0]:"本次新增投入",projectedPct:pct,book,day});
+      const info=trig.triggered?trig:{triggered:true,kind:"fomo",headline:"新增投入前 · 冷静三问",reason:"对照个人投资宪法，再次确认本次投入符合长期纪律。",prompts:["这笔投入是原定长期计划，还是被短期行情带动？","未来 3 年内是否确定不会动用这笔钱？","当前仓位边界与限购节奏是否清晰？"]};
+      import("./disciplineView.js").then(({openCoolingGate})=>{
+        openCoolingGate(panel,button,info,{
+          onRestrain:note=>{
+            onRestrain?.({date:day,kind:info.kind,group:topLine?.group||"",code:topLine?.row?.code||"",name:topLine?.row?.name||"本次新增试算",amount:plan?.placed||0,note});
+            q("[data-note]").textContent="已记入守正克制本，本次暂缓执行。";
+          },
+          onProceed:()=>{q("[data-note]").textContent="已冷静核实，可按下方清单分批执行。";}
+        });
+      });
+      return;
     }
     if(button.hasAttribute("data-copy")&&!plan.error&&plan.left){
       try{verifyExport();}

@@ -183,8 +183,102 @@ export function ledger(events=[]){
     months.push({month,start,end,inflow:end.paid-start.paid,out:end.drawn-start.drawn,
       dividend:end.dividends-start.dividends,profit:end.profit-start.profit});
   }
+  const twr=notice?null:(value-1)*100;
+  const twrAnnual=twr!=null&&result.days>=365&&value>0?(Math.pow(value,365/result.days)-1)*100:null;
+  const behaviorAlpha=result.rate!=null&&twrAnnual!=null?result.rate-twrAnnual:null;
+  const simpleReturn=result.end.basis>0?(result.end.profit/result.end.basis)*100:null;
   return {...result,notice,net,months:months.reverse(),flows,
-    twr:notice?null:(value-1)*100,openingTwr:notice?null:(opening-1)*100,drawdown:notice?null:drawdown*100,underwater:notice?null:underwater};
+    twr,twrAnnual,behaviorAlpha,simpleReturn,
+    openingTwr:notice?null:(opening-1)*100,drawdown:notice?null:drawdown*100,underwater:notice?null:underwater};
+}
+
+// Compute portfolio weighted annual expense ratio (management + custody + service)
+// and quantify 10Y / 20Y compounding savings vs a typical active fund fee benchmark.
+export function portfolioFeeDrag(rows=[], catalog=[], {grossReturn=0.07, benchmarkFee=1.45}={}){
+  const held=rows.filter(r=>r.amount>0);
+  const total=sum(held,"amount");
+  if(!total)return null;
+  const byCode=new Map(catalog.map(f=>[f.code,f]));
+  let covered=0, weightedFee=0;
+  for(const r of held){
+    let annual=Number.isFinite(r.profile?.annual)?r.profile.annual:null;
+    if(annual==null&&r.code){
+      const ref=byCode.get(r.code);
+      if(ref&&Number.isFinite(ref.management)&&Number.isFinite(ref.custody)){
+        annual=ref.management+ref.custody+(Number.isFinite(ref.service)?ref.service:0);
+      }
+    }
+    if(annual!=null&&annual>=0&&annual<=10){
+      covered+=r.amount;
+      weightedFee+=r.amount*annual;
+    }
+  }
+  if(!covered)return null;
+  const weightedFeePct=weightedFee/covered;
+  const feeGapPct=benchmarkFee-weightedFeePct;
+  const project=(yrs)=>{
+    const low=total*Math.pow(1+grossReturn-weightedFeePct/100,yrs);
+    const high=total*Math.pow(1+grossReturn-benchmarkFee/100,yrs);
+    return Math.round(low-high);
+  };
+  return {
+    total,covered,coveredRatio:covered/total,
+    weightedFeePct,benchmarkFeePct:benchmarkFee,feeGapPct,
+    annualSavedFen:Math.round(total*Math.max(0,feeGapPct)/100),
+    savedIn10Y:project(10),savedIn20Y:project(20)
+  };
+}
+
+// Local-only reference NAV drift since each fund's last verified date.
+// Strictly read-only, never mutates book.rows, and refuses gap-broken series.
+export function localNavEstimate(rows=[], discoveryDaily=null){
+  const dailyMap=discoveryDaily?.daily||discoveryDaily?.comparison?.daily||null;
+  const held=rows.filter(r=>r.amount>0);
+  if(!dailyMap||!held.length)return null;
+  let totalBase=0, totalEstimated=0, coveredCount=0, latestNavDay="";
+  const items=[];
+  for(const r of held){
+    const series=r.code?dailyMap[r.code]:null;
+    const anchor=r.checked;
+    if(!Array.isArray(series)||!series.length||!anchor||!/^\d{4}-\d\d-\d\d$/.test(anchor))continue;
+    let mult=1, lastDay=anchor, steps=0, broken=false;
+    for(const [d,chg] of series){
+      if(d<=anchor)continue;
+      if(Date.parse(d)-Date.parse(lastDay)>20*86400000||!Number.isFinite(chg)||chg<=-0.6){broken=true;break;}
+      mult*=1+chg;
+      lastDay=d;
+      steps++;
+    }
+    if(broken||!steps)continue;
+    const est=Math.round(r.amount*mult);
+    totalBase+=r.amount;
+    totalEstimated+=est;
+    coveredCount++;
+    if(lastDay>latestNavDay)latestNavDay=lastDay;
+    items.push({code:r.code,name:r.name,anchor,lastDay,base:r.amount,estimated:est,delta:est-r.amount,pct:(mult-1)*100});
+  }
+  if(!coveredCount)return null;
+  return {totalBase,totalEstimated,estimatedDelta:totalEstimated-totalBase,coveredCount,totalHeld:held.length,latestNavDay,items};
+}
+
+// Dual-tone compounding trajectory SVG: Net Principal vs Total Balance (golden profit band).
+export function compoundingCurveSvg(points=[]){
+  if(!Array.isArray(points)||points.length<2)return "";
+  const vals=points.flatMap(p=>[p.amount,p.basis]);
+  const lo=Math.min(...vals)*0.96, hi=Math.max(...vals)*1.04;
+  const span=Math.max(1,hi-lo);
+  const w=500, h=148, padX=8, padY=12;
+  const t0=Date.parse(points[0].date), tSpan=Math.max(86400000,Date.parse(points.at(-1).date)-t0);
+  const xOf=d=>padX+(w-2*padX)*(Date.parse(d)-t0)/tSpan;
+  const yOf=v=>h-padY-(h-2*padY)*(v-lo)/span;
+  const balPts=points.map(p=>`${xOf(p.date).toFixed(1)},${yOf(p.amount).toFixed(1)}`);
+  const basPts=points.map(p=>`${xOf(p.date).toFixed(1)},${yOf(p.basis).toFixed(1)}`);
+  const areaPoly=[...balPts,...basPts.slice().reverse()].join(" ");
+  return `<div class="cp-curve-wrap"><svg class="cp-curve-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="本金与复利市值双色演化图">
+    <polygon points="${areaPoly}" fill="var(--cp-band,rgba(198,159,88,.22))"/>
+    <polyline points="${basPts.join(" ")}" fill="none" stroke="var(--text-sec)" stroke-width="1.6" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
+    <polyline points="${balPts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+  </svg><div class="cp-curve-legend"><span><i class="is-bal"></i>期末总市值</span><span><i class="is-bas"></i>累计净投入（虚线）</span><span><i class="is-band"></i>复利收益带</span></div></div>`;
 }
 
 // Compare only shared NAV dates while compounding every disclosed daily change

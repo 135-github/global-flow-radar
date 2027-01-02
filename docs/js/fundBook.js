@@ -1,5 +1,6 @@
 import {today} from "./fundDay.js";
 import {apportion} from "./fundMath.js";
+import {normalizeConstitution,normalizeRestraints} from "./constitution.js";
 export {apportion};
 // This module is independent of all quote, watchlist and cloud code.
 // Money is stored in fen. A row is a holding or candidate, not an exchange ticker.
@@ -163,6 +164,8 @@ export function normalizeBook(x) {
     if(next.directionPlan.reduce((n,p)=>n+p.weight,0)!==10000)throw Error("方向目标合计须为 100%。");
   }
   if(x.positions!=null)next.positions=readPositionHistory(x.positions);
+  if(x.constitution!=null)next.constitution=normalizeConstitution(x.constitution);
+  if(x.restraints!=null)next.restraints=normalizeRestraints(x.restraints);
   const snap=x.snapshot;
   if (snap && [snap.gain,snap.yesterday,snap.lifetime].every(n=>Number.isSafeInteger(n) && Math.abs(n)<=1e12) &&
       money(snap.total) && money(snap.pending)) next.snapshot={total:snap.total,gain:snap.gain,

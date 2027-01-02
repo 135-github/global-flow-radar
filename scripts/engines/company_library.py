@@ -18,6 +18,34 @@ QUALITY = {"roe": "WEIGHTAVG_ROE", "margin": "XSMLL", "growth": "YSTZ"}
 VALUATION = {"close": "CLOSE_PRICE", "pe": "PE_TTM", "pb": "PB_MRQ"}
 SPENDING = {"operating": "NETCASH_OPERATE", "capex": "CONSTRUCT_LONG_ASSET",
             "distributions": "ASSIGN_DIVIDEND_PORFIT"}
+BALANCE = {"goodwill": "GOODWILL", "equity": "TOTAL_EQUITY"}
+
+
+def attach_stewardship(code, day, annual, raw):
+    """Attach optional non-blocking corporate stewardship metrics (goodwill/equity & shareholder return ratio)."""
+    out = {}
+    bal_rows = [
+        r for r in raw.get("balance", [])
+        if r.get("SECURITY_CODE") == code and disclosed(r, day) and stamp(r, "REPORT_DATE") <= day
+    ]
+    if bal_rows:
+        bal_rows.sort(key=lambda r: stamp(r, "REPORT_DATE"))
+        latest_b = bal_rows[-1]
+        eq = latest_b.get("TOTAL_EQUITY")
+        gw = latest_b.get("GOODWILL")
+        if number(eq) and eq > 0:
+            out["goodwill_pct"] = round(max(0.0, float(gw or 0.0)) / float(eq) * 100.0, 2)
+    fin_rows = raw.get("equity_fin", [])
+    fin_sum = sum(
+        float(r.get("ACCEPT_INVEST_CASH"))
+        for r in fin_rows
+        if r.get("SECURITY_CODE") == code and disclosed(r, day)
+        and number(r.get("ACCEPT_INVEST_CASH")) and float(r.get("ACCEPT_INVEST_CASH")) > 0
+    )
+    dist_sum = sum(float(r["distributions"]) for r in annual if number(r.get("distributions")))
+    if fin_sum > 0 and dist_sum > 0:
+        out["dist_to_financing"] = round(dist_sum / fin_sum, 2)
+    return out
 
 
 def stamp(row, key):
@@ -201,11 +229,14 @@ def research(day, reports, raw, period, *, universe=POOL):
         quality = industry.get(board, {})
         multiples = {k: compare(peers, code, k, positive=True) for k in ("pe", "pb")}
         stats = {k: dict(value=quality.get(code, {}).get(k), **compare(quality, code, k)) for k in QUALITY}
+        annual_rows = annuals(code, day, raw)
+        steward = attach_stewardship(code, day, annual_rows, raw)
         cards.append(dict(code=code, name=names_by_code.get(code) or code, board=board,
                           industry=spec.get("industry") or board or "待核对", org=spec.get("org"),
                           risk=CONFIG["risks"].get(spec.get("industry"), "新覆盖的重仓股，需核对非经常性损益、客户集中度、特别分红和资本开支。"),
-                          **price, multiples=multiples, quality=stats, annual=annuals(code, day, raw),
-                          dividends=dividends(code, day, raw.get("dividends"), price["close"])))
+                          **price, multiples=multiples, quality=stats, annual=annual_rows,
+                          dividends=dividends(code, day, raw.get("dividends"), price["close"]),
+                          **({"stewardship": steward} if steward else {})))
     return dict(day=day, period=period, cards=cards, errors=raw.get("errors", []))
 
 
