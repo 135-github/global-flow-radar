@@ -1,5 +1,6 @@
 import {availability,today,sum} from "./fundBook.js";
 import {checkPlan} from "./fundCheck.js";
+import {hkRisk} from "./fundGuide.js";
 import {fresh} from "./discovery.js";
 
 const dayMs=86400000;
@@ -28,15 +29,19 @@ export function replay(dates,curve,budget){
 }
 
 export function stressPlan(plan,shocks){
-  if(!plan||plan.outside||plan.lines.length!==shocks.length||
+  if(!plan||plan.outside||!Array.isArray(shocks)||
+     (plan.lines.length!==shocks.length&&!(plan.retained&&shocks.length===plan.lines.length+1))||
      !shocks.every(x=>Number.isFinite(x)&&x>=-100&&x<=100))return null;
+  const retainedChange=(plan.retained||0)*(shocks[plan.lines.length]??hkRisk.shock)/100;
   const risk=(l,i)=>l.value*shocks[i]/100;
-  const now=plan.lines.reduce((n,l,i)=>n+risk(l,i),0);
+  const now=plan.lines.reduce((n,l,i)=>n+risk(l,i),retainedChange);
   const change=plan.lines.reduce((n,l,i)=>n+l.today*shocks[i]/100,0);
   return {now:Math.round(now),after:Math.round(now+change),total:plan.total+plan.held+sum(plan.lines,"today")};
 }
 
-export function observe(book,fund,guide,context,market,reason,risk,day=today()){
+export function observe(book,fund,guide,context,market,reason,risk,day=today(),peer=null){
+  if(peer&&(peer.group!==fund.group||peer.code===fund.code||!/^\d{6}$/.test(peer.code)))
+    throw Error("请选择同方向的另一只基金作为对照。");
   if(day!==context.day)throw Error("日期已变，请重新打开后核对额度。");
   if(!reason.trim()||!risk.trim())throw Error("请写下观察理由和改变看法的条件。");
   const journal=book.journal||[];
@@ -44,7 +49,7 @@ export function observe(book,fund,guide,context,market,reason,risk,day=today()){
   const row=book.rows.find(r=>r.code===fund.code&&r.group===fund.group);
   const plan=checkPlan(book,guide,day);
   if(!plan)throw Error("请检查试算金额。");
-  const item={date:day,code:fund.code,name:fund.name,reason:reason.trim(),risk:risk.trim(),
+  const item={...(peer?{benchmark:peer.code}:{}),date:day,code:fund.code,name:fund.name,reason:reason.trim(),risk:risk.trim(),
     batch:context.data?.batch_id||"未取得同批数据",choice:guide.choice,budget:guide.budget,
     placed:plan.placed,status:row?availability(row,day):"unknown",
     pe:market?.peRank??null,pb:market?.pbRank??null,asOf:market?.end??null};
@@ -82,4 +87,24 @@ export function checkpoints(note,data,day=today()){
     }
     return {...item,state:"已到期",first:path[start][0],last:path[stop][0],change:100*(value-1)};
   });
+}
+
+// Compare only identical published intervals. Never move a start to create a match.
+export function reviewPeriods(note,data,day=today()){
+  const periods=checkpoints(note,data,day);
+  if(!note.benchmark)return periods;
+  const peer=checkpoints({...note,code:note.benchmark},data,day);
+  return periods.map((m,i)=>{
+    const p=peer[i];
+    if(m.change==null||p.change==null)return {...m,comparison:m.change==null?m.state:p.state};
+    if(m.first!==p.first||m.last!==p.last)return {...m,comparison:"起止日不同，暂不比较"};
+    return {...m,peer:p.change,spread:m.change-p.change};
+  });
+}
+
+// Only money left after a dated expense may enter the long-horizon scenarios.
+export function longBudget(total,reserved){
+  if(!Number.isSafeInteger(total)||total<1||total>1e8||
+     !Number.isSafeInteger(reserved)||reserved<0||reserved>total)return null;
+  return total-reserved;
 }

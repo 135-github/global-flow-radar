@@ -26,6 +26,17 @@ def check_journey(browser, url, width, dest=None):
         p.goto(url,wait_until="domcontentloaded")
         q("[data-fund=journey]").click()
         q("[data-fj-code]").wait_for()
+        q(".ia-div summary").click()
+        assert "12.50%" in q("[data-div-result]").inner_text()
+        q("[data-div=mode]").select_option("total")
+        assert "6.00%" in q("[data-div-result]").inner_text()
+        q(".ia-div summary").click()
+        q("[data-fj-idea-budget]").fill("400")
+        assert q(".ia-money b").all_inner_texts()==["¥200","¥200"]
+        q("[data-fj-horizon=long]").click()
+        q('[data-fj-idea="021550"]').click()
+        assert q("[data-fj-code]").input_value()=="021550"
+        layout("advice")
         q("[data-fj-lane=large]").click()
         q("[data-fj-code]").select_option("007339")
         layout("directions")
@@ -39,6 +50,16 @@ def check_journey(browser, url, width, dest=None):
         assert q("[data-fj-side='1']").input_value()=="007339"
         q("[data-fj-side='1']").select_option("110020")
         assert q("[data-fj-side='0']").input_value()=="007339"
+        for group in ("large","broad","sp","nas"):
+            q("[data-fj-group]").select_option(group)
+            panel=q("[data-fp-decision]")
+            if not panel.evaluate("e=>e.open"):
+                panel.locator("summary").click()
+            assert "已有持仓" in panel.inner_text() and "暂不选优" in panel.inner_text()
+            layout("compare-"+group)
+        q("[data-fj-group]").select_option("large")
+        q("[data-fj-side='0']").select_option("007339")
+        q("[data-fj-side='1']").select_option("110020")
         layout("compare")
         # A stale or offline research feed can legitimately suppress the chart.
         if q("[data-fp-seek]").count():
@@ -73,10 +94,26 @@ def check_journey(browser, url, width, dest=None):
         q("[data-fj-budget]").fill("0")
         assert "整数" in q("[data-fj-money]").inner_text()
         q("[data-fj-budget]").fill("320")
+        q("[data-fj-keep]").click()
+        assert "长期可投 ¥0.00" in q("[data-fj-money]").inner_text()
+        assert q(".fj-weights").count()==0
+        q("[data-fj-reserve]").fill("321")
+        assert "整数" in q("[data-fj-money]").inner_text()
+        q("[data-fj-reserve]").fill("230")
+        assert "长期可投 ¥90.00" in q("[data-fj-money]").inner_text()
+        q("[data-fj-unlock]").click()
         q("[data-fj-choice='2']").click()
         assert "320.00" in q("[data-fj-money]").inner_text()
         assert q(".fj-weights").count()==1
-        q(".fj-desk details summary").click()
+        q("[data-fj-installments] summary").click()
+        q("[data-fj-paid='0']").fill("10.12")
+        assert "309.88" in q("[data-fj-rest]").inner_text()
+        q("[data-fj-paid='0']").fill("321")
+        assert "预算内" in q("[data-fj-rest]").inner_text()
+        q("[data-fj-clear-paid]").click()
+        assert "320.00" in q("[data-fj-rest]").inner_text()
+        q("[data-fj-installments] summary").click()
+        q(".fj-desk details:not([data-fj-installments]) summary").click()
         shock=q("[data-fj-change='0']")
         before=shock.input_value()
         shock.fill("-11")
@@ -86,6 +123,7 @@ def check_journey(browser, url, width, dest=None):
         tab(3)
         q("[data-fj-note=reason]").fill("sample-note-private")
         q("[data-fj-note=risk]").fill("sample-risk-private")
+        q("[data-fj-reference]").select_option("110020")
         q("[data-fj-save]").click()
         assert "已保存" in q("[data-fj-message]").inner_text()
         layout("journal")
@@ -94,6 +132,11 @@ def check_journey(browser, url, width, dest=None):
         q("[data-fj-code]").wait_for()
         tab(3)
         assert "sample-note-private" in q("[data-fj-body]").inner_text()
+        assert "110020" in q("[data-fj-benchmark]").inner_text()
+        p.once("dialog",lambda d:d.accept())
+        q("[data-result=failed]").click()
+        assert "判断失效" in q("[data-fj-outcome]").inner_text()
+        assert "110020" in q("[data-fj-benchmark]").inner_text()
         q("[data-fj-revisit]").click()
         assert q("[data-fj-code]").input_value()=="007339"
         tab(3)

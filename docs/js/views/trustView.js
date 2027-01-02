@@ -1,7 +1,7 @@
 import { escHtml as esc } from "../format.js";
 import { exportCsv } from "../exporter.js";
 
-const labels = {verified:"已核验", single:"单源有效", pending:"等待披露", cached:"沿用缓存", error:"数据异常", closed:"休市豁免"};
+const labels = {verified:"已核验", single:"单源有效", pending:"披露期内", cached:"沿用缓存", error:"数据异常", closed:"休市豁免"};
 const actions = {retry:"重试", incomplete:"历史不全，核对备用源", failed:"请求失败", switch:"切换行情源", shares:"补回份额", nav:"补回净值", conflict:"数值冲突", precision:"备用净值精度较低，保留原值", unconfirmed:"缺少交叉核对依据"};
 const attention = ["error","cached","pending"];
 const stamp = value => esc((value || "").slice(0,16).replace("T"," "));
@@ -73,29 +73,39 @@ export function sessionRows(doc, day, query="", missing=false) {
     .sort((a,b)=>Number(a.nav!=null)-Number(b.nav!=null)||a.code.localeCompare(b.code));
 }
 
-function renderSessions(list,rows,day) {
+export function trustExplanation(row){
+  if(row.state!=="pending")return {status:labels[row.state]||"状态无法识别",note:row.note||row.group};
+  if(row.key.endsWith("/nav"))return {status:"还未披露",note:"目标日单位净值还未披露，保留最近公布日"};
+  if(row.key.endsWith("/shares"))return {status:"还未披露",note:"当日份额还未披露，不按零处理"};
+  if(row.key.endsWith("/flow"))return {status:"估算口径",note:row.note||"依赖份额和单位净值，未按零填补"};
+  return {status:"披露期内",note:row.note||"本批未收到该日期的记录"};
+}
+function renderSessions(list,rows,day,doc) {
+  const missing=r=>doc.rows.find(x=>x.key===r.code+"/nav"&&x.state==="pending"&&(x.expected||doc.target)===day);
+  const missingText=r=>missing(r)?"还未披露":"未采到净值";
   const fmt=(v,n)=>Number.isFinite(v)?v.toFixed(n):"—";
   const covered=rows.filter(r=>r.nav!=null).length;
   const review=r=>r.raw_conflict ? "报价不一致" : r.raw_retained ?
-    "沿用 "+r.raw_checked_at.slice(5,16).replace("T"," ")+" 核对结果" : r.raw_source || "待双源核对";
+    "沿用 "+r.raw_checked_at.slice(5,16).replace("T"," ")+" 核对结果" : r.raw_source || "无同日报价对照";
   list.innerHTML=`<div class="session-note">筛选中 ${rows.length} 只 · 当日净值 ${covered} 只<span>收盘价取两家核对一致的不复权价格。走势可能经过复权，净申赎为估算值。</span></div>`+
     (rows.length?`<ul>${rows.map(r=>`<li class="session-row">
       <a href="#/symbol/${r.code}">${esc(r.name)}<small>${r.code} · ${esc(day.slice(5))}</small></a>
-      <span><small>单位净值</small><strong class="${r.nav==null?"pending":""}">${r.nav==null?"待补":fmt(r.nav,4)}</strong><small>${esc(r.origin)}</small></span>
+      <span><small>单位净值</small><strong class="${r.nav==null?"pending":""}">${r.nav==null?missingText(r):fmt(r.nav,4)}</strong><small>${esc(r.origin)}</small></span>
       <span><small>收盘价</small>${fmt(r.raw,3)}<small>${esc(review(r))}</small></span>
       <span><small>份额 / 亿份</small>${fmt(r.shares,4)}</span>
-      <span><small>净申赎 / 亿</small>${fmt(r.flow,2)}</span>
-      ${Number.isFinite(r.close) && r.raw!==r.close ? `<small class="session-chart">走势图用价 ${fmt(r.close,3)} · ${r.raw==null?"收盘价待核对":"与不复权收盘价分列"}</small>`:""}
+      <span><small>净申赎估算 / 亿</small>${fmt(r.flow,2)}${missing(r)&&r.flow!=null?`<small>${esc(doc.rows.find(x=>x.key===r.code+"/flow")?.note||"非当日净值估算")}</small>`:""}</span>
+      ${Number.isFinite(r.close) && r.raw!==r.close ? `<small class="session-chart">走势图用价 ${fmt(r.close,3)} · ${r.raw==null?"未取得一致收盘价":"与不复权收盘价分列"}</small>`:""}
     </li>`).join("")}</ul>`:"当前条件下没有匹配的 ETF");
 }
 
 function item(row) {
+  const detail=trustExplanation(row);
   const expected = row.expected && row.expected !== row.as_of ? " · 应有 " + row.expected : "";
   return `<li class="trust-item">
     <div><strong>${esc(row.name)}</strong><small>${esc(row.source || "来源未确认")}</small></div>
-    <span>${esc(row.note || row.group)}</span>
+    <span>${esc(detail.note)}</span>
     <time>${esc((expected ? "已有 " : "") + (row.as_of || "暂无日期") + expected)}</time>
-    <b data-status="${esc(row.state)}">${labels[row.state] || "待复核"}</b>
+    <b data-status="${esc(row.state)}">${detail.status}</b>
   </li>`;
 }
 
@@ -115,6 +125,10 @@ function repairs(doc, query) {
 export function mountTrust(host, doc) {
   const {coverage:c, actions:a, counts, gaps} = doc;
   const flag = counts.error + counts.cached;
+  const unreported=doc.rows.filter(r=>r.state==="pending"&&/\/(nav|shares)$/.test(r.key)).length;
+  const computed=doc.rows.filter(r=>r.state==="pending"&&r.key.endsWith("/flow")).length;
+  const remaining=counts.pending-unreported-computed;
+  const statusNote=[unreported&&unreported+" 项还未披露",computed&&computed+" 项关联估算",remaining&&remaining+" 项处于披露期"].filter(Boolean).join(" · ");
   const pendingFunds=[...new Set(doc.rows.filter(r=>r.state==="pending" && /^\d{6}\//.test(r.key))
     .map(r=>r.key.split("/")[0]))];
   function metrics(day) {
@@ -132,12 +146,22 @@ export function mountTrust(host, doc) {
   if(dates.length) tabs.splice(1,0,["daily","按日核对"]);
   host.innerHTML = `<div class="trust-head">
       <div><h2>数据可信度中心</h2><small>本批采集于 ${stamp(doc.generated_at)} 北京时间</small></div>
-      <div class="trust-health" data-level="${flag || counts.pending ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "无异常报价"} · ${counts.pending} 项待披露</div>
+      <div class="trust-health" data-level="${flag || counts.pending ? "warn" : "ok"}">${flag ? flag+" 项需复核" : "无异常报价"}${statusNote?" · "+statusNote:""}</div>
     </div>
+    <details class="trust-guide" data-origin><summary>来源核查 · ${doc.rows.length} 项记录</summary>
+      <p>同日交叉核验 ${counts.verified} 项，单一来源 ${counts.single} 项，沿用旧记录 ${counts.cached} 项。单一来源只代表此批次取得了有效值。</p>
+      ${[...new Set(doc.rows.map(r=>r.group))].map(g=>{
+        const rows=doc.rows.filter(r=>r.group===g);
+        const dates=rows.map(r=>r.as_of).filter(Boolean).sort();
+        const names=[...new Set(rows.map(r=>r.source||"此条未标注来源"))];
+        return `<p><b>${esc(g)} · ${rows.length} 项</b>　${dates.length?esc(dates[0]+(dates[0]===dates.at(-1)?"":" 至 "+dates.at(-1))):"缺采样日期"}<br>${esc(names.join("、"))}</p>`;
+      }).join("")}
+      <p>选「全部数据」搜索来源、代码或状态。收盘报价与净值日期分别列示，资金流按份额变化估算。</p>
+    </details>
     ${timingPanel(doc)}
     ${sourcePanel(doc.health,params.get("health")==="1")}
     <div class="trust-kpi"></div>
-    ${pendingFunds.length?`<div class="trust-pending"><span>待披露项涉及 <strong>${pendingFunds.length} 只 ETF</strong>，净值和申赎分别计数。</span><div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
+    ${pendingFunds.length?`<div class="trust-pending"><span>披露进度影响 <strong>${pendingFunds.length} 只 ETF</strong>。净值与关联估算分别计数，资金流并非单独披露。</span><div>${pendingFunds.map(id=>`<button type="button" aria-pressed="false" data-fund="${id}">${id}</button>`).join("")}</div></div>`:""}
     <p class="trust-explain">近 ${gaps.window} 个交易日${gaps.total?"仍缺 "+gaps.total+" 条逾期记录":"未发现逾期缺口"}，不含待披露项。本轮补回 ${(a.shares || 0)+(a.nav || 0)} 条，重试 ${a.retry || 0} 次，切换行情源 ${a.switch || 0} 次。</p>
     <div class="trust-tools">
       <div role="group" aria-label="查看范围">${tabs.map(([k,v])=>`<button type="button" data-view="${k}">${v}</button>`).join("")}</div>
@@ -197,7 +221,7 @@ export function mountTrust(host, doc) {
     if (daily) {
       visible=sessionRows(doc,select.value,q,missing.getAttribute("aria-pressed")==="true");
       save.disabled=!visible.length;
-      renderSessions(list,visible,select.value);
+      renderSessions(list,visible,select.value,doc);
       return;
     }
     if (mode === "repair") {
@@ -205,7 +229,7 @@ export function mountTrust(host, doc) {
       return;
     }
     const rows = doc.rows.filter(r => (mode === "all" || attention.includes(r.state)) &&
-      contains([r.key,r.group,r.name,r.source,labels[r.state],r.note,r.as_of,r.expected,doc.names?.[r.key.split("/")[0]]],q));
+      contains([r.key,r.group,r.name,r.source,labels[r.state],trustExplanation(r).status,trustExplanation(r).note,r.note,r.as_of,r.expected,doc.names?.[r.key.split("/")[0]]],q));
     if (mode === "watch") rows.sort((x,y)=>attention.indexOf(x.state)-attention.indexOf(y.state));
     list.innerHTML = rows.length ? "<ul>"+rows.map(item).join("")+"</ul>" : (q ? "本页没有匹配的记录" : "当前无需跟进。");
   }

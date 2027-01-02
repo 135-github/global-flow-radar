@@ -81,7 +81,10 @@ def verify(browser, base, width, dest=None, private=False):
             assert loc(".fd-dialog [name=group]").input_value()=="hktech"
             loc(".fd-dialog [data-fund=cancel]").click()
         tab("map")
-        assert loc("[data-work] article").count()==8
+        assert loc("[data-work] article").count()==9
+        loc('[data-work] [data-fund="journey:0:021550"]').click()
+        assert loc('[data-fj-code]').input_value()=="021550"
+        loc("[data-fj-close]").click()
         check("map")
         tab("future")
         check("future")

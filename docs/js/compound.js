@@ -1,3 +1,4 @@
+import {positiveGap} from "./fundMath.js";
 import {allowed,apportion,availability,groups,summary,sum,today} from "./fundBook.js";
 import {fresh,research,usable} from "./discovery.js";
 import {paths,disclosure} from "./fundPaths.js";
@@ -97,7 +98,7 @@ export function exposure(rows,data,day=today()){
 }
 
 export function marketLevel(m){
-  if(!m)return "资料待核";
+  if(!m)return "无同期估值";
   if(Math.max(m.peRank,m.pbRank)<=20)return "两项偏低";
   if(Math.min(m.peRank,m.pbRank)>=80)return "两项偏高";
   if(Math.abs(m.peRank-m.pbRank)>=40)return "分歧较大";
@@ -116,10 +117,11 @@ export function depositOptions(rows,targets,budget,data,day=today()){
     const selected=pool.filter(r=>r.focus||r.guidePick||r.route);
     const row=selected.length===1?selected[0]:pool.length===1?pool[0]:null;
     const key=Object.keys(portfolios).find(k=>portfolios[k]===t.group);
-    const market=research[key]?usable(data,"markets",research[key][0],day):null;
+    const index=t.group==="lowvol"?"hl100":research[key]?.[0];
+    const market=index?usable(data,"markets",index,day):null;
     const level=marketLevel(market);
     const factor=level==="两项偏低"?11:level==="两项偏高"?9:10;
-    const gap=Math.max(0,Math.floor((total+budget)*t.pct/100)-amount);
+    const gap=Number(positiveGap(total+budget,t.pct,amount)/100n);
     return {...t,row,amount,market,factor,gap,flag:row?.code&&!row.partial?availability(row,day):"unknown"};
   });
   const fixed=apportion(budget,lines.map(l=>l.pct));
@@ -151,7 +153,7 @@ export function ledger(events=[]){
     flows.set(e.date,(flows.get(e.date)||0)+n);
   }
   const months=[];
-  let value=1,high=1,drawdown=0,prior=result.points[0],underwater=null;
+  let opening=1,value=1,high=1,drawdown=0,prior=result.points[0],underwater=null;
   let notice=result.points.length<2?"再记一次日终市值即可开始比较":"";
   const missing=[...flows.keys()].filter(d=>!dates.has(d));
   if(missing.length)notice="缺少资金进出当日的日终市值，首个缺口为 "+missing[0];
@@ -164,6 +166,9 @@ export function ledger(events=[]){
       const before=p.amount-(flows.get(p.date)||0);
       if(prior.amount<=0||before<0)notice="市值为零或资金进出与市值不符，暂缓计算";
       else{
+        // Alternative convention changes only the timing of external contributions.
+        const deposit=p.paid-prior.paid;
+        opening*=(before+deposit)/(prior.amount+deposit);
         value*=before/prior.amount;
         high=Math.max(high,value);
         drawdown=Math.min(drawdown,value/high-1);
@@ -179,7 +184,7 @@ export function ledger(events=[]){
       dividend:end.dividends-start.dividends,profit:end.profit-start.profit});
   }
   return {...result,notice,net,months:months.reverse(),flows,
-    twr:notice?null:(value-1)*100,drawdown:notice?null:drawdown*100,underwater:notice?null:underwater};
+    twr:notice?null:(value-1)*100,openingTwr:notice?null:(opening-1)*100,drawdown:notice?null:drawdown*100,underwater:notice?null:underwater};
 }
 
 // Compare only shared NAV dates while compounding every disclosed daily change

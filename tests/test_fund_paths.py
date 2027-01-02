@@ -60,6 +60,27 @@ class HongKongCloses(unittest.TestCase):
 
 
 class PublicDisclosures(unittest.TestCase):
+    def test_lowvol_feeder_and_target_have_different_disclosure_rules(self):
+        day = "2027-01-02"
+        names = {"021550", "021551"}
+        head = "基金主代码 021550 目标基金基本情况 基金主代码 159307 "
+        body = "期末投资目标基金明细 基金名称 公允价值 占基金资产净值比例 100,000.00 94.53"
+        self.assertEqual(paths.portion("021550", names, head + body), 94.53)
+        with self.assertRaises(ValueError):
+            paths.portion("021550", names, head.replace("159307","515180") + body)
+        html = ("021550.html 截止至：2026-09-30<table><tr><th>股票代码</th><th>占净值</th></tr>"
+                "<tr><td>1</td><td>600001</td><td>甲</td><td>0.00%</td></tr>"
+                "<tr><td>2</td><td>600002</td><td>乙</td><td>0.00%</td></tr></table>")
+        direct = lambda table: paths.positions("021550","cn",day,lambda _:table,direct=True)
+        self.assertEqual(direct(html), ("2026-09-30", []))
+        self.assertEqual(direct(html.replace("0.00%", "0.03%", 1))[1][0]["weight"], .03)
+        for bad in [html.replace("021550","009051"),html.replace("600002","600001"),
+                    html.replace("股票代码","债券代码"),html.replace("0.00%","--")]:
+            with self.assertRaises(ValueError):
+                direct(bad)
+        with self.assertRaises(ValueError):
+            paths.positions("159307","cn",day,lambda _:html.replace("021550","159307"))
+
     def test_share_registry_matches_collector(self):
         lines = (ROOT/"docs/js/fundPaths.js").read_text(encoding="utf8").splitlines()
         rows = [json.loads(s.strip().rstrip(",")) for s in lines if s.strip().startswith('["')]

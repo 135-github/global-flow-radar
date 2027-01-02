@@ -29,7 +29,10 @@ def check_import(browser,base):
     def upload(name,data):
         q('.fi-import input[type=file]').set_input_files(dict(name=name,mimeType="application/octet-stream",buffer=data))
     def saved():
-        return p.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1'))")
+        data = p.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1'))")
+        if data:
+            data.pop("importUndo", None)  # compare exported ledger fields
+        return data
     def show():
         q('[data-fund=import]').click()
         q('.fi-drop').wait_for()
@@ -108,6 +111,57 @@ def check_import(browser,base):
         p.once("dialog",lambda d:d.accept())
         q('[data-save]').click()
         assert len(saved()["rows"])==22 and saved()["rows"][4]["amount"]==1876
+        current=saved()
+        show()
+        for flow in ("买入","卖出"):
+            upload("trade.csv",f"基金代码,交易类型,金额\n005658,{flow},20".encode())
+            q('[data-error]').wait_for()
+            assert "流水" in q('[data-error]').inner_text() and not q('[data-fi-row]').count()
+            assert saved()==current
+            q('[data-back]').click()
+        upload("broken.json",b'{"version":1,"rows":null}')
+        q('[data-error]').wait_for()
+        assert saved()==current
+        q('[data-back]').click()
+        upload("amount.csv","基金代码,金额\n007339,40\n999999,2".encode())
+        q('[data-meaning]').wait_for()
+        assert not q('[data-use]:checked').count() and q('[data-save]').is_disabled()
+        q('[data-meaning]').check()
+        assert q('[data-use]:checked').count()==1 and q('[data-use]').last.is_checked()
+        q('[data-meaning]').uncheck()
+        assert not q('[data-use]:checked').count() and q('[data-save]').is_disabled()
+        assert saved()==current
+        q('[data-close]').click()
+        p.evaluate("sessionStorage.removeItem('gfr_import_v1')")
+        show()
+        q('[data-start] summary').click()
+        q('.fi-import textarea').fill('007364，009051、161125')
+        q('[data-parse]').click()
+        q('[data-save]').click()
+        candidates=saved()
+        assert len(candidates["rows"])==25 and not any(r["amount"] for r in candidates["rows"][-3:])
+        q('[data-fund=fill]').click()
+        fields=q('.rd-fill [data-row]')
+        assert fields.count()==3
+        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        submit=q('.rd-fill [type=submit]')
+        assert submit.is_disabled()
+        fields.first.fill("11.111")
+        assert submit.is_disabled()
+        fields.first.fill("11.11")
+        fields.last.fill("0.02")
+        q('.rd-fill [name=target]').fill("11.12")
+        assert submit.is_disabled() and "0.01" in q('.rd-fill output').inner_text()
+        assert saved()==candidates
+        q('.rd-fill [name=target]').fill("11.13")
+        submit.click()
+        updated=saved()
+        assert [r["amount"] for r in updated["rows"][-3:]]==[1111,0,2]
+        assert updated["rows"][:-3]==current["rows"] and not updated.get("events")
+        p.reload(wait_until="domcontentloaded")
+        p.once("dialog",lambda d:d.accept())
+        q('[data-fund=undo]').click()
+        assert saved()==candidates
         assert not ocr
         print("Import OK: XLSX, CSV, paste, JSON, duplicates and no eager OCR",flush=True)
     finally:
@@ -124,7 +178,10 @@ def check_recovery(browser,base,width=390,dest=None):
     p.on("pageerror",lambda e:errors.append(str(e)))
     q=p.locator
     def snapshot():
-        return p.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1'))")
+        data = p.evaluate("JSON.parse(localStorage.getItem('gfr_fund_book_v1'))")
+        if data:
+            data.pop("importUndo", None)  # compare exported ledger fields
+        return data
     def accept():
         p.once('dialog',lambda d:d.accept())
     def shot(label):
@@ -170,11 +227,15 @@ def check_recovery(browser,base,width=390,dest=None):
         shot("portfolio")
         paste("代码,金额\n110020,40\n007364,20")
         assert q('[data-save]').is_disabled()
+        assert not q('[data-use]:checked').count()
+        q('[data-meaning]').check()
         q('[data-choose-existing]').click()
         assert "70.00" in q('[data-after]').inner_text()
         accept()
         q('[data-save]').click()
         assert len(snapshot()['rows'])==3 and snapshot()['rows'][1]['amount']==4000
+        p.reload(wait_until="domcontentloaded")
+        q('[data-fund=undo]').wait_for()
         p.once('dialog',lambda d:d.dismiss())
         q('[data-fund=undo]').click()
         assert snapshot()['rows'][1]['amount']==4000
@@ -196,6 +257,7 @@ def check_recovery(browser,base,width=390,dest=None):
         assert q('[data-index-day]').inner_text()=="2023-01-02"
         q('.fd-trend').evaluate("n=>n.scrollIntoView({block:'center'})")
         shot("returns")
+        p.evaluate("location.hash='#/tab/funds?section=fund-book'")
         q('[data-fund=research]').click()
         q('.ic-evidence').wait_for()
         assert q('[data-ic-fund]').is_visible()

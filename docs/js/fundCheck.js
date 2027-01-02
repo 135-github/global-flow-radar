@@ -5,11 +5,13 @@ import {classGroup,defensive,lookThrough,marketLevel,overlap} from "./compound.j
 
 // Only exact matching indices. An adjacent market, ETF price or NAV is not a valuation.
 const indices={large:["hs300","000300"],gem:["cyb","399006"],medical:["zzyl","399989"],
-  hktech:["hstech","HSTECH"],dividend:["zzhl","000922"]};
+  hktech:["hstech","HSTECH"],dividend:["zzhl","000922"],lowvol:["hl100","930955"]};
 export function indexPosition(data,group,day=today()){
   const spec=indices[group];
   if(!spec)return null;
   const m=usable(data,"markets",spec[0],day);
+  if(group==="lowvol"&&(!m||m.method!=="equal"||m.source!=="ETF.run"||m.samples<252||
+     m.end!==m.day||![m.peMedian,m.pbMedian].every(x=>Number.isFinite(x)&&x>0)))return null;
   if(!m||m.code!==spec[1]||!fresh(m.end,day,10)||!(m.start<m.end&&m.end<=m.day&&m.day<=data.day))return null;
   return {...m,level:marketLevel(m)};
 }
@@ -61,21 +63,23 @@ export function alternatives(catalog,rows,context,source,stock){
     const row=rows.find(r=>r.code===fund.code);
     if(row&&(row.partial||row.group!==fund.group))continue;
     const flag=row?availability(row,day):"unknown";
-    const open=flag==="open"||flag==="capped"&&row.limit>0;
+    const open=flag==="open"||flag==="capped"&&row.limit>0&&row.limit>=(row.minimum||0);
     result.push({fund,flag,open,held:!!row?.amount,weight:position.weight,limit:row?.limit});
   }
   return result.sort((a,b)=>Number(b.open)-Number(a.open)||Number(b.held)-Number(a.held)||
     Number(a.flag==="closed")-Number(b.flag==="closed")||b.weight-a.weight);
 }
 
-export function checkPlan(book,guide,day=today()){
-  const plan=contribution(book.rows,guide.choice,guide.budget,day);
+export function checkPlan(book,guide,day=today(),paid){
+  const plan=contribution(book.rows,guide.choice,guide.budget,day,paid);
   if(!plan)return null;
   const lines=plan.lines.map(l=>{
     const reason=plan.outside?"先核对分类":!l.add?"本次无需补":!l.row?"未选份额":
-      !l.row.code||l.row.partial?"代码待核":l.status==="unknown"?"今日待核":
-      l.status==="closed"?"暂停申购":l.today<l.add*100?"超出限额":"已核额度";
-    return {...l,reason,left:l.add*100-l.today};
+      !l.row.code||l.row.partial?"请补六位代码":l.status==="unknown"?"未填今日额度":
+      l.status==="closed"?"暂停申购":l.exhausted?"额度已用完":!l.today&&l.row.minimum?"未达起购额":
+      l.today<l.target?"超出限额":"已核额度";
+    const drift=l.value+l.today-Number((BigInt(plan.targetBase)*BigInt(l.weight)+50n)/100n);
+    return {...l,reason,drift,left:l.target-l.today};
   });
   return {...plan,lines,placed:sum(lines,"today")};
 }
@@ -88,13 +92,15 @@ export function recordCheck(book,guide,fund,check,day=today()){
     throw Error("先在清单里补全代码和份额。");
   const row=book.rows.find(r=>r.code===fund.code);
   if(row&&(row.partial||row.group!==fund.group))throw Error("请先在清单中核对份额与投资方向。");
-  const {status,limit,pick}=check;
+  const {status,limit,pick,minimum=row?.minimum,method=row?.method}=check;
+  if(minimum!=null&&(!Number.isSafeInteger(minimum)||minimum<1||minimum>1e12))throw Error("请核对单笔起购金额。");
+  if(method!=null&&!["buy","auto"].includes(method))throw Error("请核对购买方式。");
   if(!["open","capped","closed","unknown"].includes(status)||
      (status==="capped"&&(!Number.isSafeInteger(limit)||limit<=0||limit>1e12)))throw Error("请填写今日剩余额度。");
   const key=sleeve(fund);
   const canPick=sleeves.some(s=>s.key===key);
   if(pick&&!canPick)throw Error("此类资产不在五类方案内。");
-  const next={...row,name:row?.name||fund.name,group:fund.group,code:fund.code,
+  const next={...row,minimum,method,name:row?.name||fund.name,group:fund.group,code:fund.code,
     amount:row?.amount||0,weight:row?.weight||0,guidePick:canPick?!!pick:!!row?.guidePick,
     status,limit:status==="capped"?limit:null,checked:status==="unknown"?"":day};
   const rows=book.rows.map(r=>r===row?next:pick&&sleeve(r)===key&&r.guidePick?{...r,guidePick:false}:r);

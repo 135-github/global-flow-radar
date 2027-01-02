@@ -35,7 +35,7 @@ export function workspaceHeading(tab) {
   title.textContent = $("tab-" + tab)?.title || (tab === "detail" ? "标的详情" : "行情探索");
   document.documentElement.dataset.view = tab;
   const more = $("more-tabs");
-  more.classList.toggle("current", !tab.startsWith("fund-") && !["detail","explorer"].includes(tab));
+  more.classList.toggle("current", (tab==="fund-impact" || !tab.startsWith("fund-")) && !["detail","explorer"].includes(tab));
   const big = $("trend");
   if (big?.classList.contains("wide-trend") && tab !== "overview") $("expand-trend").click();
 }

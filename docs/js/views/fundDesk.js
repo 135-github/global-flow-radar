@@ -1,3 +1,5 @@
+import {inputFen} from "../fundMath.js";
+import {watchFundDay} from "../fundDay.js";
 import {bindShelf,fundFilter,shareClass,pager,placeTool,closeTool} from "./fundShelf.js";
 import {paths} from "../fundPaths.js";
 import {escHtml as h} from "../format.js";
@@ -9,19 +11,27 @@ import {$,money,percent,signed,link,button,opts,statusText,cents,comparePanel,pr
 
 import {progress} from "../fundResearch.js";
 import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisuals.js";
+import {withTerms,publicTerms} from "../fundTerms.js";
+import {sourceSummary,termDetails} from "./fundTermsView.js";
 import {guideDefaults,guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
 
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
+const reading=localSeed&&document.getElementById("local-fund-reading");
 const localReview = localSeed && document.getElementById("local-fund-review")?.textContent;
 const review=localReview?JSON.parse(localReview):null;
 const store=fundStore(localSeed,undefined,localSeed&&document.getElementById("local-fund-book").dataset.edition);
 let revision=0, book, warning="", filter="", category="", availableOnly=false, query="";
 let latest, history, conflicted=false, toolIntent=0, lastImport=null;
+function loadBook(){
+  ({book,warning}=store.read());
+  const before=store.previous();
+  lastImport=before?{before,after:book,message:"已保留上次批量操作前的清单"}:null;
+}
 function receipt(){
   if(!lastImport||lastImport.after!==book)return "";
   return `<section class="fd-receipt">
-    <div><strong>${h(lastImport.message)}</strong><small>本机持有合计 ${money(summary(book.rows).total)} 元 · 下次保存或刷新前可撤销</small></div>
-    ${button("undo","撤销导入")}
+    <div><strong>${h(lastImport.message)}</strong><small>本机持有合计 ${money(summary(book.rows).total)} 元 · 下次保存前可撤销，刷新后仍可用</small></div>
+    <div class="fd-actions">${book.positions?.length?button("positions","查看变化"):""}${button("undo",lastImport.label||"撤销导入")}</div>
   </section>`;
 }
 
@@ -34,6 +44,14 @@ function showConflict(){
 }
 function conflictMessage(){
   return `${h(warning||"另一页面已更新清单，当前显示的是旧内容。")}${button("reread","重新读取")}`;
+}
+function verifyExport(source){
+  if(source!==book)throw Error("本页清单已更新，请重新打开工具后导出。");
+  try{store.assertCurrent();}
+  catch(error){
+    if(error.conflict)showConflict();
+    throw error;
+  }
 }
 function save(next,options) {
   try {book=store.write(next,options);}
@@ -63,7 +81,7 @@ const researchFunds = [
   ["hktech","恒生科技ETF联接（QDII）A","013308"],["broad","中证A500ETF联接A","022459"],
   ["nas","纳斯达克100ETF联接（QDII-LOF）A（人民币）","161130"]
 ].map(([group,title,code])=>({group,name:"易方达"+title,code}));
-const publicFunds = catalog.concat(researchFunds,Object.values(paths).filter(f=>!catalog.some(c=>c.code===f.code)));
+const publicFunds = withTerms(catalog.concat(researchFunds,Object.values(paths).filter(f=>!catalog.some(c=>c.code===f.code))));
 const fundView={key:"",expanded:false},impactView={key:"",expanded:false};
 const byCode=code=>publicFunds.find(x=>x.code===code);
 function actions() {
@@ -72,16 +90,16 @@ function actions() {
 function journeyLink(){
   const n=book.journal?.length||0;
   const count=summary(book.rows).overlap.length;
-  const tasks=[["compass","看方向","企业与估值"],["pair","比基金",count?count+" 组同指数":"费用与回撤"],
+  const tasks=[["compass","看方向","投资建议"],["pair","比基金",count?count+" 组同指数":"费用与回撤"],
     ["weights","算投入","分配与限额"],["journal","做复盘",n?n+" 条观察":"观察与收益"]];
   return `<nav class="fj-entry" aria-label="长期投资工作台">${tasks.map(([key,title,hint],i)=>
     button("journey"+(i?":"+i:""),icon(key)+`<span>${title}<small>${hint}</small></span>`,"fj-task")).join("")}</nav>`;
 }
 function compoundLink(logged){
-  return `<button type="button" class="fx-research" data-fund="compound"><span><small>V30.1　/　长期复利研究</small><b>${logged?"查看我的组合穿透":"每 100 元买到了什么"}</b></span><span>穿透持仓 · 重叠风险 · 定投对照 · 复利月报</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="fx-research" data-fund="compound"><span><small>持仓穿透</small><b>${logged?"每 100 元投向哪里":"每 100 元买到了什么"}</b></span><span>查看底层企业与重叠风险</span>${icon("arrow")}</button>`;
 }
 const growthButton=()=>button("growth",icon("curve")+"复利试算","ctrl-btn fx-tool");
-const details=r=>[r.focus?"★ 重点":"",r.code||"代码待核对",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
+const details=r=>[r.focus?"★ 重点":"",r.code||"缺六位代码",r.partial?"名称不完整":"",r.regular?"截图标有定投":""].filter(Boolean).join(" · ");
 let condensed=false;
 function holdings(s) {
   const merged=new Map(s.overlap.map(x=>[x.key,x]));
@@ -105,10 +123,11 @@ function holdings(s) {
       <select aria-label="筛选持仓方向" data-bucket>${opts({"":"全部方向",...Object.fromEntries(Object.keys(s.byBucket).map(k=>[k,buckets[k]]))},"")}</select>
       <select aria-label="持仓排序" data-order>${opts({base:"原始顺序",amount:"金额从高到低",gain:"收益从高到低",loss:"收益从低到高"},"base")}</select>
     </div>
-    <small role="status" data-found></small>
-    <div class="fd-row fd-title"><span>名称 / 方向</span><span>金额 / 持有收益</span><span>操作</span></div>
-    <div data-found-rows>${s.held.map((r,i)=>`<div class="fd-row" data-held="${i}"><div><strong>${h(r.name)}</strong><small>${groups[r.group][0]} · ${details(r)}</small>${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
-    <div><strong>${money(r.amount)}</strong><small class="${r.gain>0?"val-up":r.gain<0?"val-down":""}">${signed(r.gain)}</small></div>${button("edit:"+book.rows.indexOf(r),"编辑")}</div>`).join("")}
+    <small>有公开资料的持仓 ${s.held.filter(publicTerms).length} / ${s.held.length} · 点每只下方的「查资料」查看费率、规模和回撤。持仓金额来自本机记录。</small>
+    <small role="status" data-found>${s.held.length} 条 · 合计 ${money(s.total)} 元</small>
+    <div class="fd-row fd-title"><span>名称 / 方向</span><span>金额 / 占比 / 持有收益</span><span>操作</span></div>
+    <div data-found-rows>${s.held.map((r,i)=>`<div class="fd-row" data-held="${i}"><div>${byCode(r.code)?.group===r.group&&!r.partial?button("journey:0:"+r.code,h(r.name),"rd-study"):`<strong>${h(r.name)}</strong>`}<small>${groups[r.group][0]} · ${details(r)}</small>${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
+    <div><strong>${money(r.amount)}</strong><small>${percent(r.amount,s.total)}</small><small class="${r.gain>0?"val-up":r.gain<0?"val-down":""}">${signed(r.gain)}</small></div>${button("edit:"+book.rows.indexOf(r),"编辑")}${termDetails(r)}</div>`).join("")}
   </div></section>` : "";
 }
 
@@ -137,25 +156,71 @@ function filterHoldings(host) {
   $(panel,"[data-found]").textContent=count?`${count} 条 · 合计 ${money(total)} 元`:"没有匹配的持仓，试试其他名称或方向。";
 }
 
-function dailyTools(s){
-  const {points,end,pending}=progress(book.events);
-  const note=!end?"填入期初市值":pending?pending+" 笔进出待结算":points.length===1?"补记下一次市值":"净收益 "+signed(end.profit)+" 元";
-  return `<div class="fd-quick">
-    ${button("record",`<span>记一笔</span><small>${note}</small>`,"fd-task")}
-    ${button(s.overlap.length?"compare:"+s.overlap[0].key:"compound:risk",`<span>精简持仓</span><small>${s.overlap.length?s.overlap.length+" 个重复方向":"查看持仓重叠"}</small>`,"fd-task")}
-    ${button("research",`<span>研究基金</span><small>持仓与估值</small>`,"fd-task")}
-  </div>`;
+function readingDesk(host,trigger,section){
+  const archive=JSON.parse(reading.textContent);
+  const panel=document.createElement("dialog");
+  panel.className="fj-desk fd-reader";
+  panel.setAttribute("aria-label","个人投资手册");
+  panel.innerHTML=`<div class="fj-header"><h2>投资手册</h2><button data-done>收起</button></div>
+    <div class="fj-tabs"><button data-chapter="memo">我的投资方向</button><button data-chapter="study">四组指数回顾</button></div>
+    <small>个人研究存档 · 保留写作时的数据，修改持仓不会改写原文。</small>
+    <iframe title="个人研究原文" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>`;
+  const frame=panel.querySelector("iframe");
+  const show=key=>{
+    for(const el of panel.querySelectorAll("[data-chapter]")){
+      el.setAttribute("aria-pressed",String(el.dataset.chapter===key));
+    }
+    frame.srcdoc=archive[key];
+  };
+  panel.onclick=e=>{
+    if(e.target.closest("[data-done]"))panel.close();
+    const tab=e.target.closest("[data-chapter]");
+    if(tab&&tab.getAttribute("aria-pressed")!=="true")show(tab.dataset.chapter);
+  };
+  panel.onclose=()=>panel.remove();
+  placeTool(panel,host,trigger);
+  show(section==="study"?"study":"memo");
 }
 function nextSteps(s){
-  const ready=book.rows.filter(r=>r.code&&!r.partial&&["open","capped"].includes(availability(r))&&(r.status==="open"||r.limit>0));
+  const funded=s.held.length>0;
   const missing=s.held.filter(r=>!r.code||r.partial);
-  const skipped=s.held.filter(r=>r.code&&!r.partial&&availability(r)==="unknown");
-  return `<section class="fd-card fx-today"><div class="fd-section-title"><h2>下一笔怎么投</h2>${button("check","定投前检查 →","btn-primary")}</div>
-    <div class="fx-steps">
-      ${button("check:"+(skipped[0]?.code||ready[0]?.code||""),`<small>支付宝额度</small><b>${ready.length} 只已核可购</b><span>${skipped.length?skipped.length+" 只待核":"查看申购状态"} →</span>`,"fx-step")}
-      ${button("compound:plan",`<small>定投对照</small><b>每 100 元</b><span>比较分配方式 →</span>`,"fx-step")}
-    </div>
-    ${missing.length?`<div class="fd-pair"><span>${missing.length} 笔待确认份额，先核对代码再拆分。</span>${button("edit:"+book.rows.indexOf(missing[0]),"核对下一笔")}</div>`:""}</section>`;
+  const targets=book.directionPlan;
+  const intro=funded?(targets?"已保存 "+targets.length+" 个方向的目标。先扣近期用款和已付款，再按缺口分配。":"先选各方向的目标比例，再按缺口分配。可从当前比例开始调整。"):
+    "先试算三档示例。录入持有金额后，可按自己的目标分配。";
+  return `<section class="fd-card rd-next">
+    <div class="rd-rule"><h2>下一笔怎么投</h2></div>
+    <p>${intro}</p>
+    <form data-next-money>
+      <label>本次资金（元）<input type="number" inputmode="numeric" name="gross" min="1" max="100000000" step="1" required placeholder="请输入整元金额"></label>
+      <button type="submit" class="btn-primary">${funded?"按我的方向补差":"查看配置示例"} ${icon("arrow")}</button>
+    </form>
+    ${missing.length?`<div class="fd-pair"><small>${missing.length} 笔待确认份额</small>${button("edit:"+book.rows.indexOf(missing[0]),"核对代码")}</div>`:""}
+    <div class="rd-actions">${button("check","定投前检查")}${link("plan","全部计划工具 →")}</div>
+  </section>`;
+}
+
+function reviewPage(){
+  const s=summary(book.rows);
+  const n=book.journal?.length||0;
+  return `<div class="rd-review">${progressPanel(book,s.total)}
+      <section class="fd-card rd-notes"><div class="rd-rule"><h2>判断与记录</h2></div>
+        <p>${n?"已记 "+n+" 条观察，回看当时的理由和之后的表现。":"写下当时看好或担心的理由，再用后续净值检验。"}</p>
+        ${button("journey:3","观察记录","btn-primary")}
+        ${button("compound:report","复利月报")}
+        ${button("positions","调仓对账")}
+        ${button("payout","分红再投试算")}
+        ${growthButton()}
+        <a href="#/tab/calc">独立交易账本 →</a>
+      </section>
+    </div>`;
+}
+
+function reviewPrompt(){
+  const {points,end,pending}=progress(book.events);
+  const note=!end?"从第一笔市值开始，分清本金和收益。":pending?pending+" 笔资金进出等待日终市值。":
+    points.length===1?"再记一次日终市值，查看实际收益。":"期间净收益 "+signed(end.profit)+" 元 · 截至 "+end.date;
+  return `<section class="fd-card rd-review-link"><div class="rd-rule"><h2>投资复盘</h2></div>
+    <p>${note}</p><div class="rd-actions">${button("record",end?"记一笔":"记录期初")}${link("review","查看复盘 →")}</div></section>`;
 }
 
 function suggestions(row){
@@ -168,55 +233,63 @@ function suggestions(row){
 function dashboard() {
   const s=summary(book.rows), snap=book.snapshot;
   const bucketsSorted=Object.entries(s.byBucket).sort((a,b)=>b[1]-a[1]);
-  const storage=localSeed?"个人离线版 · 文件内含清单，请勿分享":"清单仅存当前浏览器 · 与原账本分开";
+  const seedSnapshot=snap&&reading&&JSON.parse(localSeed).snapshot;
+  const historical=seedSnapshot&&["total","gain","lifetime","yesterday"].every(key=>seedSnapshot[key]===snap[key]);
+  const manual=reading?button("handbook","投资手册","ctrl-btn fd-manual"):"";
+  const storage=localSeed?"个人离线版 · 文件内含清单，请勿分享":"清单仅存当前浏览器";
   const directions=[
-    ["cn","境内宽基与红利","对比指数和费率"],
-    ["bond","债券基金","区分期限与信用风险"],
-    ["us","海外指数 QDII","核实限额和汇率风险"],
-    ["gold","黄金联接","查看黄金配置占比"]
+    ["cn","境内权益","宽基、红利与行业"],
+    ["bond","债券基金","期限与信用风险"],
+    ["us","美股 QDII","美股指数与汇率"],
+    ["gold","黄金联接","黄金与组合风险"],
+    ["hk","港股基金","恒生指数与科技"],
+    ["compass","全球影响","模拟持仓变化"]
   ];
-  return !s.held.length ? `<div class="fx-home">
-      <div class="fx-launch">
-        <section class="fd-card fd-total fx-hero">
-          <span class="fx-kicker">我的长期组合</span>
-          <h2>从手里的基金开始</h2>
-          <p>导入支付宝持仓截图，看看哪些基金买重了，下一笔钱可以怎么分。</p>
-          <div class="fd-heading">${actions()}<small>${storage}</small></div>
-        </section>
-        <section class="fd-card fd-check-in">
-          <div class="fd-section-title"><h2>下一笔怎么投</h2><small>先试算，不下单</small></div>
-          <div class="fd-actions">${button("check","定投前检查 →","btn-primary")}${button("research","查看持仓与估值")}</div>
-        </section>
-        <div class="fd-section-title"><h2>按类别选基金</h2>${link("list","企业与估值研究 →")}</div>
-        <div class="fx-directions">${directions.map(([k,t,d])=>button("category:"+k,`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`,"fx-dir fx-"+k)).join("")}</div>
-        ${compoundLink(false)}
-        <div class="fx-links">${growthButton()}${link("impact","查看市场影响 →")}</div>
-      </div>
-      ${guideView(book,null)}
-    </div>
-    ${progressPanel(book,0)}
-    <p class="fd-note">${book.rows.length} 条候选未计入持有金额。${link("list","研究企业与基金")}　<a href="#/tab/calc">打开资产账本 →</a></p>`:
-    `<div class="fd-heading">${actions()}<span>${storage}</span></div>
-    ${dailyTools(s)}
-    <div class="fd-grid fx-portfolio"><section class="fd-card fd-total"><span class="fx-kicker">持有合计（元）</span><h2>${money(s.total)}</h2>
-      <div class="fd-facts"><div><small>持有收益</small>${signed(s.gain)}</div><div><small>${snap?"昨日收益 · 顶部":"昨日收益"}</small>${signed(snap?.yesterday??s.yesterday)}</div><div><small>${snap?"累计收益":"持有条数"}</small>${snap?signed(snap.lifetime):s.held.length}</div></div>
-      <small>${snap?.pendingKnown===false?"截图记录 · 未单列待确认金额。":snap?"截图记录 · 买入待确认 "+money(snap.pending)+" 元，未另计入合计。":"按手填的持有金额汇总，未接入实时净值。"} </small>
-      ${snap&&snap.yesterday!==s.yesterday?`<small>逐笔昨日收益合计 ${signed(s.yesterday)} 元，与顶部差 ${money(Math.abs(snap.yesterday-s.yesterday))} 元，待核对。</small>`:""}
-      <div class="fd-actions">${button("holdings:","持仓明细 · "+s.held.length,"btn-primary")}${link("plan","配组合","ctrl-btn")}${growthButton()}</div></section>
-      <section class="fd-card fx-dist"><div class="fd-section-title"><h2>资产分布</h2>${link("impact","看影响 →")}</div>
+  const logged=!!s.held.length;
+  const candidates=book.rows.filter(r=>!r.amount);
+  const hero=!logged?`<section class="fd-card fd-total fx-hero">
+        <span class="fx-kicker">全球资金雷达</span>
+        <h2>我的长期组合</h2>
+        <p>${storage} · 不会自动下单</p>
+        <div class="fd-heading">${actions()}${manual}</div>
+      </section>`:
+    `<div class="fd-grid fx-portfolio"><section class="fd-card fd-total"><div class="pc-heading"><span class="fx-kicker">${snap?(historical?"调仓前快照 · ":"原持仓快照 · "):""}持有合计（元）</span>${button("positions","调仓对账 ›","pc-open")}</div><h2>${money(s.total)}</h2>
+      <div class="fd-facts"><div><small>持有收益</small>${signed(s.gain)}</div><div><small>${snap?"昨日收益 · 截图":"昨日收益"}</small>${signed(snap?.yesterday??s.yesterday)}</div><div><small>${snap?"累计收益":"持有条数"}</small>${snap?signed(snap.lifetime):s.held.length}</div></div>
+      <small>${snap?.pendingKnown===false?"截图未单列在途款，合计沿用截图金额。":snap?"截图记录 · 买入待确认 "+money(snap.pending)+" 元，未另计入合计。":"按本机录入金额汇总，未接入实时净值。"}</small>
+      ${snap&&snap.yesterday!==s.yesterday?`<small>逐笔昨日收益合计 ${signed(s.yesterday)} 元，与顶部差 ${money(Math.abs(snap.yesterday-s.yesterday))} 元，请查看各笔入账日期。</small>`:""}
+      <div class="fd-heading">${actions()}${manual}</div></section>
+      <section class="fd-card fx-dist"><div class="fd-section-title"><h2>资产分布</h2>${link("impact","全球影响 →")}</div>
       <div class="fx-guide-grid">${ring(bucketsSorted.map(([key,n])=>({key,pct:n/s.total*100})),"资产方向",bucketsSorted.length+" 类")}
       <div class="fx-lines">${bucketsSorted.map(([k,n])=>button("holdings:"+k,`<span><i class="fd-${k}"></i>${buckets[k]}</span><span>${money(n)}</span><b>${percent(n,s.total)}</b>`,"fx-bucket")).join("")}</div></div>
-      <small>选择方向可查看对应持仓</small>
-      </section></div>
-      ${nextSteps(s)}
-      ${compoundLink(true)}
-    <div class="fx-home fx-logged">${guideView(book,review)}<div class="fx-launch">${progressPanel(book,s.total)}${simplify(book,s)}</div></div>
-      <div data-holdings>${holdings(s)}</div>${reviewNotes(book,review)}
-      <p class="fd-note">${book.rows.length-s.held.length} 条候选未计入持有金额。${link("list","管理候选")}　<a href="#/tab/calc">打开资产账本 →</a></p>`;
+      <small>选一个方向查看明细 · ${storage}</small>
+      </section></div>`;
+  const lineup=candidates.length?`<div class="rd-rule rd-pending">
+    <span>${candidates.length} 只尚未计入市值</span>
+    ${candidates.filter(canFill).length>1?button("fill","批量填金额"):""}</div>
+    <div class="rd-candidates">
+    ${candidates.map(r=>button("edit:"+book.rows.indexOf(r),`<span>${h(r.name)}<small>${h(r.code||groups[r.group][0])}</small></span><b>补金额 ›</b>`,"rd-candidate")).join("")}</div>`:"";
+  const finder=`<section class="fd-card rd-library"><div class="rd-rule"><h2>${logged?"查找基金":"我的基金"}</h2>${link("list","持仓研究 →")}</div>${homeFinder()}
+    ${lineup}
+    ${logged||lineup?"":`<div class="fx-directions">${directions.map(([k,t,d])=>{
+      const label=`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`;
+      return k==="compass"?link("impact",label,"fx-dir"):button("category:"+k,label,"fx-dir fx-"+k);
+    }).join("")}</div>`}
+  </section>`;
+  return `${hero}
+    <div class="rd-layout">
+      <div class="rd-stack">
+        ${logged?`<div data-holdings>${holdings(s)}</div>${simplify(book,s)}`:finder}
+        ${logged?finder:""}
+      </div>
+      <div class="rd-stack">${nextSteps(s)}${reviewPrompt()}</div>
+    </div>
+    ${journeyLink()}
+    <div class="rd-secondary">${compoundLink(logged)}<div class="rd-actions">${button("research","查持仓与估值")}${button("payout","分红再投")}${growthButton()}</div></div>
+    <details class="rd-examples"><summary>三档配置试算 · 偏防守 / 均衡 / 偏增长</summary>${guideView(book,logged?review:null)}</details>
+    ${reviewNotes(book,review)}`;
 }
-
 const prompts={
-  cn:"看跟踪指数、跟踪误差和费率。红利并不保证每年分红。",
+  cn:"选宽基看费用与跟踪，选红利看派息和现金流。",
   hk:"请核对港股假期、汇率变化、申购限制和净值披露时间。",
   us:"核对币种、申购上限、到账时间和汇率风险。",
   bond:"看久期、信用等级和持有期要求。债基也可能亏损。",
@@ -238,12 +311,13 @@ function products() {
       const known=byCode(r.code),sample=known?.group===r.group&&Number.isFinite(known.management)?known:null,mine=r.idx!=null;
       return `<article class="fd-card fd-product fx-${groups[r.group][1]}" data-item="${r.code||"local-"+r.idx}" aria-label="${index+1} / ${results.length}">
         <div class="fd-pair"><span class="fx-style">${groups[r.group][0]}</span><span>${mine?r.amount?"已持有":"我的候选":"公开样本"}</span></div>
-        <h3>${h(r.name)}</h3><div class="fs-id"><small>${details(r)}</small><strong>${statusText(r)}</strong></div>
-        ${sample?`<div class="fd-fees"><span>管理 <b>${sample.management.toFixed(2)}%</b></span><span>托管 <b>${sample.custody.toFixed(2)}%</b></span><span>销售服务 <b>${sample.service==null?"待核对":sample.service.toFixed(2)+"%"}</b></span></div>`:""}
+        <h3>${h(r.name)}</h3><div class="fs-id"><small>${details(r)}</small>${availability(r)==="unknown"?"":`<strong>${statusText(r)}</strong>`}</div>
+        ${termDetails(r)}
+        ${sample?`<div class="fd-fees"><span>管理 <b>${sample.management.toFixed(2)}%</b></span><span>托管 <b>${sample.custody.toFixed(2)}%</b></span><span>${sample.firstYear?"首年销售服务":"销售服务"} <b>${sample.service==null?"来源未列明":sample.service.toFixed(2)+"%"}</b></span></div>`:""}
         <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${known?`<a href="https://fundf10.eastmoney.com/jjfl_${r.code}.html" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
         <small data-sales="${r.code}">${salesLinks.get(r.code)||""}</small>
         <div class="fx-product-actions">${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
-          ${known&&!r.partial&&known.group===r.group?button("check:"+r.code,"定投前检查","btn-primary")+button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
+          ${known&&!r.partial&&known.group===r.group?button("journey:0:"+r.code,"投资建议","btn-primary")+button("check:"+r.code,"定投前检查")+button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
           ${r.code?button("copy:"+r.code,icon("copy")+"复制代码","fx-copy"):""}</div>
       </article>`;
     }).join("")}</div>
@@ -258,12 +332,13 @@ function library() {
       <label><input type="checkbox" data-filter="only" ${availableOnly?"checked":""}> 今日已核可购</label>
       ${button("reset","清空筛选","fs-clear")}</div>
     <nav class="fs-nav" aria-label="基金工具">
-      ${button("compare","同指数")}${button("study","企业估值")}${button("compound:risk","持仓重叠")}${button("compound:plan","资金分配")}
+      ${button("compare","同指数")}${button("study","企业估值")}${button("compound:risk","持仓重叠")}${button("compound:plan","资金分配")}${link("impact","全球影响","ctrl-btn")}
     </nav>
+    ${sourceSummary(publicFunds)}
     </section><div data-results>${products()}</div><div data-tool-slot></div>
     ${comparePanel(book,publicFunds)}
     <details class="fs-explain"><summary>样本来源与 A、C 份额费用</summary>
-    <p>${publicFunds.length} 个公开样本。请在支付宝核对当天能否申购、最低金额和费率。比较同一基金时，把折后申购费、持有期间的销售服务费和赎回费一起看。公开年费核对于 2026-12-31。联接基金还要核对目标 ETF 的费用计提规则。</p></details>
+    <p>${publicFunds.length} 个公开样本。请在支付宝核对当天能否申购、最低金额和费率。比较同一基金时，把折后申购费、持有期间的销售服务费和赎回费一起看。展开「查资料」可查看费率核对日和净值来源。联接基金还要核对目标 ETF 的费用计提规则。</p></details>
     <div data-discovery><section class="fd-card" role="status">正在核对财报、估值和基金披露…</section></div>`;
 }
 
@@ -320,7 +395,7 @@ function bindFinder(host){
     if(!value){tips.replaceChildren();return;}
     const hits=rows.filter(fundFilter(value));
     tips.innerHTML=hits.slice(0,4).map(r=>`<button type="button" data-fund="${r.idx!=null&&(!r.code||r.partial||!byCode(r.code))?"edit:"+r.idx:"check:"+r.code}">
-      <span>${h(r.name)}</span><small>${r.code||"待核对"} →</small></button>`).join("")||
+      <span>${h(r.name)}</span><small>${r.code||"缺代码"} →</small></button>`).join("")||
       '<small role="status">暂无匹配。试试指数简称或六位代码。</small>';
     if(hits.length>4)tips.insertAdjacentHTML("beforeend",`<button type="submit">查看全部 ${hits.length} 只 →</button>`);
   };
@@ -339,18 +414,22 @@ function planOutput(rows,budget) {
   return `<div class="fd-section-title"><h2>本次预算分解</h2><b>暂留 ${money(heldBack)} 元</b></div>
     ${overlap.length?`<p class="fd-warn">方向重复 · ${overlap.map(x=>groups[x.key][0]+" "+percent(x.amount,budget)).join("、")}</p>`:""}
     <div class="fd-row fd-title"><span>基金</span><span>目标金额</span><span>核实范围内</span></div>
-    ${lines.map(l=>`<div class="fd-row"><span>${h(l.row.name)}<small>${statusText(l.row)}</small></span><span>${money(l.target)}</span><b>${money(l.available)}</b></div>`).join("")}
-    <p>按今天一次申购估算。待核对、暂停及超限部分留在预算中。实际最低金额、额度和费率以提交页面为准。</p>`;
+    ${lines.map(l=>`<div class="fd-row"><span>${h(l.row.name)}${availability(l.row)==="unknown"?"":`<small>${statusText(l.row)}</small>`}</span><span>${money(l.target)}</span><b>${money(l.available)}</b></div>`).join("")}
+    <p>按今天一次申购估算。未录入、暂停及超限部分留在预算中。实际最低金额、额度和费率以提交页面为准。</p>`;
 }
 function plan() {
   const s=summary(book.rows);
-  return `${guideView(book,review,true)}${allocationPanel(book,s)}<section class="fd-card" data-monthly><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
+  return `<section class="fd-card rd-primary-plan">
+      <div><h2>${s.held.length?"按我的方向补差":"先确认你的持仓"}</h2>
+        <p>${s.held.length?"把各个指数分开看，按目标缺口试算。扣除近期用款、已付和超限金额后再生成清单。":"录入金额后可以按自己的目标分配。下方试算只做演示，不代表你的实际仓位。"}</p></div>
+      ${s.held.length?button("deposit","输入预算 →","btn-primary"):link("book","去录入","btn-primary")}
+    </section>${guideView(book,review,true)}${allocationPanel(book,s)}<section class="fd-card" data-monthly><div class="fd-section-title"><h2>每月新增资金</h2>${link("list","管理候选 →")}</div>
     <p>只选这次要投入的几只，再填比例。比例只用于新增资金，不会改动持仓或发起交易。</p>
     ${!book.rows.length?link("list","挑选基金后再分配 →","btn-primary"):`<form data-plan>
       <label>本月预算（元）<input type="number" step=".01" min="0" max="1000000000" name="budget" value="${book.budget/100||""}" placeholder="填写金额"></label>
       <select data-pick aria-label="从清单选择基金"><option value="">＋ 从清单选择基金</option>
       ${book.rows.map((r,i)=>`<option value="${i}" ${r.weight?"disabled":""}>${h(r.name)} · ${r.amount?money(r.amount)+" 元":"候选"}</option>`).join("")}</select>
-      ${book.rows.map((r,i)=>`<div class="fd-weight" ${r.weight?"":"hidden"}><span>${h(r.name)}<small>持有 ${money(r.amount)} 元 · ${statusText(r)}</small></span><input aria-label="第 ${i+1} 条分配比例" type="number" name="weight" min="0" max="100" step=".01" placeholder="0" value="${r.weight/100||""}">%<button type="button" class="ctrl-btn" data-omit="${i}" aria-label="移出本次预算">×</button></div>`).join("")}
+      ${book.rows.map((r,i)=>`<div class="fd-weight" ${r.weight?"":"hidden"}><span>${h(r.name)}<small>持有 ${money(r.amount)} 元${availability(r)==="unknown"?"":" · "+statusText(r)}</small></span><input aria-label="第 ${i+1} 条分配比例" type="number" name="weight" min="0" max="100" step=".01" placeholder="0" value="${r.weight/100||""}">%<button type="button" class="ctrl-btn" data-omit="${i}" aria-label="移出本次预算">×</button></div>`).join("")}
       <div data-breakdown aria-live="polite">${planOutput(book.rows,book.budget)}</div>
       <button class="btn-primary">保存预算</button><span role="status"></span></form>`}</section>
     <section class="fd-card"><h2>复利试算</h2>${growthForm(book,s.total)}</section>`;
@@ -368,7 +447,7 @@ const scenarios = {
 const symbols={HSI:"恒生指数",SPY:"标普500 ETF",QQQ:"纳斯达克100 ETF",USDCNY:"美元兑人民币",GLD:"美元黄金 ETF","510300":"沪深300 ETF","2Y":"中国2年期国债","10Y":"中国10年期国债"};
 function indicator(id) {
   const r=reference(latest,id);
-  if(!r)return `<div class="fd-pair"><span>${symbols[id]}</span><small>缺失、过期或异常 · 待核对</small></div>`;
+  if(!r)return `<div class="fd-pair"><span>${symbols[id]}</span><small>无有效同期值，不计入本次比较</small></div>`;
   const bond=id==="2Y"||id==="10Y";
   const sign=n=>n>0?"+":"";
   const field={HSI:"idx_hsi_close",SPY:"etf_spy_close",QQQ:"etf_qqq_close",GLD:"etf_gld_close",USDCNY:"usdcny_close","510300":"etf_510300_close","2Y":"cn_2y_yield","10Y":"cn_10y_yield"}[id];
@@ -409,6 +488,53 @@ function impact() {
 }
 
 const entry=(name,label,n,negative=false)=>`<label>${label}<input name="${name}" type="number" step=".01" min="${negative?-1e9:0}" max="1000000000" value="${n==null?"":n/100}"></label>`;
+const canFill=r=>!r.amount&&r.code&&!r.partial&&byCode(r.code)?.group===r.group;
+function fillAmounts(host,trigger){
+  const before=book;
+  const panel=document.createElement("dialog");
+  panel.className="fd-dialog";
+  panel.setAttribute("aria-label","批量填金额");
+  panel.innerHTML=`<form class="fd-form rd-fill">
+    <div class="fd-section-title"><h2>批量填金额</h2>${button("cancel","取消")}</div>
+    <p>只列出已匹配代码、还没有金额的基金。按支付宝持有金额填写，留空的继续保留在清单里。</p>
+    ${before.rows.map((r,i)=>canFill(r)?`<label><span>${h(r.name)}<small>${h(r.code)}</small></span>
+      <input data-row="${i}" type="number" min="0.01" max="1000000000" step=".01" inputmode="decimal" placeholder="金额（元）"></label>`:"").join("")}
+    <label>本次填写合计（选填）<input name="target" type="number" inputmode="decimal" step=".01" min=".01" max="10000000000" placeholder="核对合计"></label>
+    <output aria-live="polite"></output><button class="btn-primary" type="submit">保存到本机</button></form>`;
+  const form=$(panel,"form"),note=$(panel,"output"),submit=$(panel,"[type=submit]");
+  const fields=[...form.querySelectorAll("[data-row]")];
+  function check(){
+    const values=new Map();
+    for(const el of fields)if(el.value)values.set(Number(el.dataset.row),inputFen(el));
+    const total=[...values.values()].reduce((a,b)=>a+b,0);
+    const target=inputFen(form.elements.target,null);
+    const message=!form.checkValidity()?"请输入正数，最多两位小数。":
+      !values.size?"至少填写一只基金的金额。":target!=null&&target!==total?
+      "本次合计 "+money(total)+" 元，与填写的合计相差 "+money(Math.abs(total-target))+" 元。":"";
+    submit.disabled=!!message;
+    note.textContent=message||`本次 ${values.size} 只，合计 ${money(total)} 元。保存后持有合计 ${money(summary(before.rows).total+total)} 元。`;
+    return message?null:values;
+  }
+  form.oninput=check;
+  $(panel,"[data-fund=cancel]").onclick=()=>panel.close();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const values=check();
+    if(!values)return;
+    try{
+      if(before!==book||conflicted)throw Error("清单有变化，请重新打开核对。");
+      const rows=before.rows.map((r,i)=>values.has(i)?{...r,amount:values.get(i)}:r);
+      save({...before,rows,snapshot:null},{checkpoint:true,track:true});
+      lastImport={before,after:book,label:"撤销填写",message:"已填写 "+values.size+" 只基金的金额"};
+      closeTool();
+      paint(host);
+      $(host,".fd-receipt")?.scrollIntoView({block:"nearest"});
+    }catch(error){note.textContent=error.message;}
+  };
+  check();
+  placeTool(panel,host,trigger);
+}
+
 function editor(host,idx,seed,trigger) {
   const row=book.rows[idx] || seed || {};
   const opened=book;
@@ -425,7 +551,7 @@ function editor(host,idx,seed,trigger) {
     ${entry("yesterday","昨日收益（元）",row.yesterday,true)}
     <label>支付宝今日申购状态<select name="status">${opts(states,availability(row))}</select></label>
     <div class="fd-span" data-limit>${entry("limit","今日剩余可申购金额（元）",availability(row)==="capped"?row.limit:null)}</div>
-    <small class="fd-span">金额留空即列为候选。可购状态只按你今天在支付宝确认的结果记录，次日自动恢复待核对。${row.partial?"原始名称不完整，请核对份额后补充代码。":""}</small>
+    <small class="fd-span">金额留空即列为候选。可购状态只按你今天在支付宝确认的结果记录，次日需重新录入额度。${row.partial?"原始名称不完整，请核对份额后补充代码。":""}</small>
     ${profileInputs(row,publicFunds.find(p=>p.code===row.code&&p.group===row.group))}
     <p class="fd-span" role="alert"></p><button class="btn-primary">保存到本机</button>${idx>=0?button("delete","删除此条"):""}
   </form>`;
@@ -460,7 +586,7 @@ function editor(host,idx,seed,trigger) {
   function update(next) {
     try {
       if(opened!==book)throw Error("清单已变化，请重新打开这条记录。");
-      save(next);
+      save(next,{track:true});
       dialog.close();
       paint(host);
     }catch(error){fail(error);}
@@ -479,11 +605,11 @@ function editor(host,idx,seed,trigger) {
       fail(Error("该代码对应 "+known.name+"。请核对名称、份额及方向，或暂时留空代码。"));
       return;
     }
-    if (flag.value!=="unknown" && form.dataset.day!==today()) {fail(Error("日期已变化，请重新核对今日申购状态。"));flag.value="unknown";flag.onchange();form.dataset.day=today();return;}
+    if (flag.value!=="unknown" && form.dataset.day!==today()) {fail(Error("日期已变化，请重新核对今日申购状态。"));flag.value="unknown";form.elements.limit.value="";flag.onchange();form.dataset.day=today();return;}
     const same=(!row.code||row.code===code)&&row.group===f.group;
     if(idx>=0&&!same&&(row.code||row.group!==f.group)&&
        !confirm("代码或方向已更改。将清除这条记录的旧费率、申购状态、重点标记和配置选择。继续吗？"))return;
-    const next={guidePick:same&&row.guidePick,focus:same&&row.focus,route:same&&row.route,profile:profileData(f),
+    const next={...(same?{method:row.method,minimum:row.minimum}:{}),guidePick:same&&row.guidePick,focus:same&&row.focus,route:same&&row.route,profile:profileData(f),
       name:f.name,code,group:f.group,amount:cents(f.amount)??0,gain:cents(f.gain),
       yesterday:cents(f.yesterday),weight:row.weight||0,regular:!!row.regular,partial:row.partial&&!code,
       status:f.status,limit:f.status==="capped"?cents(f.limit):null,checked:f.status==="unknown"?"":today()};
@@ -540,16 +666,28 @@ function paint(host) {
   host.dataset.day=today();
   host.dataset.state=String(revision);
   if(host.id==="fund-list")salesLinks=new Map();
-  const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact}[host.id];
+  const examplesOpen=host.querySelector(".rd-examples")?.open;
+  const savedBudget=host.querySelector("[data-next-money] input")?.value;
+  const render={"fund-book":dashboard,"fund-list":library,"fund-plan":plan,"fund-impact":impact,"fund-review":reviewPage}[host.id];
   const drafts=new Map([...host.querySelectorAll("[data-shock]")].map(el=>[el.dataset.shock,el.value]));
   const tool=$(host,"[data-tool-slot] dialog[open]");
   const home=host.id==="fund-book";
   const savedSearch=$(host,".fs-find input")?.value;
   host.innerHTML=`<div role="status" class="fd-error">${conflicted||warning?conflictMessage():""}</div>`+
-    (home?(conflicted||warning?"":receipt())+homeFinder()+journeyLink():"")+(host.id==="fund-list"?"":"<div data-tool-slot></div>")+render();
+    (home&&!conflicted&&!warning?receipt():"")+(host.id==="fund-list"?"":"<div data-tool-slot></div>")+render();
   if(tool)$(host,"[data-tool-slot]").append(tool);
   if(home){
     bindFinder(host);
+    const budget=$(host,"[data-next-money]");
+    if(examplesOpen)$(host,".rd-examples").open=true;
+    if(savedBudget)budget.elements.gross.value=savedBudget;
+    budget.onsubmit=e=>{
+      e.preventDefault();
+      const amount=budget.elements.gross.valueAsNumber;
+      const trigger=$(budget,"button");
+      if(summary(book.rows).held.length)action("deposit",trigger,{gross:amount*100});
+      else action("check",trigger,{...guideDefaults(book),budget:amount});
+    };
     const input=$(host,".fs-find input");
     if(savedSearch){input.value=savedSearch;input.oninput();}
   }
@@ -574,7 +712,7 @@ function paint(host) {
       };
       nav.append(b);
     }
-    host.prepend(nav);
+    $(host,".rd-primary-plan").after(nav);
   }
   if(host.id==="fund-book"){
     const panel=$(host,"[data-holdings]");
@@ -632,33 +770,37 @@ function paint(host) {
     const intent=++toolIntent, route=location.hash;
     const current=()=>intent===toolIntent&&route===location.hash&&host.isConnected&&
       !host.classList.contains("off-topic")&&host.closest(".active");
+    if(act==="fill")return fillAmounts(host,trigger);
     if(act==="undo"){
-      if(!lastImport||lastImport.after!==book||conflicted||!confirm("恢复导入前的清单、配置和复利记录？"))return;
+      if(!lastImport||lastImport.after!==book||conflicted||!confirm("恢复本次批量操作前的清单、配置和复利记录？"))return;
       try{
         save(lastImport.before);
         closeTool();
         paint(host);
         const note=$(host,".fd-error");
         note.classList.add("fi-saved");
-        note.textContent="已撤销导入，恢复到原清单。";
+        note.textContent="已撤销本次更改，恢复到原清单。";
         note.scrollIntoView({block:"nearest"});
       }catch(error){if(!conflicted)$(host,".fd-error").textContent=error.message;}
       return;
     }
     if(act==="record"){
-      const panel=$(host,".fd-tracking details"),form=$(panel,"form");
-      panel.open=true;
-      const date=form.elements.date;
-      if(!date.value&&!book.events?.some(e=>e.kind==="value"&&e.date===today()))date.value=today();
-      if(!form.elements.eventAmount.value&&form.elements.kind.value==="value")$(form,"[data-fund=use-total]")?.click();
-      panel.scrollIntoView({block:"center",behavior:"instant"});
-      date.focus({preventScroll:true});
+      const dest=document.getElementById("fund-review");
+      delete dest.dataset.recordOpened;
+      if(host===dest){
+        const section=host.querySelector(".fd-tracking details");
+        section.open=true;
+        section.scrollIntoView({block:"center"});
+        return;
+      }
+      location.hash="#/tab/funds?section=fund-review&tool=record";
+      return;
     }
     if(act==="reread"){
       if(!confirm("读取本机最新清单会放弃当前页未保存的输入。继续吗？"))return;
       lastImport=null;
       closeTool();
-      ({book,warning}=store.read());
+      loadBook();
       conflicted=false;
       revision++;
       paint(host);
@@ -670,7 +812,7 @@ function paint(host) {
       import("./fundCheckView.js").then(({openCheck})=>{
         if(!current())return;
         let original=book;
-        openCheck({host,trigger,book,guide:trial||guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k,research:act==="research",
+        openCheck({host,trigger,book,guide:trial||guideDefaults(book),catalog:publicFunds,getLatest:()=>latest,initial:k||trigger?.dataset.preferred,research:act==="research",
           commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
@@ -694,12 +836,42 @@ function paint(host) {
       if(!navigator.clipboard?.writeText)message(false);
       else navigator.clipboard.writeText(k).then(()=>message(true),()=>message(false));
     }
+    if(act==="handbook"&&reading){
+      try{readingDesk(host,trigger,k);}
+      catch{$(host,".fd-error").textContent="投资手册读取失败，请重新打开完整的个人版文件。";}
+      return;
+    }
+    if(act==="deposit"){
+      trigger.disabled=true;
+      import("./depositView.js").then(({openDeposit})=>{
+        if(!current())return;
+        let original=book;
+        openDeposit(host,trigger,book,trial,directionPlan=>{
+          if(original!==book||conflicted)throw Error("清单已变化，请重新打开。");
+          save({...book,directionPlan});
+          original=book;
+          host.dataset.state=String(revision);
+        },()=>verifyExport(original));
+      }).catch(()=>{
+        if(current())$(host,".fd-error").textContent="本次投入清单暂时无法打开，请重试。";
+      }).finally(()=>{trigger.disabled=false;});
+      return;
+    }
+    if(act==="payout"){
+      trigger.disabled=true;
+      import("./investmentView.js").then(({openPayout})=>{
+        if(current())openPayout(host,trigger);
+      }).catch(()=>{
+        if(current())$(host,".fd-error").textContent="分红试算暂时无法打开，请重试。";
+      }).finally(()=>{trigger.disabled=false;});
+      return;
+    }
     if(act==="journey"){
       trigger.disabled=true;
       import("./journeyView.js").then(({openJourney})=>{
         if(!current())return;
         let original=book;
-        return openJourney({host,trigger,book,initial:Number(k)||0,guide:guideDefaults(book),catalog:publicFunds,
+        return openJourney({host,trigger,book,initial:Number(k)||0,focusCode:shareCode,guide:guideDefaults(book),catalog:publicFunds,
           latest:()=>latest,commit:next=>{
             if(original!==book)throw Error("清单已更新，请重新打开。");
             save(next);original=book;paint(host);return book;
@@ -721,14 +893,10 @@ function paint(host) {
           if(action==="verify"){
             editor(host,book.rows.findIndex(r=>r.code===code),byCode(code),trigger);
           }else{
-            location.hash="#/tab/funds?section=fund-book";
-            const reveal=()=>{
-              const block=document.querySelector("#fund-book .fd-tracking details");
-              if(block){block.open=true;block.scrollIntoView({block:"center"});}
-            };
-            setTimeout(reveal,200);
+            if(host.id==="fund-review")action("record",trigger);
+            else location.hash="#/tab/funds?section=fund-review&tool=record";
           }
-        },k,host,trigger);
+        },k,host,trigger,verifyExport);
       }).catch(()=>{
         if(!current())return;
         host.querySelector("dialog.cr-desk")?.close();
@@ -800,26 +968,63 @@ function paint(host) {
         refreshResults(host);
       }
     }
+    if(act==="clear-positions"){
+      if(!book.positions?.length||conflicted||warning)return;
+      const note=lastImport?"清除后也无法再撤销上一次导入。":"";
+      if(!confirm("清除本机的 "+book.positions.length+" 份持仓变化记录？"+note+"当前持仓、复利记录和已导出的备份不受影响。"))return;
+      const next={...book};
+      delete next.positions;
+      try{
+        save(next);
+        closeTool();
+        paint(host);
+        $(host,".fd-error").textContent="已清除调仓对账历史。";
+      }catch(error){
+        if(!conflicted)$(host,".fd-error").textContent=error.message;
+      }
+      return;
+    }
+    if(act==="positions"){
+      trigger.disabled=true;
+      import("./fundImportView.js").then(({openPositions})=>{
+        if(current())openPositions(host,trigger,book);
+      }).catch(()=>{
+        if(current())$(host,".fd-error").textContent="调仓对账暂时无法打开，请重试。";
+      }).finally(()=>{trigger.disabled=false;});
+      return;
+    }
     if(act==="import"){
       trigger.disabled=true;
       import("./fundImportView.js").then(({openImport})=>{
         if(!current())return;
         const original=book;
-        openImport(host,trigger,book,publicFunds,(next,restore,message)=>{
+        const source=trigger.closest(".pc-panel")?host.querySelector(".pc-open")||trigger:trigger;
+        openImport(host,source,book,publicFunds,(next,restore,message)=>{
           if(original!==book)throw Error("清单已变化，请重新导入。");
-          save(next,{importing:restore});
-          lastImport={before:original,after:book,message};
+          save(next,{importing:restore,checkpoint:true,track:!restore});
+          const before=store.previous();
+          if(before)lastImport={before,after:book,message};
           closeTool();
           paint(host);
-          $(host,".fd-receipt").scrollIntoView({block:"center",behavior:"instant"});
+          const note=$(host,".fd-receipt")||$(host,".fd-error");
+          if(!before)note.textContent=message+" 原始损坏记录已独立保留。";
+          note.scrollIntoView({block:"center",behavior:"instant"});
         });
       }).catch(()=>{
         if(current())$(host,".fd-error").textContent="暂时无法打开导入工具，请重试。";
       }).finally(()=>{trigger.disabled=false;});
     }
     if(act==="export") {
+      let json;
+      try{json=store.exportJSON();}
+      catch(error){
+        if(!error.conflict)warning=error.message;
+        showConflict();
+        $(host,".fd-error").scrollIntoView({block:"nearest"});
+        return;
+      }
       const a=document.createElement("a");
-      a.href=URL.createObjectURL(new Blob([JSON.stringify(book)],{type:"application/json"}));
+      a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));
       a.download="我的基金-"+today()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
   }
@@ -838,26 +1043,62 @@ export function showFunds(host,snapshot,series) {
         if(draft) {
           for(const option of draft.querySelectorAll("option[value]:not([value=''])")) {
             const r=book.rows[Number(option.value)];
-            option.textContent=(r.focus?"★ ":"")+r.name+" · "+statusText(r);
+            option.textContent=(r.focus?"★ ":"")+r.name+(availability(r)==="unknown"?"":" · "+statusText(r));
           }
           draft.oninput();
         }
         for(const [i,label] of page.querySelectorAll(".fd-weight small").entries())
-          label.textContent="持有 "+money(book.rows[i].amount)+" 元 · "+statusText(book.rows[i]);
+          label.textContent="持有 "+money(book.rows[i].amount)+" 元"+(availability(book.rows[i])==="unknown"?"":" · "+statusText(book.rows[i]));
         page.dataset.day=today();
       }else paint(page);
     };
-    document.addEventListener("visibilitychange",rollover);
-    setInterval(rollover,30000);
-    ({book,warning}=store.read());
+    watchFundDay(rollover);
+    loadBook();
     window.addEventListener("storage",e=>{
       if((e.key===store.key&&store.changed(e.newValue))||e.key===null)showConflict();
     });
   }
   if(host.id!=="fund-impact" && (host.id!=="fund-list"||host.dataset.batch===(latest?.batch_id||"")) && host.dataset.day===today() && host.dataset.state===String(revision)) {
     $(host,"[data-guide]")?.syncGuide?.();
+  }else paint(host);
+  const home=document.getElementById("fund-book");
+  if(host!==home)delete home.dataset.openedTool;
+  if(host.id==="fund-review"){
+    const key=new URLSearchParams(location.hash.split("?")[1]).get("tool");
+    if(key!=="record")delete host.dataset.recordOpened;
+    if(key==="record"&&!host.dataset.recordOpened){
+      host.dataset.recordOpened="1";
+      const panel=$(host,".fd-tracking details");
+      panel.open=true;
+      const form=$(panel,"form");
+      if(!form.elements.date.value&&!book.events?.some(e=>e.kind==="value"&&e.date===today()))form.elements.date.value=today();
+      if(!form.elements.eventAmount.value&&form.elements.kind.value==="value")$(form,"[data-fund=use-total]")?.click();
+      requestAnimationFrame(()=>{if(!host.classList.contains("off-topic")){
+        panel.scrollIntoView({block:"center",behavior:"instant"});
+        form.elements.date.focus({preventScroll:true});
+      }});
+    }
     return;
   }
-  paint(host);
-
+  // Accept only named tools, never amounts, identifiers or write commands.
+  if(host===home){
+    const params=new URLSearchParams(location.hash.split("?")[1]);
+    const tools=new Map([["import","import"],["compare","journey:1"],["study","journey"],
+      ["budget","journey:2"],["deposit","deposit"],["review","journey:3"],["check","check"],["record","record"],["holdings","compound"]]);
+    const action=tools.get(params.get("tool"));
+    if(action===host.dataset.openedTool)return;
+    delete host.dataset.openedTool;
+    if(!action)return;
+    const route=location.hash;
+    const open=()=>requestAnimationFrame(()=>{
+      const button=action==="deposit"?host.querySelector("[data-next-money] input"):host.querySelector(`[data-fund="${action}"]`);
+      if(!button||location.hash!==route||!host.closest(".active")||host.dataset.openedTool)return;
+      host.dataset.openedTool=action;
+      if(action==="deposit"){button.focus();return;}
+      button.click();
+    });
+    if(document.querySelector(".terminal-shell")?.inert)
+      document.getElementById("btn-accept-disclaimer")?.addEventListener("click",open,{once:true});
+    else open();
+  }
 }

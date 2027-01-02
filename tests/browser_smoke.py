@@ -41,6 +41,7 @@ def check(browser, url, width, height):
             page.locator(f"#tab-fund-{key}" if width>768 else f'.mnav-btn[data-chapter="fund-{key}"]').click()
             page.locator(f"#fund-{key} .fd-card").first.wait_for()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        page.locator(".rd-examples > summary").click()
         guide = page.locator("#fund-book [data-guide]")
         guide.locator("[data-choice='2']").click()
         guide.locator("[name=incoming]").fill("200")
@@ -51,8 +52,8 @@ def check(browser, url, width, height):
         fund_page("list")
         page.locator("[data-company-list]").wait_for(timeout=16000)
         assert page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('discovery.json'))")
-        assert page.locator(".fd-product").count() == 35
-        assert page.locator("[data-strip] .fd-product").count() == 35
+        assert page.locator(".fd-product").count() == 37
+        assert page.locator("[data-strip] .fd-product").count() == 37
         assert page.locator("[data-strip]").evaluate("el=>el.scrollWidth>el.clientWidth")
         page.locator(".fd-filters input[type=search]").fill("QDII")
         assert page.locator(".fd-product").count() == 14
@@ -62,7 +63,9 @@ def check(browser, url, width, height):
         page.locator(".fd-dialog [name=status]").select_option("open")
         page.locator(".fd-dialog .btn-primary").click()
         page.locator("#fund-list .fd-study summary").click()
-        assert "补齐三项费用" in page.locator("[data-ranked]").inner_text()
+        fee_card = page.locator("[data-ranked] .fc-item").filter(has_text="110020")
+        fee_card.wait_for()
+        assert "折后申购费" in fee_card.inner_text(), fee_card.inner_text()
         fund_page("plan")
         assert page.locator("#fund-plan [name=incoming]").input_value() == "200"
         page.locator("#fund-plan [data-guide-route=cn]").select_option("0")
@@ -80,6 +83,7 @@ def check(browser, url, width, height):
         page.locator("[data-plan] [name=weight]").fill("100")
         assert "暂留 0.00" in page.locator("[data-breakdown]").inner_text()
         page.locator("[data-plan] .btn-primary").click()
+        page.locator("#rail-tools > summary" if width>768 else "#more-tabs").click()
         fund_page("impact")
         assert "相关持仓" in page.locator("#fund-impact").inner_text()
         page.locator("[data-fund=example]").click()
@@ -88,6 +92,7 @@ def check(browser, url, width, height):
         assert "总额 9.00 元" in page.locator("#fund-impact output").inner_text()
         fund_page("book")
         assert "10.00" in page.locator(".fd-total").inner_text()
+        fund_page("review")
         page.locator(".fd-tracking summary").click()
         for day, value in [("2022-01-01", "10"), ("2023-01-01", "11")]:
             page.locator("[data-events] [name=date]").fill(day)
@@ -120,7 +125,8 @@ def check(browser, url, width, height):
         finder = page.locator("#all-sections")
         finder.locator("[data-scope]").first.wait_for()
         entries = finder.locator("[data-open]").evaluate_all("buttons=>buttons.map(b=>b.dataset.open)")
-        assert len(entries) == len(set(entries)) == 46
+        assert len(entries) == len(set(entries)) == 47, entries
+        assert {"fund-book","fund-plan","fund-list","fund-review","fund-impact"}.issubset(entries)
         finder.locator('[data-scope="好公司"]').click()
         assert finder.locator("[data-open]").count() == 5
         finder.locator("[data-pin=study-track]").click()
@@ -239,7 +245,7 @@ def check(browser, url, width, height):
         else:
             assert page.locator(".mobile-nav .mnav-btn:visible").count() == 4
             page.locator("#more-tabs").click()
-            assert page.locator(".mobile-nav .mnav-btn:visible").count() == 15
+            assert page.locator(".mobile-nav .mnav-btn:visible").count() == 16
             page.locator('.mnav-btn[data-tab="radar"]').click(timeout=5000)
         page.locator("#v12-radar-tbody tr").first.wait_for(timeout=8000)
         page.locator("#v12-spotlight .v12-ladder-svg").wait_for(timeout=8000)

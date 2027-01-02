@@ -8,6 +8,27 @@ from engines import discovery as d
 
 
 class Discovery(unittest.TestCase):
+    def test_lowvol_checks_date_identity_and_percentiles(self):
+        import json
+        start = date(2025, 1, 1)
+        dates = [(start + timedelta(days=i)).isoformat() for i in range(260)]
+        daily = dict(fieldNames=["date", "equalWeightedPeTtm", "historyPePercentile",
+                                 "equalWeightedPbTtm", "historyPbPercentile"],
+                     values=[[v, 11.1, .86, 1.0, .82] for v in dates])
+        stamp = dates[-1]
+        html = ("红利低波100 指数代码 930955，更新至 " + stamp.replace("-", "/") +
+                " 指数的等权市盈数据 当前分位 86% 50% 分位 10 最新市盈率 11.1 市盈率平均值 10 "
+                "指数的等权市净数据 当前分位 82% 50% 分位 0.9 最新市净率 1 市净率平均值 1 "
+                "最新股息率 4.2% <script>" + json.dumps({"compressedIndexDaily": daily}) + "</script>")
+        got = d.lowvol_valuation(html, "930955", stamp)
+        self.assertEqual((got["samples"], got["peRank"], got["yieldTTM"]), (260, 86, 4.2))
+        for changed in (html.replace("930955","000922"), html.replace("86%","18%"),
+                        html.replace("11.1 市盈率","10 市盈率"), html.replace(dates[1], dates[0])):
+            with self.assertRaises(ValueError):
+                d.lowvol_valuation(changed, "930955", stamp)
+        with self.assertRaises(ValueError):
+            d.lowvol_valuation(html, "930955", dates[-2])
+
     def test_timeout_retry_keeps_the_report_context_and_stops_after_one_retry(self):
         from types import SimpleNamespace
         from unittest.mock import Mock, patch

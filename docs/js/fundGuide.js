@@ -1,4 +1,5 @@
-import {allowed,apportion,availability,groups,sum} from "./fundBook.js";
+import {gapShares} from "./fundMath.js";
+import {allowed,availability,groups,sum} from "./fundBook.js";
 
 // Weights are in whole percent. Budgets are in whole yuan, balances in fen.
 export const strategies=[
@@ -13,32 +14,49 @@ export const sleeves=[
   {key:"nas",label:"纳指100",shock:-40},
   {key:"gold",label:"黄金",shock:-10}
 ];
+// These templates have no HK target. Keep existing HK holdings in the
+// portfolio and stress test, without creating a sixth purchase route.
+export const hkRisk={key:"hk",label:"港股",shock:-30};
 export function sleeve(row) {
   const category=groups[row.group][1];
   return category==="us"?row.group:category;
 }
-export function contribution(rows,choice,budget,day) {
+export function riskSleeves(rows){
+  return rows.some(r=>r.amount>0&&sleeve(r)===hkRisk.key)?[...sleeves,hkRisk]:sleeves;
+}
+export function contribution(rows,choice,budget,day,paid=sleeves.map(()=>0)) {
   const profile=strategies[choice];
   if(!Number.isInteger(choice)||!profile||!Number.isInteger(budget)||budget<1||budget>1e8)return null;
-  const total=sum(rows,"amount");
+  if(!Array.isArray(paid)||paid.length!==sleeves.length||
+    !paid.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=budget*100))return null;
+  const spent=paid.reduce((a,b)=>a+b,0),remaining=budget*100-spent;
+  if(remaining<0)return null;
+  const total=sum(rows,"amount")+spent;
   const lines=sleeves.map((s,i)=>{
     const funds=rows.filter(r=>sleeve(r)===s.key);
     const row=funds.find(r=>r.guidePick);
-    const value=sum(funds,"amount"),weight=profile.weights[i];
-    const gap=BigInt(total+budget*100)*BigInt(weight)-BigInt(value)*100n;
-    return {...s,weight,value,row,funds,gap:gap>0n?gap:0n};
+    const value=sum(funds,"amount")+paid[i],weight=profile.weights[i];
+    return {...s,weight,value,row,funds};
   });
-  const outside=total-sum(lines,"value");
-  const shares=apportion(outside?0:budget,lines.map(l=>l.gap));
+  const retained=sum(rows.filter(r=>sleeve(r)===hkRisk.key),"amount");
+  const base=sum(lines,"value"),outside=total-base-retained;
+  const targetBase=base+remaining;
+  // Keep the original whole-yuan plan. A partial order may leave only cents.
+  const unit=spent?1:100;
+  const shares=gapShares(base,outside?0:remaining,profile.weights,lines.map(l=>l.value),100,unit);
   for(const [i,line] of lines.entries()){
     const {row}=line;
-    line.add=shares[i];
+    line.target=shares[i];
+    line.add=line.target/100;
     line.status=row?availability(row,day):"unknown";
-    line.today=allowed(row,shares[i]*100,day);
-    line.days=line.status==="capped"&&row.limit?Math.ceil(shares[i]*100/row.limit):null;
-    delete line.gap;
+    const cap=line.status==="capped"?Math.max(0,row.limit-paid[i]):null;
+    line.today=allowed(cap===null?row:{...row,limit:cap},line.target,day);
+    line.days=cap&&line.today?Math.ceil(line.target/cap):null;
+    line.exhausted=cap===0;
   }
-  return {lines,total,outside,held:budget*100-sum(lines,"today"),
-    decline:lines.reduce((s,l)=>s+l.shock*l.weight,0)/100,
-    current:outside||!total?null:lines.reduce((s,l)=>s+l.shock*l.value,0)/total};
+  const templateShock=lines.reduce((s,l)=>s+l.shock*l.weight,0)/100;
+  const keptShock=retained*hkRisk.shock;
+  return {lines,total,base,targetBase,retained,outside,spent,remaining,held:remaining-sum(lines,"today"),
+    decline:retained&&!outside?(targetBase*templateShock+keptShock)/(total+remaining):templateShock,
+    current:outside||!total?null:lines.reduce((s,l)=>s+l.shock*l.value,keptShock)/total};
 }

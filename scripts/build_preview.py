@@ -25,11 +25,11 @@ def inline_art(css):
     # A file:// preview has no supporting folder or font service.
     def embed(match):
         filename = match[1]
-        mime = "font/woff2" if filename.endswith(".woff2") else "image/svg+xml"
+        mime = "font/woff2" if filename.endswith(".woff2") else "image/webp" if filename.endswith(".webp") else "image/svg+xml"
         content = base64.b64encode((DOCS / "art" / filename).read_bytes()).decode("ascii")
         return f'url("data:{mime};base64,{content}")'
 
-    return re.sub(r'url\("./art/([a-z-]+\.(?:svg|woff2))"\)', embed, css)
+    return re.sub(r'url\("./art/([a-z-]+\.(?:svg|woff2|webp))"\)', embed, css)
 
 
 def build(output_path=None):

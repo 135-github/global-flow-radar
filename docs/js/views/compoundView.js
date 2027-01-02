@@ -1,3 +1,4 @@
+import {watchFundDay} from "../fundDay.js";
 import {escHtml as h} from "../format.js";
 import {groups,states,today,apportion,summary,sum} from "../fundBook.js";
 import {loadDailyStock,loadDiscovery} from "../data.js";
@@ -32,13 +33,13 @@ function stockTable(rows,companies,total,personal=false){
   const max=rows[0]?.amount||1;
   return rows.map(r=>{
     const c=companies.get(r.code),weight=r.amount/total*100;
-    const quality=c?.qualityReady?(c.quality?"盈利质量达标":"经营需复核"):"财报待核";
+    const quality=c?.qualityReady?(c.quality?"盈利质量达标":"经营未过筛"):"无同口径财报";
     const flags=[quality,c?.dividend?"派息达标":"",c?.cheap?"同行折价":""].filter(Boolean).join(" · ");
     return `<details class="cr-stock"><summary><span><b>${h(r.name)}</b><small>${h(r.code)} · ${flags}</small></span>
       <span class="cr-line">${bar(r.amount,max)}<small>${pct(weight)}</small></span><strong>${yuan(r.amount)}</strong></summary>
       <div class="cr-explain">${personal?r.legs.map(l=>`<p>${h(l.name)} · ${h(l.code)}　${yuan(l.amount)}</p>`).join(""):
         `<p>${[r.direct>0?"直接持有 "+pct(r.direct):"",r.via>0?"通过 ETF 间接持有 "+pct(r.via):""].filter(Boolean).join("　")}</p>`}
-      ${c?`<p>${h(c.card.risk||"行业风险待核")} ${c.priceReady?"市盈率 "+c.card.pe.toFixed(1)+" 倍，同行中位 "+c.card.multiples.pe.median.toFixed(1)+" 倍。":""}</p>`:"暂缺可比公司财报，不参与质量判断。"}</div></details>`;
+      ${c?`<p>${h(c.card.risk||"未收录行业风险说明")} ${c.priceReady?"市盈率 "+c.card.pe.toFixed(1)+" 倍，同行中位 "+c.card.multiples.pe.median.toFixed(1)+" 倍。":""}</p>`:"暂缺可比公司财报，不参与质量判断。"}</div></details>`;
   }).join("");
 }
 
@@ -65,13 +66,13 @@ function inside(ctx){
     f.us?(f.etf?`${source(s.code,"场外份额")} 的 ${pct(f.portion)} 投向 ${source(f.etf,"目标 ETF "+f.etf)}，只折算这部分的前十名。`:
       `${source(f.base,"指数基金")} 直接持有下列股票，人民币 A、C 份额共用组合。`)+ "同一公司的 GOOG 与 GOOGL 合并。":
     `${source(s.code,"联接基金")} 持有 <a target="_blank" rel="noopener noreferrer" href="https://fundf10.eastmoney.com/ccmx_${f.etf}.html">目标 ETF ${f.etf} ↗</a> 的比例为 ${pct(f.portion)}，再加直接持股。`;
-  return selection+`<div class="cr-band"><div class="cr-title"><h3>能追溯到 ${rows.length} 家企业</h3><small>${h((mine?p.day:f.day)||"报告待核")}</small></div>
+  return selection+`<div class="cr-band"><div class="cr-title"><h3>能追溯到 ${rows.length} 家企业</h3><small>${h((mine?p.day:f.day)||"没有同季报告")}</small></div>
     <div class="cr-split"><i style="width:${coverage}%"></i></div>
-    <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",rows.some(r=>companies.get(r.code)?.qualityReady)?yuan(quality):"待核")}${metric("其余未拆分",yuan(total-known))}</div></div>
+    <div class="cr-metrics">${metric("已识别 · "+pct(coverage),yuan(known))}${metric("其中盈利质量达标",rows.some(r=>companies.get(r.code)?.qualityReady)?yuan(quality):"未覆盖")}${metric("其余未拆分",yuan(total-known))}</div></div>
     <p>${description}仅汇总季报披露的部分，未拆分金额包括其他持仓。估算使用报告期权重，不代表今天的实际仓位。</p>
-    ${mine?"":`<div class="cr-flex"><small>${flag?.state==="listed"?"蚂蚁基金在代销名录中":"销售名录待核"} · 今日${states[confirmed]}${confirmed==="capped"?"，剩 "+yuan(local.limit):""}</small>${arrow("verify","核对申购")}</div>`}
+    ${mine?"":`<div class="cr-flex"><small>${flag?.state==="listed"?"蚂蚁基金在代销名录中":"未取得对应代销名录"} · ${states[confirmed]}${confirmed==="capped"?"，剩 "+yuan(local.limit):""}</small>${arrow("verify","核对申购")}</div>`}
     ${mine&&p.separate.length?title("债券与黄金","已含在其余未拆分中，不重复加总")+p.separate.map(({row,other})=>assets(row,other,row.amount)).join(""):""}
-    ${mine&&p.unmatched.length?`<details class="cr-note"><summary>未纳入拆分的 ${p.unmatched.length} 笔</summary>${p.unmatched.map(r=>`<p>${h(r.name)} · ${!r.code||r.partial?"代码或份额待确认":"暂无可匹配的同季报告"}　${yuan(r.amount)}</p>`).join("")}</details>`:""}
+    ${mine&&p.unmatched.length?`<details class="cr-note"><summary>未纳入拆分的 ${p.unmatched.length} 笔</summary>${p.unmatched.map(r=>`<p>${h(r.name)} · ${!r.code||r.partial?"缺少完整的代码或份额":"暂无可匹配的同季报告"}　${yuan(r.amount)}</p>`).join("")}</details>`:""}
     ${title("已披露的企业","点开核对计算依据")}${stockTable(rows,companies,total,mine)}
     <div class="cr-flex">${arrow("risk","比较两只基金")}${arrow("plan","查看新增资金")}</div>`;
 }
@@ -166,7 +167,7 @@ function moveChart(root,view,i){
 
 function report(ctx){
   const {book,data}=ctx,events=book.events||[],r=ledger(events);
-  if(!r.end)return `${title("我的复利月报","本机记录")}${notice("先在「我的基金」记录期初市值，再记每次投入、取出、转出分红和日终市值。仅有当前持仓金额，无法推算过去的真实回报。")}
+  if(!r.end)return `${title("我的复利月报","本机记录")}${notice("先在「复盘」记录期初市值，再记每次投入、取出、转出分红和日终市值。仅有当前持仓金额，无法推算过去的真实回报。")}
     ${arrow("events","去记第一笔")}
     ${chart(ctx)}`;
   const row=r.months.find(x=>x.month===ctx.state.month)||r.months[0];
@@ -182,6 +183,7 @@ function report(ctx){
     ${r.pending?notice(r.pending+" 笔资金进出仍缺后续日终市值，尚未计入。"):""}
     ${r.notice?notice(h(r.notice)):""}
     <p>年化按资金发生日期计算，${r.reason?h(r.reason):"已验证现金流"}。时间加权逐段相乘，假设当日资金在收盘后进出。回撤只看已记录时点，可能漏掉期间低点。</p>
+    ${r.twr!=null&&r.end.paid?`<p data-cr-timing>入金时点对比　日末入金 ${pct(r.twr)} · 日初入金 ${pct(r.openingTwr)}。第二种假设把追加款计入当日开盘本金。取款和转出分红仍按日末处理，实际盈亏不变。</p>`:""}
     ${r.underwater?`<p>截至最后一次记录，时间加权净值尚未回到 ${r.underwater} 的高点。</p>`:""}
     ${row?`<div class="cr-controls"><label>按月回顾<select data-cr-field="month">${r.months.map(x=>pick(x.month,x.month,row.month)).join("")}</select></label></div>
        ${title(row.month+" 记录","按实际记录区间")}
@@ -206,7 +208,7 @@ function weights(rows,example){
 
 import {placeTool} from "./fundShelf.js";
 
-export async function openCompound(book,catalog,latest,go,tab="inside",host,trigger){
+export async function openCompound(book,catalog,latest,go,tab="inside",host,trigger,verifyExport){
   const modal=document.createElement("dialog");
   modal.className="cr-desk";
   modal.setAttribute("aria-label","长期复利研究");
@@ -214,8 +216,7 @@ export async function openCompound(book,catalog,latest,go,tab="inside",host,trig
     <div class="cr-nav">${Object.entries(tabs).map(([k,t])=>`<button type="button" data-cr="${k}">${t}</button>`).join("")}</div>
     <div class="cr-body" data-cr-body><p role="status">正在核对基金季报与净值…</p></div><button type="button" class="fs-return" data-cr="return">收起并返回</button>`;
   const q=sel=>modal.querySelector(sel),body=q("[data-cr-body]");
-  let timer;
-  modal.onclose=()=>{clearInterval(timer);modal.remove();};
+  modal.onclose=()=>modal.remove();
   modal.onclick=e=>{if(e.target.closest("[data-cr=close]"))modal.close();};
   placeTool(modal,host,trigger);
   const [desk,stock]=await Promise.all([loadDiscovery().catch(()=>null),loadDailyStock().catch(()=>null)]);
@@ -281,16 +282,27 @@ export async function openCompound(book,catalog,latest,go,tab="inside",host,trig
       go(act,state.code);
     }
     if(act==="download"){
+      try{verifyExport(book);}
+      catch(error){
+        let note=q("[data-export-error]");
+        if(!note){
+          note=document.createElement("p");
+          note.setAttribute("role","alert");
+          note.dataset.exportError="";
+          body.prepend(note);
+        }
+        note.textContent=error.message;
+        note.scrollIntoView({block:"nearest"});
+        return;
+      }
       const uri=URL.createObjectURL(new Blob(["我的复利研究 · 仅本机保存\n",q("[data-cr-print]").innerText],{type:"text/plain;charset=utf-8"}));
       const a=document.createElement("a");a.href=uri;a.download="复利研究-"+today()+".txt";a.click();
       setTimeout(()=>URL.revokeObjectURL(uri),1000);
     }
   };
-  let day=today();
-  timer=setInterval(()=>{
-    if(location.hash!==opened){modal.close();return;}
-    if(day!==today()){day=today();ctx.portfolio=exposure(book.rows,data);draw(false);}
-  },1500);
-  const opened=location.hash;
+  watchFundDay(()=>{
+    ctx.portfolio=exposure(book.rows,data);
+    draw(false);
+  },modal);
   draw();
 }

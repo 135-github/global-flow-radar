@@ -77,14 +77,20 @@ export function renderHeaderStatus(state, errorMsg = null) {
       const showCoverage = label === "份额待披露" || (state.isOfflineBundle && disclosure.pending);
       summary.textContent = showCoverage
         ? disclosure.overview.slice(5).replaceAll("　"," · ").replace("可计算申赎","申赎") + " · 申赎截至 " + (state.latest.dashboard?.anchor?.slice(5) || "—")
-        : status === "missing" || overdue ? description + "　查看" : "查看说明";
+        : state.isOfflineBundle && state.latest && meta.trade_date
+          ? meta.trade_date + (overdue ? " · 已过期" : missing ? " · 数据暂缺" : partial ? " · 部分缺失" : backupOnly ? " · 含备用源" : " · 说明")
+          : status === "missing" || overdue ? description + "　查看" : "查看说明";
       summary.title = description || "";
       summary.classList.toggle("urgent", status === "missing" || overdue);
       summary.closest(".health-line").classList.toggle("pending", showCoverage);
     }
   };
   if (!state.latest) show("加载失败", `数据加载失败（${errorMsg}），请点击重试。`, "missing");
-  else if (state.isOfflineBundle) show("离线快照", `已保留截至 ${fmtAbsTime(meta.generated_at)} 的快照。${errorMsg || "联网更新未完成"}`);
+  else if (state.isOfflineBundle) {
+    const detail = [`行情快照生成于 ${fmtAbsTime(meta.generated_at)}。`, meta.status_summary,
+      overdue ? "已超过 96 小时，请更新后再核对行情。" : "", errorMsg].filter(Boolean).join(" ");
+    show("离线快照",detail,missing?"missing":"degraded");
+  }
   else if (overdue) show("快照延迟", `已超过 96 小时未更新，最后生成于 ${fmtAbsTime(meta.generated_at)}。请核对采集任务。`);
   else if (pending) show("份额待披露", pending);
   else if (cache.summary) show("沿用缓存", cache.summary);

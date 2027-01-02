@@ -1,0 +1,239 @@
+import {watchFundDay} from "../fundDay.js";
+import {inputFen as read} from "../fundMath.js";
+import {escHtml as h} from "../format.js";
+import {availability,groups,today,sum} from "../fundBook.js";
+import {depositGroups,depositPlan} from "../fundResearch.js";
+import {money,percent} from "./fundResearchView.js";
+import {placeTool} from "./fundShelf.js";
+
+const states={unknown:"未核对",open:"可申购",capped:"有限额",closed:"暂停申购"};
+const methods={"":"请选择",buy:"单笔",auto:"定投"};
+const options=(choices,current)=>Object.entries(choices).map(([value,label])=>
+  `<option value="${value}" ${value===current?"selected":""}>${label}</option>`).join("");
+function amount(key,label,value,max=1e10){
+  return `<label>${label}<input data-dp="${key}" type="number" inputmode="decimal" min="0" max="${max}" step="0.01" placeholder="0.00" value="${value?value/100:""}"></label>`;
+}
+function restrictions(row,day){
+  if(!row)return "<small>选择具体份额后可核对当日申购条件。</small>";
+  const flag=availability(row,day);
+  return `<div class="dp-pair">
+    <label>购买方式<select data-dp="method">${options(methods,row.method||"")}</select></label>
+    <label>今日状态<select data-dp="status">${options(states,flag)}</select></label>
+    ${amount("minimum","起购额（元）",row.minimum)}
+    <div data-limit-box ${flag==="capped"?"":"hidden"}>${amount("limit","剩余额度（元）",flag==="capped"?row.limit:null)}</div>
+  </div>`;
+}
+function line(g,i,total){
+  const list=g.funds.filter(f=>f.code&&!f.partial);
+  return `<section class="dp-line" data-direction="${g.group}">
+    <div class="dp-top">
+      <div><b>${groups[g.group][0]}</b><small>现有 ¥${money(g.current)} · ${percent(g.current,total)}</small></div>
+      ${amount("weight","目标 %",g.weight,100)}
+    </div>
+    <details><summary><span data-result></span></summary>
+      <div class="dp-controls">
+        <button type="button" data-fill="${i}">把剩余比例填到这里</button>
+        ${amount("paid","本笔已付且尚未计入持仓（元）",0)}
+        <label>选择份额<select data-dp="code">
+          <option value="">${list.length?"只试算，暂不选基金":"请先将完整份额加入清单"}</option>
+          ${list.map(row=>`<option value="${row.code}" ${row.code===g.code?"selected":""}>${row.code} · ${h(row.name)}${row.amount?"":" · 候选"}</option>`).join("")}
+        </select></label>
+        <div data-check></div>
+        <div class="dp-local"><small data-local-sum></small>
+          <div class="dp-actions"><button data-result-top>看合计 ↑</button><button data-another>核对下一项</button></div>
+        </div>
+      </div>
+    </details></section>`;
+}
+function orderText(plan){
+  const lines=[plan.day+" · 本机投入试算（元）","仅供核对，未下单。金额未扣手续费。",
+    "本次 "+money(plan.gross)+"　预留 "+money(plan.reserve)+"　已付 "+money(plan.paid),
+    "额度内 "+money(plan.placed)+"　暂留 "+money(plan.held)];
+  for(const l of plan.lines.filter(l=>l.target>0)){
+    const fund=l.row?l.row.code+" "+l.row.name.replace(/[\r\n\t]/g," ")+" "+(methods[l.row.method]||""):"未选份额";
+    lines.push(groups[l.group][0]+" · "+fund,"计划 "+money(l.target)+"　额度内 "+money(l.amount)+"　暂留 "+money(l.held)+" · "+l.reason);
+  }
+  return lines.join("\n");
+}
+function results(plan){
+  if(plan.error)return `<p class="dp-error">${h(plan.error)}</p>`;
+  const stats=[["额度内",plan.placed],["暂留",plan.held],["近期预留",plan.reserve],["已付",plan.paid]];
+  const ready=plan.lines.flatMap((l,i)=>l.amount>0?[
+    `<button class="dp-fund" data-review-line="${i}"><span>${h(l.row.name)}<small>${l.row.code} · ${methods[l.row.method]}</small></span><b>¥${money(l.amount)} ›</b></button>`
+  ]:[]);
+  return `<div class="dp-money">${stats.map(([label,value])=>`<div><small>${label}（元）</small><b>${money(value)}</b></div>`).join("")}</div>
+    ${ready.length?`<div class="dp-orders"><b>本次可安排 · ${ready.length} 只</b>${ready.join("")}</div>`:""}
+    <p>${!plan.left?"这笔资金已全部预留或支付。":plan.held?"暂留部分不会自动转投其他方向。":"计划金额均在已核额度内。"} 不卖出、不下单，金额未扣交易费用。</p>`;
+}
+
+export function openDeposit(host,trigger,book,trial,commit,verifyExport){
+  const items=depositGroups(book.rows,book.directionPlan);
+  const total=sum(items,"current");
+  const panel=document.createElement("dialog");
+  panel.className="fj-desk dp-panel";
+  panel.setAttribute("aria-label","按我的方向补差");
+  let day=today(),plan;
+  const q=sel=>panel.querySelector(sel);
+  const field=(key,root=panel)=>root.querySelector('[data-dp="'+key+'"]');
+  const gross=trial?.gross??book.topup??(book.guide?.budget||100)*100;
+  panel.innerHTML=`<div class="fj-header"><h2>按我的方向补差</h2><button data-done>收起</button></div>
+    <div class="dp-layout"><div class="dp-summary">
+      ${book.snapshot?"<small class=\"dp-seed\">按保存的持仓快照试算。已调仓请先导入新清单。</small>":""}
+      <div class="dp-pair">${amount("gross","本次资金（元）",gross)}${amount("reserve","其中近期要用（元）",trial?.reserve)}</div>
+      <div data-totals aria-live="polite"></div>
+      <div class="dp-actions"><button data-next>核对下一项</button><button data-download>导出本次清单</button></div>
+      <details class="dp-why"><summary>怎么算、怎么填</summary>
+        <p>系统用加钱后的总资产算出各方向还差多少，只给低于目标的方向补差，按缺口大小分到分。持仓金额来自本机记录。</p>
+        <p>已付只填本次预算中已扣款、尚未计入持仓的金额。剩余额度填交易页扣除已付和在途占用后还能买的金额，计算时不会再扣一次。</p>
+        <p>同一方向可持有多只，本次只选一个入口。请按当天交易页确认单笔或定投的条件。份额、起购额或状态未核实时，资金会暂留。</p>
+      </details>
+      <small data-day></small>
+    </div>
+    <div class="dp-entries">
+      <div class="dp-status"><b data-sum></b><button data-basis>按现有比例填入</button></div>
+      <small data-intro>${book.directionPlan?"已载入保存的目标。":"默认沿用当前持仓比例，可逐项修改。"} 目标合计需为 100%。展开每项核对份额、额度和已付金额。</small>
+      <div data-lines>${items.map((g,i)=>line(g,i,total)).join("")}</div>
+      <div class="dp-actions"><button data-save-goal>保存方向与份额</button><button data-result-top>看合计 ↑</button></div>
+      <small>只保存比例和份额代码。金额与临时核对条件关闭后清空，不改持仓或定投。</small>
+      <p data-note role="status"></p>
+    </div></div>`;
+  const lines=[...panel.querySelectorAll("[data-direction]")];
+  function rowOf(i){
+    return items[i].funds.find(r=>r.code&&r.code===items[i].code&&!r.partial);
+  }
+  function setChecks(i){
+    lines[i].querySelector("[data-check]").innerHTML=restrictions(rowOf(i),day);
+  }
+  function inputs(g,i){
+    const el=lines[i],row=rowOf(i);
+    const group={...g,weight:read(field("weight",el)),paid:read(field("paid",el)),funds:[]};
+    if(row){
+      const status=field("status",el).value;
+      group.funds=[{...row,method:field("method",el).value,checked:day,status,
+        minimum:read(field("minimum",el)),limit:status==="capped"?read(field("limit",el)):null}];
+    }
+    return group;
+  }
+  const jump=el=>el.scrollIntoView({block:"center",behavior:"instant"});
+  function calculate(){
+    const data=items.map(inputs);
+    const weight=sum(data,"weight");
+    plan=depositPlan(data,read(field("gross")),read(field("reserve")),day);
+    q("[data-sum]").textContent=Number.isFinite(weight)?"目标合计 "+money(weight)+"%":"请核对目标比例";
+    q("[data-totals]").innerHTML=results(plan);
+    q("[data-download]").disabled=!!plan.error||!plan.left;
+    q("[data-save-goal]").disabled=weight!==10000||!!plan.error;
+    const needs=plan.lines?.filter(l=>l.held>0).length||0;
+    q("[data-next]").disabled=!needs;
+    q("[data-next]").textContent=needs?"核对暂留 · "+needs+" 项":"暂无待核金额";
+    q("[data-day]").textContent="请按 "+day+" 的交易页核对。导出文件含基金和金额，请勿转发。";
+    lines.forEach((el,i)=>{
+      const l=plan.lines?.[i];
+      const text=el.querySelector("[data-result]");
+      text.innerHTML=l?`<b>计划 ¥${money(l.target)} · 额度内 ¥${money(l.amount)}</b>
+        <small>${l.reason}${l.row&&l.target?" · "+l.row.code:""}${l.held?" · 暂留 ¥"+money(l.held):""} · 投后 ${percent(l.after,plan.after)}</small>`:"核对份额和额度";
+      el.toggleAttribute("data-held-back",!!l?.held);
+      el.querySelector("[data-local-sum]").textContent=plan.error||
+        "合计可安排 ¥"+money(plan.placed)+" · 暂留 ¥"+money(plan.held);
+      el.querySelector("[data-another]").disabled=needs<=(l?.held?1:0);
+    });
+  }
+  function checkDay(){
+    if(day===today())return false;
+    day=today();
+    lines.forEach((_,i)=>setChecks(i));
+    calculate();
+    q("[data-day]").textContent="日期已变，请按 "+day+" 的交易页面重新核对。";
+    return true;
+  }
+  panel.oninput=e=>{
+    const input=e.target;
+    const el=input.closest("[data-direction]");
+    if(el){
+      const i=lines.indexOf(el);
+      if(input.dataset.dp==="code"){
+        items[i].code=input.value;
+        setChecks(i);
+      }else if(input.dataset.dp==="method"){
+        field("status",el).value="unknown";
+        field("minimum",el).value=field("limit",el).value="";
+        el.querySelector("[data-limit-box]").hidden=true;
+      }else if(input.dataset.dp==="status"){
+        el.querySelector("[data-limit-box]").hidden=input.value!=="capped";
+      }
+    }
+    q("[data-note]").textContent="";
+    if(!checkDay())calculate();
+  };
+  let pointer=-1;
+  function openLine(i){
+    pointer=i;
+    const el=lines[i];
+    el.querySelector("details").open=true;
+    el.querySelector("summary").focus({preventScroll:true});
+    jump(el);
+  }
+  panel.onclick=e=>{
+    const button=e.target.closest("button");
+    if(!button)return;
+    if(button.hasAttribute("data-done"))return panel.close();
+    if(checkDay())return;
+    if(button.hasAttribute("data-basis")){
+      lines.forEach((el,i)=>field("weight",el).value=items[i].basis/100);
+      q("[data-intro]").textContent="已按本机市值比例填入。可修改目标，合计需为 100%。";
+      q("[data-note]").textContent="";
+      calculate();
+    }
+    if(button.dataset.fill!=null){
+      const i=Number(button.dataset.fill);
+      const room=10000-lines.reduce((n,el,j)=>n+(i===j?0:read(field("weight",el))),0);
+      if(!Number.isFinite(room)||room<0){
+        button.textContent="请先检查其他方向的比例";
+        return;
+      }
+      field("weight",lines[i]).value=room/100;
+      button.textContent="把剩余比例填到这里";
+      q("[data-note]").textContent="";
+      calculate();
+    }
+    if(button.hasAttribute("data-result-top")){
+      q("[data-totals]").setAttribute("tabindex","-1");
+      q("[data-totals]").focus({preventScroll:true});
+      q(".dp-summary").scrollIntoView({block:"start",behavior:"instant"});
+    }
+    if(button.dataset.reviewLine!=null)openLine(Number(button.dataset.reviewLine));
+    if(button.hasAttribute("data-another"))pointer=lines.indexOf(button.closest("[data-direction]"));
+    if(button.matches("[data-next],[data-another]")){
+      for(let n=0;n<lines.length;n++){
+        pointer=(pointer+1)%lines.length;
+        const el=lines[pointer];
+        if(!el.hasAttribute("data-held-back"))continue;
+        openLine(pointer);break;
+      }
+    }
+    if(button.hasAttribute("data-save-goal")){
+      if(plan.error||sum(items.map(inputs),"weight")!==10000)return;
+      const directionPlan=items.map((g,i)=>({group:g.group,code:g.code,weight:read(field("weight",lines[i]))}))
+        .filter(g=>g.weight||g.code);
+      try{
+        commit(directionPlan);
+        q("[data-note]").textContent="已在本机保存方向与份额。";
+        q("[data-intro]").textContent="已保存目标。金额和申购条件仅用于本次试算。";
+      }catch(error){q("[data-note]").textContent=error.message;}
+    }
+    if(button.hasAttribute("data-download")&&!plan.error&&plan.left){
+      try{verifyExport();}
+      catch(error){q("[data-note]").textContent=error.message;return;}
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob(["\ufeff",orderText(plan)],{type:"text/plain;charset=utf-8"}));
+      link.download="投入核对清单-"+day+".txt";
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }
+  };
+  watchFundDay(checkDay,panel);
+  panel.onclose=()=>panel.remove();
+  lines.forEach((_,i)=>setChecks(i));
+  calculate();
+  placeTool(panel,host,trigger);
+}

@@ -30,6 +30,7 @@ def check_funds(browser, base, width, shots=None):
 
     verify("book")
     assert not loc("[data-held]").count()
+    loc(".rd-examples > summary").click()
     guide=loc("#fund-book [data-guide]")
     guide.locator("[data-amount='500']").click()
     guide.locator("[data-choice='2']").click()
@@ -72,7 +73,7 @@ def check_funds(browser, base, width, shots=None):
     assert loc(".fd-product").count()==2
     assert not loc(".fd-product:not(.fx-bond)").count()
     loc("[data-fund=reset]").click()
-    assert loc(".fd-product").count()==35
+    assert loc(".fd-product").count()==37
     for code,amount in [("110020","20"),("007364","50")]:
         loc(f'.fd-product [data-fund="sample:{code}"]').click()
         loc(".fd-dialog [name=amount]").fill(amount)
@@ -85,7 +86,7 @@ def check_funds(browser, base, width, shots=None):
     loc(".fx-bucket").first.click()
     assert loc("[data-held]:visible").count()==1
     loc("[data-bucket]").select_option("")
-    loc("[data-order]").select_option("amount")
+    loc("select[data-order]").select_option("amount")
     assert "007364" in loc("[data-held]").first.inner_text()
     loc("[data-find]").fill("300")
     assert loc("[data-held]:visible").count()==1

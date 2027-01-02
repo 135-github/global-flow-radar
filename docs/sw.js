@@ -8,7 +8,7 @@
  */
 
 // build.mjs stamps the shell cache and asset URLs from the deployed HTML.
-const SHELL_CACHE = "gfr-shell-13964a9dc098";
+const SHELL_CACHE = "gfr-shell-580acb30a2c0";
 const DATA_CACHE = "gfr-data-v203-professional-3";
 const KEEP_CACHES = new Set([SHELL_CACHE, DATA_CACHE]);
 const SHELL_NET_TIMEOUT_MS = 2500;
@@ -16,14 +16,14 @@ const SHELL_NET_TIMEOUT_MS = 2500;
 const PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./assets/app.css?v=3de7a582865f",
-  "./assets/main-BsZREQt6.js",
+  "./assets/app.css?v=08582076dda7",
+  "./assets/main-gx0Y7Jr9.js",
   "./assets/chunks/opening-BU0Lesbd.js",
-  "./assets/chunks/sectionFinder-BWYrCiki.js",
+  "./assets/chunks/sectionFinder-CoPExy2W.js",
   "./manifest.json",
   "./favicon.svg",
   "./art/display-core.woff2",
-  "./art/river.svg",
+  "./art/valley.webp",
 ];
 
 self.addEventListener("install", (event) => {

@@ -1,9 +1,11 @@
+import {formatFen} from "../fundMath.js";
 import {escHtml as h} from "../format.js";
 import {availability,buckets,groups,indexed,kinds,states,sum,summary,today} from "../fundBook.js";
+import {feeNote} from "./fundTermsView.js";
 import {compareFunds,currentTargets,progress,rebalance,stress} from "../fundResearch.js";
 
 export const $ = (root,sel)=>root.querySelector(sel);
-export const money = n=>n==null?"—":(n/100).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
+export const money = n=>n==null?"—":formatFen(n);
 export const percent = (n,total)=>total?(100*n/total).toFixed(1)+"%":"—";
 export const signed = n=>n==null?"—":(n>0?"+":"")+money(n);
 export const link = (id,text,style="")=>`<a class="${style}" href="#/tab/funds?section=fund-${id}">${text}</a>`;
@@ -14,7 +16,7 @@ export const cents = v=>v===""?null:Math.round(Number(v)*100);
 
 const fields={
   annual:["年度运作费合计 %",100], buy:["折后申购费 %",100], sell:["到期赎回费 %",100],
-  term:["对应持有月数",600], error:["近一年跟踪误差 %",100], scale:["最近规模（亿元）",1e7]
+  term:["对应持有月数",600], error:["年化跟踪误差 %",100], scale:["最近规模（亿元）",1e7]
 };
 const number=(key,label,value,min,max,step=".01",extra="")=>`<label>${label}<input type="number" name="${key}" step="${step}" min="${min}" max="${max}" value="${value??""}" ${extra}></label>`;
 const formValues=form=>Object.fromEntries(new FormData(form));
@@ -28,8 +30,8 @@ function metrics(p) {
 export function profileInputs(row,sample) {
   const fee=sample&&sample.service!=null?(sample.management+sample.custody+sample.service).toFixed(2):null;
   return `<details class="fd-span fd-profile"><summary>补充比较资料 · 选填</summary>
-    <small>年费填管理、托管和销售服务费合计。按计划金额与期限核实申赎费，未知留空，确认为零才填 0。${fee?"公开样本年费合计 "+fee+"%，请核对最新公告。":""}</small>
-    ${fee?`<button class="ctrl-btn" type="button" data-use-rate="${fee}" data-rate-code="${h(sample.code)}">采用公开年费 ${fee}% · 填入 ${compare.months} 个月</button>`:""}
+    <small>年费填管理、托管和销售服务费合计。按计划金额与期限核实申赎费，未知留空，确认为零才填 0。${feeNote(row)||(fee?"公开样本年费合计 "+fee+"%，请核对最新公告。":"")} ${sample?.firstYear?"销售服务费只计首年，使用公开首年费率时自动分段试算。":""}</small>
+    ${fee?`<button class="ctrl-btn" type="button" data-use-rate="${fee}" data-rate-code="${h(sample.code)}">采用公开${sample.firstYear?"首年费":"年费"} ${fee}% · 填入 ${compare.months} 个月</button>`:""}
     <div class="fd-form">${Object.entries(fields).map(([k,[label,max]])=>number(k,label,row.profile?.[k],k==="term"?1:0,max,k==="term"?1:".0001")).join("")}</div></details>`;
 }
 export function useRate(form){
@@ -57,7 +59,7 @@ export function simplify(book,s) {
     <p>${s.held.length} 条持仓可归为 ${count} 个跟踪项。同指数共 ${money(sum(s.overlap,"amount"))} 元，占 ${percent(sum(s.overlap,"amount"),s.total)}。选重点只改变跟踪标记，保留每一笔持仓。</p>
     ${s.overlap.map(x=>`<details><summary>${groups[x.key][0]} <small>${x.items.length} 条</small><b>${money(x.amount)} 元 · ${percent(x.amount,s.total)}</b>
       ${x.items.some(r=>r.focus)?`<small class="fd-focus">重点 · ${h(x.items.find(r=>r.focus).name)}</small>`:""}</summary>
-      ${x.items.map(r=>`<div class="fd-pair"><span>${h(r.name)}<small>${money(r.amount)} 元 · ${statusText(r)}</small></span>${button("focus:"+book.rows.indexOf(r),r.focus?"取消重点":"设为重点",r.focus?"btn-primary":"ctrl-btn")}</div>`).join("")}
+      ${x.items.map(r=>`<div class="fd-pair"><span>${h(r.name)}<small>${money(r.amount)} 元${availability(r)==="unknown"?"":" · "+statusText(r)}</small></span>${button("focus:"+book.rows.indexOf(r),r.focus?"取消重点":"设为重点",r.focus?"btn-primary":"ctrl-btn")}</div>`).join("")}
       <div class="fd-actions">${button("compare:"+x.key,"比较这组基金 →")}</div></details>`).join("")}
     <small>仅按所选指数分组，不代表成分股重合率。先核对份额、费率和持有天数，再决定后续跟踪对象。</small></section>`;
 }
@@ -126,13 +128,13 @@ function bindComparison(form,book,catalog,latest) {
     const intro=indexedGroup?`${qualified.length} / ${ranked.length} 条可比较。${qualified.length>=2?"按估算总费用从低到高，首尾相差 "+money(qualified.at(-1).cost-qualified[0].cost)+" 元。":"资料齐全且至少两只可购才比较高低。"}`:
       "仅并列展示，不按费用排名。"+(groups[f.benchmark][1]==="bond"?"先核对债券类型、久期和信用风险。":"请核对投资范围是否一致。");
     output.innerHTML=`<p>历史资料加载中或暂缺，先按本机费用比较。</p><p>${intro}</p>`+
-      ranked.map(({row:r,cost,reasons,eligible})=>{
+      ranked.map(({row:r,cost,reference,reasons,eligible})=>{
         const i=book.rows.indexOf(r),p=r.profile||{};
         return `<div class="fd-pair fd-rank"><span><strong>${h(r.name)}</strong> ${r.focus?mark("重点"):""}
           <small>${[r.code,i<0?"公开样本":r.amount?"持有 "+money(r.amount)+" 元":"候选",availability(r)==="unknown"?"":statusText(r)].filter(Boolean).join(" · ")}</small>
           ${metrics(p)}
           ${reasons.length?`<small>${reasons.join(" · ")}</small>`:""}</span>
-          <div><strong>${(eligible||(!indexedGroup&&!reasons.length))?"约 "+money(cost)+" 元":"—"}</strong>${button(i<0?"sample:"+r.code:"edit:"+i,i<0?"加入核对":"核对")}</div></div>`;
+          <div><strong>${(eligible||(!indexedGroup&&!reasons.length))?"约 "+money(cost)+" 元":reference?"原费率示例 "+money(reference.cost)+" 元":"—"}</strong>${button(i<0?"sample:"+r.code:"edit:"+i,i<0?"加入核对":"核对")}</div></div>`;
       }).join("");
   };
   form.oninput();
@@ -157,7 +159,7 @@ function trend(points){
     <footer><span data-balance></span><span data-basis></span></footer>
     <input type="range" aria-label="逐笔查看持仓市值和净投入" min="0" max="${points.length-1}" value="${points.length-1}">
     <footer><span>${first}</span><span>${last}</span></footer>
-    <small>按记录日期连线。净投入含期初，扣除取款和转出的分红。</small>
+    <small>拖动查看各日记录。持有收益只看现有持仓，期间净收益按期末市值减净投入计算。</small>
   </div>`;
 }
 function bindTrend(root,events){
@@ -198,27 +200,31 @@ let trackingOpen=false;
 export function progressPanel(book,total) {
   const events=book.events||[], {points,end,days,pending,rate,reason}=progress(events);
   const started=points.length>0, measured=points.length>1;
+  const firstDay=started?new Date(Date.parse(points[0].date)+86400000).toISOString().slice(0,10):"1900-01-01";
+  const day=today(),closed=firstDay>day;
   return `<section class="fd-card fd-study fd-tracking">
     <div class="fd-section-title"><h2>真实复利追踪</h2>${mark(started?points[0].date+" 至 "+end.date:"尚未建立期初")}</div>
-    ${measured?`<div class="fd-facts"><span><small>期末市值</small>${money(end.amount)}</span><span><small>期间净收益</small>${signed(end.profit)}</span><span><small>资金加权年化</small>${rate==null?"—":rate.toFixed(2)+"%"}</span></div>
-    <small>${days} 天 · 期初 ${money(points[0].amount)} 元，追加 ${money(end.paid)} 元，取出 ${money(end.drawn)} 元，分红转出 ${money(end.dividends)} 元。${reason}</small>`:
-    `<p>${started?"期初 "+money(end.amount)+" 元。记下之后的资金进出，再记一次市值就能看到期间净收益。":"选定日期，确认当天总市值。之后把新投入的钱和赚到的钱分开看。"}</p>`}
+    ${measured?`<div class="fd-facts"><span><small>净投入含期初</small>${money(end.basis)}</span><span><small>期间净收益</small>${signed(end.profit)}</span><span><small>期末市值</small>${money(end.amount)}</span></div>
+    <small>已记录 ${days} 天 · 资金加权年化${rate==null?"（"+reason+"）":" "+rate.toFixed(2)+"%"}</small>`:
+    `<p>${started?"期初 "+money(end.amount)+" 元。再记一次日终市值就能看到期间净收益。":"记下期初市值，再跟踪投入了多少、实际赚了多少。"}</p>`}
     ${measured?trend(points):""}
     ${pending?`<p class="fd-warn">期末之后还有 ${pending} 笔进出，补记日终市值后才计入收益。</p>`:""}
     <details ${trackingOpen?"open":""}><summary>${started?"记一笔 / 看历史（"+events.length+"）":"记录期初市值"}</summary>
       <form data-events class="fd-form fd-three">
-        <label>确认日期<input required type="date" name="date" min="${started?points[0].date:"1900-01-01"}" max="${today()}"></label>
-        <label>类型<select name="kind">${opts(started?kinds:{value:"期初日终市值"},"value")}</select></label>
-        ${number("eventAmount","金额（元）",null,0,1e10,".01","required")}
-        <div class="fd-actions fd-span">${total?button("use-total","填入持有合计"):""}<button class="btn-primary">确认记录</button></div>
-        <small class="fd-span" role="status"></small></form>
-      <p>市值按当日资金进出后填写。期初已含当天交易。此后只记进出组合的钱，内部换基和红利再投不用记。先核对待确认款，避免重复计算。</p>
-      <small>按手填记录计算，交易或估值遗漏会影响结果。满一年且现金流可可靠求解时显示 <a target="_blank" rel="noreferrer noopener" href="https://support.microsoft.com/zh-cn/excel/functions/xirr-function">XIRR 年化 ↗</a>。日终市值和试算预算互不改写。</small>
+        <label>确认日期<input required type="date" name="date" min="${closed?day:firstDay}" max="${day}"${closed?" disabled":""}></label>
+        <label>类型<select name="kind"${closed?" disabled":""}>${opts(started?kinds:{value:"期初日终市值"},"value")}</select></label>
+        ${number("eventAmount","金额（元）",null,0,1e10,".01",closed?"disabled":"required")}
+        <label class="fd-span" data-order hidden>流水标识（选填）<input name="orderId" maxlength="64" placeholder="本机区分同日同额，可填自编编号" autocomplete="off" disabled></label>
+        <div class="fd-actions fd-span">${total&&!closed?button("use-total","填入持有合计"):""}<button class="btn-primary"${closed?" disabled":""}>确认记录</button></div>
+        <small class="fd-span" role="status">${closed?"今天的交易已含在期初市值里，明天起可继续记账。":""}</small></form>
+      ${measured?`<p>净投入 = 期初 ${money(points[0].amount)} + 追加 ${money(end.paid)} − 取出 ${money(end.drawn)} − 分红转出 ${money(end.dividends)}（元）</p>`:""}
+      <p>期初已含当天交易。之后按资金进出后的日终市值记账，待确认款只计一次。内部换基和分红再投只更新市值。</p>
+      <small>仅按本机记录计算，满一年且结果可靠时显示 <a target="_blank" rel="noreferrer noopener" href="https://support.microsoft.com/zh-cn/excel/functions/xirr-function">XIRR 年化 ↗</a>。市值与试算预算互不改写。</small>
       ${eventList(events,points)}</details></section>`;
 }
 function eventList(events,points) {
   const byDay=new Map(points.map(e=>[e.date,e.profit]));
-  return events.map((e,i)=>`<div class="fd-row"><span>${e.date}<small>${i?kinds[e.kind]:"期初市值"}</small></span>
+  return events.map((e,i)=>`<div class="fd-row"><span>${e.date}<small>${i?kinds[e.kind]:"期初市值"}${e.orderId?" · "+h(e.orderId):""}</small></span>
     <span>${money(e.amount)}${i&&e.kind==="value"?`<small>累计净收益 ${signed(byDay.get(e.date))}</small>`:""}</span>
     ${button("remove-event:"+i,"删除")}</div>`).reverse().join("");
 }
@@ -228,10 +234,15 @@ function bindTracking(form,getBook,save,repaint) {
   const note=$(form,"[role=status]");
   bindTrend($(panel.parentElement,".fd-trend"),getBook().events);
   panel.ontoggle=()=>{trackingOpen=panel.open;};
-  if(fill) {
-    fill.onclick=()=>{amount.value=summary(getBook().rows).total/100;};
-    form.elements.kind.onchange=()=>{amount.value="";fill.disabled=form.elements.kind.value!=="value";};
-  }
+  if(fill)fill.onclick=()=>{amount.value=summary(getBook().rows).total/100;};
+  form.elements.kind.onchange=()=>{
+    const value=form.elements.kind.value==="value";
+    amount.value="";
+    amount.min=value?"0":"0.01";
+    if(fill)fill.disabled=!value;
+    $(form,"[data-order]").hidden=form.elements.orderId.disabled=value;
+    if(value)form.elements.orderId.value="";
+  };
   function record(events) {
     try {save({...getBook(),events});trackingOpen=true;repaint();}
     catch(e){note.textContent=e.message;}
@@ -239,9 +250,10 @@ function bindTracking(form,getBook,save,repaint) {
   form.onsubmit=e=>{
     e.preventDefault();
     const f=formValues(form), amount=cents(f.eventAmount), events=getBook().events||[];
-    if(f.kind!=="value"&&events.some(x=>x.date===f.date&&x.kind===f.kind&&x.amount===amount)&&
+    const orderId=f.kind==="value"?"":(f.orderId||"").trim();
+    if(f.kind!=="value"&&!orderId&&events.some(x=>x.date===f.date&&x.kind===f.kind&&x.amount===amount)&&
       !confirm("同一天已有相同记录，确定再记一笔？"))return;
-    record([...events,{date:f.date,kind:f.kind,amount}]);
+    record([...events,{date:f.date,kind:f.kind,amount,...(orderId?{orderId}:{})}]);
   };
   for(const btn of panel.querySelectorAll("[data-fund^=remove-event]"))btn.onclick=()=>{
     const i=Number(btn.dataset.fund.split(":")[1]);
@@ -263,7 +275,7 @@ export function allocationPanel(book,s) {
         return `<div class="fd-goal"><span><i class="fd-${k}"></i>${label}<small>现有 ${percent(s.byBucket[k]||0,s.total)}</small></span>
         ${number("weight-"+k,"目标 %",book.targets?.[k]?book.targets[k]/100:null,0,100)}
         <label>补差基金<select name="route-${k}"><option value="">${options.length?"尚未选择":"清单中暂无"}</option>
-        ${options.sort((a,b)=>Number(b.r.focus)-Number(a.r.focus)).map(({r,i})=>`<option value="${i}" ${r.route?"selected":""}>${r.focus?"★ ":""}${h(r.name)} · ${statusText(r)}</option>`).join("")}</select></label></div>`;
+        ${options.sort((a,b)=>Number(b.r.focus)-Number(a.r.focus)).map(({r,i})=>`<option value="${i}" ${r.route?"selected":""}>${r.focus?"★ ":""}${h(r.name)}${availability(r)==="unknown"?"":" · "+statusText(r)}</option>`).join("")}</select></label></div>`;
       }).join("")}
       <div data-gap aria-live="polite"></div>
       <div class="fd-actions"><button class="btn-primary">保存补差方案</button><span role="status"></span></div></form></details></section>`;
@@ -294,7 +306,7 @@ function bindAllocation(form,getBook,save) {
         ${plan.lines.filter(l=>l.current||targets[l.key]).map(l=>`<div class="fd-pair"><span>${buckets[l.key]}<small>${l.target?(l.row?statusText(l.row):"尚未选基金"):"无需补差"}</small>
           <small>${percent(l.current,plan.total)} → ${percent(l.after,plan.after)} · 目标 ${money(targets[l.key])}%</small></span>
           <span>可补 ${money(l.available)} 元<small>计划 ${money(l.target)} 元</small></span></div>`).join("")}
-        <small>按投入后各类目标金额的正缺口分摊，精确到分。未选、待核对、暂停及超限金额暂留，不计入新占比。未扣交易费，不自动下单。</small>`;
+        <small>按投入后各类目标金额的正缺口分摊，精确到分。未选择、未录入条件、暂停及超限金额暂留，不计入新占比。未扣交易费，不自动下单。</small>`;
     }
     note.textContent="尚未保存";
     return !!plan;

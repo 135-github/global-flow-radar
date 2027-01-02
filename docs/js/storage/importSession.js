@@ -19,11 +19,11 @@ export function importSession(privateFile,storage=()=>sessionStorage,now=Date.no
       return saved;
     }catch{return null;}
   }
-  function write(items,image,target,missed){
+  function write(items,image,target,missed,ambiguous=false){
     const rows=items.map(({draft:{name,code,group,amount,gain,yesterday},use,empty})=>
       ({name,code,group,amount,gain,yesterday,use,empty}));
     try{
-      storage().setItem(key,JSON.stringify({time:now(),rows,image,target,missed}));
+      storage().setItem(key,JSON.stringify({time:now(),rows,image,target,missed,ambiguous}));
       return true;
     }catch{clear();return false;}
   }

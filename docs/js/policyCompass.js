@@ -546,7 +546,7 @@ export function buildPolicyDiffHtml(events = [], { region = "ALL", trackId = nul
             ${ev.isUserNote ? `<span class="badge badge-neutral">本地补充记录</span>` : ""}
           </div>
           <div class="v19-pc-diff-actions">
-            ${ev.official_url ? `<a class="ext-link-btn ext-link-auth" href="${escHtml(ev.official_url)}" target="_blank" rel="noopener noreferrer">官方公报源 &#8599;</a>` : ""}
+            ${ev.official_url ? `<a class="ext-link-btn ext-link-auth" href="${escHtml(ev.official_url)}" target="_blank" rel="noopener noreferrer">${ev.source_tier==="user_note"?"个人参考链接":"机构网站 · 非逐条原文"} &#8599;</a>` : ""}
             ${ev.isUserNote ? `<button class="ctrl-btn btn-xs" type="button" data-pc-del="${escHtml(ev.id)}">删除</button>` : ""}
           </div>
         </div>

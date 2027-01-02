@@ -1,7 +1,8 @@
-import {groups, readBook} from "./fundBook.js";
+import {groups, normalizeBook} from "./fundBook.js";
 
 const clean=s=>String(s??"").normalize("NFKC").trim();
-const identity=s=>clean(s).toUpperCase().replace(/纳斯达克/g,"纳指").replace(/人民币|[\s·()－\-–]/g,"");
+const identity=s=>clean(s).toUpperCase().replace(/纳斯达克/g,"纳指").replace(/人民币|[\s·()－\-–]/g,"")
+  .replace(/^博时中证红利低波动?100(?:ETF)?联接([AC])(?:类)?$/,"博时中证红利低波动100ETF联接$1");
 const headers={
   code:["基金代码","产品代码","代码","code"],
   name:["基金名称","基金简称","产品名称","名称","基金","name"],
@@ -22,13 +23,47 @@ export function decodeList(bytes){
   catch{return new TextDecoder("gb18030",{fatal:true}).decode(bytes);}
 }
 
+// Ignore punctuation inside quoted text when choosing the delimiter.
+function delimiter(s){
+  const chars=new Set();
+  let quoted=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(c==='"'){
+      if(quoted&&s[i+1]==='"')i++;
+      else quoted=!quoted;
+    }else if(!quoted){
+      if(c==="\n")break;
+      chars.add(c);
+    }
+  }
+  return ["\t",";","；",",","，","|"].find(c=>chars.has(c));
+}
+
 // Excel and clipboard exports can contain quoted commas, escaped quotes and line breaks.
 export function splitList(text){
   if(text.length>512000||text.includes("\0"))throw Error("请使用小于 500 KB 的文本清单。");
-  const s=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").trim();
-  const header=s.split("\n",1)[0];
-  const sep=["\t",";","；",",","，","|"].find(c=>header.includes(c));
-  if(!sep)return s.split("\n").map(line=>line.trim().split(/\s+/));
+  // Keep tabs at the edges: the first column can be empty. Skip blank lines only.
+  const s=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").replace(/^(?:[ \t]*\n)+/,"");
+  // Handle a pasted line of share codes before CSV detection; keep table rows intact.
+  const line=clean(s);
+  if(!line.includes("\n")&&/^\d{6}(?:[\s,、]+\d{6})+$/.test(line)){
+    const codes=line.split(/[\s,、]+/,201);
+    if(codes.length>200)throw Error("请一次导入 1 到 200 条基金。");
+    if(codes.length===2&&!line.includes("、"))
+      throw Error("两个六位数可能是代码和金额。两只基金请分行粘贴，填写金额请加上「基金代码,持有金额」列名。");
+    return codes.map(code=>[code]);
+  }
+  const sep=delimiter(s);
+  if(!sep){
+    const lines=s.split("\n");
+    if(lines.length>500)throw Error("表格过大，请仅保留需要的持仓列。");
+    return lines.map(line=>{
+      const fields=line.trim().split(/\s+/,81);
+      if(fields.length>80)throw Error("表格过大，请仅保留需要的持仓列。");
+      return fields;
+    });
+  }
   const rows=[];
   let row=[],field="",inQuote=false;
   for(let i=0;i<=s.length;i++){
@@ -39,7 +74,7 @@ export function splitList(text){
       else field+=ch;
     }else if(!inQuote&&(ch===sep||ch==="\n")){
       row.push(field.trim());field="";
-      if(row.length>80||rows.length>500)throw Error("表格过大，请仅保留需要的持仓列。");
+      if(row.length>80||rows.length>=500)throw Error("表格过大，请仅保留需要的持仓列。");
       if(ch==="\n"){rows.push(row);row=[];}
     }else field+=ch;
   }
@@ -47,11 +82,28 @@ export function splitList(text){
   return rows;
 }
 
+// Identify the document before mapping columns. A trade amount is never a valuation.
+const tradeField=/^(?:(?:交易|成交|申请|确认|申购|认购|赎回|买入|卖出|委托|转入|转出|扣款|到账|实付|实收|发生|收支|流水|操作|业务|订单)(?:日期|时间|日|类型|方向|类别|名称|状态|编号|单号|代码|份额|金额|净额|数量|价款|净值|价格|流水号|号|ID)?|买卖方向|交易记录|手续费|赎回费|申购费|实际现金金额|trade(?:date|type|id|amount|price)?|transaction(?:type|date|id|amount)?|ord(?:er)?(?:id|date|type|amount)|side|action|cashamount|buy|sell|redemption|purchase|deposit|withdrawal)$/i;
+const tradeAction=/^(?:基金)?(?:普通|定投|快速)?(?:买入|卖出|申购|赎回|转入|转出|分红|红利再投资|现金分红|转换转入|转换转出|认购|扣款|buy|sell|redemption|purchase)(?:成功|确认|中|失败|申请|到账)?$/i;
+const fieldText=value=>clean(value).replace(/[\s_-]|\((?:元|人民币|份|CNY|元\/份)\)|\/元/gi,"");
+const trades="这是买卖流水或混合表，交易金额不能当作持仓市值。未改动清单。请从「我的持有」导入持仓截图，或单独选择包含当前市值的表格。";
+
 export function tableDrafts(rows){
+  const data=readHoldings(rows);
+  return data.rows;
+}
+
+export function readHoldings(rows){
   const lines=rows.filter(row=>row.some(v=>clean(v)!==""));
   if(!lines.length)throw Error("没有找到持仓。");
+  if(lines[0].some(v=>tradeField.test(fieldText(v)))||
+    lines.some(row=>row.some(v=>tradeAction.test(clean(v))))||
+    lines.slice(1).some(row=>row.some(v=>tradeField.test(fieldText(v))&&column(v)===undefined)))
+    throw Error(trades);
   const columns=Array.from(lines[0],column);
   const named=columns.includes("name")||columns.includes("code");
+  // No pre-selection for a bare amount column or a headerless amount list.
+  const ambiguous=named?lines[0].some(v=>/^(金额|amount)$/i.test(fieldText(v))):true;
   if(named){
     const known=columns.filter(Boolean);
     if(new Set(known).size!==known.length)throw Error("有重复的列标题，请每项只保留一列。");
@@ -60,7 +112,7 @@ export function tableDrafts(rows){
     lines.shift();
   }
   if(!lines.length||lines.length>200)throw Error("请一次导入 1 到 200 条基金。");
-  return lines.map((row,i)=>{
+  const drafts=lines.map((row,i)=>{
     const cells=Array.from(row,clean);
     if(named&&cells.slice(columns.length).some(Boolean))throw Error("第 "+(i+1)+" 行多出数据列，请给含千位逗号的金额加双引号或去掉千位逗号。");
     let keys=columns;
@@ -78,25 +130,44 @@ export function tableDrafts(rows){
     if(!d.name&&!d.code)throw Error("第 "+(i+1)+" 条缺少基金名称或代码。");
     return d;
   });
+  return {rows:drafts,ambiguous:ambiguous&&drafts.some(r=>r.amount)};
 }
 
 const directions=[
   [/沪深300/,"large"],[/中证A500/,"broad"],[/纳斯达克|纳指/,"nas"],[/标普500/,"sp"],
-  [/恒生科技/,"hktech"],[/创业板/,"gem"],[/黄金/,"gold"],[/红利低波/,"lowvol"],[/中证红利/,"dividend"],
+  [/恒生科技/,"hktech"],[/恒生(?:指数|ETF(?:联接)?)/,"hsi"],[/创业板/,"gem"],[/黄金/,"gold"],[/红利低波/,"lowvol"],[/中证红利/,"dividend"],
   [/价值100/,"value"],[/成长100/,"growth"],[/中证医疗/,"medical"],[/纯债/,"pure"],
   [/1[至~到]?3年(?:政金|政策性金融)/,"short"],[/13年.{0,2}国开/,"bank"],[/35年.{0,2}国开/,"medium"],
   [/710年.{0,2}国开/,"long"],[/债券|国债/,"bonds"],[/货币/,"cash"]
 ];
 export function prepareDraft(input,catalog){
-  const row={};
-  for(const k of Object.keys(headers))row[k]=clean(input[k]);
-  const byName=row.name&&catalog.filter(f=>identity(f.name)===identity(row.name));
-  if(!row.code&&byName?.length===1&&!/[.…]{2}/.test(row.name))row.code=byName[0].code;
-  const found=row.code&&catalog.find(f=>f.code===row.code);
-  if(!row.name&&found)row.name=found.name;
-  row.group=Object.keys(groups).find(k=>k===row.group||groups[k][0]===row.group)||
-    found?.group||directions.find(([re])=>re.test(identity(row.name)))?.[1]||"other";
-  return row;
+  return draftReader(catalog)(input);
+}
+
+// Only a unique full public name can supply a missing code. A saved local name
+// can fill blanks for an explicit code, never identify an ambiguous share class.
+export function draftReader(catalog,held=[]){
+  const byCode=new Map(held.filter(r=>r.code).map(r=>[r.code,r]));
+  const byName=new Map();
+  for(const fund of catalog){
+    byCode.set(fund.code,fund);
+    groupBy(byName,identity(fund.name),fund);
+  }
+  const labels=new Map(Object.entries(groups).map(([key,[label]])=>[label,key]));
+  return input=>{
+    const row={};
+    for(const k of Object.keys(headers))row[k]=clean(input[k]);
+    const name=identity(row.name);
+    if(!row.code&&name&&!/[.…]{2}/.test(row.name)){
+      const matches=byName.get(name);
+      if(matches?.length===1)row.code=matches[0].code;
+    }
+    const found=row.code&&byCode.get(row.code);
+    if(!row.name&&found)row.name=found.name;
+    if(!Object.hasOwn(groups,row.group))
+      row.group=labels.get(row.group)||found?.group||directions.find(([re])=>re.test(name))?.[1]||"other";
+    return row;
+  };
 }
 
 function cents(value,signed=false){
@@ -111,17 +182,27 @@ function cents(value,signed=false){
 
 // Compare every checked entry before changing the book. A repeated six-digit code
 // must resolve to one entry. Clipped names alone cannot identify a share class.
-export function inspectDrafts(book,selected,catalog,{image=false}={}){
-  const issues=[],entries=[],byCode=new Map(),byName=new Map();
+export function inspectDrafts(book,selected,catalog,options){
+  return draftInspector(book,catalog)(selected,options);
+}
+
+// Index immutable inputs once per review. Selections and errors are fresh on every edit.
+export function draftInspector(book,catalog){
   const directory=new Map(catalog.map(f=>[f.code,f]));
-  const names=new Map(catalog.map(f=>[identity(f.name),f]));
+  const names=new Map();
+  for(const fund of catalog)groupBy(names,identity(fund.name),fund.code);
   const held=new Map(book.rows.flatMap((r,i)=>r.code?[[r.code,i]]:[]));
   const savedNames=new Map();
-  function groupBy(map,key,item){
-    if(!map.has(key))map.set(key,[]);
-    map.get(key).push(item);
-  }
   for(const row of book.rows)groupBy(savedNames,identity(row.name),row);
+  const lookup={directory,names,held,savedNames};
+  return (selected,options)=>inspectSelection(book,selected,lookup,options);
+}
+function groupBy(map,key,item){
+  if(!map.has(key))map.set(key,[]);
+  map.get(key).push(item);
+}
+function inspectSelection(book,selected,{directory,names,held,savedNames},{image=false}={}){
+  const issues=[],entries=[],byCode=new Map(),byName=new Map();
   const report=(items,message,kind="invalid",field="share")=>issues.push({indices:items.map(x=>x.index),message,kind,field});
   for(const item of selected){
     const {draft,index,separate}=item;
@@ -145,7 +226,7 @@ export function inspectDrafts(book,selected,catalog,{image=false}={}){
       }
       const old=book.rows[oldIndex];
       const known=directory.get(code),registered=names.get(identity(name));
-      if(code&&registered&&registered.code!==code&&!old)throw Error("名称对应 "+registered.code+"，请核对份额。");
+      if(code&&registered&&!registered.includes(code)&&!old)throw Error("名称对应 "+registered.join("、")+"，请核对份额。");
       if(known&&(known.group!==group||identity(known.name)!==identity(name))&&
         !(old&&old.name===name&&old.group===group))throw Error("代码对应"+known.name+"，请核对名称、方向与份额。");
       if(old&&(identity(old.name)!==identity(name)||old.group!==group))throw Error("同代码原记录为"+old.name+"，请先核对。");
@@ -203,7 +284,7 @@ export function applyReview(book,{issues,entries}){
   }
   const unchanged=!added&&entries.every(({next,oldIndex})=>
     ["amount","gain","yesterday"].every(k=>next[k]===book.rows[oldIndex][k]));
-  return {next:readBook(JSON.stringify({...book,rows,snapshot:unchanged?book.snapshot:null})),added,updated,total};
+  return {next:normalizeBook({...book,rows,snapshot:unchanged?book.snapshot:null}),added,updated,total};
 }
 
 // A total on a list screenshot describes that list, never the entire saved book.
@@ -262,6 +343,8 @@ export function pictureDrafts({words,width},withPosition=false){
     l.mid=l.col(.415,.725);
     l.last=l.col(.725);
   }
+  if(lines.some(l=>/^(交易明细|交易类型|交易金额|订单详情|买卖记录|交易流水|申购金额|赎回金额|成交金额|买入金额|卖出金额)/.test(l.text)||
+    tradeAction.test(l.name)&&l.mid&&/\d/.test(l.mid)))throw Error(trades);
   // An asset detail page has a separate six-digit code above the centered balance.
   for(const [i,line] of lines.entries()){
     const code=line.text.match(/^(\d{6})(?!\d)/)?.[1];
@@ -291,4 +374,43 @@ export function pictureDrafts({words,width},withPosition=false){
     result.push({name,code,amount:pictureAmount(l.mid),gain:pictureAmount(l.last,true),yesterday,...(withPosition?{y:l.y}:{})});
   }
   return result;
+}
+
+// Only collapse byte-for-byte equivalent economic rows with an explicit share code.
+// Keep the first selected copy, never sum amounts from overlapping screenshots.
+export function repeatedDrafts(selected){
+  const seen=new Set(),repeated=[];
+  for(const item of selected){
+    const d=item.draft;
+    if(!/^\d{6}$/.test(d.code)||!d.name||!d.amount)continue;
+    const signature=JSON.stringify([d.code,d.name,d.group,d.amount,d.gain,d.yesterday,item.matchIndex]);
+    if(seen.has(signature))repeated.push(item.index);
+    else seen.add(signature);
+  }
+  return repeated;
+}
+
+export function untouchedHoldings(book,entries){
+  const touched=new Set(entries.map(e=>e.oldIndex));
+  return book.rows.flatMap((row,index)=>row.amount&&!touched.has(index)?[{index,row}]:[]);
+}
+
+// Absent rows are never implicitly sold. Clear future orders only for positions
+// explicitly marked closed, retaining the fund and its fee history as a candidate.
+export function settleReview(book,result,exits=[]){
+  const review=applyReview(book,result);
+  const untouched=untouchedHoldings(book,result.entries);
+  const keep=new Set(untouched.map(x=>x.index));
+  let released=0;
+  for(const i of exits){
+    if(!keep.delete(i))throw Error("持仓选择已变化，请重新核对清仓记录。");
+    released+=book.rows[i].amount;
+    for(const pick of review.next.directionPlan||[]){
+      if(pick.code===book.rows[i].code)pick.code="";
+    }
+    review.next.rows[i]={...review.next.rows[i],amount:0,gain:null,yesterday:null,
+      focus:false,weight:0,guidePick:false,route:false,regular:false};
+  }
+  if(exits.length)delete review.next.snapshot;
+  return {...review,untouched,released,retained:[...keep].reduce((n,i)=>n+book.rows[i].amount,0)};
 }

@@ -3,11 +3,12 @@
 import { escHtml as h } from "./format.js";
 
 export const spaces = {
-  funds: ["我的基金", [
-    ["我的基金","fund-book","持有金额与重复方向"],
-    ["挑基金","fund-list","企业质量、分红、估值和场外基金"],
-    ["配组合","fund-plan","每月预算与复利试算"],
-    ["看影响","fund-impact","持仓与全球市场"]
+  funds: ["我的资产", [
+    ["我的资产","fund-book","持仓明细与资产分布"],
+    ["下一笔","fund-plan","按方向补差与定投计划"],
+    ["持仓研究","fund-list","企业质量、分红、估值和场外基金"],
+    ["复盘","fund-review","现金流、真实收益和观察记录"],
+    ["全球影响","fund-impact","持仓与全球市场"]
   ]],
   overview: ["市场总览", [
     ["行情", "quotes-focus", "市场走势", "v5-watch", "我的自选"],
@@ -46,7 +47,7 @@ export const spaces = {
     ["风险测算","sec-v8-risk","风险平价与权重","sec-v8-bond-sim","债券久期与票息","sec-v8-mc","危机回放与蒙特卡洛模拟"],
     ["财经日历","sec-macro","经济数据与央行日历"]
   ]],
-  calc: ["我的资产", [
+  calc: ["交易账本", [
     ["持仓盈亏","sec-portfolio","持仓与盈亏"],
     ["交易账本","sec-v9-fifo","分批交易与赎回费","sec-v17-statement-import","导入账单"],
     ["资产配置","sec-calc-main","配置比例计算器","sec-v14-payday","新增资金再平衡","sec-v19-rebalance","目标权重调整"],
@@ -73,7 +74,8 @@ export const spaces = {
 
 const sections = new Map();
 const hints = {
-  "fund-book":"基金持仓 清单 金额 重叠 导入",
+  "fund-review":"复盘 年化 现金流 收益 期初 记一笔",
+  "fund-book":"我的基金 基金持仓 清单 金额 重叠 导入",
   "fund-list":"挑基金 企业 低估 分红 价值发现 周期 产业 选股 场外 联接 QDII A类 C类 费率 申购",
   "fund-plan":"配组合 基金配置 每月定投 预算 复利",
   "fund-impact":"看影响 利率 汇率 债券 黄金 全球 方向",

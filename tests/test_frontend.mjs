@@ -1,3 +1,6 @@
+import "./test_fund_catalog.mjs";
+import "./test_guide_hk.mjs";
+import "./test_fund_returns.mjs";
 /**
  * Zero-dependency frontend & Cloudflare Worker unit tests (run via: node --test tests/test_frontend.mjs)
  */
@@ -2789,7 +2792,8 @@ test("Horizontal & vertical refactor: main.js modularization, detail/explorer su
   const css = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
   assert.match(html, /class="mnav-btn"[^>]*data-tab="radar"/);
   const phoneNav = html.match(/<nav class="mobile-nav"[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["funds","funds","funds","funds","overview","etf","overview","calc","global","radar","macro","bonds","research","sentinel"]);
+  assert.deepEqual([...phoneNav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]), ["funds","funds","funds","funds","overview","etf","overview","funds","calc","global","radar","macro","bonds","research","sentinel"]);
+  assert.deepEqual([...phoneNav.matchAll(/data-chapter="fund-(\w+)"/g)].map(m=>m[1]),["book","plan","list","review","impact"]);
   assert.match(phoneNav,/data-tab="overview" data-chapter="daily-stock"/);
   assert.match(phoneNav,/id="more-tabs"/);
   assert.match(phoneNav,/href="#\/tab\/method"/);
@@ -4925,4 +4929,527 @@ test("Rolling returns match month ends, skip short windows, and never count miss
   assert.equal(rollingYear([dates[0],dates[3]],[10,100]),null);
   assert.equal(rollingYear([dates[1],dates[3]],[10,0]),null);
   assert.equal(rollingYear([dates[1],dates[3]],[10]),null);
+});
+
+test("I01 separates a current valuation from trade, mixed, and ambiguous files",async()=>{
+  const {readHoldings}=await import("../docs/js/fundImport.js");
+  const read=s=>readHoldings(splitList(s));
+  for(const s of ["交易日期,基金代码,金额\n2025-02-05,007339,20","代码,持有金额,动作\n007339,20,卖出",
+    "code,amount,transaction_type\n007339,20,buy","代码,持有金额\n007339,50\n代码,交易金额\n007339,10",
+    "基金代码,交易类型,金额\n007339,买入,20","代码,备注,金额\n007339,申购成功,8.01","基金代码,金额,交易类型\n999999,20,卖出"]){
+    assert.throws(()=>read(s),/流水/);
+  }
+  for(const s of ["代码,金额（元）\n007339,20","007339 20","code,amount\n007339,20"])assert.ok(read(s).ambiguous);
+  assert.equal(read("基金代码,持仓市值（元）\n007339,10.05").ambiguous,false);
+});
+
+test("I02 resolves one overlapping screenshot row among 20, including A/C. Replaying is idempotent",()=>{
+  const entries=Array.from({length:20},(_,i)=>({...(importCatalog[i]||{code:String(800000+i),name:"样本"+i,group:"large"}),amount:"1.23"}));
+  const input=chosenRows([...entries,entries[0]]);
+  const book=journeyBooks.emptyBook();
+  const review=inspectDrafts(book,input,importCatalog,{image:true});
+  assert.deepEqual(review.issues[0].indices,[0,20]);
+  const rows=input.slice(0,20);
+  const once=mergeDrafts(book,rows,importCatalog,{image:true}).next;
+  const twice=mergeDrafts(once,rows,importCatalog,{image:true}).next;
+  assert.deepEqual(twice,once);
+  assert.equal(twice.rows.length,20);
+  assert.equal(twice.rows.reduce((n,r)=>n+r.amount,0),2460);
+  assert.deepEqual(twice.rows.slice(0,2).map(r=>r.code),["007339","110020"]);
+});
+
+test("I03 single checkpoint is persistent, atomic and omitted from normal exports",async()=>{
+  const {fundStore}=await import("../docs/js/storage/fundStore.js");
+  let raw=null,blocked=false;
+  const io=()=>({getItem:()=>raw,setItem:(_,v)=>{if(blocked)throw Error("quota");raw=v;}});
+  const a=fundStore(null,io),empty=a.read().book;
+  const old=a.write({...empty,budget:5000});
+  const prior=raw;
+  blocked=true;
+  assert.throws(()=>a.write({...old,budget:2000},{checkpoint:true}),/保存未完成/);
+  assert.equal(raw,prior);
+  blocked=false;
+  a.write({...old,budget:3000},{checkpoint:true});
+  const b=fundStore(null,io);
+  const current=b.read().book;
+  assert.equal(current.budget,3000);
+  assert.equal("importUndo" in current,false);
+  assert.deepEqual(b.previous(),old);
+  b.write({...old,budget:2000},{checkpoint:true});
+  assert.equal("importUndo" in JSON.parse(raw).importUndo,false);
+  assert.deepEqual(b.write(b.previous()),current);
+  assert.equal(b.previous(),null);
+});
+
+test("I03 and R01 distinguish order IDs and contribute at the start or end, without changing profit",async()=>{
+  const {ledger}=await import("../docs/js/compound.js");
+  const inFlow=orderId=>({date:"2024-02-02",kind:"in",amount:50000,orderId});
+  const book={...journeyBooks.emptyBook(),events:[{date:"2024-02-01",kind:"value",amount:100000},
+    inFlow("n-1"),inFlow("n-2"),{date:"2024-02-02",kind:"value",amount:210000}]};
+  const saved=readBook(JSON.stringify(book));
+  assert.deepEqual(saved.events,book.events);
+  const r=ledger(saved.events);
+  assert.deepEqual([r.end.profit,Math.round(r.twr),Math.round(r.openingTwr)],[10000,10,5]);
+  assert.equal(ledger([book.events[0],inFlow("n-1"),{...book.events[3],date:"2024-02-03"}]).openingTwr,null);
+  assert.throws(()=>readBook(JSON.stringify({...book,events:[...book.events,inFlow("n-2")]})),/流水标识/);
+});
+
+test("A01/A02/A03 preserve cash below the minimum, round to fen, and display post-plan drift",()=>{
+  const funds=["short","large","sp","nas","gold"].map((group,i)=>({
+    name:"样本"+i,code:String(i+900000),group,amount:0,weight:0,guidePick:true,status:"open",checked:checkDay
+  }));
+  const calc=()=>ic.checkPlan({rows:funds},checkGuide,checkDay);
+  const before=JSON.stringify(funds);
+  assert.equal(calc().placed,10000);
+  assert.equal(before,JSON.stringify(funds));
+  funds[0].amount=80000;funds[1].amount=10000;
+  assert.equal(calc().lines[0].drift,35000);
+  assert.equal(calc().placed,10000);
+  funds[0].amount=funds[1].amount=0;
+  Object.assign(funds[2],{status:"capped",limit:100});
+  funds[3].status="closed";funds[4].status="unknown";
+  assert.deepEqual([calc().placed,calc().held],[7100,2900]);
+  funds[2].minimum=101;
+  assert.equal(calc().lines[2].reason,"未达起购额");
+  assert.equal(calc().placed,7000);
+  funds[2].limit=101;
+  assert.deepEqual([calc().placed,calc().held],[7101,2899]);
+  assert.equal(ic.checkPlan({rows:funds},checkGuide,"2026-12-31").held,10000);
+  assert.throws(()=>ic.recordCheck(bookRead({rows:[]}),checkGuide,firstFund,{...checkedFund,minimum:-1},checkDay));
+});
+
+test("R03 compare only the original reference fund on identical start/end dates",()=>{
+  const date="2024-01-31",day="2024-03-01";
+  const book=journey.observe(journeyBooks.emptyBook(),importCatalog[0],checkGuide,{day:date},null,"盈利","风险",date,importCatalog[1]);
+  const note=readBook(JSON.stringify(book)).journal[0];
+  assert.equal(note.benchmark,"110020");
+  const close=closed=>readBook(JSON.stringify({...book,journal:[{...note,closed,outcome:"exit"}]}));
+  assert.equal(close(day).journal[0].benchmark,"110020");
+  assert.equal(close(day).journal[0].date,date);
+  assert.throws(()=>close("2023-01-01"));
+  assert.throws(()=>journey.observe(journeyBooks.emptyBook(),firstFund,checkGuide,{day:date},null,"x","y",date,firstFund));
+  const path=[[date,0],["2024-02-01",.1],["2024-02-12",.1],["2024-02-23",0],[day,0]];
+  const peer=path.map(([d])=>[d,0]);
+  const data={day,comparison:{info:{"007339":{day},110020:{day}},daily:{"007339":path,110020:peer}}};
+  const review=()=>journey.reviewPeriods(note,data,day);
+  assert.deepEqual(review().map(x=>x.months),[1,3,6,12]);
+  assert.equal(Math.round(review()[0].spread),10);
+  peer[1][0]="2024-02-02";
+  assert.equal(review()[0].spread,undefined);
+  assert.match(review()[0].comparison,/起止日/);
+  delete data.comparison.daily[110020];
+  assert.equal(review()[0].comparison,"缺起点");
+});
+
+test("A03 paid instalments consume the same-day cap and are neither lost nor spent twice",()=>{
+  const book=bookRead(ic.recordCheck(bookRead({rows:[]}),checkGuide,firstFund,checkedFund,checkDay));
+  const original=JSON.stringify(book);
+  const trial=n=>ic.checkPlan(book,checkGuide,checkDay,[0,n,0,0,0]);
+  assert.deepEqual([trial(122).spent,trial(122).placed,trial(122).held],[122,28,9850]);
+  assert.equal(trial(150).lines[1].reason,"额度已用完");
+  assert.equal(trial(10000).held,0);
+  assert.equal(trial(10001),null);
+  assert.equal(trial(-1),null);
+  for(let n=1;n<=10000;n+=137){
+    const p=trial(n);
+    assert.equal(p.placed+p.held+p.spent,10000);
+    assert.equal(p.total,n);
+    assert.equal(p.lines.reduce((v,l)=>v+l.target,0),10000-n);
+  }
+  assert.equal(JSON.stringify(book),original);
+});
+
+import {publicTerms,illustration,withTerms,annualRate} from "../docs/js/fundTerms.js";
+test("Public reference covers named shares, ignores partial or wrong-group rows",()=>{
+  const rows=withTerms([]);
+  assert.ok(rows.length>=35);
+  assert.equal(new Set(rows.map(r=>r.code)).size,rows.length);
+  for(const row of rows){
+    const t=publicTerms(row);
+    assert.ok(t.nav>0&&t.scaleDay<=t.day);
+    assert.equal(illustration(row,10000,36).sell,0);
+    assert.equal(publicTerms({...row,partial:true}),null);
+    assert.equal(publicTerms({...row,group:"other"}),null);
+    assert.ok(!t.cap||!illustration(row,t.cap*1e6,36));
+  }
+});
+test("Published front-end charge cannot fill a channel quote or qualify a purchase",()=>{
+  const r=trialFund({code:"110020",profile:{annual:.2,sell:0,term:36}});
+  const [item]=compareFunds([r],"large",10000,36,r.checked);
+  assert.equal(item.eligible,false);
+  assert.equal(item.cost,null);
+  assert.ok(item.reference.cost>60);
+  assert.equal(illustration(r,0,36),null);
+  assert.equal(illustration(r,10000,0),null);
+});
+test("First-year service is charged once per lot, including local comparison",()=>{
+  const row={code:"007339",group:"large",profile:{annual:.4,buy:0,sell:0,term:36}};
+  assert.equal(annualRate(publicTerms(row)),.4);
+  assert.equal(illustration(row,10000,12).cost,40);
+  assert.equal(illustration(row,10000,36).cost,80);
+  assert.equal(compareFunds([row],"large",10000,36)[0].cost,80);
+  assert.equal(illustration({...row,code:"not-a-code"},10000,36),null);
+});
+
+import {longBudget} from "../docs/js/journey.js";
+import {trustExplanation} from "../docs/js/views/trustView.js";
+import {historyReason,marketExplanation} from "../docs/js/fundTerms.js";
+test("Reserved cash never participates in long-term contributions",()=>{
+  assert.equal(longBudget(320,0),320);
+  assert.equal(longBudget(320,320),0);
+  assert.equal(longBudget(320,170),150);
+  for(const r of [NaN,-1,null,321,2.35])assert.equal(longBudget(320,r),null);
+  for(const n of [0,Infinity,1.3,1e9])assert.equal(longBudget(n,0),null);
+});
+test("Disclosure periods are distinct from flow estimates, errors and cached NAVs",()=>{
+  const nav={key:"123456/nav",state:"pending",note:"raw"};
+  assert.equal(trustExplanation(nav).status,"还未披露");
+  assert.equal(trustExplanation({...nav,key:"123456/flow"}).status,"估算口径");
+  assert.equal(trustExplanation({...nav,state:"error"}).status,"数据异常");
+  assert.equal(trustExplanation({...nav,state:"cached"}).status,"沿用缓存");
+});
+test("Non-equity metrics and incomplete fund series are explained without invented zeros",()=>{
+  assert.match(marketExplanation("gold")[1],/净资产/);
+  assert.match(marketExplanation("short")[1],/久期/);
+  assert.match(historyReason({code:"027858",group:"growth"},5),/5 年/);
+  assert.match(historyReason({code:"999999",group:"growth"},5),/无匹配/);
+});
+
+import {dividendYear,dividendBalance,investmentView,newMoney,businessCall} from "../docs/js/investment.js";
+import {indexPosition as adviceMarket} from "../docs/js/fundCheck.js";
+
+test("quarterly payouts and reinvested total return use separate bases",()=>{
+  const s={mode:"model",rate:6,growth:6,frequency:4},r=dividendYear(s);
+  assert.equal(r.annual.toFixed(2),"12.50");
+  assert.equal((r.value*4).toFixed(2),"450.02");
+  assert.equal(dividendYear({...s,mode:"total"}).annual.toFixed(2),"6.00");
+  assert.equal(dividendYear({...s,mode:"actual",events:Array(4).fill([.15,1])}).value.toFixed(6),r.value.toFixed(6));
+  assert.equal(dividendYear({mode:"actual",growth:-10,events:[[1,.9]]}).value.toFixed(2),"100.00");
+  for(const attrs of [{rate:-1},{frequency:0},{growth:NaN},{mode:"actual",events:[[.15,0]]},{mode:"actual",events:[]}])
+    assert.equal(dividendYear({...s,...attrs}),null);
+});
+test("new money reconciles and separates horizon from index rank",()=>{
+  for(const mode of ["fixed","flex","long"])for(const n of [1,4,99,100,400,100000000])
+    assert.equal(newMoney(mode,n,null).reduce((t,r)=>t+r.amount,0),n);
+  assert.deepEqual(newMoney("flex",400).map(s=>s.amount),[200,200]);
+  assert.equal(newMoney("long",400).at(-1).group,"reserve");
+  assert.equal(newMoney("long",400,{code:"000922",peRank:10,pbRank:10}).at(-1).group,"reserve");
+  assert.equal(newMoney("long",400,{code:"930955",peRank:50,pbRank:49}).at(-1).group,"incomeReview");
+  assert.equal(newMoney("flex",NaN),null);
+  const high={peRank:96,pbRank:84};
+  assert.match(investmentView("lowvol","long",high).action,/暂停追加/);
+  assert.match(investmentView("lowvol","flex",high).action,/跳过/);
+  assert.match(investmentView("medical","long",{peRank:4,pbRank:7}).action,/盈利修复/);
+  assert.match(businessCall({qualityReady:true,quality:true,dividend:true,candidate:true},1.23),/1.23 元/);
+});
+test("low volatility never borrows another dividend index or a stale quote",()=>{
+  const day="2026-12-31",ctx={day,batch_id:"later",markets:{},errors:[]};
+  const m={day,start:"2020-02-04",end:day,samples:300,code:"930955",pe:11,pb:1,method:"equal",
+    peMedian:10,pbMedian:.95,source:"ETF.run",peRank:90,pbRank:70};
+  ctx.markets.zzhl={...m,code:"000922"};
+  assert.equal(adviceMarket(ctx,"lowvol",day),null);
+  ctx.markets.hl100=m;
+  assert.equal(adviceMarket(ctx,"lowvol",day).pe,11);
+  for(const change of [{code:"000922"},{method:"other"},{source:"bad"},{peMedian:null},{samples:1}]){
+    ctx.markets.hl100={...m,...change};
+    assert.equal(adviceMarket(ctx,"lowvol",day),null);
+  }
+  ctx.markets.hl100=m;
+  assert.equal(adviceMarket(ctx,"lowvol","2027-01-20"),null);
+  ctx.errors=["markets/hl100/timeout"];
+  assert.equal(adviceMarket(ctx,"lowvol",day),null);
+});
+
+test("retail short bond fee example follows the manager on the dated reference",async()=>{
+  const {publicTerms}=await import("../docs/js/fundTerms.js");
+  const t=publicTerms({code:"007364",group:"short"});
+  if(t.checked==="2027-01-01")assert.equal(t.standard,.3);
+});
+
+test("dividend balances reconcile to cents without double-counting total return",()=>{
+  const total=dividendYear({mode:"total",growth:6,rate:6,frequency:4});
+  assert.deepEqual(dividendBalance(400,total),{end:424,profit:24});
+  assert.deepEqual(dividendBalance(0.05,{value:110}),{end:.06,profit:.01});
+  assert.deepEqual(dividendBalance(101.33,{value:0}),{end:0,profit:-101.33});
+  assert.deepEqual(dividendBalance(400,dividendYear({mode:"model",growth:6,rate:6,frequency:4})),
+    {end:450.02,profit:50.02});
+  for(const n of [NaN,Infinity,-1,.001,0,1e18,1.255])assert.equal(dividendBalance(n,total),null);
+  assert.equal(dividendBalance(100,null),null);
+});
+
+import {historyLimit,positionChanges,trackPositions} from "../docs/js/fundBook.js";
+import {repeatedDrafts,settleReview} from "../docs/js/fundImport.js";
+
+test("older books keep working, history tracks amounts only and survives a JSON round trip",()=>{
+  const mk=(amount)=>bookRead({rows:[{code:"000001",name:"研究甲",group:"large",amount,status:"unknown",weight:0}]});
+  assert.equal(mk(100).positions,undefined);
+  const first=mk(100);
+  let b=trackPositions(first,{...first,budget:40});
+  assert.equal(b.positions,undefined);
+  for(let i=1;i<=historyLimit+2;i++)b=trackPositions(b,mk(100+i),i);
+  assert.equal(b.positions.length,historyLimit);
+  assert.equal(b.positions[0].rows[0].amount,113);
+  assert.equal(b.positions.at(-1).rows[0].amount,102);
+  assert.deepEqual(readBook(JSON.stringify(b)),b);
+  const withBad=rows=>bookRead({positions:[{at:42,rows}]});
+  const [r]=b.positions[0].rows;
+  for(const rows of [[],[r,r],[{...r,amount:-1}],[{...r,group:"toString"}],[{...r,name:4}],[{...r,code:"bad"}]])
+    assert.throws(()=>withBad(rows));
+  assert.throws(()=>bookRead({positions:Array(13).fill(b.positions[0])}));
+});
+
+test("position review matches share codes and reconciles amounts including exits and new holdings",()=>{
+  const a={code:"000001",name:"指数甲A",group:"large",amount:3856};
+  const c={...a,code:"000002",name:"指数甲C",amount:5201};
+  const d={...a,code:"000003",name:"指数乙",group:"gold",amount:187};
+  const diff=positionChanges([a,c],[d,{...a,amount:4000}]);
+  assert.equal(diff.a.overlap.length,1);
+  assert.equal(diff.b.overlap.length,0);
+  assert.equal(diff.changes.reduce((n,x)=>n+x.delta,0),diff.delta);
+  assert.deepEqual(diff.changes.map(x=>x.delta),[-5201,187,144]);
+  assert.equal(diff.weights.find(x=>x.key==="gold").end,187);
+  const unknown={...a,code:"",partial:true};
+  assert.equal(positionChanges([unknown],[unknown]).changes.length,2);
+  assert.equal(positionChanges([a],[]).weights[0].right,0);
+  assert.equal(positionChanges([c],[c]).changes.length,0);
+});
+
+test("overlapping screenshots only flag exact copies of coded lines",()=>{
+  const d={code:"000001",name:"指数甲",amount:"30",group:"large",gain:"2",yesterday:"1"};
+  const input=[d,d,{...d,gain:"3"},{...d,code:"000002"},{...d,amount:"32"},{...d,code:""},{...d,code:""}];
+  assert.deepEqual(repeatedDrafts(input.map((draft,index)=>({index,draft}))),[1]);
+});
+
+test("reconciliation keeps untouched funds unless checked and never retires an updated row",()=>{
+  const a={code:"000001",name:"研究甲",group:"large",amount:200,status:"unknown",weight:1000};
+  const b={...a,name:"研究乙",code:"000002",amount:800,route:true,guidePick:true,focus:true,regular:true};
+  const base=bookRead({rows:[a,b]});
+  const result=inspectDrafts(base,[{index:0,draft:{...a,amount:"4"}}],[]);
+  const kept=settleReview(base,result);
+  assert.equal(kept.retained,800);
+  assert.equal(kept.next.rows[1].amount,800);
+  const review=settleReview(base,result,[1]);
+  assert.equal(review.next.rows[0].amount,400);
+  assert.equal(review.released,800);
+  assert.equal(review.retained,0);
+  assert.equal(base.rows[1].amount,800);
+  assert.deepEqual(readBook(JSON.stringify(review.next)),review.next);
+  for(const k of ["route","regular","weight","amount","guidePick","focus"])assert.ok(!review.next.rows[1][k]);
+  for(const ids of [[0],[1,1],[3],[-1]])assert.throws(()=>settleReview(base,result,ids));
+});
+
+import {depositGroups,depositPlan} from "../docs/js/fundResearch.js";
+const depDay="2026-05-01";
+const depFund=(group,code,amount,extra={})=>({code,name:"测试"+code,group,amount,weight:0,method:"buy",checked:depDay,
+  status:"open",minimum:100,...extra});
+test("personal directions: Hang Seng Index, technology and medical are distinct",()=>{
+  assert.equal(prepareDraft({name:"测试恒生指数联接A"},[]).group,"hsi");
+  assert.equal(prepareDraft({name:"测试恒生科技ETF联接A"},[]).group,"hktech");
+  assert.equal(prepareDraft({name:"测试中证医疗ETF联接C"},[]).group,"medical");
+  assert.equal(prepareDraft({name:"测试恒生中国企业指数A"},[]).group,"other");
+  const rows=[depFund("hsi","000101",2000),depFund("hktech","000102",5000),depFund("medical","000103",3000)];
+  const groups=depositGroups(rows);
+  assert.equal(groups.length,3);
+  assert.equal(depositPlan(groups,10000,2000,depDay).held,8000);
+  const items=groups.map(g=>({...g,code:g.funds[0].code}));
+  const p=depositPlan(items,10000,2000,depDay);
+  assert.equal(p.placed,8000);
+  assert.deepEqual(p.lines.map(l=>l.amount),[4000,2400,1600]);
+  assert.equal(depositPlan(items,10000,2000,"2026-05-02").placed,0);
+});
+test("an already reduced cap is used once and an unfilled order stays in cash",()=>{
+  const row=depFund("sp","000104",15000,{status:"capped",limit:353});
+  const [item]=depositGroups([row]);
+  const a={...item,code:row.code,paid:500};
+  const p=depositPlan([a],10000,2000,depDay);
+  assert.equal(p.placed,353);
+  assert.equal(p.held,7147);
+  assert.equal(p.after,15853);
+  for(const changes of [{minimum:400},{minimum:null},{status:"closed"},{limit:null},{method:""},{partial:true}]){
+    assert.equal(depositPlan([{...a,funds:[{...row,...changes}]}],10000,0,depDay).placed,0);
+  }
+  assert.equal(depositPlan([a],500,0,depDay).left,0);
+  assert.ok(depositPlan([a],500,1,depDay).error);
+  assert.ok(depositPlan([{...a,weight:9999}],10000,0,depDay).error);
+  assert.ok(depositPlan([a],2000,-1,depDay).error);
+});
+test("per-direction goals survive backup, never silently switch share classes",()=>{
+  const rows=[depFund("hsi","000100",2500),depFund("hsi","000101",5000)];
+  const directionPlan=[{group:"hsi",code:"000100",weight:10000}];
+  const good=bookRead({rows,directionPlan});
+  assert.deepEqual(good.directionPlan,directionPlan);
+  const restored=bookRead({rows:rows.slice(1),directionPlan});
+  assert.equal(restored.directionPlan[0].code,"");
+  assert.equal(depositGroups(restored.rows,restored.directionPlan)[0].code,"");
+  assert.throws(()=>bookRead({directionPlan:[{...directionPlan[0],weight:9999}]}));
+  assert.throws(()=>bookRead({directionPlan:[...directionPlan,...directionPlan]}));
+  const update=inspectDrafts(good,[{index:0,draft:{...rows[1],amount:"60"}}],[]);
+  assert.equal(settleReview(good,update,[0]).next.directionPlan[0].code,"");
+});
+test("direction gaps conserve every cent and do not finance overweight groups",()=>{
+  const rows=[depFund("large","000001",7777),depFund("sp","000002",1200),depFund("cash","000003",25)];
+  const items=depositGroups(rows).map((g,i)=>({...g,code:g.funds[0].code,weight:[1000,4000,5000][i]}));
+  for(const n of [1,70,101,999,5034,10001,32237]){
+    const p=depositPlan(items,n+50,50,depDay);
+    assert.equal(p.paid+p.reserve+p.held+p.placed,p.gross);
+    assert.equal(p.lines.reduce((n,l)=>n+l.target,0),n);
+    assert.equal(p.lines[0].target,0);
+  }
+});
+
+import {apportion as splitUnits,positiveGap,gapShares,inputFen,formatFen} from "../docs/js/fundMath.js";
+import {createClock,untilFundMidnight} from "../docs/js/fundDay.js";
+import {draftInspector} from "../docs/js/fundImport.js";
+import {fundStore as createBookStore} from "../docs/js/storage/fundStore.js";
+
+test("integer allocations preserve large intermediates, stable ties and whole yuan",()=>{
+  assert.deepEqual(splitUnits(2,[1,1,1]),[1,1,0]);
+  assert.deepEqual(splitUnits(100,[0n,0n]),[0,0]);
+  assert.deepEqual(splitUnits(1,[2n**64n,2n**64n+1n]),[0,1]);
+  assert.equal(positiveGap(199999999999999,99,197999999999999),1n);
+  assert.deepEqual(gapShares(0,10100,[50,50],[0,0],100,100),[5100,5000]);
+  assert.deepEqual(gapShares(1,10099,[5000,5000],[1,0]),[5049,5050]);
+  for(const bad of [-1,1.01,NaN,2**53]){
+    assert.throws(()=>splitUnits(bad,[1,2]));
+    assert.throws(()=>splitUnits(3,[1,bad]));
+  }
+  assert.throws(()=>gapShares(0,1,[100],[0],100,100));
+  assert.throws(()=>gapShares(0,2,[100],[],100));
+});
+
+test("1000 reproducible deposits conserve each cent and exclude all overweight positions",()=>{
+  let state=89073;
+  const rnd=n=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state%n;};
+  for(let i=0;i<1000;i++){
+    const x=rnd(10001),y=rnd(10001-x),weights=[x,y,10000-x-y];
+    const balances=weights.map(()=>rnd(1e8)*1000000+rnd(10000));
+    const total=balances.reduce((a,b)=>a+b),budget=1+rnd(1000000);
+    const allocated=gapShares(total,budget,weights,balances);
+    assert.equal(allocated.reduce((a,b)=>a+b),budget);
+    const gaps=weights.map((w,j)=>BigInt(total+budget)*BigInt(w)-BigInt(balances[j])*10000n);
+    const denominator=gaps.reduce((s,v)=>v>0n?s+v:s,0n);
+    allocated.forEach((n,j)=>{
+      if(gaps[j]<=0n)assert.equal(n,0);
+      else{
+        const error=BigInt(n)*denominator-gaps[j]*BigInt(budget);
+        assert.ok(error<denominator&&error>-denominator);
+      }
+    });
+  }
+});
+
+test("amount inputs distinguish blank, zero, invalid and valid decimals",()=>{
+  const field=(value,valid=true)=>({value,validity:{valid},valueAsNumber:Number(value)});
+  assert.equal(inputFen(field("")),0);
+  assert.equal(inputFen(field(""),null),null);
+  assert.equal(inputFen(field("0"),null),0);
+  assert.ok(Number.isNaN(inputFen(field("",false))));
+  assert.ok(Number.isNaN(inputFen(field("1.234",false))));
+  assert.equal(inputFen(field("1.15")),115);
+  assert.equal(formatFen(-101),"-1.01");
+});
+
+test("Beijing date rolls at midnight, regardless of device time zone",()=>{
+  assert.equal(untilFundMidnight(Date.parse("2026-12-31T15:59:59.999Z")),1);
+  assert.equal(untilFundMidnight(Date.parse("2026-12-31T16:00:00Z")),86400000);
+  assert.equal(untilFundMidnight(Date.parse("2027-01-01T00:00:00Z")),57600000);
+});
+test("fund tools share one timer, wake after sleep and release closed panels",()=>{
+  let time=Date.parse("2026-12-31T15:59:59.999Z"),a=0,b=0,id=0;
+  const pending=new Map(),win=new EventTarget(),doc=new EventTarget(),panel=new EventTarget();
+  win.setTimeout=(fn,ms)=>{pending.set(++id,{fn,ms});return id;};
+  win.clearTimeout=key=>pending.delete(key);
+  panel.open=true;
+  const clock=createClock(win,doc,()=>time);
+  const stop=clock.subscribe(()=>a++);
+  clock.subscribe(()=>b++,panel);
+  assert.equal(pending.size,1);
+  const task=[...pending.values()][0];
+  assert.ok(task.ms>=1&&task.ms<=100);
+  time+=task.ms;
+  task.fn();
+  doc.dispatchEvent(new Event("visibilitychange"));
+  win.dispatchEvent(new Event("focus"));
+  assert.deepEqual([a,b,pending.size],[1,1,1]);
+  time+=3*86400000;
+  win.dispatchEvent(new Event("pageshow"));
+  assert.deepEqual([a,b,pending.size],[2,2,1]);
+  panel.dispatchEvent(new Event("close"));
+  time+=86400000;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual([a,b,pending.size],[3,2,1]);
+  stop();stop();
+  win.dispatchEvent(new Event("focus"));
+  assert.equal(pending.size,0);
+});
+
+test("import validation reuses only indexes, never a previous selection or its errors",()=>{
+  const base=bookRead({}),inspect=draftInspector(base,importCatalog);
+  const draft={...importCatalog[0],amount:"2.01"};
+  const rows=[{index:0,draft},{index:1,draft:{...draft}}];
+  assert.equal(inspect(rows).blocked.size,2);
+  rows[1].draft={...importCatalog[1],amount:"2.22"};
+  assert.equal(inspect(rows).blocked.size,0);
+  rows[1].draft.amount="";
+  assert.equal(inspect(rows,{image:true}).blocked.size,1);
+  assert.equal(inspect(rows.slice(0,1),{image:true}).entries[0].next.amount,201);
+  assert.deepEqual(base.rows,[]);
+});
+
+test("exports reject unreadable, corrupt or newer storage and exclude recovery copies",()=>{
+  let raw=null,blocked=false;
+  const io=()=>({getItem(){if(blocked)throw Error("denied");return raw;},setItem(k,v){raw=v;}});
+  const store=createBookStore(null,io);
+  assert.throws(()=>store.exportJSON());
+  const empty=store.read().book;
+  assert.deepEqual(JSON.parse(store.exportJSON()),empty);
+  store.write({...empty,budget:333},{checkpoint:true});
+  assert.ok(JSON.parse(raw).importUndo);
+  assert.ok(!Object.hasOwn(JSON.parse(store.exportJSON()),"importUndo"));
+  blocked=true;
+  assert.throws(()=>store.exportJSON());
+  blocked=false;
+  raw=JSON.stringify({...empty,budget:999});
+  assert.throws(()=>store.exportJSON(),e=>e.conflict);
+  store.read();
+  assert.equal(JSON.parse(store.exportJSON()).budget,999);
+  raw="broken";
+  assert.ok(store.read().warning);
+  assert.throws(()=>store.exportJSON());
+  assert.equal(raw,"broken");
+});
+
+test("reordering, editing a fee or changing the display leaves history unchanged",()=>{
+  const rows=[depFund("large","900001",111),depFund("large","900002",222)];
+  const first=bookRead({rows});
+  const next=bookRead({rows:[{...rows[1],profile:{annual:1}},rows[0]]});
+  assert.equal(trackPositions(first,next),next);
+  const changed=bookRead({rows:[rows[1],{...rows[0],amount:112}]});
+  assert.deepEqual(trackPositions(first,changed,123).positions[0].rows.map(r=>r.amount),[111,222]);
+});
+
+test("paste preserves blank spreadsheet columns, quotes and separators in headings",()=>{
+  const tsv="\ufeff\r\n\t基金代码\t持有金额\t持有收益\r\n1\t007339\t8.02\t-2.00";
+  assert.deepEqual(tableDrafts(splitList(tsv)),[{code:"007339",amount:"8.02",gain:"-2.00"}]);
+  const csv='基金名称,持有金额,"来源;附注"\n"测试,基金","1,002.30","A;B"';
+  assert.deepEqual(tableDrafts(splitList(csv)),[{name:"测试,基金",amount:"1,002.30"}]);
+  const multiline='基金名称,持有金额,"来源\n;附注"\n"测试""A",2,xyz';
+  assert.equal(tableDrafts(splitList(multiline))[0].name,'测试"A');
+  assert.throws(()=>splitList("a ".repeat(81)),/过大/);
+  assert.throws(()=>splitList("a\n".repeat(501)),/过大/);
+});
+
+test("shared names require a code and accept either matching share without relying on catalog order",async()=>{
+  const {draftReader}=await import("../docs/js/fundImport.js");
+  const catalog=["880001","880002"].map(code=>({name:"同名样本",code,group:"large"}));
+  const held=[{code:"880003",name:"本地样本A",group:"gold"}];
+  for(const ordered of [catalog,catalog.slice().reverse()]){
+    const prepare=draftReader(ordered,held);
+    assert.equal(prepare({name:"同名样本"}).code,"");
+    assert.equal(prepare({name:held[0].name}).code,"");
+    assert.equal(prepare({code:held[0].code}).name,held[0].name);
+    const inspect=draftInspector(bookRead({}),ordered);
+    assert.equal(inspect(catalog.map((fund,index)=>({index,draft:prepare(fund)}))).issues.length,0);
+    assert.equal(inspect([{index:0,draft:prepare({...catalog[0],code:"880004"})}]).issues.length,1);
+  }
 });

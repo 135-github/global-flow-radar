@@ -46,7 +46,7 @@ function reviewView(doc) {
     ${timeline}</article><div class="hy-body"><article class="hy-card">
     <h4>本批变化</h4><p>${esc(doc.generated_at.slice(0,10))} · ${events.length} 项</p>
     ${events.length?events.map(e=>`<p><strong>${esc(topics[e.key].topic)}</strong>　${esc(e.period)}<br>${esc(updates[e.kind])}</p>`).join(""):"<p>这次没有新增观察、轮次结算或历史修订。</p>"}</article>
-    <article class="hy-card"><h4>待核对</h4><p>${waiting.length?waiting.map(r=>esc(topics[r.key].topic)).join("、"):"当前没有已到期且缺少资料的专题。"}</p>
+    <article class="hy-card"><h4>到期后缺少数据</h4><p>${waiting.length?waiting.map(r=>esc(topics[r.key].topic)).join("、"):"当前没有已到期且缺少资料的专题。"}</p>
     <p>缺报时保留原记录。后续采集会再核对，修订值单独列出。</p></article></div></div>`;
 }
 

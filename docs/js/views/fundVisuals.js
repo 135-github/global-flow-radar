@@ -6,6 +6,7 @@ const paths={
   pair:"M4 5h6v14H4zM14 5h6v14h-6zM4 10h6m4 4h6",
   weights:"M10 3a9 9 0 1 0 11 11H10ZM14 3v7h7a9 9 0 0 0-7-7Z",
   journal:"M5 4h14v16H5ZM3 8h4m-4 4h4m-4 4h4m3-8h5m-5 4h5",
+  hk:"M2 20h20M5 17V9h4v8m3 0V5l4-2v14m3 0v-6",
   cn:"M4 20V10m8 10V4m8 16v-7M2 20h20",
   us:"M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
   bond:"M3 8l9-5 9 5v1H3zM6 12v5m6-5v5m6-5v5M3 20h18",

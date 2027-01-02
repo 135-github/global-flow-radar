@@ -1,12 +1,18 @@
 import {escHtml as h} from "../format.js";
 import {availability,states} from "../fundBook.js";
 import {ring} from "./fundVisuals.js";
-import {contribution,sleeve,strategies} from "../fundGuide.js";
+import {contribution,hkRisk,sleeve,strategies} from "../fundGuide.js";
 
-const yuan=n=>(n/100).toLocaleString("zh-CN",{maximumFractionDigits:2});
+const currency=new Intl.NumberFormat("zh-CN",{maximumFractionDigits:2});
+const yuan=n=>currency.format(n/100);
 let pending;
 export const guideDefaults=book=>pending?.book===book?pending.guide:book.guide||{choice:1,budget:100};
 const planLink='<a href="#/tab/funds?section=fund-plan">选择基金与核对限额 →</a>';
+function studyLink(label){
+  return document.getElementById("local-fund-reading")&&location.protocol==="file:"?
+    `<button class="ctrl-btn" data-fund="handbook:study">${label} →</button>`:
+    `<a href="四组指数与定投方案.html" target="_blank" rel="noreferrer noopener">${label} ↗</a>`;
+}
 export function reviewMatch(row,review) {
   return review?.items?.find(x=>x.group===row.group&&x.name===row.name&&(!x.code||x.code===row.code));
 }
@@ -25,9 +31,9 @@ export function guideView(book,review,full=false) {
       ${logged?"<small>请先扣除已安排的扣款和在途资金。</small>":""}
       <div data-show-guide aria-live="polite"></div>
       <div class="fd-actions"><button class="ctrl-btn">保存此方案</button>${full?"":planLink}<span role="status"></span></div>
-      <small>方案仅保存在本机。此处与手动预算、自定目标分别计算，避免重复投入。</small>
+      <small>只填能长期投入的金额，近期用款请先留出。方案仅保存在本机。此处与手动预算、自定目标分别计算，避免重复投入。</small>
     </form>
-    ${review&&logged&&book.rows.some(r=>reviewMatch(r,review))?`<div class="fg-tip">${h(review.reminder)} <a href="四组指数与定投方案.html" target="_blank" rel="noreferrer noopener">完整研究与曲线 ↗</a></div>`:""}
+    ${review&&logged&&book.rows.some(r=>reviewMatch(r,review))?`<div class="fg-tip">${h(review.reminder)} ${studyLink("完整研究与曲线")}</div>`:""}
   </section>`;
 }
 
@@ -35,7 +41,7 @@ function entries(line,book,review) {
   if(!line.funds.length)return '<small>清单中暂无此类基金</small>';
   const options=line.funds.map(row=>{
     const i=book.rows.indexOf(row);
-    return `<option value="${i}" ${row.guidePick?"selected":""}>${row.focus?"★ ":""}${h(row.name)} · ${states[availability(row)]}</option>`;
+    return `<option value="${i}" ${row.guidePick?"selected":""}>${row.focus?"★ ":""}${h(row.name)}${availability(row)==="unknown"?"":" · "+states[availability(row)]}</option>`;
   });
   const ref=line.funds.find(r=>reviewMatch(r,review)?.preferred);
   return `<select aria-label="${line.label}补差入口" data-guide-route="${line.key}"><option value="">只看试算，未选基金</option>${options.join("")}</select>
@@ -43,24 +49,25 @@ function entries(line,book,review) {
 }
 
 function display(plan,profile,book,full,review) {
-  const {lines,total,outside,decline,current}=plan;
+  const {lines,total,base,retained,outside,decline,current}=plan;
   const pct=v=>v.toFixed(1)+"%";
   const blocked=outside>0;
   const example=!total||blocked;
   return `<p>${profile.note}</p>
-    ${blocked?`<p class="fd-warn">另有 ${yuan(outside)} 元在港股、现金、其他美股或待分类中。请先核对分类，现仅显示目标示例，暂停按持仓补差。</p>`:""}
+    ${retained?`<small>港股 ${yuan(retained)} 元，占总资产 ${pct(retained*100/total)}，保留原额。下表比例只看其余五类。如需给港股分配新增资金，请用「按我的方向补差」。</small>`:""}
+    ${blocked?`<p class="fd-warn">另有 ${yuan(outside)} 元在现金、其他美股或待分类中。请先核对分类，现仅显示目标示例，暂停按持仓补差。</p>`:""}
     <div class="fx-guide-grid">
       ${ring(lines.map(l=>({key:l.key,pct:l.weight})),"目标权益",lines.filter(l=>["sp","nas","cn"].includes(l.key)).reduce((v,l)=>v+l.weight,0)+"%")}
       <div class="fx-lines">
     <div class="fg-line fg-head"><span>方向</span><span>当前</span><span>目标</span><span>${blocked?"待分类":example?"示例金额":"本次补差"}</span></div>
-    ${lines.map(l=>`<button type="button" class="fg-line" aria-pressed="false" data-allocation><span><i class="fg-${l.key}"></i>${l.label}</span><span>${total?pct(l.value*100/total):"—"}</span><span>${l.weight}%</span><strong>${blocked?"—":l.add+" 元"}</strong></button>
+    ${lines.map(l=>`<button type="button" class="fg-line" aria-pressed="false" data-allocation><span><i class="fg-${l.key}"></i>${l.label}</span><span>${base?pct(l.value*100/base):"—"}</span><span>${l.weight}%</span><strong>${blocked?"—":l.add+" 元"}</strong></button>
       `).join("")}</div></div>
     ${full&&!blocked?lines.filter(l=>l.funds.length).map(l=>`<div class="fg-route"><div><small>${l.label} · 补差入口</small>${entries(l,book,review)}</div>
-      <small>${!l.add?"本次无需增加":!l.row?"未指定，暂留":l.today?`当日可安排 ${yuan(l.today)} 元${l.days>1?" · 超额部分暂留":""}`:states[l.status]+" · 暂留"}</small></div>`).join(""):""}
+      <small>${!l.add?"本次无需增加":!l.row?"未指定，暂留":l.today?`当日可安排 ${yuan(l.today)} 元${l.days>1?" · 超额部分暂留":""}`:(l.row.minimum&&["open","capped"].includes(l.status)?"未达起购额":l.status==="unknown"?"下单前填写额度":states[l.status])+" · 暂留"}</small></div>`).join(""):""}
     ${full&&!blocked&&!book.rows.length?`<div class="fd-result">这是示例分配。${plan.held?`<a href="#/tab/funds?section=fund-list">先选基金</a>，再核对当天可用额度。`:""}</div>`:
       full&&!blocked?`<div class="fd-result">按今日已核对额度，暂留 <b>${yuan(plan.held)} 元</b>。仅按今天一次计算，最低申购金额、实际费用和后续可用额度请在提交前确认。</div>`:""}
-    <div class="fg-stress"><span>同步下跌情景</span><span>${current==null?"":"当前 "+current.toFixed(2)+"%　"}目标 <b>${decline.toFixed(2)}%</b></span></div>
-    <details class="fx-method"><summary>计算方法和下跌假设</summary><small class="fg-method">先按新增后总额算目标，只给低于目标的方向补差，按缺口比例分配到整元。境内权益包含所有国内股票基金，债券含全部期限。假设债券、境内权益、标普、纳指与黄金分别下跌 3%、30%、30%、40%、10%，均按人民币计。示例不代表预测或最大亏损。</small></details>`;
+    <div class="fg-stress"><span>同步下跌情景${retained&&!blocked?"（含港股）":""}</span><span>${current==null?"":"当前 "+current.toFixed(2)+"%　"}${blocked?"示例":"目标"} <b>${decline.toFixed(2)}%</b></span></div>
+    <details class="fx-method"><summary>计算方法和下跌假设</summary><small class="fg-method">按五类持仓与新增资金之和算目标，只给低于目标的方向补差，按缺口比例分配到整元。境内权益含国内宽基、红利及行业基金，债券含全部期限。假设债券、境内权益、标普、纳指与黄金分别下跌 3%、30%、30%、40%、10%${retained&&!blocked?`，港股下跌 ${-hkRisk.shock}%`:""}，均按人民币计。示例不代表预测或最大亏损。</small></details>`;
 }
 
 export function bindGuide(host,getBook,save,review) {
@@ -123,6 +130,6 @@ export function reviewNotes(book,review) {
       <p>${h(g.note)}</p>
       ${g.funds.map(f=>`<div class="fg-item"><strong>${h(f.name)} · ${h(f.code)}</strong><small>${h(f.status)}　${h(f.fees)}</small><div>${h(f.performance)}</div></div>`).join("")}</details>`).join("")}
     <small>${h(review.method)}</small>
-    <a href="四组指数与定投方案.html" target="_blank" rel="noopener noreferrer">查看历史回撤、长期曲线和逐笔建议 ↗</a>
+    ${studyLink("查看历史回撤、长期曲线和逐笔建议")}
   </section>`;
 }

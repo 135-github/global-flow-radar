@@ -37,7 +37,7 @@ def check_shelf(browser, base, width, dest=None):
         strip=q("#fund-list [data-strip]")
         strip.wait_for()
         q("[data-company-list]").wait_for()
-        assert q(".fd-product").count()==35 and q(".fd-filters [type=search]").input_value()==""
+        assert q(".fd-product").count()==37 and q(".fd-filters [type=search]").input_value()==""
         active=q("#fund-list [data-current-card]")
         assert active.get_attribute("data-item")=="110020"
         shot("browse")
@@ -79,7 +79,7 @@ def check_shelf(browser, base, width, dest=None):
         strip.press("ArrowRight")
         assert active.get_attribute("data-item")=="007339"
         q("#fund-list [data-layout]").click()
-        assert q(".fs-flat .fd-product").count()==35
+        assert q(".fs-flat .fd-product").count()==37
         q("#fund-list [data-layout]").click()
         find=q(".fd-filters input[type=search]")
         find.fill("纳指")
@@ -87,7 +87,7 @@ def check_shelf(browser, base, width, dest=None):
         find.fill("xxyyzz")
         assert not q(".fd-product").count()
         q("[data-fund=reset]").click()
-        assert q(".fd-product").count()==35
+        assert q(".fd-product").count()==37
         # Open and submit within one JS task, before the lazy directory can resolve.
         p.evaluate("""()=>{
             const input=document.getElementById('cmd-input');
@@ -208,9 +208,11 @@ def check_storage(browser, base):
         second.locator("[type=submit]").click()
         assert [row["code"] for row in saved()["rows"]]==["007339","007364"]
         b.locator("[data-ic-close]").click()
+        b.locator(".rd-examples > summary").click()
         b.locator("#fund-book [name=incoming]").fill("235")
         b.locator("#fund-book [data-guide] .fd-actions button").click()
         assert saved()["guide"]["budget"]==235
+        b.evaluate("location.hash='#/tab/funds?section=fund-review'")
         b.locator(".fd-tracking summary").click()
         b.locator("[data-events] [name=date]").fill("2025-01-02")
         b.locator("[name=eventAmount]").fill("83")

@@ -1,3 +1,5 @@
+import {termDetails} from "./fundTermsView.js";
+import {historyReason,publicTerms} from "../fundTerms.js";
 import {fresh} from "../discovery.js";
 import {today,groups,indexed} from "../fundBook.js";
 import {escHtml as h} from "../format.js";
@@ -25,10 +27,14 @@ export function evidence(data,group,ranked,catalog,years,day=today()){
     const ok=info&&fresh(info.day,day,7)&&info.day<=data.day;
     const stats=ready&&ok&&info.day>=dates.at(-1)&&candidate.rows?.[r.code];
     const statsOK=measured(stats,dates?.length);
-    const te=ok&&Number.isFinite(info.te)&&info.te>=0&&info.te<=100?info.te:null;
+    const snapshotTe=ok&&Number.isFinite(info.te)&&info.te>=0&&info.te<=100?info.te:null;
+    const refTerms=ref&&publicTerms(r);
+    const teConflict=!!(ok&&refTerms?.checked&&refTerms.day===info.day&&
+      refTerms.checked>=data.day&&Number.isFinite(refTerms.te)&&snapshotTe!==null&&refTerms.te!==snapshotTe);
+    const te=teConflict?refTerms.te:snapshotTe;
     const fee=ref&&Number.isFinite(ref.service)?+(ref.management+ref.custody+ref.service).toFixed(4):null;
-    return {...item,listed:!!ref,te,fee,stamp:ok?info.day:null,stats:statsOK?stats:null,
-      complete:!!(item.eligible&&indexed.includes(group)&&statsOK&&te!==null)};
+    return {...item,listed:!!ref,te,snapshotTe,teConflict,fee,stamp:ok?info.day:null,stats:statsOK?stats:null,
+      complete:!!(item.eligible&&indexed.includes(group)&&statsOK&&te!==null&&!teConflict)};
   });
   const verified=entries.filter(t=>t.complete);
   // Pareto screen, without arbitrary weights or treating unknowns as zeros.
@@ -108,7 +114,7 @@ function graph(root,dates,entries,state){
     graph(root,dates,entries,state);
   });
 }
-function renderRows(entries,book,comparable){
+function renderRows(entries,book,comparable,years){
   return entries.map(e=>{
     const {row:r,stats:s,fee,te}=e;
     const idx=book.rows.indexOf(r);
@@ -118,13 +124,18 @@ function renderRows(entries,book,comparable){
     const flag=idx<0?"公开样本":r.amount?"已持有":"我的候选";
     let mark=e.eligible?"费用可比":flag;
     if(e.complete)mark=!comparable?"资料已核":e.better?"可对照 "+h(e.better):"通过初筛";
-    const cost=Number.isFinite(e.cost)&&!r.partial?yuan(e.cost):"待核对";
+    const trial=e.cost==null&&e.reference;
+    const cost=Number.isFinite(e.cost)&&!r.partial?yuan(e.cost):trial?yuan(trial.cost):"无匹配费率";
+    const terms=publicTerms(r);
     return `<article class="fc-item">
       <div class="fc-name"><b>${h(r.name)}</b><small>${mark}</small></div>
-      <small>${h(r.code||"代码待核")} · ${e.stamp?"净值 "+e.stamp:"净值待核"}${r.focus?" · 重点":""}${idx>=0&&flag!==mark?" · "+flag:""}</small>
+      <small>${h(r.code||"缺代码")} · ${e.stamp?"净值 "+e.stamp:terms?"存档净值 "+terms.day:"无同期净值"}${r.focus?" · 重点":""}${idx>=0&&flag!==mark?" · "+flag:""}</small>
       <div class="fc-grid">${line("累计回报",pct(s?.total))}${line("年化回报",pct(s?.annual))}${line("最大回撤",pct(s?.drawdown))}
-      ${line("年化跟踪误差",pct(te))}${line(Number.isFinite(personal.annual)?"自填年费":"公开年费",pct(personal.annual??fee))}${line("预计总费用",cost)}</div>
-      <small>${e.eligible?(r.status==="capped"?"今日限额 "+yuan(r.limit)+" · ":"今日已核实可购 · "):""}${s?"":"区间数据不足或待核。"}${e.reasons.length?e.reasons.join(" · "):"费用资料已核对"}${Number.isFinite(personal.error)?" · 自填误差 "+pct(personal.error):""}${Number.isFinite(personal.scale)?" · 规模 "+personal.scale+" 亿":""}</small>
+      ${line(te==null&&terms?.te!=null?"存档跟踪误差":"年化跟踪误差",terms?.group==="pure"?"不适用":terms&&te==null&&terms.te==null?"还未披露":pct(te??terms?.te))}${line(terms?.firstYear?"首年费率":Number.isFinite(personal.annual)?"记录年费":"公开年费",pct(personal.annual??fee))}${line(trial?"原费率示例":"预计总费用",cost)}</div>
+      <small>${e.eligible?(r.status==="capped"?"今日限额 "+yuan(r.limit)+" · ":"今日已核实可购 · "):""}${s?"":historyReason(r,years)+"。"}${e.reasons.length?e.reasons.join(" · "):"费用资料已核对"}${Number.isFinite(personal.error)?" · 记录误差 "+pct(personal.error):""}${Number.isFinite(personal.scale)?" · 规模 "+personal.scale+" 亿":""}</small>
+      ${!s&&terms?termDetails(r):""}
+      ${e.teConflict?`<small>同日快照 ${pct(e.snapshotTe)}，资料页 ${pct(e.te)}。数值存在差异，不参与综合排序。</small>`:""}
+      ${trial?`<small>按申购原费率 ${pct(trial.buy)} 试算，未计渠道折扣，不参与筛选。</small>`:""}
       <div class="fc-foot">${code?`<a href="https://fund.eastmoney.com/${code}.html" target="_blank" rel="noopener noreferrer">核对资料 ↗</a>`:""}
         ${e.listed?htmlButton("check:"+code,"定投前检查")+htmlButton("compound:"+code,"看持仓"):""}${htmlButton(idx<0?"sample:"+code:"edit:"+idx,idx<0?"加入核对":"核对申购与费用")}</div>
     </article>`;
@@ -164,7 +175,7 @@ export function drawComparison(root,data,ranked,group,catalog,book,state){
       <p>切换年限或核对下方资料。数据补齐前不显示这组对比。</p>
       ${rows.some(e=>e.stats)?'<button type="button" data-other-series class="ctrl-btn">看其他有数据的份额</button>':""}</div>`:
       rows.some(e=>e.stats)?'<div class="fc-chart"><b>同一天投入 100 元</b><div data-fc-chart></div></div>':""}
-    <div class="fc-cards">${renderRows(rows,book,verified.length>1)||'<p>没有匹配的份额。切回“全部”可核对申购状态与资料。</p>'}</div>
+    <div class="fc-cards">${renderRows(rows,book,verified.length>1,years)||'<p>没有匹配的份额。切回“全部”可核对申购状态与资料。</p>'}</div>
     <div class="fc-method"><small>数据来自天天基金净值与份额资料。按人民币净值计算，分红再投入，回撤用每日数据，图表取各月共同净值日。历史回报已计运作费，未扣个人申赎费。跟踪误差为来源列示的年化值，统计区间未明，切换年限时保持不变。</small>
     <small>初筛只含今日核实可购、额度足够、费用和指标齐全的同指数份额。若另一份额的预计费用、回撤和跟踪误差都不高，回报不低，并且至少一项更好，会标出对照代码。差异可能很小，历史优势不代表未来收益。</small></div>`;
   const chart=root.querySelector("[data-fc-chart]");

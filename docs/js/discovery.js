@@ -1,6 +1,7 @@
+import {positiveGap} from "./fundMath.js";
 import {allowed,apportion,availability,groups,sum,today} from "./fundBook.js";
 
-export const markets={cyb:"创业板指",zzyl:"中证医疗",hstech:"恒生科技",hs300:"沪深300",zzhl:"中证红利",hsi:"恒生指数",zz500:"中证500",kc50:"科创50"};
+export const markets={cyb:"创业板指",zzyl:"中证医疗",hstech:"恒生科技",hs300:"沪深300",zzhl:"中证红利",hl100:"红利低波100",hsi:"恒生指数",zz500:"中证500",kc50:"科创50"};
 export const research={
   "110026":["cyb","高端制造与算力","观察储能和光通信订单能否带动扣非利润、经营现金流一起增长。","若扩产快于需求、应收增长快于收入，低估值可能反映利润见顶。"],
   "017937":["zzyl","医疗服务与器械","观察设备更新、诊疗量和应收回款能否持续改善。","集采降价、医院预算收紧或回款放缓都可能抵消需求增长。"],
@@ -17,11 +18,18 @@ export const fresh=(stamp,day,limit=5)=>{
   return age>=0&&age<=limit;
 };
 export function usable(data,section,key,day=today()) {
-  const row=data?.[section]?.[key];
+  // This dated supplement is only for the batch built before the 930955 collector.
+  const supplement=section==="markets"&&key==="hl100"&&data?.batch_id==="e6d5f08508f8e822"&&
+    data.day==="2026-12-31"&&!Object.hasOwn(data.markets||{},key);
+  const row=supplement?{code:"930955",day:data.day,end:data.day,start:"2020-02-04",samples:1680,
+    source:"ETF.run",method:"equal",pe:12.07,peRank:97.38,pb:1.05,pbRank:84.35,peMedian:10.19,pbMedian:.96,yieldTTM:4.61}:data?.[section]?.[key];
   if(!row||data.errors?.some(e=>e.startsWith(section+"/"+key+"/"))||!fresh(data.day,day)||
     !fresh(row.day,day,section==="positions"?160:section==="funds"?10:5))return null;
   if(section==="markets"&&(![row.pe,row.pb].every(v=>Number.isFinite(v)&&v>0)||
     ![row.peRank,row.pbRank].every(v=>Number.isFinite(v)&&v>=0&&v<=100)||!(row.samples>=52)))return null;
+  if(section==="markets"&&key==="hl100"&&(row.code!=="930955"||row.method!=="equal"||row.source!=="ETF.run"||
+    !Number.isInteger(row.samples)||row.samples<252||!(row.start<row.end&&row.end===row.day&&row.day<=data.day)||
+    ![row.peMedian,row.pbMedian].every(x=>Number.isFinite(x)&&x>0)))return null;
   return row;
 }
 export const low=m=>!!m&&m.peRank<=20&&m.pbRank<=20;
@@ -123,7 +131,8 @@ export function participation(company, funds, rows, data, day=today(), positions
     const exact=row&&!row.partial&&row.group===fund.group;
     const status=exact?availability(row,day):"unknown";
     const allowed=status==="open"||(status==="capped"&&Number.isSafeInteger(row.limit)&&row.limit>0);
-    const market=fund.group==="large"?usable(data,"markets","hs300",day):null;
+    const market=fund.group==="large"?usable(data,"markets","hs300",day):
+      fund.group==="lowvol"?usable(data,"markets","hl100",day):null;
     const link={code:pos.base,day:pos.day,weight:hold.weight};
     routes.push({fund,link,etf:pos.etf,market,row,i,exact,status,allowed,detail:hold,exposure:hold.weight});
   }
@@ -193,11 +202,12 @@ export function nextDeposit(rows,budget,targets,day=today()){
     const selected=funds.filter(r=>r.focus||r.route||r.guidePick);
     const row=selected.length===1?selected[0]:funds.length===1?funds[0]:null;
     const amount=sum(funds,"amount");
-    return {name,amount,row,funds,gap:Math.max(0,(total+budget)*targets[i]-amount*100)};
+    return {name,amount,row,funds,gap:positiveGap(total+budget,targets[i],amount)};
   });
   const outside=total-sum(lines,"amount");
   const shares=apportion(outside?0:budget,lines.map(l=>l.gap));
   lines.forEach((l,i)=>{
+    l.gap=Number(l.gap);
     l.share=shares[i];
     l.available=l.row?.code&&!l.row.partial?allowed(l.row,l.share,day):0;
   });

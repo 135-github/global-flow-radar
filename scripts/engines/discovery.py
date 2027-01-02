@@ -15,7 +15,7 @@ TARGETS = {"110020": "510310", "009051": "515180", "110026": "159915",
            "017937": "159847", "013308": "513010", "022459": "159361"}
 MARKETS = {"cyb": "399006", "zzyl": "399989", "hstech": "HSTECH",
            "hs300": "000300", "zzhl": "000922", "hsi": "HSI",
-           "zz500": "000905", "kc50": "000688"}
+           "zz500": "000905", "kc50": "000688", "hl100": "930955"}
 WATCH = {"cyb": "110026", "zzyl": "017937", "hstech": "013308", "hs300": "110020", "zzhl": "009051"}
 CST = timezone(timedelta(hours=8))
 RULE = "value-v1"
@@ -123,7 +123,51 @@ def valuation(html, code, day):
     return result
 
 
-def holdings(html, code, day):
+LOWVOL_URL = "https://www.etf.run/index/CSI/930955"
+
+
+def lowvol_valuation(html, code, day):
+    """Match the equal-weight panel, its dated public sample and its two reported percentiles."""
+    visible = plain(re.sub(r"<(script|style)\b.*?</\1>", "", html, flags=re.S | re.I))
+    if code != "930955" or "红利低波100" not in visible:
+        raise ValueError("wrong dividend index")
+    match = re.search(r"指数代码\s*930955\s*，更新至\s*(\d{4}/\d\d/\d\d)", visible)
+    stamp = match[1].replace("/", "-") if match else ""
+    if not 0 <= (date.fromisoformat(day)-date.fromisoformat(stamp)).days <= 5:
+        raise ValueError("stale or future index")
+    raw = html.replace('\\"', '"')
+    marker = '"compressedIndexDaily":'
+    if raw.count(marker) != 1:
+        raise ValueError("missing or ambiguous prices")
+    daily = json.JSONDecoder().raw_decode(raw.split(marker, 1)[1].lstrip())[0]
+    fields, rows = daily["fieldNames"], daily["values"]
+    if len(rows) < 252 or len(set(fields)) != len(fields):
+        raise ValueError("incomplete series")
+    dates = [date.fromisoformat(r[fields.index("date")]) for r in rows]
+    if dates != sorted(set(dates)) or dates[-1].isoformat() != stamp:
+        raise ValueError("index dates do not agree")
+    last = dict(zip(fields, rows[-1], strict=True))
+    out = dict(day=stamp, start=dates[0].isoformat(), end=stamp, code=code,
+               samples=len(rows), source="ETF.run", method="equal")
+    for key, label in (("Pe", "市盈"), ("Pb", "市净")):
+        panel = visible.split("指数的等权"+label+"数据", 1)[1].split("率平均值", 1)[0]
+        rank = float(re.search(r"当前分位\s*([\d.]+)%", panel)[1])
+        value = float(re.search("最新"+label+r"率\s*([\d.]+)", panel)[1])
+        median = float(re.search(r"50%\s*分位\s*([\d.]+)", panel)[1])
+        if not (0 < value < 10000 and 0 < median < 10000 and 0 <= rank <= 100
+                and abs(value-last["equalWeighted"+key+"Ttm"]) <= .0051
+                and abs(rank-100*last["history"+key+"Percentile"]) <= .0051):
+            raise ValueError("different price fields")
+        out[key.lower()] = value
+        out[key.lower()+"Rank"] = rank
+        out[key.lower()+"Median"] = median
+    payout = re.search(r"最新股息率\s*([\d.]+)%", visible)
+    if payout and 0 < float(payout[1]) <= 100:
+        out["yieldTTM"] = float(payout[1])
+    return out
+
+
+def holdings(html, code, day, *, direct=False):
     # Only the first (latest) dated table, never combine quarters.
     first = html.split("</table>", 1)[0]
     stamp = re.search(r"截止至[：:]\s*(\d{4}-\d\d-\d\d)", plain(first))[1]
@@ -140,8 +184,16 @@ def holdings(html, code, day):
         top.append(dict(code=cells[1], name=cells[2], weight=float(weight[:-1])))
         if len(top) == 10:
             break
-    if (len({r["code"] for r in top}) != 10 or any(r["weight"] <= 0 for r in top)
+    if (not top or len({r["code"] for r in top}) != len(top)
             or sum(r["weight"] for r in top) > 100.1):
+        raise ValueError("incomplete top ten")
+    # A feeder may disclose just one or two direct holdings, rounded to 0.00%.
+    # Keep those below reporting precision in the undistributed remainder.
+    if direct:
+        if "股票代码" not in plain(first) or "占净值" not in plain(first):
+            raise ValueError("wrong direct holdings table")
+        top = [r for r in top if r["weight"] > 0]
+    elif len(top) != 10 or any(r["weight"] <= 0 for r in top):
         raise ValueError("incomplete top ten")
     return dict(day=stamp, etf=code, top=top)
 
@@ -271,7 +323,10 @@ def collect(day, batch, previous, get=fetch):
         jobs.append((section, key, url, read, identity))
 
     for slug, code in MARKETS.items():
-        queue("markets", slug, f"https://baifenwei.com/index/{slug}/", valuation, code)
+        if slug == "hl100":
+            queue("markets", slug, LOWVOL_URL, lowvol_valuation, code)
+        else:
+            queue("markets", slug, f"https://baifenwei.com/index/{slug}/", valuation, code)
     for code, etf in TARGETS.items():
         queue("feeders", code, f"https://www.efunds.com.cn/fund/{code}.shtml", feeder, code)
         queue("positions", code, "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?"
@@ -393,6 +448,10 @@ def validate(data, stock):
     for key, m in data["markets"].items():
         assert m["code"] == MARKETS[key] and m["start"] < m["end"] <= m["day"] <= data["day"]
         assert m["pe"] > 0 and m["pb"] > 0 and all(0 <= m[k] <= 100 for k in ("peRank","pbRank"))
+        if key == "hl100":
+            assert m["method"] == "equal" and m["source"] == "ETF.run" and m["end"] == m["day"]
+            assert m["samples"] >= 252 and all(0 < m[k] < 10000 for k in ("peMedian", "pbMedian"))
+            assert "yieldTTM" not in m or 0 < m["yieldTTM"] <= 100
     for code, pos in data["positions"].items():
         assert TARGETS[code] == pos["etf"] and pos["day"] <= data["day"]
         assert len({r["code"] for r in pos["top"]}) == len(pos["top"]) == 10

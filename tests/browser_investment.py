@@ -21,7 +21,7 @@ def check_investment(browser, base, width, dest=None):
         dialog=loc("dialog.ic-desk")
         q=dialog.locator
         q(".ic-evidence").wait_for()
-        assert q("[data-ic-fund] option").count()==35
+        assert q("[data-ic-fund] option").count()==37
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         assert q(".ic-scroll").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
         assert "100 元" in q(".ic-total").inner_text()
@@ -32,7 +32,7 @@ def check_investment(browser, base, width, dest=None):
             q('[data-scroll=".ic-main"]').click()
         q("[data-ic-cross]>summary").click()
         q("[data-ic-other]").first.wait_for()
-        assert "待核对" in q("[data-ic-routes]").inner_text()
+        assert "未录入今日申购条件" in q("[data-ic-routes]").inner_text()
         if dest:
             p.screenshot(path=dest/f"company-{width}.png")
         if not q('[data-ic-other="007339"]').is_visible():
@@ -45,13 +45,21 @@ def check_investment(browser, base, width, dest=None):
         assert "不适用股票" in q("[data-ic-detail]").inner_text()
         q("[data-lane=cn]").click()
         q("[name=status]").select_option("capped")
+        q("[name=limit]").fill("7")
+        q("[name=method]").select_option("auto")
+        assert q("[name=status]").input_value()=="unknown" and not q("[name=limit]").input_value()
+        q("[name=status]").select_option("capped")
         q("[name=limit]").fill("3.25")
         q("[name=pick]").check()
+        q("[name=minimum]").fill("5")
+        assert "未达起购额" in q("[data-ic-result]").inner_text()
+        q("[name=minimum]").fill("3.25")
         assert "21.75 元" in q("[data-ic-result]").inner_text()
         q('form button[type=submit]').click()
         assert "已保存" in q("form [role=status]").inner_text()
         assert "96.75 元" in q(".ic-total").inner_text()
         assert q("form [name=pick]").is_checked()
+        assert q("[name=method]").input_value()=="auto" and q("[name=minimum]").input_value()=="3.25"
         assert not loc("[data-held]").count()
         q("[data-ic-profile]").select_option("2")
         q("[data-ic-budget]").fill("200")

@@ -1,4 +1,4 @@
-import {emptyBook,readBook} from "../fundBook.js";
+import {emptyBook,normalizeBook,readBook,trackPositions} from "../fundBook.js";
 
 // Keep the exact bytes we read: a second window may have saved a newer list.
 // The personal file and public page must never read one another's key.
@@ -6,6 +6,16 @@ export function fundStore(seed,getStorage=()=>localStorage,edition="") {
   const key="gfr_fund_book_v1"+(seed?"_personal"+(edition==="v30"?"_v30":""):"");
   let loaded=false, invalid=false, original;
   const fallback=()=>seed?readBook(seed):emptyBook();
+  // The rollback and the new ledger share one atomic localStorage write. Only
+  // the canonical book is returned to export/snapshot callers. Never nest undo.
+  function previous(){
+    if(!loaded||invalid||!original)return null;
+    try{
+      const {importUndo}=JSON.parse(original);
+      if(importUndo?.version===1)return normalizeBook(importUndo);
+    }catch{/* A damaged recovery copy cannot be applied to a healthy book. */}
+    return null;
+  }
   function read(){
     loaded=false;
     try {
@@ -21,8 +31,20 @@ export function fundStore(seed,getStorage=()=>localStorage,edition="") {
       return {book:fallback(),warning:"已保存的清单格式有误，原始数据已保留。请导入有效的备份后再编辑。"};
     }
   }
-  function write(next,{importing=false}={}){
-    const checked=readBook(JSON.stringify(next));
+  // Do not export a fallback, an obsolete tab, or private undo history as a current backup.
+  function assertCurrent(){
+    if(!loaded||invalid)throw Error("本机清单未能正常读取，已暂停导出。请先重新读取或恢复备份。");
+    let raw;
+    try{raw=getStorage().getItem(key);}
+    catch{throw Error("无法核对本机清单，请检查浏览器存储权限后重试。");}
+    if(raw!==original)throw Object.assign(Error("另一页面已更新清单，请重新读取后再导出。"),{conflict:true});
+  }
+  function exportJSON(){
+    assertCurrent();
+    return JSON.stringify(original===null?fallback():readBook(original));
+  }
+  function write(next,{importing=false,checkpoint=false,track=false}={}){
+    let checked=normalizeBook(next);
     if(!loaded)throw Error("尚未读到本机清单，请先重新读取。");
     if(invalid&&!importing)throw Error("原清单格式有误。请先导入有效备份，避免覆盖原清单。");
     let same;
@@ -31,14 +53,22 @@ export function fundStore(seed,getStorage=()=>localStorage,edition="") {
       same=storage.getItem(key)===original;
       if(same){
         if(invalid)storage.setItem(key+"_recovery_"+Date.now(),original);
-        const json=JSON.stringify(checked);
+        const before=(checkpoint||track)&&!invalid?(original===null?fallback():readBook(original)):null;
+        const undo=checkpoint?before:null;
+        if(track&&before&&!importing)checked=trackPositions(before,checked);
+        const json=JSON.stringify(undo?{...checked,importUndo:undo}:checked);
+        if(storage.getItem(key)!==original)throw Object.assign(Error("另一页面已更新清单，请重新读取。"),{conflict:true});
         storage.setItem(key,json);
+        if(storage.getItem(key)!==json)throw Object.assign(Error("保存后无法核对清单，请重新读取。"),{conflict:true});
         original=json;
         invalid=false;
       }
-    } catch {throw Error("本机保存失败，原清单未变。请检查浏览器的存储权限和剩余空间。");}
+    } catch(error){
+      if(error.conflict)throw error;
+      throw Error("本机保存未完成，请检查浏览器权限和剩余空间，重新读取后核对。");
+    }
     if(!same)throw Object.assign(Error("另一页面已更新清单。本次没有覆盖，请重新读取后再修改。"),{conflict:true});
     return checked;
   }
-  return {key,read,write,changed:raw=>!loaded||raw!==original};
+  return {key,read,write,previous,assertCurrent,exportJSON,changed:raw=>!loaded||raw!==original};
 }

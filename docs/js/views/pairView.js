@@ -3,6 +3,8 @@ import {groups,availability,states,summary} from "../fundBook.js";
 import {inspectPath,rollingYear,commonDays} from "../fundPair.js";
 import {replay} from "../journey.js";
 import {money,signed,percent} from "./fundResearchView.js";
+import {historyReason,illustration,publicTerms} from "../fundTerms.js";
+import {compareFunds} from "../fundResearch.js";
 import {evidence} from "./shareCompare.js";
 
 const pct=v=>Number.isFinite(v)?v.toFixed(2)+"%":"—";
@@ -58,6 +60,8 @@ function chart(state,pair){
 }
 
 export function bindTrace(body,state){
+  const decision=body.querySelector("[data-fp-decision]");
+  if(decision)decision.ontoggle=()=>{if(decision.isConnected)state.decision=decision.open;};
   const plot=body.querySelector("[data-fp-plot]");
   if(!plot)return;
   const {rows,x,y,valid,initial,mode}=state.trace;
@@ -108,7 +112,10 @@ export function compare(state){
   const {overlap,held,total}=summary(book.rows);
   const holding=r=>held.find(x=>!x.partial&&x.group===r.group&&x.code===r.code);
   const lanes=[...new Set(catalog.map(f=>f.group))];
-  const samples=catalog.filter(f=>f.group===group).map(row=>({row}));
+  const rated=compareFunds(book.rows,group,10000,years*12,ctx.day);
+  const samples=catalog.filter(f=>f.group===group).map(row=>({
+    reference:illustration(row,10000,years*12),...rated.find(r=>r.row.code===row.code),row
+  }));
   const {entries,dates}=evidence(ctx.data,group,samples,catalog,years,ctx.day);
   entries.sort((a,b)=>(holding(b.row)?.amount||0)-(holding(a.row)?.amount||0));
   const primary=entries.find(e=>e.row.code===code);
@@ -127,16 +134,33 @@ export function compare(state){
   function card({row:r},j){
     const saved=book.rows.find(x=>x.code===r.code&&x.group===group&&!x.partial);
     const status=saved?availability(saved,ctx.day):"unknown";
-    const flag=status==="capped"?"限额 ¥"+money(saved.limit):states[status];
+    const flag=status==="capped"?"限额 ¥"+money(saved.limit):status==="unknown"?"":states[status];
     return `<div class="fp-card ${j?"fp-b":"fp-a"}">
       <select data-fj-side="${j}" aria-label="${j?"对照":"研究"}份额">${entries.map(e=>option(e.row.code,e.row.code+" · "+e.row.name,r.code)).join("")}</select>
       <b>${h(r.name)}</b>
       <small>${holding(r)?"持有 ¥"+money(holding(r).amount):"未记录持有"}　<strong>${flag}</strong></small></div>`;
   }
+  const selection=evidence(ctx.data,group,pair,catalog,years,ctx.day);
+  const result=both&&selection.verified.length===2?
+    selection.shortlist.length===1?"仅在这组历史比较中，"+selection.shortlist[0].row.code+" 四项均不差，至少一项更好。":"各项互有取舍或相同，暂不选出唯一份额。":
+    !both?"只有一个样本，无法判断相对优劣。":"证据或申购条件不足，暂不选优。";
+  const explain=e=>[
+    ...(e.reasons||["未核实申购与费用"]),
+    ...(!e.stats?[historyReason(e.row,years)]:[]),
+    ...(e.te==null?[group==="pure"?"主动纯债不适用跟踪误差":publicTerms(e.row)?.te==null?"资料页还未披露跟踪误差":"未取得同期跟踪误差"]:[]),
+    ...(e.teConflict?["来源数值不一致，排除排序"]:[])
+  ].join("、")||"四项资料与申购条件已核对";
+  const decision=`<details data-fp-decision ${state.decision?"open":""}>
+    <summary>已有持仓怎么处理 · 下一笔怎么选</summary>
+    <p><b>已有持仓</b>　${mine?"同方向有 "+mine.items.length+" 笔。先合看占比，分别查持有期和赎回费，不能仅凭重叠决定卖出。":"未发现该方向多笔可确认的持仓。"}已有份额保留原记录。</p>
+    <p><b>下一笔</b>　按单次 100 元、持有 ${years} 年，核对可购条件后比较费用、跟踪误差、最大回撤与总回报。${result}</p>
+    ${pair.map(e=>`<p><b>${e.row.code}</b>　${holding(e.row)?"已持有 ¥"+money(holding(e.row).amount):"未记录持有"} · ${e.cost!=null?"估算费用 ¥"+money(e.cost):e.reference?"按原费率约 ¥"+money(e.reference.cost):"无对应费率档位"}<br><small>${h(explain(e))}</small></p>`).join("")}
+    <small>费用按本机资料估算。原费率示例不含渠道折扣，不参与排名。假设资产不变。历史净值已扣运作费，不再重复扣减。请在交易页核对费率和剩余额度。</small>
+  </details>`;
   const rows=`<table class="fp-metrics"><thead><tr><th scope="col">对照项目</th>${pair.map((e,j)=>`<th scope="col" class="${j?"fp-b":"fp-a"}">${e.row.code}</th>`).join("")}</tr></thead>
     <tbody>
-    ${row("年运作费",e=>pct(e.fee))}
-    ${row("跟踪误差",e=>pct(e.te))}
+    ${row("年运作费",e=>pct(e.fee)+(publicTerms(e.row)?.firstYear?"（首年）":""))}
+    ${row("跟踪误差",e=>group==="pure"?"不适用":e.teConflict?`${pct(e.te)}（快照 ${pct(e.snapshotTe)}）`:e.te==null&&publicTerms(e.row)?.te==null?"还未披露":pct(e.te))}
     ${row("最大回撤",e=>pct(e.stats?.drawdown))}
     ${row("低点至恢复",recovery)}
     ${row("区间总回报",e=>pct(e.stats?.total))}
@@ -153,6 +177,7 @@ export function compare(state){
     ${mine?`<p>该指数合计 ¥${money(mine.amount)}，占持仓 ${percent(mine.amount,total)}。可直接切换份额。</p>`:""}
     <div class="fp-pair">${card(primary,0)}${both?`<button data-fj-swap aria-label="交换两只基金">⇄</button>${card(peer,1)}`:""}</div>
     <small>${both?"左列为研究份额。":"该方向仅有一个样本。"}申购状态以本机今日核对为准。</small>
+    ${decision}
     <div class="fp-gridbox"><section>${chart(state,pair)}</section>
     <section>${rows}
     ${sim?note("月投假设",guide.budget+" 元 × "+sim.count+" 期，投入 ¥"+money(sim.paid)):""}

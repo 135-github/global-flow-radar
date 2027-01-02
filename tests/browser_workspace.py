@@ -52,7 +52,7 @@ def check_workspace(browser, url, width, *, shots=None):
             loc("#subnav-bar").wait_for()
             loc("#more-tabs").tap()
             loc("#mobile-sheet[open]").wait_for()
-            assert loc(".mobile-nav .mnav-btn:visible").count() == 15
+            assert loc(".mobile-nav .mnav-btn:visible").count() == 16
             loc(".mnav-btn[data-tab='overview']:not([data-chapter])").tap()
         else:
             route("tab/overview")

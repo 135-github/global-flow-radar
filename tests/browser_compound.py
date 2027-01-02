@@ -85,7 +85,7 @@ def check_compound(browser, url, width=390, *, private=False, shots=None):
                 loc('[data-cr="download"]').click()
             assert "10.00%" in item.value.path().read_text(encoding="utf8")
             loc('[data-cr="events"]').click()
-            loc("#fund-book [data-events]").wait_for()
+            loc("#fund-review [data-events]").wait_for()
         assert not errors,errors
         print("compound OK",width,"local-only" if private else "isolated public test",flush=True)
     finally:

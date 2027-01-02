@@ -1,4 +1,6 @@
-import {allowed,apportion,availability,buckets,groups,indexed,sum,summary,today} from "./fundBook.js";
+import {gapShares} from "./fundMath.js";
+import {allowed,apportion,availability,buckets,datedEvents,groups,indexed,sum,summary,today} from "./fundBook.js";
+import {costInCents,illustration,publicTerms} from "./fundTerms.js";
 import {computeXirr} from "./wealthOs.js";
 
 const amountOK=n=>Number.isSafeInteger(n)&&n>0&&n<=1e12;
@@ -13,13 +15,13 @@ export function compareFunds(rows,group,amount,months,day=today()) {
     if(row.partial||!row.code)reasons.push("核对代码与份额");
     if(flag==="unknown")reasons.push("核对今日申购");
     if(flag==="closed")reasons.push("暂停申购");
+    if(row.minimum>amount)reasons.push("未达起购额");
     if(flag==="capped"&&row.limit<amount)reasons.push("今日额度不足");
     const missing=[p.annual,p.buy,p.sell].some(n=>!Number.isFinite(n));
-    if(missing)reasons.push("补齐三项费用");
+    if(missing)reasons.push("未填"+["年费","折后申购费","赎回费"].filter((_,i)=>!Number.isFinite([p.annual,p.buy,p.sell][i])).join("、"));
     if(!missing&&p.term!==months)reasons.push("核对该期限赎回费");
-    const base=amount/(1+(p.buy||0)/100);
-    const cost=missing||p.term!==months?null:Math.round((amount-base)+base*(p.annual*months/12+p.sell)/100);
-    return {row,cost,reasons,eligible:indexed.includes(group)&&!reasons.length};
+    const cost=missing||p.term!==months?null:costInCents(amount,months,p.annual,p.buy,p.sell,publicTerms(row));
+    return {row,cost,reference:illustration(row,amount,months),reasons,eligible:indexed.includes(group)&&!reasons.length};
   }).sort((a,b)=>a.eligible&&b.eligible?a.cost-b.cost:Number(b.eligible)-Number(a.eligible));
 }
 
@@ -35,11 +37,7 @@ export function rebalance(rows,targets,budget,day=today()) {
   if(!amountOK(budget)||weights.some(w=>!Number.isInteger(w)||w<0||w>10000)||
      weights.reduce((s,n)=>s+n,0)!==10000)return null;
   const {total,byBucket}=summary(rows);
-  const gaps=keys.map((k,i)=>{
-    const gap=BigInt(total+budget)*BigInt(weights[i])-BigInt(byBucket[k]||0)*10000n;
-    return gap>0n?gap:0n;
-  });
-  const shares=apportion(budget,gaps);
+  const shares=gapShares(total,budget,weights,keys.map(k=>byBucket[k]||0));
   const lines=keys.map((key,i)=>{
     const row=rows.find(r=>r.route&&groups[r.group][1]===key);
     const current=byBucket[key]||0, target=shares[i];
@@ -65,8 +63,9 @@ export function stress(rows,inputs) {
   return {lines,total,diff,after:total+diff};
 }
 
-// Events are date-sorted at the storage boundary. Values are post-flow, end-of-day.
-export function progress(events=[]) {
+// Apply the same close-of-day rule to stored records and imported previews.
+export function progress(history=[]) {
+  const events=datedEvents(history);
   const start=events[0], points=[];
   if(!start)return {points,pending:0};
   let paid=0,drawn=0,dividends=0,pending=0;
@@ -109,4 +108,61 @@ export function progress(events=[]) {
     if(Math.abs(residual)<=Math.max(.01,Math.abs(end.basis)*1e-8))return {...result,rate,reason:""};
   }
   return {...result,reason:"现金流不足以可靠年化"};
+}
+
+export function depositGroups(rows,saved=[]){
+  const choices=new Map(saved.map(p=>[p.group,p]));
+  const grouped=new Map();
+  for(const row of rows){
+    if(!grouped.has(row.group))grouped.set(row.group,[]);
+    grouped.get(row.group).push(row);
+  }
+  for(const p of saved)if(!grouped.has(p.group))grouped.set(p.group,[]);
+  const items=[...grouped].map(([group,funds])=>{
+    const preferred=choices.get(group);
+    const selected=preferred?funds.find(r=>r.code===preferred.code):
+      funds.find(r=>r.guidePick)||funds.find(r=>r.route);
+    return {group,funds,current:sum(funds,"amount"),code:selected&&!selected.partial?selected.code:"",
+      weight:preferred?.weight||0,paid:0};
+  }).sort((a,b)=>b.current-a.current);
+  const basis=apportion(10000,items.map(g=>g.current));
+  return items.map((g,i)=>({...g,basis:basis[i],weight:saved.length?g.weight:basis[i]}));
+}
+
+export function depositPlan(items,gross,reserve,day=today()){
+  if(!amountOK(gross)||!Number.isSafeInteger(reserve)||reserve<0||reserve>gross)
+    return {error:"请检查本次资金与预留金额，预留不能超过总额。"};
+  const budget=gross-reserve;
+  const paid=sum(items,"paid");
+  if(!items.every(g=>Number.isSafeInteger(g.paid)&&g.paid>=0)||!Number.isSafeInteger(paid)||paid>budget)
+    return {error:"已付金额超过可用预算，或金额格式有误。请核对在途款。"};
+  const left=budget-paid;
+  if(!items.every(g=>Number.isInteger(g.weight)&&g.weight>=0&&g.weight<=10000))
+    return {error:"请为每个方向填写 0 至 100 的目标百分比，最多两位小数。"};
+  const weight=sum(items,"weight");
+  if(weight!==10000&&left>0)return {error:"目标合计 "+(weight/100).toFixed(2)+"%，"+
+    (weight<10000?"还差 ":"超出 ")+(Math.abs(10000-weight)/100).toFixed(2)+"%。"};
+  const total=sum(items,"current");
+  const amounts=items.map(g=>g.current+g.paid);
+  const targets=gapShares(total+paid,left,items.map(g=>g.weight),amounts);
+  const lines=items.map((g,i)=>{
+    const row=g.funds.find(r=>g.code&&r.code===g.code&&r.group===g.group);
+    const status=row?availability(row,day):"unknown";
+    const target=targets[i];
+    let reason="";
+    if(!target)reason=left?"无需新增":"没有剩余预算";
+    else if(g.group==="other")reason="先核对投资方向";
+    else if(!row||row.partial||!/^\d{6}$/.test(row.code))reason="请选择完整份额";
+    else if(status==="closed")reason="暂停申购";
+    else if(!["open","capped"].includes(status))reason="请核对今日状态";
+    else if(!["auto","buy"].includes(row.method))reason="请选择购买方式";
+    else if(!amountOK(row.minimum))reason="请填起购额";
+    else if(status==="capped"&&!amountOK(row.limit))reason="请填剩余额度";
+    const amount=reason?0:allowed(row,target,day);
+    if(!reason)reason=amount===0?"未达起购额":amount<target?"受剩余额度限制":"已核对";
+    return {group:g.group,row,weight:g.weight,target,amount,held:target-amount,reason,
+      current:g.current,paid:g.paid,after:amounts[i]+amount};
+  });
+  const placed=sum(lines,"amount");
+  return {lines,day,gross,reserve,paid,left,placed,held:left-placed,total,after:total+paid+placed};
 }

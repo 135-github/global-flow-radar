@@ -1,3 +1,5 @@
+import {businessCall,priceCall} from "../investment.js";
+import {indexPosition} from "../fundCheck.js";
 import {paths} from "../fundPaths.js";
 import {historyWindow,review,stress,trendEvidence} from "../valueLab.js";
 import {lookThrough} from "../compound.js";
@@ -82,7 +84,7 @@ function valueMap(companies){
   const row=c=>{
     const gaps=[!c.quality&&"经营",!c.dividend&&"分红",!c.cheap&&"同行折价"].filter(Boolean);
     return `<div class="vl-row"><button class="dr-jump" data-find-company="${c.card.code}">${h(c.card.name)} →</button>
-      <span>PE ${pct(c.history.pe.rank)}　PB ${pct(c.history.pb.rank)}</span><small>${c.trap?"风险待查 · ":""}${gaps.length?"待核 "+gaps.join("、"):"四项通过"}</small></div>`;
+      <span>PE ${pct(c.history.pe.rank)}　PB ${pct(c.history.pb.rank)}</span><small>${c.trap?"风险待查 · ":""}${gaps.length?"未通过 "+gaps.join("、"):"四项通过"}</small></div>`;
   };
   return `${heading("企业估值 · 与自己比",`可比 ${eligible.length} / ${companies.length} 家`)}
     <p>五年内市盈率、市净率分位均在最低两成的有 ${low.length} 家。其中经营、派息和同行折价也通过的有 ${low.filter(c=>c.candidate).length} 家。点公司名核对原因与基金路径。</p>
@@ -129,14 +131,14 @@ function priceView(c){
 }
 function lastingView(c){
   if(!c.qualityReady)return `<strong>${c.financial?"金融企业需单独评估":"证据不足，暂不判断"}</strong><p>${c.financial?"实业公司的负债和现金流门槛不适用。":"需要连续五年年报、当期财报和可比同行数据。"}</p>`;
-  const t=c.current, label=c.quality?(c.dividend?"经营和派息均通过":"经营通过，派息待复核"):"经营未过筛，继续观察";
+  const t=c.current, label=c.quality?(c.dividend?"经营和派息均通过":"经营通过，派息未过筛"):"经营未过筛，继续观察";
   const reasons=c.reasons;
   return `<strong>${label}</strong>
     <p>五年内，归母与扣非同为正 ${c.profit} 年，经营现金覆盖利润 ${c.cash} 年，现金派息 ${c.paid.length} 年。</p>
     ${supporting("经营风险与负债",`<small>${reasons.length?"优先核查 "+reasons.slice(0,2).join("、")+"。":`五年净资产收益率中位 ${pct(c.median)}，最新资产负债率 ${pct(t.debt)}。`}${h(c.card.risk||"")}</small>`)}`;
 }
 function agencyLink(entry,code) {
-  if(paths[code]?.external)return link("https://fund.eastmoney.com/"+code+".html","基金资料 · 代销待核");
+  if(paths[code]?.external||!entry)return link("https://fund.eastmoney.com/"+code+".html","基金档案 · 本批无代销名录");
   const title=!entry?"核查代销名录":entry.state==="remark"?"名录有备注，需核对":"蚂蚁基金在列";
   return link("https://www.efunds.com.cn/fund/"+code+"/saleschannel.xlsx",title+(entry?" · "+entry.day.slice(5):"")+" (表格)");
 }
@@ -146,11 +148,11 @@ function pathView(route){
     route.detail.via>0?`通过 ETF ${h(etf)} 折算 ${num(route.detail.via,2,"%")}`:"",
     route.detail.direct>0?`直接持股 ${num(route.detail.direct,2,"%")}`:""
   ].filter(Boolean).join("，"):"";
-  const channel=exact?"今日"+statusText(row):row?"资料不符，需复核":"今日申购待核";
+  const channel=exact?statusText(row):row?"资料不符，需复核":"交易页查额度";
   return `<div class="dr-path" data-path="${f.code}">
     <strong>${h(f.name)}</strong>
     <div class="dr-identity"><b>${f.code}</b>${tag(channel,route.allowed)}</div>
-    <p>${h(l.day)} ${route.detail?`${pieces}。`:`目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。`}${route.exposure&&(!route.detail||(route.detail.via&&route.detail.direct))?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"指数估值暂缺。"}</p>
+    <p>${h(l.day)} ${route.detail?`${pieces}。`:`目标 ETF ${h(etf)} 中占 ${num(l.weight,2,"%")}。`}${route.exposure&&(!route.detail||(route.detail.via&&route.detail.direct))?`折算到场外基金约占 ${num(route.exposure,2,"%")}。`:""}${m?`指数市盈率 / 市净率历史分位 ${pct(m.peRank)} / ${pct(m.pbRank)}，${low(m)?"均处于历史低位":"未同时进入最低两成"}。`:"未收录这个指数的历史估值，无法判定高低。"}</p>
     <div class="dr-path-actions">${button("copy:"+f.code,"复制代码")}${button(i<0?"sample:"+f.code:"edit:"+i,"核对申购")}</div>
     <small>${agencyLink(directory,f.code)} · ${route.detail?button("compound:"+f.code,"查持仓"):f.code===l.code?visit(f.code,"查基金"):link("https://www.efunds.com.cn/fund/"+f.code+".shtml","查份额")}</small>
   </div>`;
@@ -158,7 +160,7 @@ function pathView(route){
 function answers(c,paths){
   const route=paths[0];
   return `<div class="dr-answers" data-answer="${c.card.code}">
-    <section><h3>值得长期持有吗</h3>${lastingView(c)}</section>
+    <section><h3>值得长期持有吗</h3><p class="ia-call">${h(businessCall(c,route?.exposure))}</p>${lastingView(c)}</section>
     <section><h3>现在价格合理吗</h3>${priceView(c)}</section>
     <section><h3>通过哪只基金参与</h3>
       ${route?pathView(route):`<strong>暂未匹配</strong><p>当前可核对的基金持仓里没有找到这家公司。其他持仓仍可能包含它。</p>`}
@@ -191,7 +193,7 @@ function companyDetail(c){
   ];
   return `<div class="dr-expand">
     <div class="dr-metrics">${metric("五年 ROE 中位",pct(c.median))}${metric("资产负债率",pct(t?.debt))}${metric("扣非同比",pct(t?.growth))}${metric("税前股息率",pct(c.y))}</div>
-    ${checks.map(([ok,label,desc])=>`<p>${tag(label+(ok?"通过":"未通过或待核"),ok)} ${desc}</p>`).join("")}
+    ${checks.map(([ok,label,desc])=>`<p>${tag(label+(ok?"通过":"未达标或证据不足"),ok)} ${desc}</p>`).join("")}
     <details><summary>逐年财报与派息 · 金额单位为亿元</summary>
       ${ann.map(a=>`<p><b>${a.year}</b>　归母 ${num(a.profit/1e8)} · 扣非 ${num(a.core/1e8)} · ROE ${pct(a.roe)}<br>经营现金 ${num(a.cash/1e8)} · 资本开支 ${num(a.capex/1e8)} · 分配与付息 ${num(a.distributions/1e8)}</p>`).join("")||"缺少年度数据"}
       <p>除息日与每股税前现金（元）</p>${(r.dividends?.events||[]).filter(e=>e.cash>0).map(e=>`<small>${h(e.day)}　${num(e.cash,3)} ${e.split?"同期有送转":""}</small>`).join(" · ")||"暂缺"}
@@ -220,7 +222,7 @@ function companyList(companies){
     <small>同时满足所选条件 · 展开看依据</small></div>
     ${list.slice(0,state.limit).map(c=>`<details class="dr-company" data-stock="${c.card.code}">
       <summary><span><b>${h(c.card.name)}</b> <small>${h(c.card.code)} · ${h(c.card.industry)}</small></span>
-      <span class="dr-badges">${c.combined?tag("三项通过"):Object.keys(flags).slice(0,3).filter(k=>c[k]).map(k=>tag(flags[k])).join("")||tag(c.financial?"金融另评":c.qualityReady?"继续观察":"资料待核",false)}</span>
+      <span class="dr-badges">${c.combined?tag("三项通过"):Object.keys(flags).slice(0,3).filter(k=>c[k]).map(k=>tag(flags[k])).join("")||tag(c.financial?"金融另评":c.qualityReady?"继续观察":"缺同口径财报",false)}</span>
       <span class="dr-numbers"><span>市盈率 <b>${num(c.card.pe,1)}</b></span><span>股息 <b>${pct(c.y)}</b></span></span></summary>
       <div data-financial></div></details>`).join("")||none(state.onlyOpen?"没有匹配到今天已在本机确认可申购或有限额的份额。取消勾选可查候选，核实后再记录。":"没有匹配的企业。可尝试别的条件，基金代码仅覆盖已关联的季报前十大持仓。")}${list.length>state.limit?`<button type="button" class="ctrl-btn" data-more>再看 ${Math.min(10,list.length-state.limit)} 家</button>`:""}`;
 }
@@ -238,7 +240,7 @@ function companyPage(companies,stock){
     <label class="dr-only"><input type="checkbox" data-only-open ${state.onlyOpen?"checked":""}>仅看今日已核实可购的关联份额</label></div>
     <div class="dr-results" data-company-list>${companyList(companies)}</div>
     <details class="dr-method"><summary>三项条件怎样判定 · ${total("combined")} 家同时通过</summary>
-      <p>财报期 ${h(stock?.library?.period||"待更新")}。盈利质量要求连续五年归母与扣非盈利，净资产收益率（ROE）中位数至少 10%，经营现金覆盖利润至少三年，扣减资本开支后至少四年及最近一年为正。本期经营现金与扣非利润为正，扣非降幅不超过 15%，负债率不超过 60%，ROE 不低于同行中位。</p>
+      <p>财报期 ${h(stock?.library?.period||"本批无数据")}。盈利质量要求连续五年归母与扣非盈利，净资产收益率（ROE）中位数至少 10%，经营现金覆盖利润至少三年，扣减资本开支后至少四年及最近一年为正。本期经营现金与扣非利润为正，扣非降幅不超过 15%，负债率不超过 60%，ROE 不低于同行中位。</p>
       <p>同行折价要求正市盈率比同行中位低至少 20%，正市净率不高于同行中位。每项剔除自身，至少五个可比样本。折价可能反映经营风险。</p>
       <p>持续派息要求过去五个完整自然年都有现金除息，五年自由现金覆盖分配与付息，最近一年自由现金为正。税前股息率乘市盈率估算派息率，需大于 0 且不超过 85%，已知特别分红另核。</p>
       <p>自身低位要求两个估值分位同时不超过 20%。四项通过还要求经营质量、持续派息与同行折价达标。同行折价或自身低位同时触发经营风险时，单列复核。</p>
@@ -248,7 +250,7 @@ function companyPage(companies,stock){
 
 function fundAction(fund,book){
   const i=book.rows.findIndex(r=>r.code===fund.code);
-  return `<div class="fd-actions">${button(i<0?"sample:"+fund.code:"edit:"+i,i<0?"加入清单核对":"核对申购与费率","btn-primary")}${button("copy:"+fund.code,"复制代码")}
+  return `<div class="fd-actions">${button("journey:0:"+fund.code,"投资建议")}${button(i<0?"sample:"+fund.code:"edit:"+i,i<0?"加入清单核对":"核对申购与费率","btn-primary")}${button("copy:"+fund.code,"复制代码")}
     ${fund.group==="short"?"":button("compound:"+fund.code,"穿透持仓")}
     ${link("https://www.efunds.com.cn/fund/"+fund.code+".shtml","基金详情")}
     ${link("https://fund.stockstar.com/funds/f10/fundbuy_"+fund.code+".html","查代销")}</div>`;
@@ -257,7 +259,7 @@ function fundRow(a,book){
   const {fund:f,nav,pos,points,m,mine,total,sample,covered}=a;
   const [key,,why,risk]=research[f.code];
   return `<details class="dr-fund" data-share="${f.code}" ${state.open===f.code?"open":""}>
-    <summary><span><b>${h(f.name)}</b><small>${f.code} · ${mine?statusText(mine):"可购待核对"} · ${a.same.length?"同指数已有 "+a.same.length+" 笔":"本机未记同指数持仓"}</small></span>
+    <summary><span><b>${h(f.name)}</b><small>${f.code} · ${mine?statusText(mine):"交易页查额度"} · ${a.same.length?"同指数已有 "+a.same.length+" 笔":"本机未记同指数持仓"}</small></span>
     ${tag(a.ready?"优先复核":a.watch?"低位观察":m?"常规跟踪":"仅作对照",a.watch)}</summary>
     <div class="dr-expand"><p>${why}</p><p><b>风险</b>　${risk}</p>
     ${key?`<p>${markets[key]} · PE 分位 ${pct(m?.peRank)} · PB 分位 ${pct(m?.pbRank)}　${link("https://baifenwei.com/index/"+key+"/","估值")}</p>`:""}
@@ -269,7 +271,7 @@ function fundRow(a,book){
     ${link("https://fundf10.eastmoney.com/ccmx_"+pos.etf+".html","持仓来源")}</details>`:"<p>本期没有可用的目标 ETF 前十大披露。</p>"}
     ${f.group==="short"?"<p>债券单独考察期限与利率风险，不参加股票评分。</p>":`<details><summary>研究评分 · ${total==null?"证据不足，暂不合计":num(total,1)+" / 100"}</summary>
       <p>可用财报覆盖前十中的 ${sample.length} 家，占目标 ETF 净值 ${pct(covered)}。样本无法代表全部持仓。</p>
-      ${points.map((v,i)=>`<div class="fd-pair"><span>${dimensions[i]}</span><b>${v==null?"待核":num(v,1)} / ${weights[i]}</b></div>`).join("")}
+      ${points.map((v,i)=>`<div class="fd-pair"><span>${dimensions[i]}</span><b>${v==null?"未计算":num(v,1)} / ${weights[i]}</b></div>`).join("")}
       <p>估值按 PE、PB 平均分位反向换算。经营与趋势按已覆盖权重计算质量达标、当期扣非增长且五年末高于期初的比例，至少覆盖 5 家和净值 20%。三年回撤达 60% 或年费与跟踪误差合计达 3% 时对应项降至零，区间按直线折算。已有同指数持仓时互补项为零，申购限额计半分，暂停计零。</p>
       <p>各项均有数据、总分至少 70、低位观察、存在质量达标企业且已核实开放时列为优先复核。示例权重未经回测，不代表预期收益。</p></details>`}
     <p>${agencyLink(a.directory,f.code)}　当天申购与限额请在销售平台核对。</p>
@@ -279,7 +281,7 @@ function fundRow(a,book){
 }
 function fundPage(assessments,book){
   const items=assessments.filter(a=>state.fund==="one"?a.fund.code===state.open:state.fund==="all"||a[state.fund]);
-  return `${heading("从指数找到场外份额","研究样本，不是交易指令")}
+  return `${heading("从指数找到场外份额","先选用途，再比较成本")}
     <div class="dr-chips">${Object.entries({watch:"低位观察",ready:"优先复核",all:"全部研究"}).map(([k,t])=>toggle(k,t+" "+assessments.filter(a=>k==="all"||a[k]).length,state.fund===k)).join("")}</div>
     <p>低位观察要求指数市盈率与市净率分位都不高于 20%，并有近期一年基金表现。展开核对回撤、持仓和七项评分。申购以个人渠道当天为准。</p>
     ${items.map(a=>fundRow(a,book)).join("")||none("目前没有符合此条件的基金。缺资料时保留空缺，可在全部研究里查看原因。")}`;
@@ -292,25 +294,33 @@ const macro=[
   ["美国",23.13,"984000/msci-usa-index","SPY"]
 ];
 function mapPage(data,latest,companies){
-  const rows=Object.keys(markets).map(key=>({key,m:usable(data,"markets",key)}))
+  const rows=Object.keys(markets).map(key=>({key,m:key==="hl100"?indexPosition(data,"lowvol"):usable(data,"markets",key)}))
     .sort((a,b)=>(a.m?.peRank??101)-(b.m?.peRank??101));
   return `${heading("价格处在什么位置","历史分位 · 0 至 100%")}
-    <p>分位越小，估值相对自身历史越低。历史位置无法预测涨跌。市盈率和市净率分位同时不超过 20% 才列入低位观察。</p>
+    <p>两项分位都在最低两成，优先检查盈利和回款。都在最高两成，先暂停额外投入。选择「投资建议」查看对应基金和复查条件。</p>
     <div class="dr-grid">${rows.map(({key,m})=>{
-      const code=Object.keys(research).find(c=>research[c][0]===key);
-      const labels=["极低","偏低","中间","偏高","极高"];
-      return `<article><div class="fd-pair"><b>${markets[key]}</b>${m?tag(low(m)?"双低":labels[Math.min(4,Math.floor(m.peRank/20))]+" · PE",low(m)):"待更新"}</div>
+      const code=key==="hl100"?"021550":Object.keys(research).find(c=>research[c][0]===key);
+      return `<article><div class="fd-pair"><b>${markets[key]}</b>${m?tag(priceCall(m),low(m)):"本批无有效估值"}</div>
       ${m?["pe","pb"].map(k=>`<div class="dr-meter"><span>${k.toUpperCase()} ${num(m[k])}</span><i><em style="width:${m[k+"Rank"]}%"></em></i><b>${pct(m[k+"Rank"])}</b></div>`).join("")+`<small>${h(m.day)} · 历史自 ${h(m.start)}</small>`:""}
-      <div class="fd-actions">${code?visit(code,"查联接基金"):""}${link("https://baifenwei.com/index/"+key+"/","分位来源")}</div></article>`;
+      <div class="fd-actions">${code?button("journey:0:"+code,"投资建议"):""}${code&&key!=="hl100"?visit(code,"查联接基金"):""}${link(key==="hl100"?"https://www.etf.run/index/CSI/930955":"https://baifenwei.com/index/"+key+"/",key==="hl100"?"等权分位来源":"分位来源")}</div></article>`;
     }).join("")}</div>
     ${valueMap(companies)}
     ${heading("全球市场对照","MSCI · 2026-11-30 固定参考")}
     <p>左侧为同月市盈率，右侧是独立的场内行情参照，跟踪对象可能不同。市场行业构成不同，不能按倍数直接判断谁更便宜。</p>
     ${macro.map(([name,pe,path,id])=>{
       const row=reference(latest,id);
-      return `<div class="fd-pair"><span>${link("https://www.msci.com/indexes/index/"+path,name)}　${num(pe)} 倍</span><small>${id} · ${row?h(row.date)+" 日涨跌 "+pct(row.move):"行情待更新"}</small></div>`;
+      return `<div class="fd-pair"><span>${link("https://www.msci.com/indexes/index/"+path,name)}　${num(pe)} 倍</span><small>${id} · ${row?h(row.date)+" 日涨跌 "+pct(row.move):"缺当日收盘价"}</small></div>`;
     }).join("")}`;
 }
+function watchPoint(row,days,asOf){
+  const measured=row[days];
+  if(measured)return pct(measured.total)+" ("+h(measured.day)+")";
+  const start=Date.parse(row.entry+"T00:00:00Z");
+  if(!Number.isFinite(start))return "缺少起点净值";
+  const due=new Date(start+days*86400000).toISOString().slice(0,10);
+  return due>asOf?due+" 到期":"尚无 "+due+" 起的有效结果";
+}
+
 function futurePage(data,companies){
   return `${heading("未来三到五年","研究假设 · 2026-12-30")}
     <p>用当前 ETF 重仓企业近五年的财报，检验盈利与现金流。样本按今天可见的持仓选取，存在选择偏差，不能代表整个行业或历史基金表现。</p>
@@ -327,7 +337,7 @@ function futurePage(data,companies){
     <p>两项估值分位都不超过 20% 时记录一次，同一份额 365 天内不重复。起点用之后首个已披露净值日，累计观察 90、365、1095 个自然日后的净值表现。尚未到期或数据有缺口时不估算。</p>
     ${(data?.watch||[]).slice().reverse().map(r=>`<div class="dr-record">${visit(r.code,h(markets[r.key])+" · "+h(r.day))}
       <small>入选 PE / PB 分位 ${pct(r.peRank)} / ${pct(r.pbRank)} · 起点 ${h(r.entry||"等待净值")}</small>
-      <p>${[90,365,1095].map(n=>n+" 天　"+(r[n]?pct(r[n].total)+" ("+h(r[n].day)+")":"待验证")).join("　")}</p></div>`).join("")||none("尚无符合条件的记录。")}`;
+      <p>${[90,365,1095].map(n=>n+" 天　"+watchPoint(r,n,data.day)).join("　")}</p></div>`).join("")||none("尚无符合条件的记录。")}`;
 }
 
 
@@ -337,13 +347,13 @@ function depositPage(){
     <div class="dr-tools"><label>预算（元） <input type="number" data-budget min="1" max="100000000" step="1" value="${state.budget}"></label><button class="ctrl-btn" type="button" data-default>恢复示例</button></div>
     <div class="dr-targets">${lanes.map(([name],i)=>`<label>${name} %<input type="number" min="0" max="100" step="1" data-target="${i}" value="${state.targets[i]}"></label>`).join("")}</div>
     <div data-deposit aria-live="polite"></div><p>同方向有多只基金时，优先使用唯一标记的重点、补差或新增入口。纯债和其他债基期限不明确时须先核实。试算不会改动已存的三档方案。</p>
-    <a href="#/tab/funds?section=fund-plan">去配组合核对入口 →</a>`;
+    <a href="#/tab/funds?section=fund-plan">去「下一笔」核对计划 →</a>`;
 }
 function allocation(rows){
   const result=nextDeposit(rows,state.budget*100,state.targets);
   if(!Number.isInteger(state.budget)||!result)return none("请输入整元预算，目标比例须为 0 至 100 的整数并合计 100%。");
   const {lines,held,outside}=result;
-  if(outside)return none("另有 "+money(outside)+" 元未纳入示例方向。为避免多算缺口，已暂停分配。请先在配组合里按实际类别设定目标。");
+  if(outside)return none("另有 "+money(outside)+" 元未纳入示例方向。为避免多算缺口，已暂停分配。请在「下一笔」中按持有方向设定目标。");
   return `<p><b>按今日记录可用 ${money(state.budget*100-held)} 元　留待核对 ${money(held)} 元</b></p>
     ${lines.map(l=>`<div class="fd-pair"><span><b>${l.name}</b> · 持有 ${money(l.amount)} 元
     <small>${l.row?h(l.row.name)+" · "+(!l.row.code||l.row.partial?"核对份额":statusText(l.row)):l.funds.length?"需指定唯一入口":"未选基金"}</small></span>
@@ -368,13 +378,13 @@ export async function mount(root,book,funds,latest,setSales){
     .sort((a,b)=>Number(b.ready)-Number(a.ready)||Number(b.watch)-Number(a.watch));
   const stale=!data||!stock||!fresh(stock.day,today())||!fresh(data.day,today());
   root.innerHTML=`<section class="fd-card dr">
-    <div class="dr-lead"><div><small>价值研究　/　${h(data?.day||stock?.day||"待更新")}</small>
+    <div class="dr-lead"><div><small>价值研究　/　${h(data?.day||stock?.day||"本批无日期")}</small>
       <h2>基金与企业研究</h2></div>
       <div class="cr-entry">${button("compound","基金穿透","ctrl-btn")}
       <button type="button" class="dr-jump" data-catalog>返回场外清单 ↑</button></div></div>
 
     ${stale?none("部分研究快照缺失、过期或批次不一致。受影响的筛选暂停，请刷新或检查数据中心。"):""}
-    ${data?.errors?.length?`<details><summary>本轮 ${data.errors.length} 项数据待核对</summary>${h(data.errors.join(" · "))}</details>`:""}
+    ${data?.errors?.length?`<details><summary>本轮 ${data.errors.length} 项数据未通过校验</summary>${h(data.errors.join(" · "))}</details>`:""}
     <div class="dr-tabs">${Object.entries(tabs).map(([k,label])=>`<button type="button" data-section-dr="${k}">${label}</button>`).join("")}</div>
     <div data-work></div></section>`;
   const q=sel=>root.querySelector(sel);

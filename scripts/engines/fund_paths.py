@@ -12,6 +12,7 @@ FAMILIES = {
     "460300": ("cn", "006131", "510300"),
     "160706": ("cn", "160724", "159919"),
     "022430": ("cn", "022431", "512050"),
+    "021550": ("cn", "021551", "159307"),
     "025497": ("cn", "", "159263"),
     "027858": ("cn", "", "159259"),
     "017641": ("us", "019305", ""),
@@ -82,11 +83,11 @@ def portion(code, names, text):
     return weight
 
 
-def positions(code, kind, day, get):
+def positions(code, kind, day, get, *, direct=False):
     query = "zqcc" if kind == "bond" else "jjcc"
     html = get("https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type="+query+"&code="+code+"&topline=30")
     if kind == "cn":
-        table = d.holdings(html, code, day)
+        table = d.holdings(html, code, day, direct=direct)
         return table["day"], table["top"]
     first = html.split("</table>", 1)[0]
     title = d.plain(first)
@@ -147,7 +148,7 @@ def collect(code, day, old, get):
         else:
             weight = portion(code, *report(ref, get))
         if kind == "cn":
-            period, direct = positions(code, kind, day, get)
+            period, direct = positions(code, kind, day, get, direct=True)
             if stamp != period:
                 raise ValueError("direct stocks from a different period")
     if kind in ("us", "cn"):
