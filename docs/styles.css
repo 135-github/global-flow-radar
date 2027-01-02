@@ -2545,6 +2545,41 @@ html[data-density=comfortable] .data-table :is(th,td) {padding-block:11px}
   #trend-data {font-size:11px}
   .daily-moves time {font-size:10px}
 }
+/* Click feedback stays outside the control, even when a view replaces the button. */
+.water-ripple {
+  --water: 34 137 131;
+  position:fixed;
+  z-index:10000;
+  width:10px;
+  height:10px;
+  margin:-5px;
+  pointer-events:none;
+  user-select:none;
+  border-radius:50%;
+  background:radial-gradient(circle at 34% 26%,#fff 4%,#ffffffb0 16%,rgb(var(--water) / .58) 58%,transparent 72%) center no-repeat;
+  animation:water-bead 190ms ease-out forwards;
+}
+html[data-theme="dark"] .water-ripple {--water:239 209 150}
+.water-ripple::before,.water-ripple::after {
+  content:"";
+  position:absolute;
+  inset:-45px;
+  border-radius:50%;
+  border:1.5px solid rgb(var(--water) / .6);
+  background:radial-gradient(closest-side,transparent 68%,rgb(var(--water) / .12) 90%,#ffffff70 99%);
+  box-shadow:0 1px 3px rgb(var(--water) / .18),inset 0 1px 1px #fffe;
+  animation:water-ring 560ms cubic-bezier(.18,.6,.28,1) both;
+}
+.water-ripple::after {inset:-29px;animation-duration:510ms;animation-delay:90ms}
+@keyframes water-bead {
+  from {background-size:100% 100%}
+  to {background-size:0 0}
+}
+@keyframes water-ring {
+  0% {transform:scale(.09);opacity:.96}
+  38% {opacity:.64}
+  100% {transform:scale(1);opacity:0}
+}
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }

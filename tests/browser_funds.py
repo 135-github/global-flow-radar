@@ -30,7 +30,20 @@ def check_funds(browser, base, width, shots=None):
 
     verify("book")
     assert not loc("[data-held]").count()
-    loc(".rd-examples > summary").click()
+    page.emulate_media(reduced_motion="no-preference",forced_colors="none")
+    summary=loc(".rd-examples > summary")
+    wave=loc(".water-ripple")
+    (summary.tap if width<700 else summary.click)()
+    assert wave.count()==1 and wave.evaluate("""el => {
+        const style=getComputedStyle(el);
+        return style.pointerEvents==="none" && el.getAttribute("aria-hidden")==="true" &&
+            getComputedStyle(el,"::before").animationName==="water-ring" &&
+            getComputedStyle(el,"::after").animationName==="water-ring";
+    }""")
+    wave.wait_for(state="detached",timeout=2500)
+    summary.press("Enter")
+    summary.press("Enter")
+    assert not wave.count()
     guide=loc("#fund-book [data-guide]")
     guide.locator("[data-amount='500']").click()
     guide.locator("[data-choice='2']").click()
@@ -60,6 +73,9 @@ def check_funds(browser, base, width, shots=None):
         page.screenshot(path=shots/f"{width}-growth.png")
     graph=popup.locator("[data-curve] svg")
     graph.scroll_into_view_if_needed()
+    wave.first.wait_for(state="detached",timeout=2500)
+    graph.click()
+    assert not wave.count()
     rect=graph.bounding_box()
     x,y=rect["x"],rect["y"]+20
     page.mouse.move(x+10,y)
@@ -108,9 +124,11 @@ def check_funds(browser, base, width, shots=None):
     assert loc(".fx-dist .fx-highlight[data-slice]").count()==1
     assert bucket.locator(".fx-meter").evaluate("e=>e.style.width")=="71.4%"
     page.emulate_media(reduced_motion="reduce")
+    wave.first.wait_for(state="detached",timeout=2500)
     assert bucket.locator(".fx-meter").evaluate("e=>getComputedStyle(e).animationName")=="none"
     assert loc(".fd-total").evaluate("e=>getComputedStyle(e,'::before').animationName")=="none"
     bucket.click()
+    assert not wave.count()
     assert loc("[data-held]:visible").count()==1
     loc("[data-bucket]").select_option("")
     loc("select[data-order]").select_option("amount")

@@ -40,7 +40,37 @@ export function workspaceHeading(tab) {
   if (big?.classList.contains("wide-trend") && tab !== "overview") $("expand-trend").click();
 }
 
+// Wait for a real click so scrolling, chart inspection and keyboard activation stay quiet.
+function bindWaterRipples() {
+  const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
+  const quiet = "input, textarea, select, label, [contenteditable], :disabled, [aria-disabled=true], " +
+    "canvas, [role=slider], .chart-canvas-wrap, .nav-slider, #trend-canvas, .simple-svg, " +
+    ".fx-plot, .fc-chart, .cr-plot, .vl-plot, .fp-plot";
+  const listen = {capture:true, passive:true};
+  let press;
+  document.addEventListener("pointerdown", e => {
+    press = motion.matches && e.isPrimary && e.button === 0 && !e.target.closest(quiet)
+      ? {x:e.clientX, y:e.clientY} : null;
+  }, listen);
+  document.addEventListener("pointercancel", () => { press = null; }, listen);
+  document.addEventListener("click", e => {
+    const start = press;
+    press = null;
+    if (!start || !e.detail || e.button !== 0 || !motion.matches ||
+        Math.hypot(e.clientX-start.x, e.clientY-start.y) > 6 || window.getSelection()?.isCollapsed === false) return;
+    const wave = document.createElement("span");
+    wave.className = "water-ripple";
+    wave.setAttribute("aria-hidden", "true");
+    wave.style.left = e.clientX + "px";
+    wave.style.top = e.clientY + "px";
+    (e.target.closest("dialog[open]") || document.body).append(wave);
+    // A dialog may close or be rebuilt before animationend.
+    setTimeout(() => wave.remove(), 700);
+  }, listen);
+}
+
 export function initWorkspace(refreshTicker) {
+  bindWaterRipples();
   const fold = $("fold-rail"), more = $("more-tabs"), sub = $("btn-toggle-subnav");
   if (!fold) return;
   const compact = flag => {
