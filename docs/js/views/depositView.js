@@ -113,7 +113,7 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=n
       ${book.snapshot?"<small class=\"dp-seed\">按保存的持仓快照试算。已调仓请先导入新清单。</small>":""}
       <div class="dp-pair">${amount("gross","本次资金（元）",gross)}${amount("reserve","其中近期要用（元）",trial?.reserve)}</div>
       <div data-totals aria-live="polite"></div>
-      <div class="dp-actions"><button data-next>核对下一项</button><button data-download>导出本次清单</button></div>
+      <div class="dp-actions dp-actions-tri"><button data-next>核对下一项</button><button type="button" data-copy>复制排程清单</button><button data-download>导出本次清单</button></div>
       <details class="dp-why"><summary>怎么算、怎么填</summary>
         <p>系统用加钱后的总资产算出各方向还差多少，只给低于目标的方向补差，按缺口大小分到分。持仓金额来自本机记录。</p>
         <p>已付只填本次预算中已扣款、尚未计入持仓的金额。剩余额度填交易页扣除已付和在途占用后还能买的金额，计算时不会再扣一次。</p>
@@ -153,7 +153,9 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=n
     plan=depositPlan(data,read(field("gross")),read(field("reserve")),day);
     q("[data-sum]").textContent=Number.isFinite(weight)?"目标合计 "+money(weight)+"%":"请核对目标比例";
     q("[data-totals]").innerHTML=results(plan);
-    q("[data-download]").disabled=!!plan.error||!plan.left;
+    const blocked=!!plan.error||!plan.left;
+    q("[data-copy]").disabled=blocked;
+    q("[data-download]").disabled=blocked;
     q("[data-save-goal]").disabled=weight!==10000||!!plan.error;
     const needs=plan.lines?.filter(l=>l.held>0).length||0;
     q("[data-next]").disabled=!needs;
@@ -252,6 +254,22 @@ export function openDeposit(host,trigger,book,trial,commit,verifyExport,latest=n
         q("[data-note]").textContent="已在本机保存方向与份额。";
         q("[data-intro]").textContent="已保存目标。金额和申购条件仅用于本次试算。";
       }catch(error){q("[data-note]").textContent=error.message;}
+    }
+    if(button.hasAttribute("data-copy")&&!plan.error&&plan.left){
+      try{verifyExport();}
+      catch(error){q("[data-note]").textContent=error.message;return;}
+      const txt=orderText(plan);
+      const done=ok=>{
+        button.textContent=ok?"已复制清单":"请点右侧导出";
+        q("[data-note]").textContent=ok?"已复制投入与多日拆单清单到剪贴板，含基金与金额请勿转发。":"当前环境不支持一键复制，请点击「导出本次清单」。";
+        setTimeout(()=>{if(button.isConnected)button.textContent="复制排程清单";},2200);
+      };
+      if(navigator.clipboard?.writeText){
+        navigator.clipboard.writeText(txt).then(()=>done(true),()=>done(false));
+      }else{
+        done(false);
+      }
+      return;
     }
     if(button.hasAttribute("data-download")&&!plan.error&&plan.left){
       try{verifyExport();}

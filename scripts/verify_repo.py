@@ -262,9 +262,10 @@ def check_http_serving() -> None:
         for bf in sorted((DOCS / "briefs").glob("*.html")):
             paths.append("/" + bf.relative_to(DOCS).as_posix())
 
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         for p in paths:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}{p}", timeout=5) as resp:
+            with opener.open(f"http://127.0.0.1:{port}{p}", timeout=5) as resp:
                 body = resp.read()
                 assert resp.status == 200 and len(body) > 0, f"Bad response for {p}: {resp.status}"
         print(f"[OK] Local HTTP serving verified 200 OK for all {len(paths)} assets.")

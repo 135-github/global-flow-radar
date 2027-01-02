@@ -29,6 +29,20 @@ class TestETFReference(unittest.TestCase):
         sources["global"] = {"status": "partial", "missing_fields": ["日线延迟 DXY"]}
         self.assertIn("日线延迟 DXY", fd.compute_global_health(sources)[1])
 
+    def test_plain_chinese_fallback_and_cached_macro_summary(self):
+        sources = {
+            "cn_etf": {"status": "fallback", "missing_fields": []},
+            "global": {"status": "fallback", "missing_fields": []},
+            "bonds": {"status": "ok", "missing_fields": []},
+            "macro": {"status": "stale", "missing_fields": ["沿用缓存/滞后(1项)"]},
+        }
+        status, summary, degraded = fd.compute_global_health(sources)
+        self.assertEqual(status, "degraded")
+        self.assertIn("备用来源", summary)
+        self.assertIn("核心收盘与申赎完整", summary)
+        self.assertTrue(all("(fallback)" not in item for item in degraded))
+        self.assertTrue(any("已用备用源" in item for item in degraded))
+
     def check(self, source, qt=(), em=(), sina=()):
         with patch.object(fd, "fetch_tencent_fqkline_daily", return_value=qt) as t, \
              patch.object(fd, "fetch_eastmoney_daily", return_value=em) as e, \

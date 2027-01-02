@@ -5457,7 +5457,7 @@ test("shared names require a code and accept either matching share without relyi
 test("P0/P1: QDII multi-day cap split schedule, local backup freshness, V19 macro cues, lazy discovery_daily & Worker observability", async () => {
   const { buildCapSchedule, depositPlan, settlementProfile } = await import("../docs/js/fundResearch.js");
   const { fundStore } = await import("../docs/js/storage/fundStore.js");
-  const { fundMacroCue, renderMacroCue } = await import("../docs/js/fundMacroBrief.js");
+  const { fundMacroCue, renderMacroCue, renderMacroBadge, qdiiHighPremiumBadge } = await import("../docs/js/fundMacroBrief.js");
 
   // 1. Multi-day cap split schedule skips weekends & holidays, respects minimum tail, and tags T+2 for QDII vs T+1 for CN
   assert.equal(settlementProfile("nas").confirmDays, 2);
@@ -5532,8 +5532,11 @@ test("P0/P1: QDII multi-day cap split schedule, local backup freshness, V19 macr
   const xssHtml = renderMacroCue("nas", { qdii_monitor: { items: [{ name: "纳指", premium_pct: 12.5 }] } });
   assert.match(xssHtml, /fd-macro-cue is-warn/);
   assert.doesNotMatch(xssHtml, /<script>/);
+  const pillHtml = renderMacroBadge("lowvol", latest);
+  assert.match(pillHtml, /fd-macro-pill is-ok/);
+  assert.match(qdiiHighPremiumBadge(latest), /场内溢价 \+/);
 
-  // 4. Lazy discovery_daily.json shard & Worker observability contract
+  // 4. Lazy discovery_daily.json shard, Worker observability, R2 deposit copy & verify_repo proxy bypass
   const discBytes = fs.statSync(path.join(rootDir, "docs", "data", "discovery.json")).size;
   const dailyBytes = fs.statSync(path.join(rootDir, "docs", "data", "discovery_daily.json")).size;
   assert.ok(discBytes < 450 * 1024, `discovery.json must stay lean (<450KB), got ${discBytes}`);
@@ -5541,4 +5544,10 @@ test("P0/P1: QDII multi-day cap split schedule, local backup freshness, V19 macr
   const wranglerToml = fs.readFileSync(path.join(rootDir, "worker", "wrangler.toml"), "utf8");
   assert.match(wranglerToml, /\[observability\]/);
   assert.match(wranglerToml, /\[observability\.traces\]/);
+  const depSrc = fs.readFileSync(path.join(rootDir, "docs", "js", "views", "depositView.js"), "utf8");
+  assert.match(depSrc, /data-copy/);
+  const cssSrc = fs.readFileSync(path.join(rootDir, "docs", "styles.css"), "utf8");
+  assert.match(cssSrc, /\.dp-panel \.dp-schedule\s*\{/);
+  const verifySrc = fs.readFileSync(path.join(rootDir, "scripts", "verify_repo.py"), "utf8");
+  assert.match(verifySrc, /ProxyHandler\(\{\}\)/);
 });

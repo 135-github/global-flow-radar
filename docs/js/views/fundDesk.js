@@ -14,7 +14,7 @@ import {icon,ring,growthForm,bindGrowth,openGrowth,bindRings} from "./fundVisual
 import {withTerms,publicTerms} from "../fundTerms.js";
 import {sourceSummary,termDetails} from "./fundTermsView.js";
 import {guideDefaults,guideView,bindGuide,reviewNotes,reviewMatch} from "./fundGuideView.js";
-import {renderMacroCue} from "../fundMacroBrief.js";
+import {renderMacroCue,renderMacroBadge,qdiiHighPremiumBadge} from "../fundMacroBrief.js";
 
 const localSeed = globalThis.location?.protocol==="file:" && document.getElementById("local-fund-book")?.textContent;
 const reading=localSeed&&document.getElementById("local-fund-reading");
@@ -290,11 +290,12 @@ function dashboard() {
     <span>${candidates.length} 只尚未计入市值</span>
     ${candidates.filter(canFill).length>1?button("fill","批量填金额"):""}</div>
     <div class="rd-candidates">
-    ${candidates.map(r=>button("edit:"+book.rows.indexOf(r),`<span>${h(r.name)}<small>${h(r.code||groups[r.group][0])}</small></span><b>补金额 ›</b>`,"rd-candidate")).join("")}</div>`:"";
+    ${candidates.map(r=>button("edit:"+book.rows.indexOf(r),`<span>${h(r.name)}<small>${h(r.code||groups[r.group][0])}${renderMacroBadge(r.group,latest)}</small></span><b>补金额 ›</b>`,"rd-candidate")).join("")}</div>`:"";
   const finder=`<section class="fd-card rd-library"><div class="rd-rule"><h2>${logged?"查找基金":"我的基金"}</h2>${link("list","持仓研究 →")}</div>${homeFinder()}
     ${lineup}
     ${logged||lineup?"":`<div class="fx-directions">${directions.map(([k,t,d])=>{
-      const label=`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`;
+      const extra=k==="us"?qdiiHighPremiumBadge(latest):"";
+      const label=`<i>${icon(k)}</i><span>${t}<small>${d}${extra}</small></span>${icon("arrow")}`;
       return k==="compass"?link("impact",label,"fx-dir fx-global"):button("category:"+k,label,"fx-dir fx-"+k);
     }).join("")}</div>`}
   </section>`;
@@ -338,6 +339,7 @@ function products() {
         ${termDetails(r)}
         ${sample?`<div class="fd-fees"><span>管理 <b>${sample.management.toFixed(2)}%</b></span><span>托管 <b>${sample.custody.toFixed(2)}%</b></span><span>${sample.firstYear?"首年销售服务":"销售服务"} <b>${sample.service==null?"来源未列明":sample.service.toFixed(2)+"%"}</b></span></div>`:""}
         <div class="fx-tip"><small>${prompts[groups[r.group][1]]}</small>${known?`<a href="https://fundf10.eastmoney.com/jjfl_${r.code}.html" target="_blank" rel="noopener noreferrer">年费率来源 ↗</a>`:""}</div>
+        ${renderMacroCue(r.group,latest,{showLink:true})}
         <small data-sales="${r.code}">${salesLinks.get(r.code)||""}</small>
         <div class="fx-product-actions">${button(mine?"edit:"+r.idx:"sample:"+r.code,mine?"核对 / 编辑":"加入清单")}
           ${known&&!r.partial&&known.group===r.group?button("journey:0:"+r.code,"投资建议","btn-primary")+button("check:"+r.code,"定投前检查")+button("compound:"+r.code,"看持仓")+button("compare:"+r.group+":"+r.code,"同类对比"):""}
@@ -520,12 +522,18 @@ function fillAmounts(host,trigger){
   panel.innerHTML=`<form class="fd-form rd-fill">
     <div class="fd-section-title"><h2>批量填金额</h2>${button("cancel","取消")}</div>
     <p>只列出已匹配代码、还没有金额的基金。按支付宝持有金额填写，留空的继续保留在清单里。</p>
-    ${before.rows.map((r,i)=>canFill(r)?`<label><span>${h(r.name)}<small>${h(r.code)}</small></span>
+    ${before.rows.map((r,i)=>canFill(r)?`<label><span>${h(r.name)}<small>${h(groups[r.group][0])} · ${h(r.code)}</small></span>
       <input data-row="${i}" type="number" min="0.01" max="1000000000" step=".01" inputmode="decimal" placeholder="金额（元）"></label>`:"").join("")}
     <label>本次填写合计（选填）<input name="target" type="number" inputmode="decimal" step=".01" min=".01" max="10000000000" placeholder="核对合计"></label>
     <output aria-live="polite"></output><button class="btn-primary" type="submit">保存到本机</button></form>`;
   const form=$(panel,"form"),note=$(panel,"output"),submit=$(panel,"[type=submit]");
   const fields=[...form.querySelectorAll("[data-row]")];
+  form.onkeydown=e=>{
+    if(e.key!=="Enter"||!e.target.matches("[data-row]"))return;
+    const idx=fields.indexOf(e.target);
+    const next=fields.slice(idx+1).find(el=>!el.value)||fields[idx+1];
+    if(next){e.preventDefault();next.focus();}
+  };
   function check(){
     const values=new Map();
     for(const el of fields)if(el.value)values.set(Number(el.dataset.row),inputFen(el));
@@ -535,7 +543,7 @@ function fillAmounts(host,trigger){
       !values.size?"至少填写一只基金的金额。":target!=null&&target!==total?
       "本次合计 "+money(total)+" 元，与填写的合计相差 "+money(Math.abs(total-target))+" 元。":"";
     submit.disabled=!!message;
-    note.textContent=message||`本次 ${values.size} 只，合计 ${money(total)} 元。保存后持有合计 ${money(summary(before.rows).total+total)} 元。`;
+    note.textContent=message||`已填 ${values.size} / ${fields.length} 只，合计 ${money(total)} 元。保存后持有合计 ${money(summary(before.rows).total+total)} 元。`;
     return message?null:values;
   }
   form.oninput=check;

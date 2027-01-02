@@ -152,3 +152,17 @@ export function renderMacroCue(group, latest, { showLink = true } = {}) {
   const linkHtml = showLink ? ` <a href="#/tab/${h(cue.route)}">${h(cue.routeLabel)} →</a>` : "";
   return `<div class="fd-macro-cue is-${cue.tone}"><b>${h(cue.badge)}</b><span>${h(cue.text)}${linkHtml}</span></div>`;
 }
+
+export function renderMacroBadge(group, latest) {
+  const cue = fundMacroCue(group, latest);
+  if (!cue) return "";
+  return `<span class="fd-macro-pill is-${cue.tone}">${h(cue.badge)}</span>`;
+}
+
+export function qdiiHighPremiumBadge(latest) {
+  const nas = findQdiiPremium(latest, ["513100", "纳指"]);
+  const sp = findQdiiPremium(latest, ["513500", "标普"]);
+  const peak = Math.max(nas ?? -Infinity, sp ?? -Infinity);
+  if (!Number.isFinite(peak) || peak < 5) return "";
+  return `<span class="fd-macro-pill is-warn">场内溢价 +${peak.toFixed(1)}%</span>`;
+}
