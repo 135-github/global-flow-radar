@@ -1,8 +1,25 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-26T14:32:06+08:00",
-  "count": 1,
+  "updated_at": "2027-01-02T14:58:04+08:00",
+  "count": 2,
   "items": [
+    {
+      "week_id": "2026-W53",
+      "title": "全球资金周报 · 2026-W53（截至 2027-01-01）",
+      "as_of": "2027-01-01",
+      "generated_at": "2027-01-02T14:58:04+08:00",
+      "batch_id": "ee87091162ff5158",
+      "path": "./briefs/2026-W53.html",
+      "highlights": {
+        "cn_temp": 33.6,
+        "us_temp": 59.3,
+        "cn_10y": 1.564,
+        "us_10y": 5.21,
+        "broad_5d_yi": 239.53,
+        "us_net_liq_t": 5.4379,
+        "triggered_count": 3
+      }
+    },
     {
       "week_id": "2026-W52",
       "title": "全球资金周报 · 2026-W52（截至 2026-12-25）",
