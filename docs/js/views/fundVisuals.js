@@ -1,3 +1,4 @@
+import {plot,bindPlot} from "./fundPlot.js";
 import {simulate} from "../fundBook.js";
 import {money,signed,cents} from "./fundResearchView.js";
 
@@ -35,27 +36,38 @@ export function ring(items,label,value) {
 
 // The visible rows provide the equivalent keyboard controls for each slice.
 export function bindRings(root) {
-  const target=e=>{
-    const slice=e.target.closest("[data-slice]");
-    if(!slice)return;
-    return slice.closest(".fx-guide-grid").querySelectorAll(".fx-bucket,.fg-line:not(.fg-head)")[Number(slice.dataset.slice)];
-  };
-  root.addEventListener("pointerover",e=>target(e)?.classList.add("fx-highlight"));
-  root.addEventListener("pointerout",e=>target(e)?.classList.remove("fx-highlight"));
-  root.addEventListener("click",e=>{
-    const row=target(e);
-    if(row){row.click();return;}
-    const item=e.target.closest("[data-allocation]");
-    if(!item)return;
-    const grid=item.closest(".fx-guide-grid");
-    const caption=grid.querySelector(".fx-ring small"),value=grid.querySelector(".fx-ring b");
-    const on=item.getAttribute("aria-pressed")!=="true";
-    for(const l of grid.querySelectorAll("[data-allocation]"))l.setAttribute("aria-pressed",String(on&&item===l));
-    caption.dataset.start??=caption.textContent;
-    value.dataset.start??=value.textContent;
-    caption.textContent=on?item.firstElementChild.textContent:caption.dataset.start;
-    value.textContent=on?item.children[2].textContent:value.dataset.start;
-  });
+  const rows=".fx-bucket,[data-allocation]",controls=rows+",[data-slice]";
+  function show(grid,row){
+    const ring=grid.querySelector(".fx-ring"),text=ring.querySelector("small"),value=ring.querySelector("b");
+    text.dataset.initial??=text.textContent;
+    value.dataset.initial??=value.textContent;
+    const list=Array.from(grid.querySelectorAll(rows)),index=list.indexOf(row);
+    for(const el of list)el.classList.toggle("fx-highlight",el===row);
+    for(const el of ring.querySelectorAll("[data-slice]"))el.classList.toggle("fx-highlight",Number(el.dataset.slice)===index);
+    ring.classList.toggle("fx-inspect",index>=0);
+    text.textContent=row?row.firstElementChild.textContent:text.dataset.initial;
+    value.textContent=row?row.children[2].textContent:value.dataset.initial;
+  }
+  function interact(e){
+    const el=e.target.closest(controls);
+    if(!el||el.contains(e.relatedTarget))return;
+    const grid=el.closest(".fx-guide-grid");
+    if(!grid)return;
+    const row=el.hasAttribute("data-slice")?grid.querySelectorAll(rows)[Number(el.dataset.slice)]:el;
+    if(e.type==="click"){
+      if(el!==row){row.click();return;}
+      if(!row.hasAttribute("data-allocation"))return;
+      const on=row.getAttribute("aria-pressed")!=="true";
+      for(const r of grid.querySelectorAll(rows))r.setAttribute("aria-pressed",String(on&&r===row));
+      show(grid,on?row:null);
+      return;
+    }
+    if(e.pointerType==="touch"||e.type==="focusin"&&!el.matches(":focus-visible"))return;
+    const active=grid.querySelector('[data-allocation][aria-pressed="true"]');
+    const leaving=e.type==="pointerout"||e.type==="focusout";
+    show(grid,leaving?active:row);
+  }
+  for(const type of ["pointerover","pointerout","focusin","focusout","click"])root.addEventListener(type,interact);
 }
 
 export function growthForm(book,total) {
@@ -87,46 +99,18 @@ export function bindGrowth(root) {
       if(!v){out.textContent="金额超出试算范围，请缩短年数或减小金额。";return;}
       points.push(v);
     }
-    const high=Math.max(...points.flatMap(p=>[p.principal,p.balance]),1);
-    const y=v=>+(143-v/high*129).toFixed(2);
-    const x=i=>i/n*320;
-    const path=key=>points.map((p,i)=>`${i?"L":"M"}${x(i)},${y(p[key])}`).join("");
+    const rows=points.map((p,i)=>({x:i/n,value:p.balance,base:p.principal}));
     chart.innerHTML=`<div class="fx-key"><span>假设市值</span><span>累计本金</span></div>
-      <svg viewBox="0 0 320 148" preserveAspectRatio="none" aria-hidden="true">
-        <path class="fx-grid" d="M0 14H320M0 57H320M0 100H320M0 143H320"/>
-        <path class="fx-area" d="${path("balance")}V143H0Z"/>
-        <path class="fx-value" d="${path("balance")}"/><path class="fx-base" d="${path("principal")}"/>
-        <line y1="0" y2="145"/><circle r="4.5"/>
-      </svg>
-      <input type="range" min="0" max="${n}" value="${n}" aria-label="查看第几年">
+      ${plot(rows,"查看第几年",true)}
       <div class="fd-pair"><small>起点</small><small>拖动查看每年明细</small><small>第 ${n} 年</small></div>`;
-    const svg=chart.querySelector("svg"),slider=chart.querySelector("input");
-    const line=svg.querySelector("line"),dot=svg.querySelector("circle");
-    function show(i){
+    bindPlot(chart,i=>{
       const {balance,principal}=points[i];
-      slider.value=i;
       const year=i?"第 "+i+" 年":"起点";
-      slider.setAttribute("aria-valuetext",year);
       out.innerHTML=`<div><small>${year} · 假设市值（元）</small><strong>${money(balance)}</strong></div>
-        <div><small>累计本金</small>${money(principal)}</div>
+        <div><small>累计本金</small><strong>${money(principal)}</strong></div>
         <div><small>差额</small>${signed(balance-principal)}</div>`;
-      line.setAttribute("x1",x(i));line.setAttribute("x2",x(i));
-      dot.setAttribute("cx",x(i));dot.setAttribute("cy",y(balance));
-    }
-    const inspect=e=>{
-      const rect=svg.getBoundingClientRect();
-      const i=Math.round(n*Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)));
-      if(i!==slider.valueAsNumber)show(i);
-    };
-    svg.onpointerdown=e=>{
-      if(e.button!==0||!e.isPrimary)return;
-      e.preventDefault();
-      svg.setPointerCapture(e.pointerId);
-      inspect(e);
-    };
-    svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))inspect(e);};
-    slider.oninput=()=>show(slider.valueAsNumber);
-    show(n);
+      return year+"，假设市值 "+money(balance)+"，累计本金 "+money(principal);
+    });
   }
   form.oninput=e=>{if(e.target.type!=="range")render();};
   form.refreshCurve=render;

@@ -256,6 +256,12 @@ def check_recovery(browser,base,width=390,dest=None):
         q('.fd-trend input').press("End")
         assert q('[data-index-day]').inner_text()=="2023-01-02"
         q('.fd-trend').evaluate("n=>n.scrollIntoView({block:'center'})")
+        plot=q(".fd-trend svg")
+        plot.click(position={"x":2,"y":10})
+        assert q("[data-index-day]").inner_text()=="2022-01-01"
+        assert q(".fd-trend .fx-cursor").evaluate("e=>e.style.left")=="0%"
+        q(".fd-trend input").press("End")
+        assert q(".fd-trend .fx-cursor").evaluate("e=>e.style.left")=="100%"
         shot("returns")
         p.evaluate("location.hash='#/tab/funds?section=fund-book'")
         q('[data-fund=research]').click()

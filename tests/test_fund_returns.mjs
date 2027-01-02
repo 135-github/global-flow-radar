@@ -6,6 +6,14 @@ import {ledger} from "../docs/js/compound.js";
 import {progressPanel} from "../docs/js/views/fundResearchView.js";
 import {fundStore} from "../docs/js/storage/fundStore.js";
 
+import {nearestPoint} from "../docs/js/views/fundPlot.js";
+
+test("chart inspection snaps to real dates, including ties and drags past the edges",()=>{
+  const xs=[0,.125,.875,1];
+  assert.deepEqual([-.5,.0625,.08,.5,.51,.88,1.2].map(x=>nearestPoint(xs,x)),[0,0,1,1,2,2,3]);
+  assert.equal(nearestPoint([.5],1),0);
+});
+
 const book=events=>({version:1,rows:[],budget:0,events});
 const start={date:"2022-01-01",kind:"value",amount:10000};
 const end={date:"2023-01-01",kind:"value",amount:16000};

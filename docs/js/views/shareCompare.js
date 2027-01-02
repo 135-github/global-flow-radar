@@ -1,3 +1,4 @@
+import {scrub} from "./fundPlot.js";
 import {termDetails} from "./fundTermsView.js";
 import {historyReason,publicTerms} from "../fundTerms.js";
 import {fresh} from "../discovery.js";
@@ -61,7 +62,9 @@ function graph(root,dates,entries,state){
   const values=series.flat();
   const top=Math.max(...values),bottom=Math.min(...values);
   const max=top+Math.max(1,(top-bottom)*.09),min=bottom-Math.max(1,(top-bottom)*.09);
-  const x=i=>12+336*(Date.parse(dates[i])-Date.parse(dates[0]))/(Date.parse(dates.at(-1))-Date.parse(dates[0]));
+  const first=Date.parse(dates[0]),span=Date.parse(dates.at(-1))-first;
+  const xs=dates.map(day=>(12+336*(Date.parse(day)-first)/span)/360);
+  const x=i=>xs[i]*360;
   const y=v=>12+110*(max-v)/(max-min);
   const right=dates.length-1;
   const delta=b?Math.round((a.stats.total-b.stats.total)*100)/100:0;
@@ -92,22 +95,15 @@ function graph(root,dates,entries,state){
     read.innerHTML='<span>'+dates[i]+'</span>'+(difference?
       '<b>第一只 − 第二只　'+(series[0][i]>0?"+":"")+series[0][i].toFixed(2)+' 元</b>':
       selected.map((e,j)=>'<b class="fc-ink'+j+'">¥'+e.stats.curve[i].toFixed(2)+'</b>').join(""));
-    slider.setAttribute("aria-valuetext",read.innerText);
+    slider.setAttribute("aria-valuetext",Array.from(read.children,el=>el.textContent).join("，"));
   }
-  move(right);
+  scrub(svg,slider,xs,move);
   const toggle=root.querySelector("[data-difference]");
   if(toggle)toggle.onclick=()=>{
     state.diff=!difference;
     graph(root,dates,entries,state);
     root.querySelector("[data-difference]").focus({preventScroll:true});
   };
-  slider.oninput=()=>move(+slider.value);
-  function point(e){
-    const box=svg.getBoundingClientRect(),px=(e.clientX-box.left)*360/box.width;
-    move(dates.reduce((best,_,i)=>Math.abs(x(i)-px)<Math.abs(x(best)-px)?i:best,0));
-  }
-  svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);point(e);};
-  svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId)||e.pointerType==="mouse")point(e);};
   root.querySelectorAll("select").forEach((el,i)=>el.onchange=()=>{
     if(i){state.a=el.value===a.row.code?b.row.code:a.row.code;state.b=el.value;}
     else {state.a=el.value;state.b=el.value===b?.row.code?a.row.code:b?.row.code;}

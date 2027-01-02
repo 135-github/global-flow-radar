@@ -126,7 +126,7 @@ function holdings(s) {
     <small>有公开资料的持仓 ${s.held.filter(publicTerms).length} / ${s.held.length} · 点每只下方的「查资料」查看费率、规模和回撤。持仓金额来自本机记录。</small>
     <small role="status" data-found>${s.held.length} 条 · 合计 ${money(s.total)} 元</small>
     <div class="fd-row fd-title"><span>名称 / 方向</span><span>金额 / 占比 / 持有收益</span><span>操作</span></div>
-    <div data-found-rows>${s.held.map((r,i)=>`<div class="fd-row" data-held="${i}"><div>${byCode(r.code)?.group===r.group&&!r.partial?button("journey:0:"+r.code,h(r.name),"rd-study"):`<strong>${h(r.name)}</strong>`}<small>${groups[r.group][0]} · ${details(r)}</small>${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
+    <div data-found-rows>${s.held.map((r,i)=>`<div class="fd-row" data-held="${i}"><div>${byCode(r.code)?.group===r.group&&!r.partial?button("journey:0:"+r.code,h(r.name),"rd-study"):`<strong>${h(r.name)}</strong>`}<small class="fx-tag fx-${groups[r.group][1]}">${groups[r.group][0]} · ${details(r)}</small>${reviewMatch(r,review)?.action?`<small class="fd-advice">${h(reviewMatch(r,review).action)}</small>`:""}</div>
     <div><strong>${money(r.amount)}</strong><small>${percent(r.amount,s.total)}</small><small class="${r.gain>0?"val-up":r.gain<0?"val-down":""}">${signed(r.gain)}</small></div>${button("edit:"+book.rows.indexOf(r),"编辑")}${termDetails(r)}</div>`).join("")}
   </div></section>` : "";
 }
@@ -260,7 +260,7 @@ function dashboard() {
       <div class="fd-heading">${actions()}${manual}</div></section>
       <section class="fd-card fx-dist"><div class="fd-section-title"><h2>资产分布</h2>${link("impact","全球影响 →")}</div>
       <div class="fx-guide-grid">${ring(bucketsSorted.map(([key,n])=>({key,pct:n/s.total*100})),"资产方向",bucketsSorted.length+" 类")}
-      <div class="fx-lines">${bucketsSorted.map(([k,n])=>button("holdings:"+k,`<span><i class="fd-${k}"></i>${buckets[k]}</span><span>${money(n)}</span><b>${percent(n,s.total)}</b>`,"fx-bucket")).join("")}</div></div>
+      <div class="fx-lines">${bucketsSorted.map(([k,n])=>button("holdings:"+k,`<span><i></i>${buckets[k]}</span><span>${money(n)}</span><b>${percent(n,s.total)}</b><span class="fx-meter" aria-hidden="true" style="width:${percent(n,s.total)}"></span>`,"fx-bucket fx-"+k)).join("")}</div></div>
       <small>选一个方向查看明细 · ${storage}</small>
       </section></div>`;
   const lineup=candidates.length?`<div class="rd-rule rd-pending">
@@ -272,7 +272,7 @@ function dashboard() {
     ${lineup}
     ${logged||lineup?"":`<div class="fx-directions">${directions.map(([k,t,d])=>{
       const label=`<i>${icon(k)}</i><span>${t}<small>${d}</small></span>${icon("arrow")}`;
-      return k==="compass"?link("impact",label,"fx-dir"):button("category:"+k,label,"fx-dir fx-"+k);
+      return k==="compass"?link("impact",label,"fx-dir fx-global"):button("category:"+k,label,"fx-dir fx-"+k);
     }).join("")}</div>`}
   </section>`;
   return `${hero}

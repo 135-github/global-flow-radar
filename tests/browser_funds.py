@@ -36,6 +36,9 @@ def check_funds(browser, base, width, shots=None):
     guide.locator("[data-choice='2']").click()
     assert "175 元" in guide.inner_text()
     item=guide.locator("[data-allocation]").first
+    item.hover()
+    assert guide.locator(".fx-ring .fx-highlight").get_attribute("data-slice")=="0"
+    assert guide.locator(".fx-ring small").inner_text()==item.locator("span").first.inner_text()
     item.click()
     assert guide.locator(".fx-ring b").inner_text()=="25%"
     item.press("Enter")
@@ -64,6 +67,22 @@ def check_funds(browser, base, width, shots=None):
     page.mouse.move(x+rect["width"]*.5,y+5,steps=6)
     page.mouse.up()
     assert slider.input_value()=="5" and page.evaluate("getSelection().isCollapsed")
+    assert popup.locator(".fx-cursor").evaluate("e=>e.style.left")=="50%"
+    slider.press("ArrowRight")
+    assert popup.locator(".fx-cursor").evaluate("e=>e.style.left")=="60%"
+    assert "第 6 年" in slider.get_attribute("aria-valuetext")
+    if width<700:
+        # A tap chooses a sample, a vertical swipe scrolls without changing that sample.
+        graph.tap(position={"x":rect["width"]*.4,"y":60})
+        assert slider.input_value()=="4"
+        session=context.new_cdp_session(page)
+        try:
+            for event,offset in [("Start",70),("Move",55),("Move",34),("End",0)]:
+                point={"x":x+rect["width"]*.25,"y":y+offset}
+                session.send("Input.dispatchTouchEvent",{"type":"touch"+event,"touchPoints":[] if event=="End" else [point]})
+        finally:
+            session.detach()
+        assert slider.input_value()=="4" and page.evaluate("getSelection().isCollapsed")
     popup.locator("[type=reset]").click()
     slider.wait_for(state="detached",timeout=2500)
     assert "填入起始金额" in result.inner_text()
@@ -83,7 +102,15 @@ def check_funds(browser, base, width, shots=None):
     switch("impact")
     switch("book")
     assert loc("[data-held]").count()==2
-    loc(".fx-bucket").first.click()
+    bucket=loc(".fx-bucket").first
+    bucket.hover()
+    assert loc(".fx-dist .fx-ring b").inner_text()==bucket.locator("b").inner_text()
+    assert loc(".fx-dist .fx-highlight[data-slice]").count()==1
+    assert bucket.locator(".fx-meter").evaluate("e=>e.style.width")=="71.4%"
+    page.emulate_media(reduced_motion="reduce")
+    assert bucket.locator(".fx-meter").evaluate("e=>getComputedStyle(e).animationName")=="none"
+    assert loc(".fd-total").evaluate("e=>getComputedStyle(e,'::before').animationName")=="none"
+    bucket.click()
     assert loc("[data-held]:visible").count()==1
     loc("[data-bucket]").select_option("")
     loc("select[data-order]").select_option("amount")
