@@ -37,6 +37,12 @@ def check(browser, url, width, height):
         if consent.is_visible():
             consent.click()
         assert not page.locator("#fund-book .fd-row").count()
+        # The home preload must point at the actual hero, including after art changes.
+        hero = page.locator("#fund-book .fx-hero")
+        assert hero.evaluate("""el => {
+            const link=document.querySelector('link[rel=preload][as=image]');
+            return link && getComputedStyle(el,"::before").backgroundImage.includes(link.href);
+        }""")
         def fund_page(key):
             page.locator(f"#tab-fund-{key}" if width>768 else f'.mnav-btn[data-chapter="fund-{key}"]').click()
             page.locator(f"#fund-{key} .fd-card").first.wait_for()
